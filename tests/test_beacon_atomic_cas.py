@@ -120,11 +120,18 @@ class Atomic(unittest.TestCase):
         p=out/"feedback/report.json";z=json.loads(p.read_text());z["receiver_state_sha256"]="0"*64;p.write_text(json.dumps(z))
         with self.assertRaisesRegex(ValueError,"ROOT_BINDING"):manifest(self.a,out)
     def test_10_abort_before_push(self):
-        out,_=self.make(self.a,1);c=prepare(self.a,out)
-        self.assertNotEqual(c,self.parent);self.assertEqual(self.head(),self.parent)
-        # A separate process exits abruptly after creating a candidate commit.
-        p=subprocess.run(["python","-c","import os;os._exit(17)"],check=False)
-        self.assertEqual(p.returncode,17);self.assertEqual(self.head(),self.parent)
+        out,_=self.make(self.a,1)
+        # The actual transaction worker prepares its commit and dies before publish.
+        import sys
+        code=("import os,sys; from pathlib import Path; "
+              "from tools.beacon_atomic_cas import prepare; "
+              "prepare(Path(sys.argv[1]),Path(sys.argv[2])); os._exit(17)")
+        p=subprocess.run([sys.executable,"-c",code,str(self.a),str(out)],check=False)
+        self.assertEqual(p.returncode,17)
+        self.assertNotEqual(git(self.a,"rev-parse","HEAD"),self.parent)
+        self.assertEqual(self.head(),self.parent)
+        self.assertEqual(git(self.remote,"show",self.parent+":"+DIR+"state.json"),
+                         git(self.remote,"show",self.head()+":"+DIR+"state.json"))
     def test_11_recompute(self):
         a,v=self.make(self.a,1);b,_=self.make(self.b,2)
         publish(self.a,prepare(self.a,a))
