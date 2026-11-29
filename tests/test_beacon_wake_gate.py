@@ -6,7 +6,8 @@ from tools.beacon_wake_gate import REPO, SOURCES, PAUSE, source, has_new
 from tools.beacon_atomic_cas import FILES
 from tools.beacon_external_receiver import process
 from tools.beacon_sensory_feedback import advance
-from test_beacon_atomic_cas import Atomic, empty, next_bundle
+import test_beacon_atomic_cas as atomic_fixture
+from test_beacon_atomic_cas import empty, next_bundle
 import tempfile
 
 ESSENCE=418285647
@@ -63,11 +64,11 @@ class Wake(unittest.TestCase):
     def test_09_double_wake_same_parent_and_replay(self):
         # Existing real Git CAS test fixture: two genuine competing pushes;
         # then the same UUID after the winning transaction is a no-op.
-        t=Atomic("test_04_two_real_writers")
+        t=atomic_fixture.Atomic("test_04_two_real_writers")
         try:
             t.setUp();t.test_04_two_real_writers()
         finally:t.doCleanups()
-        t=Atomic("test_05_repeat_uuid")
+        t=atomic_fixture.Atomic("test_05_repeat_uuid")
         try:
             t.setUp();t.test_05_repeat_uuid()
         finally:t.doCleanups()
