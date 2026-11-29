@@ -1,8 +1,8 @@
 {
   "attention": {
     "attention_weight_is_evidence_weight": false,
-    "focus_age": 2,
-    "focus_key": "path:registry/physics",
+    "focus_age": 1,
+    "focus_key": "pivot:surface:other",
     "policy": "MIGRATING_FOCUS_WITH_REPLAY_FATIGUE_AND_LINEAGE_DIVERSITY"
   },
   "candidate_context": [
@@ -317,11 +317,42 @@
       "source_registry_commit": "31e4b49285bafd9d7f088a27a7c340dc65bc6076"
     },
     {
-      "candidate_id": "syn:05e3151a6afcbb6cacc0",
+      "candidate_id": "syn:456c826d673f7134d11f",
       "claim_status": "HYPOTHESIS_ROUTE_ONLY",
-      "depth": 3,
+      "depth": 4,
+      "focus_key": "pivot:surface:other",
+      "label": "S4 · JANUS-EYE-R3-MACHINE-CATALOG / EYE R3 MACHINE CATALOG ↔ JANUS-EYE-META-REGISTRY-TRAINING-RECEIPT / EYE TR",
+      "mechanism": "Existing relation-machine: SOURCE_A -> Other / cross-project -> SOURCE_B. The synthesis proposes a bridge over that already observed topology, not a new fact.",
+      "next_steps": [
+        "Search for a counterexample to the proposed bridge.",
+        "Seek an independent source or target-local verifier before promotion.",
+        "If repeated without new evidence, fatigue this motif rather than increase confidence."
+      ],
+      "purpose": "Explore a candidate joint meaning that becomes visible only when JANUS-EYE-R3-MACHINE-CATALOG / EYE R3 MACHINE CATALOG and JANUS-EYE-META-REGISTRY-TRAINING-RECEIPT / EYE TRAINING RECEIPT are considered together.",
+      "source_records": [
+        {
+          "id": "obj:1dd46a8cee37337793f8",
+          "lineage_key": "EYE-R3-MACHINE-CATALOG",
+          "path": "EYE/r3/generated/EYE-R3-MACHINE-CATALOG.json",
+          "sha256": "f0bc6b918a4a37c9a330bfba1e448c761850a8358a62464ac623b86eed67b8be",
+          "status": "DESCRIPTIVE_ORDERED_MACHINE_MAP__NOT_DISCOVERY"
+        },
+        {
+          "id": "obj:ec1fceb09f9b1ad53e10",
+          "lineage_key": "EYE-TRAINING-RECEIPT",
+          "path": "EYE/generated/EYE-TRAINING-RECEIPT.json",
+          "sha256": "7578c336d06d7b1d55341445d04c8e6d573a166e53331b28cc7ff1884be89750",
+          "status": "PASS"
+        }
+      ],
+      "source_registry_commit": "31e4b49285bafd9d7f088a27a7c340dc65bc6076"
+    },
+    {
+      "candidate_id": "syn:749cd1124fbc26f86125",
+      "claim_status": "HYPOTHESIS_ROUTE_ONLY",
+      "depth": 4,
       "focus_key": "path:registry/physics",
-      "label": "S3 · JANUS-R4B10A-ROUTE-COVERAGE-AUDIT / JANUS SINGULARITY GPT R4B10A RESULT ↔ JANUS-SINGULARITY-GPT-R4B6-RESU",
+      "label": "S4 · JANUS-R4B10A-ROUTE-COVERAGE-AUDIT / JANUS SINGULARITY GPT R4B10A RESULT ↔ JANUS-SINGULARITY-GPT-R4B6-RESU",
       "mechanism": "Existing relation-machine: SOURCE_A -> Other / cross-project -> SOURCE_B. The synthesis proposes a bridge over that already observed topology, not a new fact.",
       "next_steps": [
         "Search for a counterexample to the proposed bridge.",
@@ -346,37 +377,6 @@
         }
       ],
       "source_registry_commit": "31e4b49285bafd9d7f088a27a7c340dc65bc6076"
-    },
-    {
-      "candidate_id": "syn:1750498621c078255920",
-      "claim_status": "HYPOTHESIS_ROUTE_ONLY",
-      "depth": 4,
-      "focus_key": "pivot:surface:other",
-      "label": "S4 · JANUS-EYE-R3-MACHINE-CATALOG / EYE R3 MACHINE CATALOG ↔ JANUS-EYE-R2-RECEIPT / EYE R2 RECEIPT",
-      "mechanism": "Existing relation-machine: SOURCE_A -> Other / cross-project -> SOURCE_B. The synthesis proposes a bridge over that already observed topology, not a new fact.",
-      "next_steps": [
-        "Search for a counterexample to the proposed bridge.",
-        "Seek an independent source or target-local verifier before promotion.",
-        "If repeated without new evidence, fatigue this motif rather than increase confidence."
-      ],
-      "purpose": "Explore a candidate joint meaning that becomes visible only when JANUS-EYE-R3-MACHINE-CATALOG / EYE R3 MACHINE CATALOG and JANUS-EYE-R2-RECEIPT / EYE R2 RECEIPT are considered together.",
-      "source_records": [
-        {
-          "id": "obj:1dd46a8cee37337793f8",
-          "lineage_key": "EYE-R3-MACHINE-CATALOG",
-          "path": "EYE/r3/generated/EYE-R3-MACHINE-CATALOG.json",
-          "sha256": "f0bc6b918a4a37c9a330bfba1e448c761850a8358a62464ac623b86eed67b8be",
-          "status": "DESCRIPTIVE_ORDERED_MACHINE_MAP__NOT_DISCOVERY"
-        },
-        {
-          "id": "obj:cde224a67d187feeeb8b",
-          "lineage_key": "EYE-R2-RECEIPT",
-          "path": "EYE/r2/generated/EYE-R2-RECEIPT.json",
-          "sha256": "2a6e88c045c397ef09437fd265bdb8bd35dcbe883b2fe6e239591ae5af1d6234",
-          "status": "PASS"
-        }
-      ],
-      "source_registry_commit": "31e4b49285bafd9d7f088a27a7c340dc65bc6076"
     }
   ],
   "capabilities": {
@@ -389,7 +389,7 @@
     "may_grant_mutation_authority": false,
     "may_inform_wikipedia_or_arxiv_queries": true
   },
-  "context_sha256": "4fce30deb60306f28f6459923047575efbaa6b66aaaa0ce04bc0c23251ad2a8d",
+  "context_sha256": "2bdfbdfe413c67c3095b4a23f809c94f5724bcc151dbd4f1079b80fe489a076f",
   "laws": [
     "SYNTHESIS != TRUTH",
     "SEMANTIC_CANDIDATE != VERIFIED_FACT",
@@ -399,8 +399,8 @@
     "NO CORROBORATION OR TARGET-LOCAL VERIFY => NO PROMOTION"
   ],
   "research_route_seeds": [
-    "JANUS EYE R3 MACHINE CATALOG EYE R3 MACHINE CATALOG JANUS EYE R2 RECEIPT EYE R2 RECEIPT",
     "JANUS R4B10A ROUTE COVERAGE AUDIT JANUS SINGULARITY GPT R4B10A RESULT JANUS SINGULARITY GPT R4B6 RESU",
+    "JANUS EYE R3 MACHINE CATALOG EYE R3 MACHINE CATALOG JANUS EYE META REGISTRY TRAINING RECEIPT EYE TR",
     "JANUS EYE R3 RECEIPT EYE R3 RECEIPT JANUS EYE R3 MACHINE CATALOG EYE R3 MACHINE CATALOG",
     "JANUS EYE R2 RECEIPT EYE R2 RECEIPT JANUS EYE R2 OPERATOR BACKBONE EYE R2 OPERATOR BACKBONE",
     "JANUS EYE META REGISTRY TRAINING RECEIPT EYE TRAINING RECEIPT janus.eye.trump routing index.v1 EYE",
@@ -412,11 +412,11 @@
   "source": {
     "candidate_count_selected": 12,
     "candidate_count_total": 128,
-    "generated_at": "2026-11-29T07:42:03.771331+00:00",
+    "generated_at": "2026-11-29T17:58:25.762954+00:00",
     "registry_source_commit": "31e4b49285bafd9d7f088a27a7c340dc65bc6076",
     "repository": "Hawkar-usls/iNaiHR",
     "source_schema": "janus.inaihr.semantic_evolution.v2",
-    "state_sha256": "03f16fde242d1a54904c27f83555d2c131fa004935eec4fa076c9d375273f509"
+    "state_sha256": "963b4724db0f8231a05ed8f8aa8bab0749e422aec2f9c9da7e175433092f23a6"
   },
   "status": "READY_CANDIDATE_HYPOTHESIS_CONTEXT"
 }
