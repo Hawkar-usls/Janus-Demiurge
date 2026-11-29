@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/beacon_external_receiver.py'
+      - 'tools/beacon_atomic_cas.py'
+      - 'tests/test_beacon_atomic_cas.py'
       - 'tools/beacon_sensory_feedback.py'
       - 'tests/test_beacon_sensory_feedback.py'
       - 'tests/test_beacon_external_receiver.py'
@@ -61,6 +63,7 @@ jobs:
       - run: |
           python -m unittest discover -v -s tests -p test_beacon_external_receiver.py
           python -m unittest discover -v -s tests -p test_beacon_sensory_feedback.py
+          python -m unittest discover -v -s tests -p test_beacon_atomic_cas.py
       - name: Validate mailbox data offline
         run: |
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" -m tools.beacon_external_receiver --mailbox inbox/data/beacon-external-inbox --archive registry/data/witness_importer --state receiver-state/data/beacon-external-receiver/state.json --out "$RUNNER_TEMP/beacon-external"
@@ -68,6 +71,8 @@ jobs:
         run: |
           test "$(git -C baseline hash-object data/JANUS-BEACON-EXTERNAL-WITNESS-LEARNING-REPORT-2026-11-26-v1.json)" = 37506764f703897ce5ca26fde031d8fd6f434da3
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" -m tools.beacon_sensory_feedback --receiver "$RUNNER_TEMP/beacon-external/state.json" --base baseline/data/JANUS-BEACON-EXTERNAL-WITNESS-LEARNING-REPORT-2026-11-26-v1.json --state receiver-state/data/beacon-external-receiver/feedback-state.json --out "$RUNNER_TEMP/beacon-external/feedback"
+      - name: Bind candidate to exact parent and four files
+        run: python -m tools.beacon_atomic_cas manifest --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -92,19 +97,15 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
           ref: beacon-external-receiver-state
+          path: receiver-state
       - uses: actions/download-artifact@v4
         with:
           name: beacon-external-receiver
           path: ${{ runner.temp }}/beacon-external
-      - run: |
-          mkdir -p data/beacon-external-receiver
-          cp "$RUNNER_TEMP/beacon-external/state.json" data/beacon-external-receiver/state.json
-          cp "$RUNNER_TEMP/beacon-external/report.json" data/beacon-external-receiver/report.json
-          cp "$RUNNER_TEMP/beacon-external/feedback/state.json" data/beacon-external-receiver/feedback-state.json
-          cp "$RUNNER_TEMP/beacon-external/feedback/report.json" data/beacon-external-receiver/feedback-report.json
-          git add -f -- data/beacon-external-receiver/state.json data/beacon-external-receiver/report.json data/beacon-external-receiver/feedback-state.json data/beacon-external-receiver/feedback-report.json
-          test -z "$(git diff --cached --name-only | grep -Fxv -e data/beacon-external-receiver/state.json -e data/beacon-external-receiver/report.json -e data/beacon-external-receiver/feedback-state.json -e data/beacon-external-receiver/feedback-report.json || true)"
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name=janus-beacon -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Persist validated external witness evidence'
-          git push origin HEAD:refs/heads/beacon-external-receiver-state
+      - name: Compare exact parent and publish one non-force commit
+        run: python -m tools.beacon_atomic_cas persist --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
