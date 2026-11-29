@@ -62,15 +62,37 @@ class Wake(unittest.TestCase):
             self.assertFalse(has_new(as_bundle(new),as_bundle((s,r,f,fr))))
             self.assertEqual(f,new[2])
     def test_09_double_wake_same_parent_and_replay(self):
-        # Existing real Git CAS test fixture: two genuine competing pushes;
-        # then the same UUID after the winning transaction is a no-op.
+        import subprocess
+        self.assertEqual(call(event(ESSENCE)), "ESSENCE")
+        self.assertEqual(call(event(MESH)), "MESH_SCHEDULE")
         t=atomic_fixture.Atomic("test_04_two_real_writers")
         try:
-            t.setUp();t.test_04_two_real_writers()
-        finally:t.doCleanups()
-        t=atomic_fixture.Atomic("test_05_repeat_uuid")
-        try:
-            t.setUp();t.test_05_repeat_uuid()
+            t.setUp()
+            a,v=t.make(t.a,1)
+            # Both independent checkouts saw the same pending packet and parent.
+            b=t.root/"same-packet-candidate"
+            atomic_fixture.write(b,v,True)
+            atomic_fixture.manifest(t.b,b)
+            ca=atomic_fixture.prepare(t.a,a)
+            cb=atomic_fixture.prepare(t.b,b)
+            ps=[subprocess.Popen(["git","-C",str(repo),"push","origin",c+":"+atomic_fixture.REF],stdout=subprocess.PIPE,stderr=subprocess.PIPE) for repo,c in ((t.a,ca),(t.b,cb))]
+            for p in ps:p.communicate(timeout=20)
+            self.assertTrue(any(p.returncode==0 for p in ps))
+            if ca!=cb:self.assertEqual(sum(p.returncode==0 for p in ps),1)
+            # Identical Git commits may both report success but only one child exists.
+            head=t.head()
+            self.assertIn(head,(ca,cb))
+            self.assertEqual(atomic_fixture.git(t.remote,"rev-list","--parents","-n","1",head).split(),[head,t.parent])
+            c=t.clone("retry")
+            prior=tuple(json.loads((c/atomic_fixture.DIR/k).read_text()) for k in FILES)
+            self.assertEqual(prior,v)
+            s,r=process(list((t.root/"mail1").glob("*.json")),[],prior[0])
+            f,fr=advance(prior[2],s,1800000000)
+            self.assertFalse(has_new(as_bundle(prior),as_bundle((s,r,f,fr))))
+            self.assertEqual(s,prior[0])
+            self.assertEqual(f,prior[2])
+            self.assertEqual(t.head(),head)
+            print("R27B_DOUBLE_WAKE_SINGLE_COMMIT_PASS",flush=True)
         finally:t.doCleanups()
     def test_10_report_count_tamper(self):
         old=empty()
