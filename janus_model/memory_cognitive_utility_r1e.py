@@ -46,10 +46,11 @@ def data():
     used={v for _,v,_ in ot+dt if len(v)>1}|{v for p in oc+de for v in p["values"] if len(v)>1}
     rng=random.Random(12630)
     def seq(alphabet,n):
-        while True:
+        for _ in range(10000):
             v="".join(rng.choice(alphabet) for _ in range(n))
             if v not in used:used.add(v);return v
-    train=[(f"n{i:04d}",c.KNOWN[i%len(c.KNOWN)] if i<128 else seq(c.KNOWN,2+(i-128)//224),i%2) for i in range(1024)]
+        raise ValueError("VALUE_SPACE_EXHAUSTED")
+    train=[(f"n{i:04d}",c.KNOWN[i%len(c.KNOWN)] if i<128 else seq(c.KNOWN,2 if i<176 else 3 if i<458 else 4 if i<741 else 5),i%2) for i in range(1024)]
     fresh=[]
     for group in c.GROUPS:
         for i in range(12):
@@ -70,7 +71,7 @@ def train_adapter(parent,train,replay,seed,arm):
     rng=random.Random(seed);rg=torch.Generator().manual_seed(seed+100)
     start=time.perf_counter();cpu=time.process_time();losses=[];schedule=[]
     for step in range(1200):
-        cap=352 if step<200 else len(train)
+        cap=458 if step<200 else len(train)
         ix=[rng.randrange(cap) for _ in range(32)];schedule.append(ix)
         x,y=c.batch([train[i] for i in ix]);rx,ry=batch_from(replay,4,128,rg)
         with torch.no_grad():b,_=parent(x)
