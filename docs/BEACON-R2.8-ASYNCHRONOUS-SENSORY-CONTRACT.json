@@ -1,0 +1,56 @@
+{
+  "schema": "janus.beacon.r28.asynchronous_contract.v1",
+  "status": "REVIEW_CANDIDATE",
+  "base_commit": "8e0111cdb36cfb6d33fc9ba5ae860132365d6b11",
+  "reason": "Witness exports canonical SCHEDULE_* statuses; relay prompt used short statuses; actual observation can precede nominal slot.",
+  "observed_example": {
+    "run_id": "bbb7e600-4910-8331-86fa-5f7c9ceb63c5",
+    "scheduled_for": "2026-11-30T19:39:09Z",
+    "observed_at_utc": "2026-11-30T19:36:06Z",
+    "source_completed_at": "2026-11-30T19:36:27.236018Z",
+    "early_observation_seconds": 183
+  },
+  "receiver": {
+    "maximum_early_observation_seconds": 300,
+    "maximum_observation_to_completion_seconds": 900,
+    "scheduled_for_preserved": true,
+    "observed_must_not_follow_completion": true,
+    "full_coverage_required_for_non_unknown": true,
+    "silence_threshold_seconds": 21600
+  },
+  "relay": {
+    "require_matching_completed_automation_result": true,
+    "require_actual_start_observation_result_completion_order": true,
+    "max_age_at_relay_start_seconds": 3600,
+    "max_slot_early_seconds": 300,
+    "early_packet_requires_main_receiver_support": true,
+    "exact_statuses": [
+      "UNKNOWN",
+      "SCHEDULE_OK",
+      "SCHEDULE_SILENCE",
+      "SCHEDULE_ACTIVE",
+      "SCHEDULE_LONG_RUNNING"
+    ],
+    "create_only": true,
+    "duplicate_uuid_no_overwrite": true,
+    "exact_readback": true,
+    "explicit_receipt_even_for_skip_if_available": true
+  },
+  "unchanged": [
+    "schema v1",
+    "original historical observations",
+    "CAS",
+    "receiver state",
+    "feedback learning rules",
+    "manual seed exclusion",
+    "authority flags",
+    "schedules",
+    "H38N7"
+  ],
+  "limits": [
+    "300s is engineering tolerance, not proof of external timing authenticity",
+    "Separate relay receipt required; no manual seeding",
+    "No new learning from UNKNOWN",
+    "Three successive automatic transfers required after integration"
+  ]
+}
