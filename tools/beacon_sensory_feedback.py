@@ -33,8 +33,14 @@ def advance(old,receiver,now):
         for k,q in rec["crosscheck"].items():
             if k not in LINES:raise ValueError("LINE")
             if q["status"] not in ("CORROBORATED_COMPLETION_ONLY","CORROBORATED_STATUS_SHADOW"):continue
-            if x["lines"][k].get("run_id")!=q["run_id"]:raise ValueError("RUN_BINDING")
+            observed=x["lines"][k]
+            if observed["status"] not in ("SCHEDULE_OK","SCHEDULE_SILENCE"):raise ValueError("LABEL_BINDING")
+            if observed.get("run_id")!=q["run_id"]:raise ValueError("RUN_BINDING")
             t=epoch(q["completed_at"]);v=s["lines"][k]
+            if abs(t-epoch(observed["reported_at"]))>2:raise ValueError("COMPLETION_BINDING")
+            if q["status"]=="CORROBORATED_STATUS_SHADOW" and observed["completion_basis"]!="JOB_COMPLETED_AT":raise ValueError("STATUS_BASIS")
+            receipt=q.get("importer_receipt_sha256")
+            if not isinstance(receipt,str) or len(receipt)!=64 or any(c not in "0123456789abcdef" for c in receipt):raise ValueError("IMPORTER_RECEIPT_BINDING")
             if t>at:raise ValueError("FUTURE_COMPLETION")
             # Existing archive already knows every completion at or before its cutoff;
             # do not count old run IDs/late backfill or the manual seed as new knowledge.

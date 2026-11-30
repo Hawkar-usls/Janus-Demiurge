@@ -30,6 +30,7 @@ def validate(x,filename):
     exact(x["coverage"],("pages","records","api_status"))
     c=x["coverage"]
     if type(c["pages"]) is not int or not 0<=c["pages"]<=40 or type(c["records"]) is not int or not 0<=c["records"]<=200 or c["api_status"] not in ("OK","PARTIAL","UNAVAILABLE"):raise ValueError("COVERAGE")
+    if c["api_status"]=="UNAVAILABLE" and (c["pages"] or c["records"]):raise ValueError("COVERAGE_CONTRADICTION")
     exact(x["authority"],("command","runtime","science"))
     if any(v is not False for v in x["authority"].values()) or x["production"] is not False:raise ValueError("AUTHORITY")
     exact(x["lines"],LINES)
