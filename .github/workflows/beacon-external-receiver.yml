@@ -5,6 +5,8 @@ on:
       - 'tools/beacon_external_receiver.py'
       - 'tools/beacon_atomic_cas.py'
       - 'tools/beacon_wake_gate.py'
+      - 'tools/beacon_causal_trace.py'
+      - 'tests/test_beacon_causal_trace.py'
       - 'tests/test_beacon_wake_gate.py'
       - 'tests/test_beacon_atomic_cas.py'
       - 'tools/beacon_sensory_feedback.py'
@@ -29,7 +31,10 @@ jobs:
       github.repository == 'Hawkar-usls/Janus-Demiurge' &&
       (github.event_name == 'pull_request' ||
        (vars.SENTINEL_PAUSED != 'true' && vars.ESSENCE_EVOLUTION_PAUSED != 'true' && vars.ESSENCE_PULSE_PAUSED != 'true' &&
-        (github.event_name == 'push' || github.event.workflow_run.conclusion == 'success')))
+        (github.event_name == 'push' ||
+         (github.event.workflow_run.conclusion == 'success' &&
+          (github.event.workflow_run.workflow_id != 419242542 ||
+           github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_run')))))
     outputs:
       has_new: ${{ steps.fresh.outputs.has_new }}
     runs-on: ubuntu-24.04
@@ -80,6 +85,7 @@ jobs:
           python -m unittest discover -v -s tests -p test_beacon_sensory_feedback.py
           python -m unittest discover -v -s tests -p test_beacon_atomic_cas.py
           python -m unittest discover -v -s tests -p test_beacon_wake_gate.py
+          python -m unittest discover -v -s tests -p test_beacon_causal_trace.py
       - name: Validate mailbox data offline
         run: |
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" -m tools.beacon_external_receiver --mailbox inbox/data/beacon-external-inbox --archive registry/data/witness_importer --state receiver-state/data/beacon-external-receiver/state.json --out "$RUNNER_TEMP/beacon-external"
@@ -92,6 +98,12 @@ jobs:
       - name: Suppress writes without new UUIDs
         id: fresh
         run: python -m tools.beacon_wake_gate new --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
+      - name: Record causal wake and candidate roots
+        env:
+          SENTINEL_PAUSED: ${{ vars.SENTINEL_PAUSED }}
+          ESSENCE_EVOLUTION_PAUSED: ${{ vars.ESSENCE_EVOLUTION_PAUSED }}
+          ESSENCE_PULSE_PAUSED: ${{ vars.ESSENCE_PULSE_PAUSED }}
+        run: python -m tools.beacon_causal_trace candidate --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -128,5 +140,19 @@ jobs:
         with:
           name: beacon-external-receiver
           path: ${{ runner.temp }}/beacon-external
+      - name: Recheck causal binding and job pause snapshot
+        env:
+          SENTINEL_PAUSED: ${{ vars.SENTINEL_PAUSED }}
+          ESSENCE_EVOLUTION_PAUSED: ${{ vars.ESSENCE_EVOLUTION_PAUSED }}
+          ESSENCE_PULSE_PAUSED: ${{ vars.ESSENCE_PULSE_PAUSED }}
+        run: python -m tools.beacon_causal_trace preflight --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
       - name: Compare exact parent and publish one non-force commit
         run: python -m tools.beacon_atomic_cas persist --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
+      - name: Confirm published commit and exact memory roots
+        run: python -m tools.beacon_causal_trace published --repo receiver-state --out "$RUNNER_TEMP/beacon-external"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beacon-causal-persist
+          path: ${{ runner.temp }}/beacon-external/causal-persist.json
+          if-no-files-found: error
+          retention-days: 60
