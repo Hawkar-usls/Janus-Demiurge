@@ -1,0 +1,3 @@
+DART: Dynamic Animation and Robotics Toolkit
+
+DART 6.20.4 is a patch release on the DART 6 maintenance line. Prevent memory corruption when very long rays update voxel-grid occupancy. #3947 Use urdfdom 6.0.1 in Linux dartpy wheels so they can load URDF 1.1 and 1.2 files that use supported geometry and safely report parser errors. #3948 Fix a GCC 15 build error with AVX enabled when compiling contact inverse dynamics. #3999 See the full changelog . The hosted performance comparison against 6.20.3 recorded no failures across 17 gated rows. The s2r/dart resting-scene row warned at 1,619 instructions per step, up from 1,613 (+0.37%), with matching simulation guards and zero allocations. The attached records identify the exact tagged commit.
