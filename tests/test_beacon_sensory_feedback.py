@@ -52,3 +52,62 @@ class Feedback(unittest.TestCase):
         rec["crosscheck"]={k:{"status":"UNKNOWN_NO_LABEL"} for k in LINES}
         s,r=advance(initial(base()),receiver({key:rec}),103010)
         self.assertEqual(r["new_distinct_completions_learned"],0);self.assertEqual(r["new_prospective_scores"],0)
+
+    def test_r28b_resealed_unknown_label_rejected(self):
+        key="00000000-0000-0000-0000-000000000031";rec=row(key,103000,102000,102800)
+        rec["observation"]["lines"][LINES[0]]={"status":"UNKNOWN"}
+        with self.assertRaisesRegex(ValueError,"LABEL_BINDING"):
+            advance(initial(base()),receiver({key:rec}),103010)
+
+    def test_r28b_completion_time_binding(self):
+        key="00000000-0000-0000-0000-000000000032";rec=row(key,103000,102000,102800)
+        rec["crosscheck"][LINES[0]]["completed_at"]=iso(102803)
+        with self.assertRaisesRegex(ValueError,"COMPLETION_BINDING"):
+            advance(initial(base()),receiver({key:rec}),103010)
+        rec["crosscheck"][LINES[0]]["completed_at"]=iso(102802)
+        _,report=advance(initial(base()),receiver({key:rec}),103010)
+        self.assertEqual(report["new_distinct_completions_learned"],1)
+
+    def test_r28b_updated_at_is_not_shadow_status_proof(self):
+        key="00000000-0000-0000-0000-000000000033";rec=row(key,103000,102000,102800)
+        rec["observation"]["lines"][LINES[0]]["completion_basis"]="UPDATED_AT"
+        rec["crosscheck"][LINES[0]]["status"]="CORROBORATED_STATUS_SHADOW"
+        with self.assertRaisesRegex(ValueError,"STATUS_BASIS"):
+            advance(initial(base()),receiver({key:rec}),103010)
+        rec["crosscheck"][LINES[0]]["status"]="CORROBORATED_COMPLETION_ONLY"
+        _,report=advance(initial(base()),receiver({key:rec}),103010)
+        self.assertEqual(report["new_distinct_completions_learned"],1)
+
+    def test_r28b_receipt_shape_and_unverified_no_learning(self):
+        key="00000000-0000-0000-0000-000000000034";rec=row(key,103000,102000,102800)
+        rec["crosscheck"][LINES[0]]["importer_receipt_sha256"]="not-a-hash"
+        with self.assertRaisesRegex(ValueError,"IMPORTER_RECEIPT_BINDING"):
+            advance(initial(base()),receiver({key:rec}),103010)
+        rec["crosscheck"][LINES[0]]={"status":"UNCORROBORATED_NO_LABEL"}
+        _,report=advance(initial(base()),receiver({key:rec}),103010)
+        self.assertEqual(report["new_distinct_completions_learned"],0)
+        self.assertEqual(report["new_prospective_scores"],0)
+
+    def test_r28b_seven_unknown_packets_preserve_learned_history(self):
+        key="00000000-0000-0000-0000-000000000040"
+        rows={key:row(key,103000,102000,102800)}
+        prior,_=advance(initial(base()),receiver(rows),103010)
+        for i in range(7):
+            k=f"00000000-0000-0000-0000-{41+i:012d}"
+            t=104000+i*3600;rec=row(k,t,t,102800)
+            rec["observation"]["coverage"]={"pages":0,"records":0,"api_status":"UNAVAILABLE"}
+            rec["observation"]["lines"]={j:{"status":"UNKNOWN"} for j in LINES}
+            rec["crosscheck"]={j:{"status":"UNKNOWN_NO_LABEL"} for j in LINES}
+            rows[k]=rec
+        after,report=advance(prior,receiver(rows),130000)
+        self.assertEqual(report["new_packets"],7)
+        self.assertEqual(report["new_distinct_completions_learned"],0)
+        self.assertEqual(report["new_prospective_scores"],0)
+        for line in LINES:
+            for field in ("last","ema","recent","updates","prospective"):
+                self.assertEqual(after["lines"][line][field],prior["lines"][line][field])
+        self.assertEqual(len(after["seen"]),8)
+        replay,r=advance(after,receiver(rows),130000)
+        self.assertEqual(replay,after)
+        self.assertEqual(r["new_packets"],0)
+        print("R28B_UNKNOWN_HISTORY_IMMUNITY_PASS",flush=True)

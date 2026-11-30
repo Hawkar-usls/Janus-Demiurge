@@ -53,3 +53,24 @@ class Receiver(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"AGE_LABEL"):validate(x,ID+".json")
         x["lines"][k]={"status":"OK"}
         with self.assertRaisesRegex(ValueError,"STATUS"):validate(x,ID+".json")
+
+    def test_r28b_unavailable_cannot_claim_records(self):
+        for pages,records in ((1,0),(0,1),(20,200)):
+            x=fixture();x["coverage"]={"pages":pages,"records":records,"api_status":"UNAVAILABLE"}
+            with self.subTest(pages=pages,records=records),self.assertRaisesRegex(ValueError,"COVERAGE_CONTRADICTION"):
+                validate(x,ID+".json")
+
+    def test_r28b_no_label_under_loss_or_partial_coverage(self):
+        from tools.beacon_external_receiver import crosscheck
+        for coverage in ({"pages":0,"records":0,"api_status":"UNAVAILABLE"},{"pages":2,"records":20,"api_status":"PARTIAL"}):
+            x=fixture();x["coverage"]=coverage
+            validate(x,ID+".json")
+            self.assertEqual(crosscheck(x,[]),{k:{"status":"UNKNOWN_NO_LABEL"} for k in LINES})
+            for status in ("SCHEDULE_OK","SCHEDULE_SILENCE","SCHEDULE_ACTIVE","SCHEDULE_LONG_RUNNING"):
+                z={"status":status}
+                if status in ("SCHEDULE_OK","SCHEDULE_SILENCE"):
+                    z.update(run_id=7,completion_basis="UPDATED_AT",reported_at="2026-11-26T08:00:00Z")
+                x["lines"][LINES[0]]=z
+                with self.subTest(coverage=coverage,status=status),self.assertRaisesRegex(ValueError,"INCOMPLETE_COVERAGE"):
+                    validate(x,ID+".json")
+            x["lines"][LINES[0]]={"status":"UNKNOWN"}
