@@ -1,0 +1,17 @@
+{
+  "id": "MEMORY_CORTEX_R1B_NEURAL_COMMUNICATION_RECOVERY",
+  "status": "FROZEN_VISIBLE_DIAGNOSTIC__BLIND_HOLD",
+  "parent_run": 46387338587,
+  "parent": {
+    "r1a": "67c14adb33e0a3ece65ed75e37fcce38aa3a32d5",
+    "model": "11e359e89d3946895b2e0d6817c54253f09dfed1",
+    "cli": "e6ef69fceb96b03492036e6b24e2951bfb834d9c",
+    "corpus": "c666d9ee02ca4db5cc9de4968fcf9d404eeb3280"
+  },
+  "models": "Same two immutable R1A checkpoints and G12; no training or promotion.",
+  "decoder": "Record per-step selected token, top3 probabilities, EOS/BOS, newlines, hashes of full output, first-line vs first-nonempty-line. For public receipts restrict raw sequence to token histogram/first token and top3; do not publish unreviewed text. Compare old A: suffix, native CLI JANUS: suffix, JSON continuation diagnostic; no claim CLI format was supervised in training. 32 greedy tokens, raw generation unchanged.",
+  "copy": "12 fixed development fixtures, four types (symbols/numbers/JSON scalar/relations), three per type. Context present vs absent vs counterfactual swapped value, identical question. Score exact first nonempty line and prefix only as diagnostics; no auto extraction or forced target. No training, no blind claims.",
+  "retrieval": "Same 5 visible R4 questions. Replay R1A B, use C aligned ranking trained on disjoint artificial lexical relevance examples (grid weights selected on visible dev only), native AURA choose_question diagnostic integrated into ranking; D strict AND of two longest terms then fallback to OR, bounded results. Match exact query field token near excerpt, never expected answer. Separate scorer compares historical fixture literal support only; no claim historical gold valid G12. Record SQLite progress callback 100 VM instruction ticks, elapsed/CPU, candidate rows and bytes, source reads; compare C vs D with equivalent alignment and ranking but different candidate pool. VM counts approximate, no actual billing.",
+  "gates": "Engineering checks: both source SHA pins, raw first-line replay consistency, source span exact, train/test fixture IDs separate, no checkpoint mutation. Report failure rather than retune after exam. Independent test #810 and SNAP hold unchanged.",
+  "authority_delta": 0
+}
