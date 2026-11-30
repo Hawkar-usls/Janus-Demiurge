@@ -1,0 +1,24 @@
+name: R4 RETINA real-media sampling fixture
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/retina_sampling.py'
+      - '.github/workflows/publication-r42-retina.yml'
+permissions:
+  contents: read
+jobs:
+  sampling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: ffmpeg -version
+      - run: python research/publication_r4/retina_sampling.py | tee retina-sampling.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r42-retina-sampling
+          path: retina-sampling.json
