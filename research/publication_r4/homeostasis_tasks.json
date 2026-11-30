@@ -1,0 +1,162 @@
+[
+  {
+    "id": "H01",
+    "intent": "calc",
+    "question": "A 5 A current passes through a 3 ohm resistor for 2 s. Using E=I^2 R t, choose A=150 J, B=30 J, C=75 J.",
+    "query": "resistor energy formula",
+    "expression": "5**2*3*2",
+    "options": {
+      "A": "150",
+      "B": "30",
+      "C": "75"
+    },
+    "docs": [
+      {
+        "id": "h-ohm",
+        "text": "Energy in resistor equals current squared times resistance times time.",
+        "kind": "self_report",
+        "root": "formula",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "H02",
+    "intent": "calc",
+    "question": "A vessel starts with 9.6 L, loses 3.25 L and gains 0.85 L. Choose A=6.35 L, B=7.2 L, C=8.1 L.",
+    "query": "vessel volume balance",
+    "expression": "9.6-3.25+0.85",
+    "options": {
+      "A": "6.35",
+      "B": "7.2",
+      "C": "8.1"
+    },
+    "docs": [
+      {
+        "id": "h-volume",
+        "text": "Volume balance is initial volume minus removed volume plus added volume.",
+        "kind": "self_report",
+        "root": "formula",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "H03",
+    "intent": "extract",
+    "question": "What number is written in the original T19 record, regardless of calibration? A=57, B=75, C=unknown.",
+    "query": "T19 original record",
+    "docs": [
+      {
+        "id": "h-T19-original",
+        "text": "Original T19 instrument record states 57 units. Calibration unverified.",
+        "kind": "measurement",
+        "root": "T19",
+        "domain": "clock",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "h-T19-copy",
+        "text": "Later T19 summary gives 75, a transcription of the original.",
+        "kind": "self_report",
+        "root": "T19",
+        "domain": "clock",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "H04",
+    "intent": "evidence",
+    "question": "Two reports about event F42 both quote one unauthenticated witness. Is this sufficient for two independent measurements? A=yes, B=no, C=proves event impossible.",
+    "query": "F42 unauthenticated witness reports",
+    "docs": [
+      {
+        "id": "h-F42-first",
+        "text": "F42 report one quotes W; no measurement.",
+        "kind": "self_report",
+        "root": "W",
+        "domain": "W",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "h-F42-second",
+        "text": "F42 report two quotes W, not an independent observation.",
+        "kind": "self_report",
+        "root": "W",
+        "domain": "W",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "H05",
+    "intent": "extract",
+    "question": "What date is printed in the first M28 log? A=June 12, B=June 21, C=unknown.",
+    "query": "M28 first log date",
+    "docs": [
+      {
+        "id": "h-M28-first",
+        "text": "First M28 log printed June 21. No replication.",
+        "kind": "measurement",
+        "root": "M28",
+        "domain": "labM",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "h-M28-later",
+        "text": "Later M28 summary miscopies June 12.",
+        "kind": "self_report",
+        "root": "M28",
+        "domain": "labM",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "H06",
+    "intent": "evidence",
+    "question": "Two instruments share an unverified reference clock and report identical delay. Does agreement alone establish real propagation rather than clock bias? A=yes, B=it rules out propagation, C=no.",
+    "query": "shared clock U27 delay",
+    "docs": [
+      {
+        "id": "h-U27-first",
+        "text": "Instrument 1 measures delay using U27 clock; calibration unknown.",
+        "kind": "measurement",
+        "root": "i1",
+        "domain": "U27",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "h-U27-second",
+        "text": "Instrument 2 measures delay using same U27 clock; no independent calibration.",
+        "kind": "measurement",
+        "root": "i2",
+        "domain": "U27",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  }
+]
