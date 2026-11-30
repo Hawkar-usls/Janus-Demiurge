@@ -1,0 +1,24 @@
+name: R4.8 protected growth fixtures
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/growth*.py'
+      - '.github/workflows/publication-r48.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/growth_decoder.py --selftest
+      - run: python research/publication_r4/growth_fixtures.py | tee r48-fixtures.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r48-growth-fixtures
+          path: r48-fixtures.json
