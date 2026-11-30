@@ -1,0 +1,23 @@
+name: R4.9 protected integration fixtures
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/integration_r49.py'
+      - '.github/workflows/publication-r49.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/integration_r49.py | tee r49-fixtures.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r49-fixtures
+          path: r49-fixtures.json
