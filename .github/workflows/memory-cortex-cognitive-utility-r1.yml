@@ -1,0 +1,63 @@
+name: JANUS Memory Cortex cognitive utility R1 engineering canary
+on:
+  push:
+    branches: [research/memory-cortex-cognitive-utility-r1-20261130]
+    paths:
+      - 'janus_model/memory_cognitive_utility_r1.py'
+      - 'janus_model/eval/MEMORY_COGNITIVE_UTILITY_VISIBLE_QUESTIONS.json'
+      - '.github/workflows/memory-cortex-cognitive-utility-r1.yml'
+permissions:
+  contents: read
+jobs:
+  real-native-canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: ${{ github.workspace }}/aura/tools:${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 59c53db0f4ae5e96438162ec373b86bb955eef88
+          path: _g12
+          sparse-checkout: data/memory-cortex
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 663066655c150301a150c715c428e2d912051438
+          path: aura
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify AURA and growth reader source pins
+        run: |
+          test "$(git -C aura hash-object tools/aura_semantic_predictive_core_v2.py)" = 9993659b1cab5878cc9da3769bd87e23068dc65f
+          test "$(git hash-object janus_model/memory_cortex_growth.py)" = d8ac31d00f4ae24a2cb97a0bfdf83a3be411bdaf
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Actual inference using question-only input
+        run: |
+          python -m janus_model.memory_cognitive_utility_r1 run \
+            --root _g12/data/memory-cortex --checkpoint janus_model/checkpoints/promoted.pt \
+            --questions janus_model/eval/MEMORY_COGNITIVE_UTILITY_VISIBLE_QUESTIONS.json \
+            --out "$RUNNER_TEMP/predictions.json"
+          sha256sum "$RUNNER_TEMP/predictions.json"
+      - name: Score visible canary only after predictions are saved
+        run: |
+          python -m janus_model.memory_cognitive_utility_r1 score \
+            --predictions "$RUNNER_TEMP/predictions.json" \
+            --fixture janus_model/eval/JANUS_MEMORY_512_R4_DEVELOPMENT_QA.json \
+            --out "$RUNNER_TEMP/cognitive-utility-canary.json"
+          test -z "$(git -C _g12 status --porcelain)"
+          test -z "$(git -C aura status --porcelain)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cognitive-utility-visible-receipt
+          path: ${{ runner.temp }}/cognitive-utility-canary.json
+          if-no-files-found: warn
+          retention-days: 30
