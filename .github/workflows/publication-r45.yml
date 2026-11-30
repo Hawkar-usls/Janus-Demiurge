@@ -1,0 +1,27 @@
+name: R4.5 grounded evidence and RETINA fixture
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/grounding.py'
+      - 'research/publication_r4/retina_epistemic.py'
+      - '.github/workflows/publication-r45.yml'
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/grounding.py --selftest
+      - run: python research/publication_r4/homeostasis.py --selftest
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: python research/publication_r4/retina_epistemic.py | tee retina-epistemic.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r45-retina-epistemic
+          path: retina-epistemic.json
