@@ -35,3 +35,20 @@ class Feedback(unittest.TestCase):
     def test_tamper(self):
         s=initial(base());s["production"]=True
         with self.assertRaises(ValueError):advance(s,receiver({}),100020)
+
+    def test_r28_early_observation_keeps_slot_and_dedup(self):
+        key="00000000-0000-0000-0000-000000000028"
+        x=receiver({key:row(key,103000,103183,102800)})
+        s,r=advance(initial(base()),x,103010)
+        self.assertEqual(r["new_distinct_completions_learned"],1)
+        self.assertEqual(r["candidate_hourly_streak"],1)
+        self.assertEqual(x["records"][key]["observation"]["scheduled_for"],iso(103183))
+        t,q=advance(s,x,103010)
+        self.assertEqual(s,t);self.assertEqual(q["new_distinct_completions_learned"],0)
+    def test_r28_early_unknown_never_learns(self):
+        key="00000000-0000-0000-0000-000000000029";rec=row(key,103000,103183,102800)
+        rec["observation"]["coverage"]={"pages":0,"records":0,"api_status":"UNAVAILABLE"}
+        rec["observation"]["lines"]={k:{"status":"UNKNOWN"} for k in LINES}
+        rec["crosscheck"]={k:{"status":"UNKNOWN_NO_LABEL"} for k in LINES}
+        s,r=advance(initial(base()),receiver({key:rec}),103010)
+        self.assertEqual(r["new_distinct_completions_learned"],0);self.assertEqual(r["new_prospective_scores"],0)

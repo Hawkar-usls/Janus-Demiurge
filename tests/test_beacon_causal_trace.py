@@ -64,3 +64,12 @@ class Causal(unittest.TestCase):
     def test_manifest_tamper(self):
         b=blob(empty());m=manifest(b,b);m["parent"]="e"*40
         with self.assertRaisesRegex(ValueError,"CAS_BINDING"):build(wake(),b,b,m,HEAD,CTX)
+
+    def test_manual_mesh_job_skip(self):
+        w=Path(".github/workflows/beacon-external-receiver.yml").read_text()
+        self.assertIn("github.event.workflow_run.workflow_id != 419242542",w)
+        self.assertIn("github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_run'",w)
+        p=event(MESH,"workflow_dispatch")
+        p["workflow_run"].update(run_attempt=1,head_sha="c"*40)
+        with self.assertRaisesRegex(ValueError,"UNTRUSTED_COMPLETION"):
+            identity("workflow_run",p,REPO,MAIN,{},CTX)

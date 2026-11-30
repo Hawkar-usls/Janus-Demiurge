@@ -5,6 +5,9 @@ from pathlib import Path
 from collections import Counter
 LINES=("beetle_producer","beetle_local_receiver","beetle_genesis_watchdog","genesis_home","genesis_receiver")
 STATUSES={"UNKNOWN","SCHEDULE_OK","SCHEDULE_SILENCE","SCHEDULE_ACTIVE","SCHEDULE_LONG_RUNNING"}
+# scheduled_for identifies the planned slot, not the actual start of execution.
+# Preserve the original slot; tolerate only bounded early observation.
+MAX_EARLY_OBSERVATION_SECONDS=300
 UUID=re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 def sha(v):return hashlib.sha256(json.dumps(v,sort_keys=True,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 def seal(v):return {**v,"sha256":sha(v)}
@@ -23,7 +26,7 @@ def validate(x,filename):
     if x["schema"]!="janus.beacon.external_observation.v1" or x["source"]!="EXTERNAL_SILENCE_WITNESS" or x["origin_class"]!="RELAY_NORMALIZED_TASK_RESULT":raise ValueError("ORIGIN")
     if not isinstance(x["run_id"],str) or not UUID.fullmatch(x["run_id"]) or filename!=x["run_id"]+".json":raise ValueError("IDENTITY")
     now=epoch(x["observed_at_utc"]);done=epoch(x["source_completed_at"]);scheduled=epoch(x["scheduled_for"])
-    if not scheduled<=now<=done or done-now>900:raise ValueError("TIME_ORDER")
+    if not scheduled-MAX_EARLY_OBSERVATION_SECONDS<=now<=done or done-now>900:raise ValueError("TIME_ORDER")
     exact(x["coverage"],("pages","records","api_status"))
     c=x["coverage"]
     if type(c["pages"]) is not int or not 0<=c["pages"]<=40 or type(c["records"]) is not int or not 0<=c["records"]<=200 or c["api_status"] not in ("OK","PARTIAL","UNAVAILABLE"):raise ValueError("COVERAGE")

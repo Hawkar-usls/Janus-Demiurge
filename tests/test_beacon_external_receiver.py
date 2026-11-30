@@ -24,3 +24,32 @@ class Receiver(unittest.TestCase):
     def test_untrusted_extra_field(self):
         x=fixture();x["command"]="something"
         with self.assertRaisesRegex(ValueError,"FIELDS"):validate(x,ID+".json")
+
+    def test_r28_early_slot_boundary(self):
+        x=fixture();x["scheduled_for"]="2026-11-26T16:47:35Z"
+        validate(x,ID+".json")
+        x["scheduled_for"]="2026-11-26T16:47:35.001Z"
+        with self.assertRaisesRegex(ValueError,"TIME_ORDER"):validate(x,ID+".json")
+    def test_r28_observation_after_completion(self):
+        x=fixture();x["source_completed_at"]="2026-11-26T16:42:34Z"
+        with self.assertRaisesRegex(ValueError,"TIME_ORDER"):validate(x,ID+".json")
+    def test_r28_result_latency_boundary(self):
+        x=fixture();x["source_completed_at"]="2026-11-26T16:57:35Z";validate(x,ID+".json")
+        x["source_completed_at"]="2026-11-26T16:57:35.001Z"
+        with self.assertRaisesRegex(ValueError,"TIME_ORDER"):validate(x,ID+".json")
+    def test_r28_actual_witness_shape(self):
+        # Public task output from 2026-11-30, no live write, no origin proof.
+        x=fixture();x["run_id"]="bbb7e600-4910-8331-86fa-5f7c9ceb63c5"
+        x["observed_at_utc"]="2026-11-30T19:36:06Z";x["scheduled_for"]="2026-11-30T19:39:09Z";x["source_completed_at"]="2026-11-30T19:36:27.236018Z"
+        data=[("beetle_producer","SCHEDULE_SILENCE",46401646512,"10:39:33"),("beetle_local_receiver","SCHEDULE_OK",46439555213,"14:30:32"),("beetle_genesis_watchdog","SCHEDULE_SILENCE",46404803728,"10:58:10"),("genesis_home","SCHEDULE_SILENCE",46411067839,"11:38:23"),("genesis_receiver","SCHEDULE_OK",46439360133,"14:28:46")]
+        for k,status,run_id,t in data:x["lines"][k]={"status":status,"run_id":run_id,"completion_basis":"UPDATED_AT","reported_at":"2026-11-30T"+t+"Z"}
+        validate(x,x["run_id"]+".json")
+        x["lines"]["genesis_receiver"]["status"]="SCHEDULE_SILENCE"
+        with self.assertRaisesRegex(ValueError,"AGE_LABEL"):validate(x,x["run_id"]+".json")
+    def test_r28_exact_status_and_six_hour_boundary(self):
+        x=fixture();k=LINES[0];x["lines"][k]={"status":"SCHEDULE_SILENCE","run_id":7,"completion_basis":"UPDATED_AT","reported_at":"2026-11-26T10:42:35Z"}
+        validate(x,ID+".json")
+        x["lines"][k]["status"]="SCHEDULE_OK"
+        with self.assertRaisesRegex(ValueError,"AGE_LABEL"):validate(x,ID+".json")
+        x["lines"][k]={"status":"OK"}
+        with self.assertRaisesRegex(ValueError,"STATUS"):validate(x,ID+".json")
