@@ -1,0 +1,407 @@
+{
+  "status": "DEVELOPMENT_ONLY_NOT_CONFIRMATORY",
+  "commit": "cc042fc271fe24b6e23ca1913d5d4e7aa234d586",
+  "original_yaksa_sha256": "ccf3f684f133f92c95b4b9a59492a02d6490c6294272f3539394281853b7875e",
+  "original_rows_export_sha256": "1b4a43c3c891548eea8741f6d96f4f176bd71a9b93a4f557efb05773a0e596af",
+  "export": "parsed JSON normalized; original hashes not export hashes",
+  "rows": 256,
+  "source": {
+    "admission": {
+      "calibration_fixture": true,
+      "decision": "HOLD_NATIVE_INTEGRATION",
+      "external_custody": false,
+      "memory_fixture": true,
+      "native_adapter": false,
+      "physical_calibration_independent": false,
+      "pointer_fixture": true,
+      "production_authority": false,
+      "utility_calibrated": false
+    },
+    "calibration": {
+      "controls": [
+        {
+          "case": "different_roots",
+          "decision": "AUTHENTICATED_FIXTURE_ONLY"
+        },
+        {
+          "case": "shared_root",
+          "decision": "HOLD_SHARED_ROOT"
+        },
+        {
+          "case": "duplicate",
+          "decision": "HOLD_SHARED_ROOT"
+        },
+        {
+          "case": "missing",
+          "decision": "HOLD_SHARED_ROOT"
+        },
+        {
+          "case": "tampered",
+          "decision": "HOLD_AUTH"
+        },
+        {
+          "case": "stale",
+          "decision": "HOLD_AUTH"
+        },
+        {
+          "case": "forged_root",
+          "decision": "HOLD_AUTH"
+        }
+      ],
+      "independent_reference_zero_compatible": 32,
+      "n": 32,
+      "passed": 7,
+      "scope": "test-only HMAC shared secrets public in source, not real signatures or independent external witnesses; synthetic reference assumed accurate, no physical truth or calibrated sensors",
+      "signed_false_calibration_false_positives": 32
+    },
+    "evidence": {
+      "nominal": {
+        "admissible": true,
+        "cost": 5,
+        "ids": [
+          "nominal_precise"
+        ],
+        "variances": [
+          "41/400",
+          "1/16"
+        ]
+      },
+      "robust": {
+        "admissible": true,
+        "cost": 7,
+        "ids": [
+          "robust_direct"
+        ],
+        "variances": [
+          "9/100",
+          "13/100"
+        ]
+      },
+      "scope": "known independent Gaussian errors with upper bounds on SD, worst-case information; not robust to hidden covariance or bias",
+      "subsets": [
+        {
+          "admissible": false,
+          "cost": 0,
+          "ids": [],
+          "variances": null
+        },
+        {
+          "admissible": false,
+          "cost": 1,
+          "ids": [
+            "redundant"
+          ],
+          "variances": null
+        },
+        {
+          "admissible": false,
+          "cost": 2,
+          "ids": [
+            "cheap_noisy"
+          ],
+          "variances": [
+            "26/25",
+            "1"
+          ]
+        },
+        {
+          "admissible": false,
+          "cost": 5,
+          "ids": [
+            "nominal_precise"
+          ],
+          "variances": [
+            "2/5",
+            "9/25"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 7,
+          "ids": [
+            "robust_direct"
+          ],
+          "variances": [
+            "9/100",
+            "13/100"
+          ]
+        },
+        {
+          "admissible": false,
+          "cost": 3,
+          "ids": [
+            "redundant",
+            "cheap_noisy"
+          ],
+          "variances": [
+            "126/125",
+            "1"
+          ]
+        },
+        {
+          "admissible": false,
+          "cost": 6,
+          "ids": [
+            "redundant",
+            "nominal_precise"
+          ],
+          "variances": [
+            "46/125",
+            "9/25"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 8,
+          "ids": [
+            "redundant",
+            "robust_direct"
+          ],
+          "variances": [
+            "9/100",
+            "49/500"
+          ]
+        },
+        {
+          "admissible": false,
+          "cost": 7,
+          "ids": [
+            "cheap_noisy",
+            "nominal_precise"
+          ],
+          "variances": [
+            "259/850",
+            "9/34"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 9,
+          "ids": [
+            "cheap_noisy",
+            "robust_direct"
+          ],
+          "variances": [
+            "234/2825",
+            "13/113"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 12,
+          "ids": [
+            "nominal_precise",
+            "robust_direct"
+          ],
+          "variances": [
+            "18/245",
+            "117/1225"
+          ]
+        },
+        {
+          "admissible": false,
+          "cost": 8,
+          "ids": [
+            "redundant",
+            "cheap_noisy",
+            "nominal_precise"
+          ],
+          "variances": [
+            "1159/4250",
+            "9/34"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 10,
+          "ids": [
+            "redundant",
+            "cheap_noisy",
+            "robust_direct"
+          ],
+          "variances": [
+            "126/1525",
+            "49/549"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 13,
+          "ids": [
+            "redundant",
+            "nominal_precise",
+            "robust_direct"
+          ],
+          "variances": [
+            "414/5725",
+            "441/5725"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 14,
+          "ids": [
+            "cheap_noisy",
+            "nominal_precise",
+            "robust_direct"
+          ],
+          "variances": [
+            "2331/33550",
+            "117/1342"
+          ]
+        },
+        {
+          "admissible": true,
+          "cost": 15,
+          "ids": [
+            "redundant",
+            "cheap_noisy",
+            "nominal_precise",
+            "robust_direct"
+          ],
+          "variances": [
+            "10431/154150",
+            "441/6166"
+          ]
+        }
+      ],
+      "variance_cap": "1/4"
+    },
+    "memory": {
+      "controls": [
+        {
+          "actual": true,
+          "case": "before",
+          "expected": true
+        },
+        {
+          "actual": {
+            "calibrated": true,
+            "constant_power": true,
+            "unit": "Wh"
+          },
+          "case": "inherits",
+          "expected": {
+            "calibrated": true,
+            "constant_power": true,
+            "unit": "Wh"
+          }
+        },
+        {
+          "actual": false,
+          "case": "parent_revoked",
+          "expected": false
+        },
+        {
+          "actual": false,
+          "case": "child_revoked_transitively",
+          "expected": false
+        },
+        {
+          "actual": false,
+          "case": "grandchild_revoked_transitively",
+          "expected": false
+        },
+        {
+          "actual": true,
+          "case": "unrelated_retained",
+          "expected": true
+        },
+        {
+          "actual": true,
+          "case": "replacement_new_lineage",
+          "expected": true
+        },
+        {
+          "actual": false,
+          "case": "old_not_resurrected",
+          "expected": false
+        },
+        {
+          "actual": false,
+          "case": "tamper",
+          "expected": false
+        },
+        {
+          "actual": true,
+          "case": "conflicting_scope",
+          "expected": true
+        }
+      ],
+      "passed": 10,
+      "scope": "in-memory DAG; revocation state local, no persistent transaction or external authority"
+    },
+    "pointer": {
+      "candidate_admitted": true,
+      "core_parameters": 41,
+      "core_sha256": "1e132ae130f1d00a4f6e873227934656963b39d892f5857a6abf1b0ed35a896a",
+      "core_unchanged": true,
+      "old_skill_after": 255,
+      "old_skill_before": 255,
+      "pointer_parameters": 21,
+      "pointer_sha256": "d210b1432691beb28084e554e1f328a3e12d8ac1a3ceb4eebcc8708800177f5b",
+      "scope": "trained softmax pointer on fixed lexical features, not transformer attention or native JANUS; test seeds distinct but known marker vocabulary, OOD unknown markers; old core evaluated separately, no integrated routing claim",
+      "summary": {
+        "ood": {
+          "admitted_correct": 0,
+          "baseline_correct": 9,
+          "false_admissions": 0,
+          "gain": 0,
+          "harm": 9,
+          "holds": 64,
+          "learned_correct": 0,
+          "n": 64,
+          "neutral": 55
+        },
+        "ordered": {
+          "admitted_correct": 64,
+          "baseline_correct": 64,
+          "false_admissions": 0,
+          "gain": 0,
+          "harm": 0,
+          "holds": 0,
+          "learned_correct": 64,
+          "n": 64,
+          "neutral": 64
+        },
+        "shuffled": {
+          "admitted_correct": 128,
+          "baseline_correct": 17,
+          "false_admissions": 0,
+          "gain": 111,
+          "harm": 0,
+          "holds": 0,
+          "learned_correct": 128,
+          "n": 128,
+          "neutral": 17
+        }
+      },
+      "train_n": 256,
+      "updates": 9216,
+      "validation_correct": 128,
+      "validation_n": 128
+    },
+    "status": "R49_SHADOW_FIXTURES_ONLY"
+  },
+  "utility": {
+    "ordered": {
+      "n": 64,
+      "gain": 0,
+      "harm": 0,
+      "neutral": 64
+    },
+    "shuffled": {
+      "n": 128,
+      "gain": 111,
+      "harm": 0,
+      "neutral": 17
+    },
+    "ood": {
+      "n": 64,
+      "gain": 0,
+      "harm": 9,
+      "neutral": 55
+    }
+  },
+  "main_exam_outputs": 0
+}
