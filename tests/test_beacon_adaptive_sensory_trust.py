@@ -66,3 +66,11 @@ class AdaptiveTrust(unittest.TestCase):
         self.assertEqual(q,evaluate(b,"a"*40));self.assertEqual(b,before)
         self.assertFalse(q["learning_authorized"]);self.assertFalse(q["authority"])
         print("R28E_DISTINCT_RECOVERY_IMMUNITY_PASS",flush=True)
+
+    def test_backfill_after_loss_not_recovery(self):
+        r=baseline()
+        r[key(4)]=good(4,106000,4,104900)
+        q=profile(r,L)
+        self.assertEqual(q["state"],"DEGRADED")
+        self.assertEqual(q["recovery_run_ids"],[])
+        self.assertEqual(q["nonadvancing_completions"],1)

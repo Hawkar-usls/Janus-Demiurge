@@ -13,7 +13,7 @@ RECOVERY_COUNT=3
 def profile(records,line):
     rows=sorted(((k,r) for k,r in records.items() if k!=SEED),
                 key=lambda kv:(epoch(kv[1]["observation"]["observed_at_utc"]),kv[0]))
-    seen={}; high=None; loss=0; recovery=[]; state="INSUFFICIENT_EVIDENCE"
+    seen={}; high=None; loss=0; loss_boundary=None; recovery=[]; state="INSUFFICIENT_EVIDENCE"
     conflicts=[]; duplicates=0; stale=0; episodes=0; recovered=0; informative=0
     for key,r in rows:
         x=r["observation"]; obs=x["lines"][line]; q=r["crosscheck"][line]
@@ -21,7 +21,7 @@ def profile(records,line):
             loss+=1
             if loss>=LOSS_COUNT and state!="CONFLICT_HOLD":
                 if state not in ("DEGRADED","RECOVERING"):episodes+=1
-                state="DEGRADED";recovery=[]
+                state="DEGRADED";recovery=[];loss_boundary=epoch(x["observed_at_utc"])
             continue
         informative+=1;loss=0
         if q["status"] not in CORROBORATED:continue
@@ -38,6 +38,8 @@ def profile(records,line):
         high=completed
         if state=="CONFLICT_HOLD":continue
         if state in ("DEGRADED","RECOVERING"):
+            if loss_boundary is not None and completed<=loss_boundary:
+                stale+=1;continue
             recovery.append(run)
             state="RECOVERING"
             if len(recovery)>=RECOVERY_COUNT:
@@ -49,7 +51,7 @@ def profile(records,line):
             "nonadvancing_completions":stale,"consecutive_delivered_unknown":loss,
             "degradation_episodes":episodes,"recovery_candidate_episodes":recovered,
             "recovery_run_ids":recovery,"conflicts":conflicts,"completion_highwater_epoch":high,
-            "source_independence":None,"organ_health_probability":None}
+            "loss_boundary_epoch":loss_boundary,"source_independence":None,"organ_health_probability":None}
 
 def evaluate(files,head):
     diagnostic=diagnose(files,head)
