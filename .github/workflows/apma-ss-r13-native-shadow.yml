@@ -1,0 +1,108 @@
+name: APMA-SS R1.3 native shadow diagnostic
+on:
+  pull_request:
+    types: [opened]
+    paths:
+      - '.github/workflows/apma-ss-r13-native-shadow.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/apma-ss-r13-native-shadow-20261201' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: fc4293c972c231e9b06dd286a74c840b69131baa
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Pinned checkpoint shadow-only diagnostic
+        run: |
+          python - <<'PY'
+          import copy, hashlib, json, random
+          from pathlib import Path
+          import torch
+          from janus_model.model import ByteTokenizer
+          from janus_model.train_registry import load_checkpoint, tokens, eval_loss
+          from janus_model.eval_contract import DEFAULT_ANCHOR, sha256_file
+          torch.set_num_threads(1)
+          torch.use_deterministic_algorithms(True)
+          parent=Path('janus_model/checkpoints/promoted.pt')
+          expected='06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662'
+          assert sha256_file(parent)==expected
+          def digest(obj):
+              h=hashlib.sha256()
+              def walk(x):
+                  if isinstance(x,torch.Tensor):
+                      h.update(str((x.dtype,tuple(x.shape))).encode());h.update(x.detach().cpu().contiguous().numpy().tobytes())
+                  elif isinstance(x,dict):
+                      h.update(b'D')
+                      for k in sorted(x,key=str): walk(k);walk(x[k])
+                  elif isinstance(x,(list,tuple)):
+                      h.update(b'L')
+                      for v in x:walk(v)
+                  else:h.update(repr(x).encode()+b'\\0')
+              walk(obj)
+              return h.hexdigest()
+          def pack(kind,ids):
+              seq=[ByteTokenizer.encode(f'{kind}:{i:02d}\\nanswer:{i:02d}\\n',bos=True,eos=True) for i in ids]
+              a=torch.tensor(seq,dtype=torch.long)
+              return a[:,:-1],a[:,1:]
+          # Synthetic training, development, and exam identities disjoint. No Cortex or anchor training.
+          train={k:pack(k,range(0,40)) for k in ('copy','echo')}
+          dev={k:pack(k,range(40,60)) for k in train}
+          exam={k:pack(k,range(60,80)) for k in train}
+          anchor=tokens(DEFAULT_ANCHOR)
+          rows=[]
+          for seed in (130301,130302):
+              model,_=load_checkpoint(parent,expected_sha256=expected);model.eval()
+              torch.manual_seed(seed);random.seed(seed);rng=torch.Generator().manual_seed(seed+1)
+              opt=torch.optim.AdamW(model.parameters(),lr=0.0003,weight_decay=0.0)
+              def save():return copy.deepcopy((model.state_dict(),opt.state_dict(),rng.get_state(),torch.get_rng_state(),random.getstate()))
+              def restore(s):
+                  model.load_state_dict(s[0]);opt.load_state_dict(copy.deepcopy(s[1]));rng.set_state(s[2]);torch.set_rng_state(s[3]);random.setstate(s[4]);opt.zero_grad(set_to_none=True)
+                  assert digest(save())==digest(s)
+              def batch(k,n):
+                  x,y=train[k];i=torch.randint(len(x),(n,),generator=rng);return x[i],y[i]
+              def loss(x,y):return model(x,y)[1]
+              @torch.no_grad()
+              def score(data):
+                  return {k:float(loss(*v)) for k,v in data.items()}
+              def step(frac,project,reset):
+                  ps=list(model.parameters());x,y=batch('copy',round(8*frac));u,v=batch('echo',8-len(x))
+                  g=torch.autograd.grad(loss(x,y),ps);flat=torch.cat([z.flatten() for z in g]);before=[p.detach().clone() for p in ps]
+                  opt.zero_grad(set_to_none=True);loss(torch.cat([x,u]),torch.cat([y,v])).backward();opt.step()
+                  with torch.no_grad():
+                      d=torch.cat([(p-b).flatten() for p,b in zip(ps,before)]);dot=float(flat@d);den=float(flat@flat)
+                      hit=project and dot>0 and den>1e-12
+                      if hit:
+                          for p,z in zip(ps,g):p.sub_(z,alpha=dot/den)
+                          if reset:
+                              for p in ps:opt.state[p]['exp_avg'].zero_()
+                  return int(hit)
+              base=save();base_dev=score(dev);base_exam=score(exam);base_anchor=eval_loss(model,anchor,4,2,seed+77)
+              step(.75,True,False);restore(base);step(.75,True,False);h=digest(save());restore(base);step(.75,True,False);assert digest(save())==h;restore(base)
+              for arm in ('fixed_project','smooth_raw','smooth_project','fixed_reset','smooth_reset'):
+                  restore(base);frac=.75;hits=0;history=[];prev=base_dev
+                  for c in range(4):
+                      for _ in range(6):hits+=step(frac,arm!='smooth_raw',arm.endswith('reset'))
+                      s=score(dev);moment=prev['echo']-s['echo'];history.append(dict(loss=s,replay=frac,momentum=moment))
+                      if arm.startswith('smooth'):
+                          risk=max(0,(s['copy']-base_dev['copy'])/.12)
+                          target=min(.875,max(.625,.75+.125*min(risk,1)-(.125 if risk<.5 and moment<.05 else 0)))
+                          frac=min(.875,max(.625,frac+min(.0625,max(-.0625,target-frac))))
+                      prev=s
+                  rows.append(dict(seed=seed,arm=arm,steps=24,hits=hits,history=history,base_exam=base_exam,exam=score(exam),base_anchor=base_anchor,anchor=eval_loss(model,anchor,4,2,seed+77),candidate_digest=digest(save())))
+                  restore(base)
+          assert sha256_file(parent)==expected
+          Path('apma-ss-r13-native-metrics.json').write_text(json.dumps(dict(schema='janus.apma_ss.r13.native_smoke',parent_sha256=expected,rows=rows,rollback_exact=True,production_changed=False,promotion=False,external_exam=False,claim_ceiling='native checkpoint engineering diagnostic only; synthetic copy/echo CE, not exact skill acquisition or R123 admission'),indent=2,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apma-ss-r13-native-metrics-only
+          path: apma-ss-r13-native-metrics.json
+          if-no-files-found: error
