@@ -1,0 +1,372 @@
+{
+  "schema": "janus.publication.r43.selective.receipt.v1",
+  "status": "DEVELOPMENT_ONLY_NOT_CONFIRMATORY",
+  "runner_commit": "f8a446b3502c8aa36f8368f407dea4c995709b76",
+  "model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+  "original_windows_sha256": "58df1ef43182a2f1e70405c8e97b0722ecba31f543f8cd7dbd97a51134dd6812",
+  "export": "original JSON lines, LF normalized; local original hash not claimed as export hash",
+  "task_hash": "d47e878343dc4b7f09c3ba87147e884e2b56beaeae3705e9a239102958678bef",
+  "corpus_commit": "2978cda734924b8c09c7824d6de875276efeee4a",
+  "rows": 24,
+  "arms": {
+    "C": {
+      "n": 6,
+      "correct": 4,
+      "failed": 0,
+      "tokens": 4329,
+      "generated_tokens": 398,
+      "model_calls": 12,
+      "wall_seconds": 32.384293,
+      "brier": 0.27666666666666667,
+      "answers": {
+        "SEL01": "B",
+        "SEL02": "B",
+        "SEL03": "A",
+        "SEL04": "B",
+        "SEL05": "A",
+        "SEL06": "A"
+      },
+      "confidence_ceiling": 3,
+      "advice_visible": 0,
+      "compact_verified": 0,
+      "symbolic_consistency": []
+    },
+    "S": {
+      "n": 6,
+      "correct": 3,
+      "failed": 0,
+      "tokens": 2728,
+      "generated_tokens": 102,
+      "model_calls": 6,
+      "wall_seconds": 12.818574,
+      "brier": 0.5,
+      "answers": {
+        "SEL01": "B",
+        "SEL02": "B",
+        "SEL03": "A",
+        "SEL04": "B",
+        "SEL05": "A",
+        "SEL06": "B"
+      },
+      "confidence_ceiling": 6,
+      "advice_visible": 6,
+      "compact_verified": 6,
+      "symbolic_consistency": []
+    },
+    "R-N": {
+      "n": 6,
+      "correct": 0,
+      "failed": 0,
+      "tokens": 2084,
+      "generated_tokens": 125,
+      "model_calls": 6,
+      "wall_seconds": 10.329635,
+      "brier": 0.7607407407407408,
+      "answers": {
+        "SEL01": "C",
+        "SEL02": "B",
+        "SEL03": "C",
+        "SEL04": "C",
+        "SEL05": "B",
+        "SEL06": "B"
+      },
+      "confidence_ceiling": 2,
+      "advice_visible": 2,
+      "compact_verified": 6,
+      "symbolic_consistency": []
+    },
+    "R": {
+      "n": 6,
+      "correct": 1,
+      "failed": 0,
+      "tokens": 2108,
+      "generated_tokens": 108,
+      "model_calls": 6,
+      "wall_seconds": 20.047562999999997,
+      "brier": 0.6766666666666667,
+      "answers": {
+        "SEL01": "B",
+        "SEL02": "B",
+        "SEL03": "C",
+        "SEL04": "C",
+        "SEL05": "A",
+        "SEL06": "B"
+      },
+      "confidence_ceiling": 4,
+      "advice_visible": 2,
+      "compact_verified": 6,
+      "symbolic_consistency": [
+        {
+          "task": "SEL01",
+          "exact": "180",
+          "answer": "B",
+          "consistent": true
+        },
+        {
+          "task": "SEL02",
+          "exact": "27/4",
+          "answer": "B",
+          "consistent": false
+        }
+      ]
+    }
+  },
+  "confidence_at_one": 15,
+  "compaction_verified": 18,
+  "main_exam_outputs": 0,
+  "retina_ci": {
+    "run": 46519135936,
+    "job": 142202804843,
+    "source": {
+      "claim_boundary": "event-frame retention only, not detection/classification; both arms decode and scan all 60 frames; artificial authored clips",
+      "policy": "6 uniform anchors + largest positive adjacent luminance jumps >=12 + uniform fill",
+      "reports": [
+        {
+          "adaptive_hits": 3,
+          "adaptive_indices": [
+            0,
+            3,
+            5,
+            10,
+            15,
+            17,
+            20,
+            25,
+            30,
+            40,
+            43,
+            50
+          ],
+          "adaptive_nuisance": 0,
+          "family": "bright_sparse",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "nuisance_events": 0,
+          "scan_seconds": 0.104313,
+          "selected_budget": 12,
+          "source_sha256": "7957f383116afe94d6b8237ac73e62cbe8dbcaff6b4de66d196e7944811cc9db",
+          "trigger_indices": [
+            3,
+            17,
+            43
+          ],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "adaptive_nuisance": 0,
+          "family": "weak_sparse",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "nuisance_events": 0,
+          "scan_seconds": 0.105308,
+          "selected_budget": 12,
+          "source_sha256": "fd468a174ad1284d525abb413c81570e2658e960dc4067f2fc2932fae4b815f7",
+          "trigger_indices": [],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            2,
+            6,
+            10,
+            18,
+            20,
+            24,
+            28,
+            30,
+            36,
+            40,
+            50
+          ],
+          "adaptive_nuisance": 8,
+          "family": "nuisance",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "nuisance_events": 10,
+          "scan_seconds": 0.102653,
+          "selected_budget": 12,
+          "source_sha256": "92334b7a3c0d3c6c722466b86b912b02150c49aad9ed11778e456e7e2b4939c7",
+          "trigger_indices": [
+            2,
+            6,
+            18,
+            24,
+            28,
+            36
+          ],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 2
+        },
+        {
+          "adaptive_hits": 3,
+          "adaptive_indices": [
+            0,
+            4,
+            5,
+            10,
+            15,
+            20,
+            25,
+            27,
+            30,
+            40,
+            49,
+            50
+          ],
+          "adaptive_nuisance": 0,
+          "family": "sustained",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "nuisance_events": 0,
+          "scan_seconds": 0.098628,
+          "selected_budget": 12,
+          "source_sha256": "3a3dbcd7d0f2c5c00d24ea82e089ce2308ce780ef41f20ffc40b524d3a7e74d8",
+          "trigger_indices": [
+            4,
+            27,
+            49
+          ],
+          "true_events": 3,
+          "uniform_hits": 3,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            5,
+            10,
+            11,
+            15,
+            20,
+            25,
+            30,
+            39,
+            40,
+            50,
+            51
+          ],
+          "adaptive_nuisance": 4,
+          "family": "negative",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "nuisance_events": 4,
+          "scan_seconds": 0.096902,
+          "selected_budget": 12,
+          "source_sha256": "13f0821ded9fd5bbdb953c8d7667f15b409e30d74aefe37c08127d38fb504143",
+          "trigger_indices": [
+            11,
+            25,
+            39,
+            51
+          ],
+          "true_events": 0,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 1
+        }
+      ],
+      "status": "RETINA_OFFLINE_SELECTION_FIXTURE_ONLY",
+      "vision_llm_calls": 0
+    }
+  },
+  "limitations": [
+    "Six public authored tasks; no independent custody or statistical generalization",
+    "Intent and expression supplied to all arms; no automatic routing classifier",
+    "Synthetic memory envelope, not live HRain; shadow TOPA and Watcher still execute on non-evidence cases",
+    "Exact calculator is auxiliary control, not AUTODIDACT training; no native TACHYON routing",
+    "Raw confidence not calibrated; no independent correctness verifier beyond arithmetic consistency",
+    "RETINA offline frame retention on authored clips, all frames decoded; no visual LLM calls"
+  ]
+}
