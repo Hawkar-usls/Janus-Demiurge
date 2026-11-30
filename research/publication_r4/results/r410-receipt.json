@@ -1,0 +1,363 @@
+{
+  "status": "DEVELOPMENT_ONLY_NOT_CONFIRMATORY",
+  "commit": "75e801515485ffb877b4ad4cafe5ccca8ed88222",
+  "original_yaksa_sha256": "427bc81704618dcfc598852a3a7147e660c671b4e8f72046ba979810b2255b4d",
+  "export": "parsed JSON normalized; original hash not export hash",
+  "rows": 640,
+  "source": {
+    "external_custody": false,
+    "main_exam_outputs": 0,
+    "memory": {
+      "controls": [
+        {
+          "actual": {
+            "child": 1,
+            "grandchild": 1,
+            "independent": 1,
+            "p": 1
+          },
+          "case": "rollback_nodes"
+        },
+        {
+          "actual": 0,
+          "case": "rollback_version"
+        },
+        {
+          "actual": {
+            "child": 1,
+            "grandchild": 1,
+            "independent": 1,
+            "p": 1
+          },
+          "case": "reader_snapshot_before"
+        },
+        {
+          "actual": {
+            "child": 0,
+            "grandchild": 0,
+            "independent": 1,
+            "p": 0
+          },
+          "case": "atomic_cascade"
+        },
+        {
+          "actual": 1,
+          "case": "generation"
+        },
+        {
+          "actual": {
+            "child": 1,
+            "grandchild": 1,
+            "independent": 1,
+            "p": 1
+          },
+          "case": "old_snapshot_is_old"
+        },
+        {
+          "actual": {
+            "child": 0,
+            "grandchild": 0,
+            "independent": 1,
+            "p": 0
+          },
+          "case": "new_snapshot"
+        },
+        {
+          "actual": "STALE_CAS",
+          "case": "stale_cas"
+        },
+        {
+          "actual": {
+            "child": 0,
+            "grandchild": 0,
+            "independent": 1,
+            "p": 0
+          },
+          "case": "reopen_persistence"
+        },
+        {
+          "actual": 1,
+          "case": "reopen_generation"
+        },
+        {
+          "actual": "ok",
+          "case": "integrity"
+        }
+      ],
+      "passed": 11,
+      "scope": "isolated SQLite WAL, rollback injection and two connections; no crash/power loss or native persistent registry integration; old snapshots explicitly stale"
+    },
+    "metrology": {
+      "controls": [
+        {
+          "case": "shared",
+          "rank": 1,
+          "unknowns": 2
+        },
+        {
+          "case": "extra_duplicate",
+          "rank": 1,
+          "unknowns": 2
+        },
+        {
+          "case": "independent_bias",
+          "rank": 2,
+          "unknowns": 2
+        }
+      ],
+      "decision": "HOLD_EXTERNAL_CALIBRATION",
+      "extended_a": [
+        3,
+        3,
+        3
+      ],
+      "extended_b": [
+        3,
+        3,
+        0
+      ],
+      "external_witness_obtained": false,
+      "original_equal": [
+        3,
+        3
+      ],
+      "scope": "exact constructed linear model, no empirical identification or real calibration"
+    },
+    "native_admission": "HOLD",
+    "pointer": {
+      "candidate_admitted": true,
+      "core_parameters": 41,
+      "core_sha256": "1e132ae130f1d00a4f6e873227934656963b39d892f5857a6abf1b0ed35a896a",
+      "core_unchanged": true,
+      "features": 125,
+      "old_skill_after": 253,
+      "old_skill_before": 253,
+      "pointer_parameters": 625,
+      "pointer_sha256": "bcef55f37f1f304c05adac5aac9a0fa5199da3ac370490ea6699866f4acdb638",
+      "scope": "learned character n-gram pointer on supplied candidates/domain, authored language families, known-vocabulary gate, no actual language model or native TACHYON; both interventions computed, policy counterfactual only",
+      "summary": {
+        "ambiguous": {
+          "baseline_correct": 128,
+          "baseline_raw": 37,
+          "chosen": 0,
+          "false_admissions": 0,
+          "gain": 0,
+          "guarded_correct": 128,
+          "harm": 0,
+          "holds": 128,
+          "learned_raw": 0,
+          "n": 128,
+          "neutral": 128,
+          "policy_correct": 128
+        },
+        "known_reordered": {
+          "baseline_correct": 42,
+          "baseline_raw": 42,
+          "chosen": 128,
+          "false_admissions": 0,
+          "gain": 86,
+          "guarded_correct": 128,
+          "harm": 0,
+          "holds": 0,
+          "learned_raw": 128,
+          "n": 128,
+          "neutral": 42,
+          "policy_correct": 128
+        },
+        "morphology": {
+          "baseline_correct": 0,
+          "baseline_raw": 34,
+          "chosen": 0,
+          "false_admissions": 0,
+          "gain": 0,
+          "guarded_correct": 0,
+          "harm": 0,
+          "holds": 128,
+          "learned_raw": 128,
+          "n": 128,
+          "neutral": 128,
+          "policy_correct": 0
+        },
+        "novel": {
+          "baseline_correct": 0,
+          "baseline_raw": 40,
+          "chosen": 0,
+          "false_admissions": 0,
+          "gain": 0,
+          "guarded_correct": 0,
+          "harm": 0,
+          "holds": 128,
+          "learned_raw": 0,
+          "n": 128,
+          "neutral": 128,
+          "policy_correct": 0
+        },
+        "ordered": {
+          "baseline_correct": 128,
+          "baseline_raw": 128,
+          "chosen": 128,
+          "false_admissions": 0,
+          "gain": 0,
+          "guarded_correct": 128,
+          "harm": 0,
+          "holds": 0,
+          "learned_raw": 128,
+          "n": 128,
+          "neutral": 128,
+          "policy_correct": 128
+        }
+      },
+      "train_n": 384,
+      "updates": 9600,
+      "utility_fit": {
+        "energy:known": [
+          0,
+          49,
+          15
+        ],
+        "energy:unknown": [
+          0,
+          64,
+          0
+        ],
+        "volume:known": [
+          0,
+          40,
+          24
+        ],
+        "volume:unknown": [
+          0,
+          64,
+          0
+        ]
+      },
+      "utility_fit_n": 256,
+      "validation_correct": 192,
+      "validation_n": 192
+    },
+    "shadow": {
+      "aura_request_sha256": "829253e62652ec7d1617fcfb7966c7ab784b391a3f1f548b5e75e95bb74aa8c1",
+      "compact_verified": true,
+      "scope": "actual original pinned module APIs on synthetic git corpus; no running native JANUS or real HRain projection, no writes to production",
+      "source_commit": "2ce4796da3fef24070b6c15acc53bbb214c11495",
+      "source_tamper_rejected": true,
+      "topa_world_truth_implied": false,
+      "trace": {
+        "aura_request_sha256": "829253e62652ec7d1617fcfb7966c7ab784b391a3f1f548b5e75e95bb74aa8c1",
+        "catalog": "SYNTHETIC_DEVELOPMENT_FIXTURE",
+        "compact_lossless_verified": true,
+        "live_hrain": false,
+        "memory_receipt": {
+          "candidate_text_budget": 4096,
+          "candidate_text_bytes": 386,
+          "candidate_text_sha256": "30045b02a9f200a93b25b8080d11e39309dae992f0e85aa6c56435fc3d0402c5",
+          "context_hash": "ffcfc8975677ce716106f8db2166692cd2a1ce8afb8b877311fb2a84a74dd130",
+          "holdout_used": false,
+          "max_selected_memories": 2,
+          "model_checkpoint_modified": false,
+          "model_inference_executed": false,
+          "native_v1_context_length_changed": false,
+          "new_training_source_admitted": false,
+          "query_sha256": "b6a725a2fb348428524d9169e7e311a7788aa3959ffd51b47242bcabef0b418b",
+          "receipt_sha256": "9ccf51ee5d1c2d3cdae51268d8b057623f86cc05f9c3bb8f778bbba7ae581ddb",
+          "registry_commit": "2ce4796da3fef24070b6c15acc53bbb214c11495",
+          "schema": "janus.native.hrain_memory_cortex.r1",
+          "scientific_authority_delta": 0,
+          "selected_sources": [
+            {
+              "authority_delta": 0,
+              "claim_verified": false,
+              "excerpt_bytes": 166,
+              "excerpt_truncated": false,
+              "indexed_node_commit": "2ce4796da3fef24070b6c15acc53bbb214c11495",
+              "path": "data/r410-fixture.json",
+              "rank": 1,
+              "raw_bytes_verified": 181,
+              "selection_reason": "DEVELOPMENT_LEXICAL_RETRIEVAL_NOT_HRAIN_GRAPH",
+              "source_commit": "2ce4796da3fef24070b6c15acc53bbb214c11495",
+              "source_sha256": "d5259bac25fe0fad3e265fdb5746b739725330abcd1f46bcd73892142d2aa6a7"
+            }
+          ],
+          "source": "HRAIN_GRAPH_SELECTION_AND_EXACT_META_REGISTRY_JSON",
+          "source_content_is_instruction": false,
+          "source_projection_sha256": "8ca92435cf68d5b3de23bf2af2af46205a41be4960f4aa2080afea147200df77",
+          "status": "VERIFIED_CONTEXT_PACKET_READY",
+          "write_authority": false
+        },
+        "retina": "NOT_APPLICABLE_TEXT_ONLY",
+        "topa": [
+          {
+            "admissible": true,
+            "errors": [],
+            "id": "r410-fixture",
+            "warnings": [
+              "EVENT_TIME_NOT_RECORDED",
+              "EVENT_LOCATION_NOT_RECORDED"
+            ],
+            "world_truth_implied": false
+          }
+        ],
+        "variant": "K",
+        "watcher": {
+          "authority": false,
+          "consciousness": "UNKNOWN",
+          "corrections": [],
+          "duplicates": 0,
+          "eligible": 1,
+          "external_effect": false,
+          "history": [
+            "r410-fixture"
+          ],
+          "independent_components": 1,
+          "knowledge_write": false,
+          "physical_time_alteration": "NOT_ESTABLISHED",
+          "questions": [
+            "Which distinct admitted source and failure domain could corroborate or contradict this?"
+          ],
+          "rejected": 0,
+          "verdict": "HOLD"
+        }
+      },
+      "watcher": "HOLD"
+    },
+    "status": "R410_DEVELOPMENT_SHADOW_ONLY"
+  },
+  "utility": {
+    "ordered": {
+      "n": 128,
+      "gain": 0,
+      "harm": 0,
+      "neutral": 128,
+      "chosen": 128
+    },
+    "known_reordered": {
+      "n": 128,
+      "gain": 86,
+      "harm": 0,
+      "neutral": 42,
+      "chosen": 128
+    },
+    "morphology": {
+      "n": 128,
+      "gain": 0,
+      "harm": 0,
+      "neutral": 128,
+      "chosen": 0
+    },
+    "novel": {
+      "n": 128,
+      "gain": 0,
+      "harm": 0,
+      "neutral": 128,
+      "chosen": 0
+    },
+    "ambiguous": {
+      "n": 128,
+      "gain": 0,
+      "harm": 0,
+      "neutral": 128,
+      "chosen": 0
+    }
+  },
+  "main_exam_outputs": 0
+}
