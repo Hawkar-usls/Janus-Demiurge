@@ -64,7 +64,7 @@ def transition(old,e):
     require(type(p["sequence"]) is int and p["sequence"]==old["sequence"]+1 and p["parent"]==old["head"] and p["policy_sha256"]==sha(canonical(old["policy"])),"CHAIN")
     at=timestamp(p["at"]);require(at>=old["at"],"TIME_ROLLBACK")
     quorum(old["policy"]["governors"],EVENT,p,e["old_signatures"],at)
-    s=copy.deepcopy(old);b=p["body"];kind=p["kind"];h=sha(canonical(e))
+    s=copy.deepcopy(old);b=p["body"];kind=p["kind"];h=sha(EVENT+canonical(p))
     if kind=="ROTATE":
         exact(b,"policy")
         new=b["policy"];keys=policy(new)

@@ -94,3 +94,9 @@ class DistributedTrust(unittest.TestCase):
         q=self.check(self.cert())
         self.assertFalse(q["authority"]);self.assertFalse(q["learning_authorized"]);self.assertIsNone(q["external_ratification"])
         print("R28G4_DISTRIBUTED_STRUCTURAL_IMMUNITY_PASS",flush=True)
+
+    def test_quorum_subset_same_logical_head(self):
+        body={"fact_id":"x","evidence_sha256":"f"*64,"depends_on":[]}
+        a=self.event("REGISTER_FACT",body,old=("g0","g1","g2"))
+        b=self.event("REGISTER_FACT",body,old=("g0","g1","g3"))
+        self.assertEqual(transition(self.s,a),transition(self.s,b))
