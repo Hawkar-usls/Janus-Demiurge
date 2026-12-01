@@ -1,0 +1,21 @@
+name: BEACON R2.8G.2 isolated provenance verifier
+on:
+  pull_request:
+    paths:
+      - 'tools/beacon_native_provenance_verifier.py'
+      - 'tests/test_beacon_native_provenance_verifier.py'
+      - '.github/workflows/beacon-provenance-verifier-r28g2.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native signed synthetic receipts
+        run: |
+          openssl version
+          python3 -m unittest discover -v -s tests -p test_beacon_native_provenance_verifier.py
