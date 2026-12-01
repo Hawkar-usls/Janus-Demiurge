@@ -49,6 +49,9 @@ def apply(old,e,authority,ledger_id):
         exact(body,"registry")
         validate_registry(body["registry"])
         require(not body["registry"]["used_nonces"],"GENESIS_NONCE")
+        keys=list(body["registry"]["keys"].values())
+        require(not any(k["revoked"] for k in keys),"GENESIS_REVOKED")
+        require(len({k["public_key_b64"] for k in keys})==len(keys),"KEY_ALIAS")
         s["registry"]=copy.deepcopy(body["registry"])
     else:
         require(s["registry"] is not None,"GENESIS_REQUIRED")
@@ -57,6 +60,7 @@ def apply(old,e,authority,ledger_id):
             exact(body,"key_id key new_nodes")
             k=ident(body["key_id"])
             require(k not in r["keys"],"KEY_EXISTS")
+            require(type(body["key"]) is dict and body["key"].get("public_key_b64") not in {x["public_key_b64"] for x in r["keys"].values()},"KEY_ALIAS")
             require(type(body["new_nodes"]) is dict and not set(body["new_nodes"]) & set(r["graph"]),"GRAPH_REWRITE")
             r["graph"].update(copy.deepcopy(body["new_nodes"]))
             r["keys"][k]=copy.deepcopy(body["key"])

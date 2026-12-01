@@ -26,7 +26,9 @@ class TrustMemory(unittest.TestCase):
     def key(self,k,start=10):
         return {"operator":k,"node":k,"public_key_b64":self.keys[k],"not_before":start,"not_after":500,"revoked":False}
     def sign(self,k,prefix,p):
-        return b64(subprocess.check_output(["openssl","pkeyutl","-sign","-inkey",str(self.p/(k+".pem")),"-rawin","-in","/dev/stdin"],input=prefix+canonical(p)))
+        with tempfile.NamedTemporaryFile(dir=self.p) as f:
+            f.write(prefix+canonical(p));f.flush()
+            return b64(subprocess.check_output(["openssl","pkeyutl","-sign","-inkey",str(self.p/(k+".pem")),"-rawin","-in",f.name]))
     def event(self,kind,body,at):
         p={"schema":"janus.beacon.trust.event.v1","ledger_id":self.id,"sequence":self.s["sequence"]+1,"parent":self.s["head"],"at":at,"kind":kind,"body":body}
         return {"payload":p,"signature_b64":self.sign("gov",PREFIX,p)}
@@ -98,3 +100,17 @@ class TrustMemory(unittest.TestCase):
         for k in ("authority","learning_authorized","production","conflict_release"):self.assertFalse(q[k])
         self.assertIsNone(q["external_registry_ratification"])
         print("R28G3_CRYPTOGRAPHIC_TRUST_MEMORY_PASS",flush=True)
+
+    def test_revoked_key_cannot_return_under_new_id(self):
+        self.add("REVOKE",{"key_id":"a","reason_sha256":"a"*64},20)
+        alias=self.key("c",20);alias["public_key_b64"]=self.keys["a"]
+        with self.assertRaisesRegex(ValueError,"KEY_ALIAS"):
+            self.add("REGISTER",{"key_id":"c","key":alias,"new_nodes":{"c":["root-b"]}},20)
+        self.assertEqual(inspect(self.db,self.auth,self.id,self.s["head"]),self.s)
+
+    def test_rejected_batch_never_consumes_nonce(self):
+        b=self.batch();b["receipts"][0]["signature_b64"]=b64(bytes(64))
+        with self.assertRaisesRegex(ValueError,"INVALID_BATCH"):self.add("RECORD_BATCH",b,150)
+        self.assertEqual(inspect(self.db,self.auth,self.id,self.s["head"])["registry"]["used_nonces"],[])
+        self.add("RECORD_BATCH",self.batch(),150)
+        self.assertEqual(report(self.s)["consumed_nonces"],1)
