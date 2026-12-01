@@ -1,0 +1,23 @@
+name: JANUS Organism Control R1
+on:
+  pull_request:
+    paths:
+      - 'janus_model/organism_control.py'
+      - '.github/workflows/organism-control-r1.yml'
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m janus_model.organism_control | tee organism-control.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: organism-control-r1
+          path: organism-control.json
