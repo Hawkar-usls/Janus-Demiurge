@@ -1,0 +1,23 @@
+name: BEACON R2.8G.4 isolated distributed trust
+on:
+  pull_request:
+    paths:
+      - 'tools/beacon_distributed_trust_immunity.py'
+      - 'tests/test_beacon_distributed_trust_immunity.py'
+      - '.github/workflows/beacon-distributed-trust-r28g4.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native predecessor and distributed structural exam
+        run: |
+          openssl version
+          python3 -m unittest discover -v -s tests -p test_beacon_native_provenance_verifier.py
+          python3 -m unittest discover -v -s tests -p test_beacon_cryptographic_trust_memory.py
+          python3 -m unittest discover -v -s tests -p test_beacon_distributed_trust_immunity.py
