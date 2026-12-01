@@ -119,6 +119,7 @@ def recover(path,policy,policy_pin,ledger,expected_inventory):
     db=sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)
     try:
         rows,head=inventory(db);require(head==expected_inventory,"INVENTORY_PIN")
+        for s in rows:verify_snapshot(policy,policy_pin,ledger,s)
         return rows
     finally:db.close()
 

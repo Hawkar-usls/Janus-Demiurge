@@ -82,3 +82,9 @@ class AntiEquivocation(unittest.TestCase):
         for k in ("conflict_release","authority","learning_authorized","production"):self.assertFalse(q[k])
         self.assertIsNone(q["external_custody"])
         print("R28G5_SIGNED_FORK_IMMUNITY_PASS",flush=True)
+
+    def test_reopen_checks_ledger_and_policy(self):
+        a,b=self.forks();p=self.dir/"archive.db"
+        h=persist(p,self.p,self.pin,"test",a,EMPTY_INVENTORY)
+        with self.assertRaisesRegex(ValueError,"LEDGER"):recover(p,self.p,self.pin,"wrong",h)
+        with self.assertRaisesRegex(ValueError,"PIN_MISMATCH"):recover(p,self.p,"0"*64,"test",h)
