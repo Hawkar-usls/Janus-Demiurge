@@ -1,0 +1,22 @@
+name: BEACON R2.8G.3 isolated trust memory
+on:
+  pull_request:
+    paths:
+      - 'tools/beacon_cryptographic_trust_memory.py'
+      - 'tests/test_beacon_cryptographic_trust_memory.py'
+      - '.github/workflows/beacon-trust-memory-r28g3.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native provenance regression and transactional trust exam
+        run: |
+          openssl version
+          python3 -m unittest discover -v -s tests -p test_beacon_native_provenance_verifier.py
+          python3 -m unittest discover -v -s tests -p test_beacon_cryptographic_trust_memory.py
