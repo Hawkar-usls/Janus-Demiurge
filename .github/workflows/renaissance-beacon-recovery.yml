@@ -1,0 +1,26 @@
+name: RENAISSANCE BEACON recovery regression
+on:
+  pull_request:
+    paths:
+      - 'tools/beacon_*trust*.py'
+      - 'tools/beacon_anti_equivocation_immunity.py'
+      - 'tools/beacon_native_provenance_verifier.py'
+      - 'tests/test_beacon_*.py'
+      - '.github/workflows/renaissance-beacon-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Re-run four isolated synthetic-key suites
+        run: |
+          set -e
+          openssl version
+          for suite in native_provenance_verifier cryptographic_trust_memory distributed_trust_immunity anti_equivocation_immunity; do
+            python3 -m unittest discover -v -s tests -p "test_beacon_${suite}.py"
+          done
