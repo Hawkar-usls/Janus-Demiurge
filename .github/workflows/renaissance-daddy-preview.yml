@@ -1,0 +1,20 @@
+name: RENAISSANCE DADDY local preview regression
+on:
+  pull_request:
+    paths:
+      - 'daddy_keymaster/champion_release.py'
+      - 'tests/test_champion_release.py'
+      - 'daddy_keymaster/broker.py'
+      - '.github/workflows/renaissance-daddy-preview.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolated local Git regression
+        run: python3 -m unittest discover -v -s tests -p test_champion_release.py
