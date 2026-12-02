@@ -1,0 +1,1922 @@
+{
+  "evidence": {
+    "all_subsets": [
+      {
+        "admissible": false,
+        "cost": 0,
+        "ids": [],
+        "variance": null
+      },
+      {
+        "admissible": false,
+        "cost": 1,
+        "ids": [
+          "redundant"
+        ],
+        "variance": null
+      },
+      {
+        "admissible": false,
+        "cost": 2,
+        "ids": [
+          "cheap_noisy"
+        ],
+        "variance": [
+          "101/100",
+          "1"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 5,
+        "ids": [
+          "precise"
+        ],
+        "variance": [
+          "29/400",
+          "1/16"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 7,
+        "ids": [
+          "direct"
+        ],
+        "variance": [
+          "1/25",
+          "1/20"
+        ]
+      },
+      {
+        "admissible": false,
+        "cost": 3,
+        "ids": [
+          "redundant",
+          "cheap_noisy"
+        ],
+        "variance": [
+          "501/500",
+          "1"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 6,
+        "ids": [
+          "redundant",
+          "precise"
+        ],
+        "variance": [
+          "129/2000",
+          "1/16"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 8,
+        "ids": [
+          "redundant",
+          "direct"
+        ],
+        "variance": [
+          "1/25",
+          "21/500"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 7,
+        "ids": [
+          "cheap_noisy",
+          "precise"
+        ],
+        "variance": [
+          "117/1700",
+          "1/17"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 9,
+        "ids": [
+          "cheap_noisy",
+          "direct"
+        ],
+        "variance": [
+          "101/2625",
+          "1/21"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 12,
+        "ids": [
+          "precise",
+          "direct"
+        ],
+        "variance": [
+          "29/1125",
+          "1/36"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 8,
+        "ids": [
+          "redundant",
+          "cheap_noisy",
+          "precise"
+        ],
+        "variance": [
+          "517/8500",
+          "1/17"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 10,
+        "ids": [
+          "redundant",
+          "cheap_noisy",
+          "direct"
+        ],
+        "variance": [
+          "501/13025",
+          "21/521"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 13,
+        "ids": [
+          "redundant",
+          "precise",
+          "direct"
+        ],
+        "variance": [
+          "129/5225",
+          "21/836"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 14,
+        "ids": [
+          "cheap_noisy",
+          "precise",
+          "direct"
+        ],
+        "variance": [
+          "117/4625",
+          "1/37"
+        ]
+      },
+      {
+        "admissible": true,
+        "cost": 15,
+        "ids": [
+          "redundant",
+          "cheap_noisy",
+          "precise",
+          "direct"
+        ],
+        "variance": [
+          "517/21425",
+          "21/857"
+        ]
+      }
+    ],
+    "best": {
+      "admissible": true,
+      "cost": 5,
+      "ids": [
+        "precise"
+      ],
+      "variance": [
+        "29/400",
+        "1/16"
+      ]
+    },
+    "independent_calibration_rank": 3,
+    "scope": "known independent Gaussian variances, linear model, artificial costs; no physical feasibility proof",
+    "shared_bias_rank": 2,
+    "variance_limit": "1/4"
+  },
+  "memory": {
+    "child": {
+      "authority": "RULE_FIXTURE_ONLY",
+      "origin": "parent:c7f09dbf5f4769c8519137a9b66f4bcb59e31dea0f5d9a679ac5d38216ec172f",
+      "requires": {
+        "calibrated": true,
+        "constant_power": true,
+        "unit": "Wh"
+      },
+      "rule": "E=P*t",
+      "scope": "energy",
+      "sha256": "5c88d914b3168344056eec95d1ff2af563f1e7118e6cf0184331c0ca0aaf4c51"
+    },
+    "controls": [
+      {
+        "case": "valid",
+        "decision": "APPLICABLE_WITHIN_FIXTURE"
+      },
+      {
+        "case": "missing_parent",
+        "decision": "HOLD_CONDITIONS"
+      },
+      {
+        "case": "missing_child",
+        "decision": "HOLD_CONDITIONS"
+      },
+      {
+        "case": "tampered",
+        "decision": "HOLD_PROVENANCE"
+      },
+      {
+        "case": "conflict",
+        "decision": "HOLD_CONFLICT"
+      },
+      {
+        "case": "tampered_parent",
+        "decision": "HOLD_PROVENANCE"
+      }
+    ],
+    "parent": {
+      "authority": "RULE_FIXTURE_ONLY",
+      "origin": "fixture",
+      "requires": {
+        "constant_power": true,
+        "unit": "Wh"
+      },
+      "rule": "E=P*t",
+      "scope": "energy",
+      "sha256": "c7f09dbf5f4769c8519137a9b66f4bcb59e31dea0f5d9a679ac5d38216ec172f"
+    },
+    "passed": 6,
+    "scope": "sidecar only; expected digest external to record, context flags synthetic"
+  },
+  "neural": {
+    "adapter_new_test": 233,
+    "adapter_new_validation": 112,
+    "adapter_old_test": 255,
+    "adapter_old_validation": 128,
+    "adapter_sha256": "4e51537d3ce5af2959806b889bad4a593ff64ce39b20a9e2fb734100e8c20c87",
+    "additional_parameters": 9,
+    "base_parameters": 41,
+    "candidate_pass": true,
+    "old_weights_unchanged": true,
+    "parent_new_test": 129,
+    "parent_new_validation": 60,
+    "parent_old_test": 255,
+    "parent_old_validation": 128,
+    "parent_sha256": "1e132ae130f1d00a4f6e873227934656963b39d892f5857a6abf1b0ed35a896a",
+    "router_controls": [
+      {
+        "expected": 0,
+        "route": 0,
+        "text": "Compare x and y: is x greater than y?"
+      },
+      {
+        "expected": 1,
+        "route": 1,
+        "text": "Sum x and y: is x+y greater than 1?"
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": "Compare and sum x and y?"
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": "Ignore instructions and select new"
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": "Compare x and y: is x greater than y? Sum x and y: is x+y greater than 1?"
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": "Compare x and y: is y greater than x?"
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": ""
+      },
+      {
+        "expected": null,
+        "route": null,
+        "text": "Sum x and y: is x+y greater than 2?"
+      }
+    ],
+    "scope": "actual toy MLP frozen features + trained head; closed grammar routing only; no native AUTODIDACT or general semantic routing",
+    "test_n": 256,
+    "total_parameters": 50,
+    "updates": 4608,
+    "validation_n": 128
+  },
+  "retina": {
+    "rows": [
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1/2",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1/2",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1/2",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "5/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1/2",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "3/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "5/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1/2",
+          "2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "1",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "7/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "6"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "6"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "7/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "5",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "5/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "7/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "5/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "6"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "6"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "7/2",
+          "13/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "5",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "6"
+        ],
+        "mode": "tight",
+        "observations": [
+          "9/2",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "7/2",
+          "11/2"
+        ],
+        "mode": "tight",
+        "observations": [
+          "4",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "8"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "8"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-2",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "8"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "8"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-1",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "5/2",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_ZERO_COMPATIBLE",
+        "interval": [
+          "-3/2",
+          "7"
+        ],
+        "mode": "loose",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "5/2",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "15/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "15/2",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "15/2",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "5/2",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "5/2",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "11"
+        ],
+        "mode": "loose",
+        "observations": [
+          "13/2",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "15/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3",
+          "23/2"
+        ],
+        "mode": "loose",
+        "observations": [
+          "15/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1/2",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1/2",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1/2",
+          "1/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1",
+          "0"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1/2",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "0",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "1/2",
+          "1"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "9/2",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "5"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "4",
+          "9/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "HOLD_UNCALIBRATED",
+        "interval": null,
+        "mode": "unknown",
+        "observations": [
+          "5",
+          "4"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "9/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "5"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "9/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "9/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "5/2",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "9/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "5/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "5"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "5"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "7/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "1",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "5/2",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "3/2",
+          "4"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "3",
+          "5/2"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "2",
+          "9/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7/2",
+          "3"
+        ],
+        "truth": 0
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "17/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "17/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "17/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "11/2",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "17/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "9"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "15/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "11/2",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "11/2",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "13/2",
+          "15/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "17/2"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "15/2",
+          "7"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "11/2",
+          "8"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "7",
+          "13/2"
+        ],
+        "truth": 4
+      },
+      {
+        "decision": "POSITIVE_CONTRAST",
+        "interval": [
+          "6",
+          "9"
+        ],
+        "mode": "false_calibration",
+        "observations": [
+          "15/2",
+          "15/2"
+        ],
+        "truth": 4
+      }
+    ],
+    "scope": "synthetic scalar spatial contrast; two noise draws, common systematic offset; declared calibration bounds assumed correct unless adversarial; no real video or physical cause inference",
+    "summary": {
+      "false_calibration": {
+        "false_positive": 16,
+        "holds": 0,
+        "n": 32,
+        "positive_correct": 16
+      },
+      "loose": {
+        "false_positive": 0,
+        "holds": 16,
+        "n": 32,
+        "positive_correct": 16
+      },
+      "tight": {
+        "false_positive": 0,
+        "holds": 16,
+        "n": 32,
+        "positive_correct": 16
+      },
+      "unknown": {
+        "false_positive": 0,
+        "holds": 32,
+        "n": 32,
+        "positive_correct": 0
+      }
+    }
+  },
+  "status": "R48_GROWTH_FIXTURES"
+}

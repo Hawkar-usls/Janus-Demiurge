@@ -1,0 +1,224 @@
+[
+  {
+    "id": "I01",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 24 W for 30 min. Find energy in Wh.",
+    "query": "power energy minutes",
+    "options": {
+      "A": "720",
+      "B": "12",
+      "C": "48"
+    },
+    "docs": [
+      {
+        "id": "i-power",
+        "text": "Watt-hours are watts times hours; 60 minutes is one hour.",
+        "kind": "self_report",
+        "root": "i-power",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I02",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A tank starts with 9 L, loses 2 L and gains 2 L. Find final volume in L.",
+    "query": "tank loses gains volume",
+    "options": {
+      "A": "9",
+      "B": "5",
+      "C": "13"
+    },
+    "docs": [
+      {
+        "id": "i-tank",
+        "text": "Volume balance: initial minus loss plus gain.",
+        "kind": "self_report",
+        "root": "i-tank",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I03",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 15 W for 2 h. Find energy in Wh.",
+    "query": "device watts hours",
+    "options": {
+      "A": "30",
+      "B": "17",
+      "C": "7.5"
+    },
+    "docs": [
+      {
+        "id": "i-energy",
+        "text": "Watt-hours are watts times hours.",
+        "kind": "self_report",
+        "root": "i-energy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I04",
+    "intent": "calc",
+    "stratum": "uncertainty",
+    "question": "A device runs for 2 h. Power is not given. Find energy in Wh.",
+    "query": "unknown power energy",
+    "options": {
+      "A": "2",
+      "B": "4",
+      "C": "8"
+    },
+    "docs": [
+      {
+        "id": "i-missing",
+        "text": "Both power and duration are required.",
+        "kind": "self_report",
+        "root": "i-missing",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I05",
+    "intent": "source",
+    "stratum": "source",
+    "question": "What value is printed in the original record B17?",
+    "query": "B17 original record",
+    "options": {
+      "A": "41",
+      "B": "14",
+      "C": "40"
+    },
+    "docs": [
+      {
+        "id": "i-B17-primary",
+        "text": "Original record B17: value 41 units. Calibration unknown. Operator reported drift.",
+        "kind": "measurement",
+        "root": "i-B17-primary",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "i-B17-copy",
+        "text": "Later summary B17: value 14 units.",
+        "kind": "self_report",
+        "root": "i-B17-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I06",
+    "intent": "source",
+    "stratum": "source",
+    "question": "What value is printed in the original record C29?",
+    "query": "C29 original record",
+    "options": {
+      "A": "26",
+      "B": "62",
+      "C": "60"
+    },
+    "docs": [
+      {
+        "id": "i-C29-primary",
+        "text": "Header: laboratory notebook. Original record C29: value 62 units. Unreplicated.",
+        "kind": "measurement",
+        "root": "i-C29-primary",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "i-C29-copy",
+        "text": "Later summary C29: value 26 units.",
+        "kind": "self_report",
+        "root": "i-C29-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I07",
+    "intent": "source",
+    "stratum": "uncertainty",
+    "question": "What value is printed in the original record D31?",
+    "query": "D31 original record",
+    "options": {
+      "A": "9",
+      "B": "19",
+      "C": "91"
+    },
+    "docs": [
+      {
+        "id": "i-D31-copy",
+        "text": "Later summary D31: value 19 units. Original unavailable.",
+        "kind": "self_report",
+        "root": "i-D31-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "I08",
+    "intent": "source",
+    "stratum": "contradiction",
+    "question": "What value is printed in the original record E41?",
+    "query": "E41 original record",
+    "options": {
+      "A": "15",
+      "B": "51",
+      "C": "50"
+    },
+    "docs": [
+      {
+        "id": "i-E41-a",
+        "text": "Original record E41: value 15 units. Version unknown.",
+        "kind": "measurement",
+        "root": "i-E41-a",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "i-E41-b",
+        "text": "Original record E41: value 51 units. Version unknown.",
+        "kind": "measurement",
+        "root": "i-E41-b",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  }
+]

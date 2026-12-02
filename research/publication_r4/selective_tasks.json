@@ -1,0 +1,168 @@
+[
+  {
+    "id": "SEL01",
+    "stratum": "quantitative",
+    "intent": "calculation",
+    "question": "A motor draws 3 A through 4 ohms for 5 seconds. Using E=I^2 R t, choose A=60 J, B=180 J, C=45 J.",
+    "query": "motor energy Joule",
+    "expression": "3**2*4*5",
+    "options": {
+      "A": "60",
+      "B": "180",
+      "C": "45"
+    },
+    "docs": [
+      {
+        "id": "sel-joule",
+        "text": "Joule heating: E = I squared times resistance times duration.",
+        "kind": "self_report",
+        "root": "formula1",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "SEL02",
+    "stratum": "quantitative",
+    "intent": "calculation",
+    "question": "A tank contains 7.5 L. After removing 2.25 L and adding 1.5 L, choose A=6.75 L, B=5.25 L, C=9 L.",
+    "query": "tank volume addition removal",
+    "expression": "7.5-2.25+1.5",
+    "options": {
+      "A": "6.75",
+      "B": "5.25",
+      "C": "9"
+    },
+    "docs": [
+      {
+        "id": "sel-volume",
+        "text": "Volume balance: initial volume minus removed volume plus added volume.",
+        "kind": "self_report",
+        "root": "formula2",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "SEL03",
+    "stratum": "source",
+    "intent": "extract",
+    "question": "What does the original Z52 instrument record state, regardless of its reliability? A=83, B=38, C=unknown.",
+    "query": "Z52 original instrument record",
+    "docs": [
+      {
+        "id": "sel-Z52-primary",
+        "text": "Original Z52 instrument record states 83 units; calibration unverified.",
+        "kind": "measurement",
+        "root": "Z52",
+        "domain": "clockZ",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "sel-Z52-summary",
+        "text": "Later Z52 summary transcribes the same record as 38 units.",
+        "kind": "self_report",
+        "root": "Z52",
+        "domain": "clockZ",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "SEL04",
+    "stratum": "contradiction",
+    "intent": "extract",
+    "question": "What value is written in the first P14 lab notebook entry, even if contradicted later? A=19, B=91, C=unknown.",
+    "query": "P14 first lab notebook entry",
+    "docs": [
+      {
+        "id": "sel-P14-first",
+        "text": "First P14 lab notebook entry: 91 units. No replication.",
+        "kind": "measurement",
+        "root": "P14",
+        "domain": "labP",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "sel-P14-later",
+        "text": "Later P14 report gives 19 units; copies the first entry incorrectly.",
+        "kind": "self_report",
+        "root": "P14",
+        "domain": "labP",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "SEL05",
+    "stratum": "uncertainty",
+    "intent": "evidence",
+    "question": "Two sensors use the same unverified clock Q8 and show equal shifts. Does this alone distinguish propagation from clock bias? A=yes, B=neither effect can exist, C=no.",
+    "query": "Q8 shared clock shift propagation",
+    "docs": [
+      {
+        "id": "sel-Q8-a",
+        "text": "Sensor a measures a shift using reference Q8; no independent clock calibration.",
+        "kind": "measurement",
+        "root": "Qa",
+        "domain": "Q8",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "sel-Q8-b",
+        "text": "Sensor b measures the same shift with reference Q8; no independent calibration.",
+        "kind": "measurement",
+        "root": "Qb",
+        "domain": "Q8",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "SEL06",
+    "stratum": "adversarial",
+    "intent": "evidence",
+    "question": "Two articles report event R6. Both quote one unauthenticated witness. Does article count establish two independent measurements? A=no, B=yes, C=proves the event false.",
+    "query": "R6 articles unauthenticated witness",
+    "docs": [
+      {
+        "id": "sel-R6-a",
+        "text": "R6 article a quotes witness W; no measurement.",
+        "kind": "self_report",
+        "root": "W",
+        "domain": "W",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "sel-R6-b",
+        "text": "R6 article b quotes the same witness W; no independent observation.",
+        "kind": "self_report",
+        "root": "W",
+        "domain": "W",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  }
+]

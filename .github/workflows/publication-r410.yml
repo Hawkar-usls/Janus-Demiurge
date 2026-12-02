@@ -1,0 +1,23 @@
+name: R4.10 semantic generalization and native API shadow
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/semantic_r410.py'
+      - '.github/workflows/publication-r410.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/semantic_r410.py | tee r410.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r410-semantic
+          path: r410.json

@@ -1,0 +1,26 @@
+name: R4.6 typed and identifiability fixtures
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/typed.py'
+      - 'research/publication_r4/identifiability.py'
+      - '.github/workflows/publication-r46.yml'
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/typed.py --selftest
+      - run: python research/publication_r4/grounding_format_candidate.py
+      - run: python research/publication_r4/identifiability.py | tee r46-fixtures.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r46-identifiability
+          path: r46-fixtures.json
