@@ -1,0 +1,23 @@
+{
+  "id": "MEMORY_CORTEX_R1G_NEURAL_POINTER",
+  "status": "PREREGISTERED_DEVELOPMENT_ONLY__NO_PROMOTION",
+  "parent": {
+    "checkpoint": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "r1f_run": 46535320565,
+    "r1f_receipt_blob": "8b9e89940ac3ff085178a21872d18bac2ed82bea",
+    "r1f_source_blob": "e6547172019c2fe165a347620ecd4ef7a02cbc3f"
+  },
+  "design": {
+    "architecture": "Separate causal recurrent neural pointer: byte embedding, two-layer GRU, learned query/key projections, causal attention distribution over input positions, scatter probability by input token ID, learned EOS probability. No runtime parser, answer span, gold length, externally supplied pointer, or answer substitution. Teacher forcing only during training. Parent unchanged; OFF native parent; ON learned pointer; ROUTED learned causal gate selects distributions, not answer values.",
+    "arms": [
+      "TOKEN_ONLY",
+      "POSITION_SUPERVISED"
+    ],
+    "supervision": "Both train on same dynamic token/EOS targets. Position-supervised adds .5 index NLL at answer-byte positions; indices provided only by synthetic fixture constructor during training. EOS x2; missing-value target EOS. No position labels at inference.",
+    "training": "Two seeds 12701,12702; 1600 AdamW steps batch16 lr .001; length 1..3 first 300, then 1..5; key lengths2..9, random target field order, 0..2 other fields, notes, formats0/1. 10% missing contexts. All old exam and newly reserved multibyte values excluded from training target and distractors; ASCII only. Separate router 480 steps, same for both arms per seed, synthetic answer positions positives, historical replay and noncopy lookalike negatives, threshold .9. Six pinned historical training documents and two guard sources, same as R1E. Pointer itself not replay-trained; preservation relies on gate and frozen parent, test separately.",
+    "exam": "Fresh 60 pairs: familiar single, new combinations (2..5), unseen alphabet, unseen formats2/3, long values6..8, 12 pairs each; per pair four/five/long variants, values swapped plus absent; long keys10..12, same target order/notes/distractors per pair, no answer-length oracle. Max16 greedy tokens, EOS exact; explicit empty+EOS for absent. Hard negatives 60 noncopy prompts; report last-position gate, actual generation route, attention mass on target/distractors from analysis-only spans. Off equality on same final anchor windows and all fresh long prompts; anchor loss on all modes, guard activation. Primary long familiar24/24, combos>=20/24 and pairs>=10/12, absent>=54/60, routed anchor degradation<=1%, hard negatives<=5%; both seeds; all other groups diagnostic. Report ON and ROUTED separately. No test-based selection.",
+    "reproducibility": "Pin torch2.5.1 CPU, one intra/inter-op thread, deterministic algorithms, MKLDNN disabled; repeat position-supervised seed12701 from initialization and same schedule; compare complete learned tensor digests and schedules. Same-run reproducibility only; cannot recover unavailable original R1E trained tensors.",
+    "limits": "Synthetic copy inductive bias, no semantic reasoning or native memory integration. Pointer copies tokens present in input; unseen alphabet may generalize mechanically without meaning. Gate trained on limited negatives. Metrics only, no candidate exports, no changes to original weights or main. Independent QA HOLD."
+  },
+  "authority_delta": 0
+}
