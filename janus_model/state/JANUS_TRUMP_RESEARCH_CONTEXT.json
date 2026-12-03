@@ -53,53 +53,369 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "3c1a65f076c755f626971c95bb26837feff8249d09c8eef7c836d456cde8d492",
+  "context_sha256": "ff39d07e68ea041bce99b54afb6f29876b747f98b9a3187798a64c1c461a4b57",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
-      "pass_count": 0,
+      "pass_count": 6,
       "queries": [
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "papers": [
+            {
+              "authors": [
+                "Aryan V S",
+                "Guande He",
+                "Tianpei Gu",
+                "Nan Liu",
+                "Chris Rockwell",
+                "Yanke Song",
+                "Xun Huang"
+              ],
+              "categories": [
+                "cs.DC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04363v1",
+              "published": "2026-12-02T18:59:56Z",
+              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
+              "title": "Lightning Context Parallel",
+              "updated": "2026-12-02T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Shahrzad Haddadan",
+                "Cheng Xin",
+                "Jie Gao"
+              ],
+              "categories": [
+                "cs.DS"
+              ],
+              "id": "http://arxiv.org/abs/2612.04355v1",
+              "published": "2026-12-02T18:59:41Z",
+              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
+              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
+              "updated": "2026-12-02T18:59:41Z"
+            },
+            {
+              "authors": [
+                "Hongbo Chen",
+                "Zihao Ren"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04353v1",
+              "published": "2026-12-02T18:59:21Z",
+              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
+              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
+              "updated": "2026-12-02T18:59:21Z"
+            }
+          ],
           "query": "SAT total polynomial algorithm uniform resolver proof complexity",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "6c298c0b912d7fa6278d41b4482b1c4d961038e85355f83537ee109cb8ca6a04",
+          "papers": [
+            {
+              "authors": [
+                "Shahrzad Haddadan",
+                "Cheng Xin",
+                "Jie Gao"
+              ],
+              "categories": [
+                "cs.DS"
+              ],
+              "id": "http://arxiv.org/abs/2612.04355v1",
+              "published": "2026-12-02T18:59:41Z",
+              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
+              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
+              "updated": "2026-12-02T18:59:41Z"
+            },
+            {
+              "authors": [
+                "Hongbo Chen",
+                "Zihao Ren"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04353v1",
+              "published": "2026-12-02T18:59:21Z",
+              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
+              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
+              "updated": "2026-12-02T18:59:21Z"
+            },
+            {
+              "authors": [
+                "Chinmay Giridhar",
+                "Vir B. Bulchandani"
+              ],
+              "categories": [
+                "cond-mat.str-el",
+                "quant-ph"
+              ],
+              "id": "http://arxiv.org/abs/2612.04345v1",
+              "published": "2026-12-02T18:57:23Z",
+              "summary": "Long-standing results in quantum field theory imply that local measurements cannot reveal fundamental quantum particles with $R$-matrix exchange statistics (so-called ``paraparticles'') that differ from bosons or fermions. It was recently pointed out that this restriction does not apply to emergent paraparticle excitations in condensed matter. The simplest known models realizing such emergent paraparticles are the Maassarani-Mathieu spin chains for any spin $S \\geq 1$, which exhibit $2S$ distinct paraparticle flavors. We argue that the low-energy effective theory of these spin chains at generic filling fractions is a ``flavor-incoherent Luttinger liquid'', with a charge sector described by conventional Luttinger-liquid physics, which is accompanied by exponentially decaying single-particle correlation functions that reflect the exponential flavor degeneracy of the paraparticle Fermi sea. We show this by deriving (i) a non-trivial generalization of Haldane's bosonization identity for paraparticles (ii) an exact Toeplitz-determinant formula for ground-state single-particle correlation functions of the corresponding spin chains. We further obtain the generalized hydrodynamics of conse",
+              "title": "Flavor-incoherent Luttinger liquids from emergent paraparticles",
+              "updated": "2026-12-02T18:57:23Z"
+            }
+          ],
           "query": "search versus verification NP witness function complexity",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "cf50180a9efa0413af6e4dce4ac6a28a3a09a061bb6da30695ece87e1f920d4b",
+          "papers": [
+            {
+              "authors": [
+                "Aryan V S",
+                "Guande He",
+                "Tianpei Gu",
+                "Nan Liu",
+                "Chris Rockwell",
+                "Yanke Song",
+                "Xun Huang"
+              ],
+              "categories": [
+                "cs.DC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04363v1",
+              "published": "2026-12-02T18:59:56Z",
+              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
+              "title": "Lightning Context Parallel",
+              "updated": "2026-12-02T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Siyoon Jin",
+                "Dahyun Chung",
+                "Deokhwa Kim",
+                "Kwonyoung Kim",
+                "Seungryong Kim",
+                "Somi Jeong"
+              ],
+              "categories": [
+                "cs.CV"
+              ],
+              "id": "http://arxiv.org/abs/2612.04359v1",
+              "published": "2026-12-02T18:59:51Z",
+              "summary": "Imagining traversals from sparse egocentric observations and a goal image requires predicting where to move and what to see. Yet joint generation can produce camera trajectories that disagree with viewpoint changes in the video. We introduce WAMderer, a spatially grounded world-action generation framework that jointly models camera motion and visual observations using image-aligned camera-ray tokens and shared spatiotemporal positional encoding. To capture 3D scene structure, we further introduce an auxiliary depth branch predicting depth from shared features. We incorporate goal-relative supervision to encourage movement toward the destination, and develop a geometry-guided residual consistency loss to promote coherent visual predictions across viewpoints. We construct a CARLA traversal dataset with aligned RGB, depth, and camera poses, and evaluate video-action coherence by comparing predicted trajectories with motion recovered from generated videos. Experiments on synthetic and unseen real-world benchmarks demonstrate superior performance across most metrics. Our code will be publicly released.",
+              "title": "WAMderer: Spatially Grounded World-Action Model for Coherent Traversals",
+              "updated": "2026-12-02T18:59:51Z"
+            },
+            {
+              "authors": [
+                "Shahrzad Haddadan",
+                "Cheng Xin",
+                "Jie Gao"
+              ],
+              "categories": [
+                "cs.DS"
+              ],
+              "id": "http://arxiv.org/abs/2612.04355v1",
+              "published": "2026-12-02T18:59:41Z",
+              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
+              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
+              "updated": "2026-12-02T18:59:41Z"
+            }
+          ],
           "query": "proof producing SAT algorithms totality worst case complexity",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "169136c365741ac038c7e5013de756a8207391b356d6c0fe959b18380cf313ac",
+          "papers": [
+            {
+              "authors": [
+                "Aryan V S",
+                "Guande He",
+                "Tianpei Gu",
+                "Nan Liu",
+                "Chris Rockwell",
+                "Yanke Song",
+                "Xun Huang"
+              ],
+              "categories": [
+                "cs.DC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04363v1",
+              "published": "2026-12-02T18:59:56Z",
+              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
+              "title": "Lightning Context Parallel",
+              "updated": "2026-12-02T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Qixin Xiao",
+                "Zhengjie Xu",
+                "Ye Li",
+                "Haochen Liu",
+                "Stella X. Yu"
+              ],
+              "categories": [
+                "cs.RO",
+                "cs.CV",
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2612.04361v1",
+              "published": "2026-12-02T18:59:55Z",
+              "summary": "Two humanoids carrying a long object through unfamiliar rooms must navigate narrow passages, coordinate their motions, and maintain stable support. Existing methods typically rely on external tracking or prescribed motion guidance. We propose EgoCo, a hierarchical framework that organizes navigation and coordination around the shared object using onboard LiDAR, proprioception, and inter-robot communication. A situation-centric planner selects object waypoints from egocentric perception through privileged imitation and reinforcement learning, without requiring a prior map or route. For coordination, Kinematic-Consensus RL combines object-motion proposals and uses rigid-body kinematics to derive compatible robot commands, with learned corrections for slippage and tracking errors. A low-level controller trained for carrying executes these commands while maintaining balance and steady load support. Experiments on 2,000 simulated routes across ten multi-room layouts, together with real-world deployment on two Unitree G1 humanoids, demonstrate the effectiveness of EgoCo without external tracking.",
+              "title": "EgoCo: From Egocentric Perception to Object-Centric Collaborative Carrying",
+              "updated": "2026-12-02T18:59:55Z"
+            },
+            {
+              "authors": [
+                "Siyoon Jin",
+                "Dahyun Chung",
+                "Deokhwa Kim",
+                "Kwonyoung Kim",
+                "Seungryong Kim",
+                "Somi Jeong"
+              ],
+              "categories": [
+                "cs.CV"
+              ],
+              "id": "http://arxiv.org/abs/2612.04359v1",
+              "published": "2026-12-02T18:59:51Z",
+              "summary": "Imagining traversals from sparse egocentric observations and a goal image requires predicting where to move and what to see. Yet joint generation can produce camera trajectories that disagree with viewpoint changes in the video. We introduce WAMderer, a spatially grounded world-action generation framework that jointly models camera motion and visual observations using image-aligned camera-ray tokens and shared spatiotemporal positional encoding. To capture 3D scene structure, we further introduce an auxiliary depth branch predicting depth from shared features. We incorporate goal-relative supervision to encourage movement toward the destination, and develop a geometry-guided residual consistency loss to promote coherent visual predictions across viewpoints. We construct a CARLA traversal dataset with aligned RGB, depth, and camera poses, and evaluate video-action coherence by comparing predicted trajectories with motion recovered from generated videos. Experiments on synthetic and unseen real-world benchmarks demonstrate superior performance across most metrics. Our code will be publicly released.",
+              "title": "WAMderer: Spatially Grounded World-Action Model for Coherent Traversals",
+              "updated": "2026-12-02T18:59:51Z"
+            }
+          ],
           "query": "q-Horn recognition satisfiability polynomial algorithm",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "papers": [
+            {
+              "authors": [
+                "Aryan V S",
+                "Guande He",
+                "Tianpei Gu",
+                "Nan Liu",
+                "Chris Rockwell",
+                "Yanke Song",
+                "Xun Huang"
+              ],
+              "categories": [
+                "cs.DC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04363v1",
+              "published": "2026-12-02T18:59:56Z",
+              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
+              "title": "Lightning Context Parallel",
+              "updated": "2026-12-02T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Shahrzad Haddadan",
+                "Cheng Xin",
+                "Jie Gao"
+              ],
+              "categories": [
+                "cs.DS"
+              ],
+              "id": "http://arxiv.org/abs/2612.04355v1",
+              "published": "2026-12-02T18:59:41Z",
+              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
+              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
+              "updated": "2026-12-02T18:59:41Z"
+            },
+            {
+              "authors": [
+                "Hongbo Chen",
+                "Zihao Ren"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04353v1",
+              "published": "2026-12-02T18:59:21Z",
+              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
+              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
+              "updated": "2026-12-02T18:59:21Z"
+            }
+          ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "HTTPError:HTTP Error 403: Forbidden",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "papers": [
+            {
+              "authors": [
+                "Aryan V S",
+                "Guande He",
+                "Tianpei Gu",
+                "Nan Liu",
+                "Chris Rockwell",
+                "Yanke Song",
+                "Xun Huang"
+              ],
+              "categories": [
+                "cs.DC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04363v1",
+              "published": "2026-12-02T18:59:56Z",
+              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
+              "title": "Lightning Context Parallel",
+              "updated": "2026-12-02T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Shahrzad Haddadan",
+                "Cheng Xin",
+                "Jie Gao"
+              ],
+              "categories": [
+                "cs.DS"
+              ],
+              "id": "http://arxiv.org/abs/2612.04355v1",
+              "published": "2026-12-02T18:59:41Z",
+              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
+              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
+              "updated": "2026-12-02T18:59:41Z"
+            },
+            {
+              "authors": [
+                "Hongbo Chen",
+                "Zihao Ren"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
+              ],
+              "id": "http://arxiv.org/abs/2612.04353v1",
+              "published": "2026-12-02T18:59:21Z",
+              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
+              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
+              "updated": "2026-12-02T18:59:21Z"
+            }
+          ],
           "query": "proof complexity lower bounds algorithmic totality",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         }
       ]
     },
@@ -114,22 +430,22 @@
               "canonical_url": "https://en.wikipedia.org/wiki/P_versus_NP_problem",
               "extract": "The P versus NP problem is a major unsolved problem in theoretical computer science. Informally, it asks whether every decision problem for which a proposed positive answer can be quickly verified can also be quickly solved.\nHere, \"quickly\" means an algorithm exists that solves the task and runs in polynomial time (as opposed to, say, exponential time), meaning the task completion time is bounded above by a polynomial function on the size of the input to the algorithm. The general class of questions that some algorithm can answer in polynomial time is \"P\" or \"class P\". For some questions, there is no known way to find an answer quickly, but if provided with an answer, it can be verified quickly. The class of questions where an answer can be verified in polynomial time is \"NP\", standing for \"nondeterministic polynomial time\".\nAn answer to the P versus NP question would determine whether problems that can be verified in polynomial time can also be solved in polynomial time. If P ≠ NP, as is widely believed, it would mean that there are problems in NP that are harder to compute than to verify: they could not be solved in polynomial time, but the answer could be verified in polynomial time.\nThe problem has been called the most important open problem in computer science. Aside from being an important problem in computational theory, a proof either way would have profound implications for mathematics, cryptography, algorithm research, artificial intelligence, game theory, multimedia processing, philosophy, economics and many other fields.  It is one of the seven Millennium Prize Problems selected by the Clay Mathematics Institute, each of which carries a US$1,000,000 prize for the first correct solution.",
               "extract_sha256": "7018de18b82676119937508412d7394f6955c072117d376c5c22b2525dcbf90b",
-              "lastrevid": 1388801532,
+              "lastrevid": 1389205899,
               "pageid": 6115,
-              "parent_revision_id": 1387826436,
-              "revision_id": 1388801532,
-              "revision_timestamp": "2026-11-30T04:30:42Z",
+              "parent_revision_id": 1388801532,
+              "revision_id": 1389205899,
+              "revision_timestamp": "2026-12-02T09:38:19Z",
               "title": "P versus NP problem"
             },
             {
               "canonical_url": "https://en.wikipedia.org/wiki/VP_vs._VNP_problem",
               "extract": "The VP vs. VNP problem is a mathematical problem in the theory of algebraic complexity. As of 2019, as with the analogous P versus NP problem, the answer is currently unknown. The problem asks whether there are polynomials that are \"easily verifiable or definable\" but not \"easily computable\" by an arithmetic circuit. It is the algebraic relative of the P versus NP problem, but involves addition and multiplication calculations on numbers or variables, not Boolean calculations on 0 and 1.\nVP and VNP stand for Valiant's P and Valiant's NP respectively, two complexity classes named after the computer scientist and computational theorist Leslie Valiant.\nValiant's conjecture is that the two complexity classes are not identical; that is, VP ≠ VNP. Two AI-aided proofs of this conjecture were proposed in 2026.",
               "extract_sha256": "1a5d74467c5f3ac1d8dc265866d33516ba924720dd781ac6a2af116d9407f251",
-              "lastrevid": 1389085711,
+              "lastrevid": 1389281942,
               "pageid": 84886098,
-              "parent_revision_id": 1388855047,
-              "revision_id": 1389085711,
-              "revision_timestamp": "2026-12-01T18:57:32Z",
+              "parent_revision_id": 1389177507,
+              "revision_id": 1389281942,
+              "revision_timestamp": "2026-12-02T20:57:19Z",
               "title": "VP vs. VNP problem"
             }
           ],
@@ -141,8 +457,8 @@
           "pages": [
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Boolean_satisfiability_problem",
-              "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.\n\n",
-              "extract_sha256": "c4a02163dcce12dfc85f5648fbf1be9004dc38ac57ac2d765a5701edc42d45fc",
+              "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.",
+              "extract_sha256": "596f54083d8f7ba638189e195d68d5654e06cedbe9e4e31a5ece5b119a0a8728",
               "lastrevid": 1387518958,
               "pageid": 4715,
               "parent_revision_id": 1386601497,
@@ -151,15 +467,15 @@
               "title": "Boolean satisfiability problem"
             },
             {
-              "canonical_url": "https://en.wikipedia.org/wiki/Cook%E2%80%93Levin_theorem",
-              "extract": "In computational complexity theory, the Cook–Levin theorem, also known as Cook's theorem, states that the Boolean satisfiability problem is NP-complete. That is, it is in NP, and any problem in NP can be reduced in polynomial time by a deterministic Turing machine to the Boolean satisfiability problem.\nThe theorem is named after Stephen Cook and Leonid Levin. The proof is due to Richard Karp, based on an earlier proof (using a different notion of reducibility) by Cook.\nAn important consequence of this theorem is that if there exists a deterministic polynomial-time algorithm for solving Boolean satisfiability, then every NP problem can be solved by a deterministic polynomial-time algorithm. The question of whether such an algorithm for Boolean satisfiability exists is thus equivalent to the P versus NP problem, which is still widely considered the most important unsolved problem in theoretical computer science.",
-              "extract_sha256": "5e632280d0768d204c2fcaf50877e3373282e783340538e71bc5e769bc3dc68d",
-              "lastrevid": 1387800586,
-              "pageid": 663047,
-              "parent_revision_id": 1371091414,
-              "revision_id": 1387800586,
-              "revision_timestamp": "2026-11-25T14:30:20Z",
-              "title": "Cook–Levin theorem"
+              "canonical_url": "https://en.wikipedia.org/wiki/Circuit_satisfiability_problem",
+              "extract": "In theoretical computer science, the circuit satisfiability problem (also known as CIRCUIT-SAT, CircuitSAT, CSAT, etc.) is the decision problem of determining whether a given Boolean circuit has an assignment of its inputs that makes the output true. In other words, it asks whether the inputs to a given Boolean circuit can be consistently set to 1 or 0 such that the circuit outputs 1. If that is the case, the circuit is called satisfiable. Otherwise, the circuit is called unsatisfiable. In the figure to the right, the left circuit can be satisfied by setting both inputs to be 1, but the right circuit is unsatisfiable.\nCircuitSAT is closely related to the Boolean satisfiability problem (SAT), and likewise, has been proven to be NP-complete. It is a prototypical NP-complete problem; the Cook–Levin theorem is sometimes proved on CircuitSAT instead of on the SAT, and then CircuitSAT can be reduced to the other satisfiability problems to prove their NP-completeness. The satisfiability of a circuit containing m arbitrary binary gates can be decided in time O(20.4058m).\n\n",
+              "extract_sha256": "1f4772ec061aad68408c316b4870cabbdc05cb66713aa85887f70c309c145b2a",
+              "lastrevid": 1365516081,
+              "pageid": 34599223,
+              "parent_revision_id": 1351163450,
+              "revision_id": 1365516081,
+              "revision_timestamp": "2026-07-22T23:26:04Z",
+              "title": "Circuit satisfiability problem"
             }
           ],
           "status": "PASS",
@@ -228,8 +544,8 @@
           "pages": [
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Boolean_satisfiability_problem",
-              "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.\n\n",
-              "extract_sha256": "c4a02163dcce12dfc85f5648fbf1be9004dc38ac57ac2d765a5701edc42d45fc",
+              "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.",
+              "extract_sha256": "596f54083d8f7ba638189e195d68d5654e06cedbe9e4e31a5ece5b119a0a8728",
               "lastrevid": 1387518958,
               "pageid": 4715,
               "parent_revision_id": 1386601497,
@@ -538,5 +854,5 @@
     "scientific_question": "Can one fixed TRUMP resolver be proved correct and worst-case polynomial on every admissible 3-CNF, or can a counterexample/resource/completeness obligation falsify that route?"
   },
   "schema": "janus.trump.research_cycle.v2",
-  "status": "READY_DEGRADED"
+  "status": "READY"
 }
