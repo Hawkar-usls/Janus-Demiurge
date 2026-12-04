@@ -33,7 +33,7 @@ def group(s):
     return "unknown"
 
 from pathlib import Path
-import base64
+import base64,math
 FAMILIES={"LogItemPickup":"inventory","LogItemEquip":"inventory","LogItemUse":"inventory","LogHeal":"recovery","LogVaultStart":"movement","LogVehicleRide":"movement","LogVehicleLeave":"movement","LogSwimStart":"movement","LogObjectInteraction":"interaction"}
 LABELS={"account_prefix":"user","ai_prefix":"user_ai"}
 def timestamp(e):
@@ -179,7 +179,7 @@ def run():
     batches,rows=read_corpus(Path(os.environ["PUBG_DATA_ROOT"]))
     now=dt.datetime.now(UTC);today=now.date().isoformat()
     initial=evaluate(rows)
-    if initial["status"]=="TEMPORAL_COHORT_EXAM_COMPLETE" or len(batches)>=MAX_DAYS or len(rows)>=MAX_ROWS:
+    if initial["status"]=="TEMPORAL_COHORT_EXAM_COMPLETE" or len(batches)>=MAX_DAYS or len(rows)>=MAX_ROWS or now.date()>=dt.date(2027,1,19):
         return {"status":"COLLECTION_STOPPED","evaluation":initial,"batches":len(batches),"sample_requests":0}
     if any(b["collection_day"]==today for b in batches):return {"status":"ALREADY_COLLECTED_TODAY","matches":len(rows),"sample_requests":0}
     token=os.getenv("PUBG_TOKEN","").strip()
