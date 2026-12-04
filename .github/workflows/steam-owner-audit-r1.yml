@@ -1,0 +1,27 @@
+name: Steam owner audit encrypted export
+on:
+  push:
+    branches: [probe/steam-owner-audit-r1]
+    paths: ['.github/workflows/steam-owner-audit-r1.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install --quiet cryptography
+      - name: Collect only owner-authorized read-only data and encrypt
+        env:
+          STEAM_KEY: ${{ secrets.JANUS_STEAM_API_KEY }}
+        run: python tools/steam_owner_audit_r1.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steam-owner-audit-encrypted
+          path: steam-owner-audit.encrypted.json
+          retention-days: 1
+          if-no-files-found: error
