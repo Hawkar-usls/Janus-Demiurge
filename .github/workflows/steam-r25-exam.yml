@@ -1,0 +1,18 @@
+name: Steam R2.5 population intelligence exam
+on:
+  push:
+    branches: [feature/steam-r25-population-intelligence]
+    paths: ['.github/workflows/steam-r25-exam.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r2*.py' -v
+      - run: python -m tools.steam_observatory_r25
