@@ -138,7 +138,8 @@ def voice(g,mode):
     a=r["result"]
     identifiers="JANUS-42" in a and bool(re.search(r"\b17\b",a))
     negation=bool(re.search(r"\b(not|never|no)\b",a,re.I)) if mode=="ru-en" else bool(re.search(r"\b(не|нельзя)\b",a,re.I))
-    emit(track="voice",direction=mode,status="STRUCTURAL_PASS" if identifiers and negation else "HOLD_STRUCTURAL",identifiers_preserved=identifiers,negation_present=negation,translation=a[:300],semantic_review="required",response_sha256=r["response_sha256"])
+    review=voice_structure(phrase,a,mode)
+    emit(track="voice",direction=mode,status=review["status"],identifiers_preserved=identifiers,negation_present=negation,structural_checks=review["checks"],translation=a[:300],semantic_review="required",response_sha256=r["response_sha256"])
 
 def main():
     case=sys.argv[1]
