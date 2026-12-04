@@ -1,4 +1,4 @@
-name: GOLEM PUBG read-only authorization R29
+name: GOLEM PUBG read-only authorization R29 corrected schema
 on:
   push:
     branches: [probe/golem-pubg-auth-r29]
@@ -32,9 +32,16 @@ jobs:
                   if len(raw)>2000000: raise ValueError("size")
                   data=json.loads(raw)
                   items=data["data"]
-                  if not isinstance(items,list) or len(items)!=1: raise ValueError("sample schema")
-                  matches=items[0]["relationships"]["matches"]["data"]
-                  if not isinstance(matches,list): raise ValueError("matches schema")
+                  if isinstance(items,list) and all(isinstance(x,dict) and x.get("type")=="match" and isinstance(x.get("id"),str) for x in items):
+                      matches=items
+                  elif isinstance(items,dict):
+                      matches=items.get("relationships",{}).get("matches",{}).get("data")
+                  elif isinstance(items,list) and len(items)==1 and isinstance(items[0],dict):
+                      matches=items[0].get("relationships",{}).get("matches",{}).get("data")
+                  else: matches=None
+                  if not isinstance(matches,list) or not matches or not all(isinstance(x,dict) and isinstance(x.get("id"),str) for x in matches):
+                      emit({"status":"SCHEMA_HOLD","http":r.status,"data_type":type(items).__name__,"requests":1})
+                      raise SystemExit(1)
                   emit({"status":"AUTH_SAMPLE_PASS","present":True,"http":r.status,"sample_matches":len(matches),"rate_limit":r.headers.get("X-RateLimit-Limit"),"rate_remaining":r.headers.get("X-RateLimit-Remaining"),"requests":1,"match_details_requested":0,"player_queries":0})
           except urllib.error.HTTPError as e:
               emit({"status":"HTTP_HOLD","present":True,"http":e.code,"requests":1})
