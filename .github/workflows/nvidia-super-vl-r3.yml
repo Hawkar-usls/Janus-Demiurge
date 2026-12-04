@@ -1,0 +1,55 @@
+name: NVIDIA Super VL one-shot R3
+on:
+  push:
+    branches: [probe/nvidia-super-vl-r3]
+    paths: ['.github/workflows/nvidia-super-vl-r3.yml']
+permissions: {}
+concurrency:
+  group: nvidia-super-vl-r3
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify secret and synthetic image recognition, no checkout or retries
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY_SUPER_VL }}
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, struct, zlib, urllib.request, urllib.error, sys, time
+          key = os.environ.get("NVIDIA_API_KEY")
+          if not key:
+              sys.exit("HOLD: secret unavailable")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          def chunk(kind, data):
+              return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+          n=128
+          pixel=bytes([20,190,35])
+          png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",n,n,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\x00"+pixel*n)*n))+chunk(b"IEND",b"")
+          image="data:image/png;base64,"+base64.b64encode(png).decode()
+          model="nvidia/nemotron-3.5-super-vl-120b-a12b"
+          payload={"model":model,"messages":[{"role":"user","content":[{"type":"text","text":"What is the dominant color of this image? Answer with only one English color word."},{"type":"image_url","image_url":{"url":image}}]}],"max_tokens":128,"temperature":0.1,"stream":False,"chat_template_kwargs":{"enable_thinking":False}}
+          req=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"})
+          start=time.monotonic()
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=100) as r:
+                  status=r.status
+                  raw=r.read(1000001)
+              if len(raw)>1000000:
+                  sys.exit("HOLD: oversized response")
+              data=json.loads(raw)
+              answer=data["choices"][0]["message"]["content"]
+              exact=isinstance(answer,str) and answer.strip().lower().rstrip(".")=="green"
+              usage=data.get("usage")
+              print(json.dumps({"http_status":status,"model_requested":model,"vision_exact":exact,"total_tokens":usage.get("total_tokens") if isinstance(usage,dict) else None,"elapsed_ms":round((time.monotonic()-start)*1000)}))
+              if not exact:
+                  sys.exit("HOLD: response received but image recognition failed exact criterion")
+          except urllib.error.HTTPError as e:
+              sys.exit("HOLD: NVIDIA HTTP "+str(e.code))
+          except Exception:
+              sys.exit("HOLD: transport or schema error")
+          PY
