@@ -1,0 +1,65 @@
+name: GOLEM R13 provider read-only preflight
+on:
+  push:
+    branches: [probe/golem-new-providers-r13]
+    paths: ['.github/workflows/golem-new-providers-r13.yml']
+permissions: {}
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: sambanova
+            secret_name: JANUS_GOLEM_SAMBANOVA_TOKEN
+          - provider: exa
+            secret_name: JANUS_GOLEM_EXA_TOKEN
+          - provider: tavily
+            secret_name: JANUS_GOLEM_TAVILY_TOKEN
+          - provider: firecrawl
+            secret_name: JANUS_GOLEM_FIRECRAWL_TOKEN
+    steps:
+      - name: Bounded read-only preflight
+        env:
+          TOKEN: ${{ secrets[matrix.secret_name] }}
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          p=os.environ["PROVIDER"];key=os.getenv("TOKEN","")
+          def emit(**kw):
+              print("R13 "+json.dumps({"provider":p,**kw}),flush=True)
+          if not key:
+              emit(status="SECRET_MISSING");raise SystemExit(1)
+          if p=="exa":
+              emit(status="SECRET_PRESENT",provider_requests=0,reason="no verified read-only endpoint for ordinary key");raise SystemExit(0)
+          urls={"sambanova":"https://api.sambanova.ai/v1/models","tavily":"https://api.tavily.com/usage","firecrawl":"https://api.firecrawl.dev/v2/team/credit-usage"}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          try:
+              req=urllib.request.Request(urls[p],headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=40) as r:
+                  status=r.status;raw=r.read(2000001)
+              if len(raw)>2000000:raise ValueError()
+              d=json.loads(raw)
+              if p=="sambanova":
+                  ids=[x["id"] for x in d["data"] if isinstance(x.get("id"),str)]
+                  emit(status="CATALOG_PASS",http=status,models=ids,inference_requests=0,auth_enforcement_verified=False)
+              elif p=="firecrawl":
+                  if d.get("success") is not True:raise ValueError()
+                  a=d["data"]
+                  emit(status="CREDIT_PASS",http=status,**{k:a[k] for k in ("remainingCredits","planCredits","billingPeriodStart","billingPeriodEnd") if k in a},inference_requests=0)
+              else:
+                  a=d.get("account",{})
+                  k=d.get("key",{})
+                  def safe(x):
+                      return {name:value for name,value in x.items() if type(value) in (int,float) and ("usage" in name.lower() or "limit" in name.lower() or "credit" in name.lower())}
+                  emit(status="USAGE_PASS",http=status,account=safe(a) if isinstance(a,dict) else {},key=safe(k) if isinstance(k,dict) else {},inference_requests=0)
+          except urllib.error.HTTPError as e:
+              emit(status="HTTP_HOLD",http=e.code);raise SystemExit(1)
+          except Exception:
+              emit(status="SCHEMA_OR_TRANSPORT_HOLD");raise SystemExit(1)
+          PY
