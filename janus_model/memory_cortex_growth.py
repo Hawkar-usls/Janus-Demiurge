@@ -653,6 +653,42 @@ def semantic_query(root: Path, text: str, gateway, *, approved_public_sha256,
                    "scientific_authority_granted":False})
 
 
+def semantic_hard_query(root: Path, text: str, gateway, *, approved_public_sha256,
+                        public_query=False, trial_approved=False, baseline_pass=False, limit=5):
+    """Shadow recall beyond lexical candidates; never publish model output.
+    Baseline acceptance and egress approval must come from the trusted caller.
+    Small explicit allowlist only; larger corpora require a reviewed index.
+    """
+    from tools.pantheon_r83_selective import decide
+    baseline = query(root, text, limit)
+    decision = decide("MEMORY_CORTEX.embed", baseline_pass=baseline_pass,
+                      trial_approved=trial_approved, public_approved=public_query)
+    receipt={"status":decision,"baseline":baseline,"semantic_citations":[],
+             "external_calls":[],"authority_delta":0,"write_authority":False}
+    if decision!="SHADOW_TRIAL":
+        return sealed(receipt)
+    if not isinstance(approved_public_sha256,(set,frozenset)) or not 1<=len(approved_public_sha256)<=7 or any(not isinstance(s,str) or not re.fullmatch(r"[a-f0-9]{64}",s) for s in approved_public_sha256):
+        raise Hold("SEMANTIC_HARD_ALLOWLIST_INVALID")
+    state=load_state(root)
+    if not approved_public_sha256.issubset(set(state["active"])):
+        raise Hold("SEMANTIC_HARD_SOURCE_NOT_ACTIVE")
+    candidates=[]
+    excerpts=[]
+    for sha in sorted(approved_public_sha256):
+        record=state["records"][sha]
+        raw=read_object(root,sha,record["size"])
+        excerpts.append(raw.decode("utf8")[:2000])
+        candidates.append({"sha256":sha,"verified_bytes":record["size"],
+                           "origin":record["origin"],"content_is_untrusted_data":True})
+    rank=gateway.call("MEMORY_CORTEX.rerank",{"query":text,"passages":excerpts},public_synthetic=True)
+    order=[row["index"] for row in rank["result"]]
+    if sorted(order)!=list(range(len(candidates))):raise Hold("SEMANTIC_HARD_RANK_INVALID")
+    receipt.update(status="SEMANTIC_HARD_SHADOW",semantic_citations=[candidates[i] for i in order[:limit]],
+                   external_calls=[{k:rank[k] for k in ("route","model","input_sha256","response_sha256","provenance","admission","reservation_commit")}],
+                   caller="janus_model.memory_cortex_growth.semantic_hard_query")
+    return sealed(receipt)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["collect", "query"])
