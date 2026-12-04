@@ -1,0 +1,58 @@
+name: NVIDIA PANTHEON R6 shared-key exceptions
+on:
+  push:
+    branches: [probe/nvidia-shared-key-r6]
+    paths: ['.github/workflows/nvidia-shared-key-r6.yml']
+permissions: {}
+concurrency:
+  group: nvidia-shared-key-r6
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        model:
+          - nvidia/nemotron-3.5-bolt-e4b
+          - moonshotai/kimi-k3.1-pro
+    steps:
+      - name: Single bounded public synthetic request
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys,time
+          key=os.environ.get("NVIDIA_API_KEY")
+          model=os.environ["MODEL"]
+          if not key:
+              sys.exit("HOLD: secret unavailable")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):
+                  return None
+          body={"model":model,"messages":[{"role":"user","content":"What is 37 plus 58? Answer with only the number."}],"max_tokens":256,"stream":False}
+          req=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",data=json.dumps(body).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"})
+          start=time.monotonic()
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=80) as r:
+                  status=r.status
+                  raw=r.read(1000001)
+              if len(raw)>1000000:
+                  sys.exit("HOLD: oversized")
+              data=json.loads(raw)
+              choice=data["choices"][0]
+              answer=choice["message"].get("content")
+              exact=isinstance(answer,str) and answer.strip().rstrip(".")=="95"
+              usage=data.get("usage")
+              print(json.dumps({"http_status":status,"model_requested":model,"exact_answer":exact,"finish_reason":choice.get("finish_reason"),"total_tokens":usage.get("total_tokens") if isinstance(usage,dict) else None,"elapsed_ms":round((time.monotonic()-start)*1000)}))
+              if not exact:
+                  sys.exit("HOLD: answer criterion")
+          except urllib.error.HTTPError as e:
+              sys.exit("HOLD: NVIDIA HTTP "+str(e.code))
+          except Exception:
+              sys.exit("HOLD: transport or schema")
+          PY
