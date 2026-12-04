@@ -2,7 +2,7 @@
 UTC hourly observations; same-hour robust baseline; no interpolation or retry.
 All network hosts and app IDs are fixed. No Steam credentials are required.
 """
-import base64, datetime as dt, hashlib, json, math, os, statistics as st, urllib.request, urllib.error
+import base64, datetime as dt, hashlib, json, math, os, re, statistics as st, urllib.request, urllib.error
 from pathlib import Path
 APPS=(2767030,367520,1030300)
 BASE="https://api.steampowered.com/"
@@ -42,6 +42,9 @@ def observe(app,kind,fetch=get_json):
         out={}
         for x in d:
             n=x["name"];p=x["percent"]
+            # Valve can serialize a percentage as a decimal string.
+            if isinstance(p,str) and re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,40})?",p):
+                p=float(p)
             if not isinstance(n,str) or not 1<=len(n)<=200 or n in out or type(p) not in (int,float) or not math.isfinite(p) or not 0<=p<=100:raise Hold("invalid achievement")
             out[n]=p
         return out
@@ -63,7 +66,7 @@ def collect(now,context=False,fetch=get_json):
             t=dt.datetime.now(UTC)
             try:r[kind]={"status":"PASS","value":observe(app,kind,fetch),"observed_at":t.isoformat()}
             except (OSError,ValueError,KeyError,TypeError,AttributeError) as e:
-                r[kind]={"status":"HOLD","error_type":type(e).__name__,"observed_at":t.isoformat()}
+                r[kind]={"status":"HOLD","error_type":type(e).__name__,"reason":str(e) if isinstance(e,Hold) else "request_or_schema_failure","observed_at":t.isoformat()}
         rows.append(r)
     return {"schema":"steam.observatory.r21.hour.v1","slot":s.isoformat(),"context_sample":context,"rows":rows,"credential_used":False,"account_queries":0}
 def values(samples):
