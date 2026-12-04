@@ -81,27 +81,37 @@ def run():
     protocol=json.loads(PROTO.read_text());token=os.getenv("PUBG_TOKEN","").strip()
     if not token:return {"status":"SECRET_MISSING"}
     sample,sha,remaining=get(BASE+"samples",2000000,token)
-    ids=refs(sample);selected=random.Random(301206).sample(ids,min(12,len(ids)))
-    prior=set(protocol["prior_match_response_digests"]);seen=set();rows=[];errors=[];mr=tr=duplicates=0;total_events=0
+    ids=refs(sample);selected=random.Random(301207).sample(ids,min(24,len(ids)))
+    prior=set(protocol["prior_match_response_digests"]);seen=set();rows=[];errors=[];mr=tr=duplicates=0;total_events=0;prefiltered=0
     for i,mid in enumerate(selected):
+        if tr>=12:break
         try:
             mr+=1;m,msha,_=get(BASE+"matches/"+mid,4000000)
             if msha in prior or msha in seen:duplicates+=1;continue
             seen.add(msha)
+            counts=collections.Counter()
+            for x in m["included"]:
+                if x.get("type")=="participant":
+                    pid=x.get("attributes",{}).get("stats",{}).get("playerId")
+                    counts[group(pid)]+=1
+            if min(counts["account_prefix"],counts["ai_prefix"])<10:
+                prefiltered+=1
+                continue
             assets={x["id"] for x in m["data"]["relationships"]["assets"]["data"]}
             urls=[x["attributes"]["URL"] for x in m["included"] if x.get("type")=="asset" and x.get("id") in assets]
             if len(urls)!=1:raise ValueError("asset")
+            split_slot=tr
             tr+=1;ev,tsha,_=get(urls[0],64*1024*1024);total_events+=len(ev)
             r=summarize(m,ev)
             if r is None:errors.append({"slot":i,"status":"HOLD_COHORT_COVERAGE"});continue
-            r.update(slot=i,match_sha256=msha,telemetry_sha256=tsha);rows.append(r)
+            r.update(slot=split_slot,match_sha256=msha,telemetry_sha256=tsha);rows.append(r)
         except urllib.error.HTTPError as e:
             errors.append({"slot":i,"http":e.code})
             if e.code in (403,429):break
         except Exception as e:errors.append({"slot":i,"error_type":type(e).__name__})
     result=evaluate(rows)
     coverage={k:{a:sum(r["cohorts"][k][a] for r in rows) for a in ("eligible_slots","covered_slots","observed_minutes")} for k in LABELS.values()}
-    return {"status":result["status"],"sample_references":len(ids),"sample_sha256":sha,"rate_remaining":remaining,"selected":len(selected),"match_requests":mr,"telemetry_requests":tr,"duplicate_response_digests":duplicates,"eligible_mixed_matches":len(rows),"events_received":total_events,"coverage":coverage,"evaluation":result,"timestamp_reversals_in_eligible_matches":sum(r["timestamp_reversals"] for r in rows),"sources":[{k:r[k] for k in ("slot","match_sha256","telemetry_sha256","mode")} for r in rows],"errors":errors,"individual_data_exported":False,"population_inference":False,"powergamer_real_test":False,"cross_game_transfer":False,"sample_requests":1}
+    return {"status":result["status"],"sample_references":len(ids),"sample_sha256":sha,"rate_remaining":remaining,"selected":len(selected),"match_requests":mr,"telemetry_requests":tr,"duplicate_response_digests":duplicates,"prefiltered_unmixed":prefiltered,"eligible_mixed_matches":len(rows),"events_received":total_events,"coverage":coverage,"evaluation":result,"timestamp_reversals_in_eligible_matches":sum(r["timestamp_reversals"] for r in rows),"sources":[{k:r[k] for k in ("slot","match_sha256","telemetry_sha256","mode")} for r in rows],"errors":errors,"individual_data_exported":False,"population_inference":False,"powergamer_real_test":False,"cross_game_transfer":False,"sample_requests":1,"design":"mixed_cohort_followup"}
 if __name__=="__main__":
     try:print("PUBG_R30 "+json.dumps(run(),sort_keys=True),flush=True)
     except Exception as e:
