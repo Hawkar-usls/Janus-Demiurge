@@ -1,0 +1,26 @@
+name: Steam R2.8 cross-generational evidence
+on:
+  push:
+    branches: [feature/steam-r28-cross-generational]
+    paths: ['.github/workflows/steam-r28-exam.yml']
+permissions:
+  contents: read
+jobs:
+  labels:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.steam_r27_acquire
+  pubg:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.steam_r28_pubg
