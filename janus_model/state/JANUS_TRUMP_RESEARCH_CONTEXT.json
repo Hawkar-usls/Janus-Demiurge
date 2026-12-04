@@ -53,7 +53,7 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "ff39d07e68ea041bce99b54afb6f29876b747f98b9a3187798a64c1c461a4b57",
+  "context_sha256": "2be4903abe2ee08f8ea5f8305024fe26b80278e02523d526bd6f0f34f6be400f",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
@@ -61,57 +61,53 @@
       "queries": [
         {
           "paper_count": 3,
-          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "paper_set_sha256": "79c7a1d2f5464296d8019e8964d7e69c3bc4d5a137f84ac3c581b2fe23d700c8",
           "papers": [
             {
               "authors": [
-                "Aryan V S",
-                "Guande He",
-                "Tianpei Gu",
-                "Nan Liu",
-                "Chris Rockwell",
-                "Yanke Song",
-                "Xun Huang"
+                "Gerald V. Dunne",
+                "Mustafa Türe",
+                "Mithat Ünsal"
               ],
               "categories": [
-                "cs.DC"
+                "hep-th"
               ],
-              "id": "http://arxiv.org/abs/2612.04363v1",
-              "published": "2026-12-02T18:59:56Z",
-              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
-              "title": "Lightning Context Parallel",
-              "updated": "2026-12-02T18:59:56Z"
+              "id": "http://arxiv.org/abs/2612.06313v1",
+              "published": "2026-12-03T18:59:25Z",
+              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
+              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
+              "updated": "2026-12-03T18:59:25Z"
             },
             {
               "authors": [
-                "Shahrzad Haddadan",
-                "Cheng Xin",
-                "Jie Gao"
+                "Jerry Xiong",
+                "Ying Shen",
+                "Ismini Lourentzou"
               ],
               "categories": [
-                "cs.DS"
+                "cs.CV",
+                "cs.AI"
               ],
-              "id": "http://arxiv.org/abs/2612.04355v1",
-              "published": "2026-12-02T18:59:41Z",
-              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
-              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
-              "updated": "2026-12-02T18:59:41Z"
+              "id": "http://arxiv.org/abs/2612.06312v1",
+              "published": "2026-12-03T18:59:23Z",
+              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
+              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
+              "updated": "2026-12-03T18:59:23Z"
             },
             {
               "authors": [
-                "Hongbo Chen",
-                "Zihao Ren"
+                "Ryo Sakai",
+                "Yu Yamashiro"
               ],
               "categories": [
-                "cs.LG",
-                "cs.AI",
-                "math.OC"
+                "quant-ph",
+                "cs.LG"
               ],
-              "id": "http://arxiv.org/abs/2612.04353v1",
-              "published": "2026-12-02T18:59:21Z",
-              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
-              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
-              "updated": "2026-12-02T18:59:21Z"
+              "id": "http://arxiv.org/abs/2612.06305v1",
+              "published": "2026-12-03T18:59:02Z",
+              "summary": "We present a method for learning a generic, device-wide Markovian noise model end-to-end from the counts of many structurally different circuits at once, since the output of a single circuit leaves such a model underdetermined. Every channel, attached to a qubit or a coupler, is a completely positive and trace-preserving map of a prescribed Kraus rank, and the circuits are simulated by a differentiable matrix product density operator. On Google's Quantum Virtual Machine, whose true noise is known, the model trained on many circuits of 10 qubits predicts held-out counts better than every single-circuit model in every comparison, and its mean total-variation distance to the true distributions is 7--16 times smaller than theirs. The Fisher information shows which circuit families identifiability requires. With families designed from this analysis, the data determine every direction of the model but one, apart from redundancies that change no prediction. A control model trained on circuits whose outputs factorize into one- and two-qubit patches leaves the coherent errors of the $CZ$ gates almost undetermined and predicts wide entangling circuits worse, whereas the full training set, wi",
+              "title": "Multi-circuit learning of a differentiable noise model and its identifiability from Fisher information",
+              "updated": "2026-12-03T18:59:02Z"
             }
           ],
           "query": "SAT total polynomial algorithm uniform resolver proof complexity",
@@ -120,53 +116,70 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "6c298c0b912d7fa6278d41b4482b1c4d961038e85355f83537ee109cb8ca6a04",
+          "paper_set_sha256": "c046990b59f8630f62b555cb991fb1740c6e8010ad198432d0725c20ad96e672",
           "papers": [
             {
               "authors": [
-                "Shahrzad Haddadan",
-                "Cheng Xin",
-                "Jie Gao"
+                "Seokju Cho",
+                "Chan Hee Song",
+                "Abhishek Badki",
+                "Hang Su",
+                "Bowen Wen",
+                "Ryo Hachiuma",
+                "Byung-Kwan Lee",
+                "Siyi Chen",
+                "Valts Blukis",
+                "Chiao-An Yang",
+                "Sifei Liu",
+                "Stan Birchfield",
+                "Jan Kautz",
+                "Seungryong Kim",
+                "Yu-Chiang Frank Wang",
+                "Min-Hung Chen"
               ],
               "categories": [
-                "cs.DS"
+                "cs.CV",
+                "cs.AI"
               ],
-              "id": "http://arxiv.org/abs/2612.04355v1",
-              "published": "2026-12-02T18:59:41Z",
-              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
-              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
-              "updated": "2026-12-02T18:59:41Z"
+              "id": "http://arxiv.org/abs/2612.06322v1",
+              "published": "2026-12-03T18:59:57Z",
+              "summary": "AI agents enable a new paradigm of problem solving in which they dynamically compose tools, inspect intermediate results, and adapt their strategies rather than following a fixed procedure. We explore this capability in geometric perception, the recovery of 3D structure and motion from visual observations, where images and videos captured in the wild may require different sources of evidence and reasoning strategies. Existing methods, whether feed-forward, optimization-based, or their combination, follow inference procedures designed in advance, limiting their ability to handle unexpected inputs and to correct errors. We introduce Agentic Geometric Perception, a formulation in which an agent uses test-time computation to search over the inference procedure itself. We instantiate this formulation with an off-the-shelf coding agent that, given images or video, a natural language task description, and existing methods as tools, writes and executes a program tailored to each sample without task-specific training. Across 12 tasks spanning camera and object pose estimation, point tracking, and view synthesis, this minimal instantiation outperforms the strongest existing method in 15 of 1",
+              "title": "Agentic Geometric Perception",
+              "updated": "2026-12-03T18:59:57Z"
             },
             {
               "authors": [
-                "Hongbo Chen",
-                "Zihao Ren"
+                "Jerry Xiong",
+                "Ying Shen",
+                "Ismini Lourentzou"
               ],
               "categories": [
-                "cs.LG",
-                "cs.AI",
-                "math.OC"
+                "cs.CV",
+                "cs.AI"
               ],
-              "id": "http://arxiv.org/abs/2612.04353v1",
-              "published": "2026-12-02T18:59:21Z",
-              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
-              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
-              "updated": "2026-12-02T18:59:21Z"
+              "id": "http://arxiv.org/abs/2612.06312v1",
+              "published": "2026-12-03T18:59:23Z",
+              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
+              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
+              "updated": "2026-12-03T18:59:23Z"
             },
             {
               "authors": [
-                "Chinmay Giridhar",
-                "Vir B. Bulchandani"
+                "Davit Petrosyan",
+                "Hiroki Matsumoto",
+                "Hanchen Wang",
+                "Richard Schlitz",
+                "Pietro Gambardella",
+                "William Legrand"
               ],
               "categories": [
-                "cond-mat.str-el",
-                "quant-ph"
+                "cond-mat.mes-hall"
               ],
-              "id": "http://arxiv.org/abs/2612.04345v1",
-              "published": "2026-12-02T18:57:23Z",
-              "summary": "Long-standing results in quantum field theory imply that local measurements cannot reveal fundamental quantum particles with $R$-matrix exchange statistics (so-called ``paraparticles'') that differ from bosons or fermions. It was recently pointed out that this restriction does not apply to emergent paraparticle excitations in condensed matter. The simplest known models realizing such emergent paraparticles are the Maassarani-Mathieu spin chains for any spin $S \\geq 1$, which exhibit $2S$ distinct paraparticle flavors. We argue that the low-energy effective theory of these spin chains at generic filling fractions is a ``flavor-incoherent Luttinger liquid'', with a charge sector described by conventional Luttinger-liquid physics, which is accompanied by exponentially decaying single-particle correlation functions that reflect the exponential flavor degeneracy of the paraparticle Fermi sea. We show this by deriving (i) a non-trivial generalization of Haldane's bosonization identity for paraparticles (ii) an exact Toeplitz-determinant formula for ground-state single-particle correlation functions of the corresponding spin chains. We further obtain the generalized hydrodynamics of conse",
-              "title": "Flavor-incoherent Luttinger liquids from emergent paraparticles",
-              "updated": "2026-12-02T18:57:23Z"
+              "id": "http://arxiv.org/abs/2609.24959v3",
+              "published": "2026-09-21T17:49:13Z",
+              "summary": "The magnon Kerr effect is a nonlinear phenomenon that occurs universally in any ferromagnet with finite magnetic anisotropy. It manifests itself as a magnon population-dependent change in the magnon dispersion relation. Here, we derive the Hamiltonian for the magnon Kerr effect for a thin film with uniaxial anisotropy. We consider the external field, parallel, perpendicular, and at an intermediate angle to the anisotropy axis, and determine the Kerr coefficient in each case. We show how the nonlinearity scales for different magnetic materials as a function of magnon frequency and magnetic sample volume. Moreover, we derive the equations of motion for a hybrid cavity-magnon system with such thin-film magnon Kerr nonlinearity, to obtain populations of photons and magnons, and scattering matrix terms for the microwave transmission of the cavity, relevant for experimental observations.",
+              "title": "Model of the magnon Kerr effect in a highly anisotropic ferromagnet",
+              "updated": "2026-12-03T18:59:15Z"
             }
           ],
           "query": "search versus verification NP witness function complexity",
@@ -175,59 +188,59 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "cf50180a9efa0413af6e4dce4ac6a28a3a09a061bb6da30695ece87e1f920d4b",
+          "paper_set_sha256": "a407518ed7c4abfac650de11828bdbb9fb8542ffbd7eb5f63feb3bf52efdb81b",
           "papers": [
             {
               "authors": [
-                "Aryan V S",
-                "Guande He",
-                "Tianpei Gu",
-                "Nan Liu",
-                "Chris Rockwell",
-                "Yanke Song",
-                "Xun Huang"
+                "Tong Chen",
+                "Teng Xiao",
+                "Mohan Cao",
+                "Chuanyang Jin",
+                "Faeze Brahman",
+                "Akari Asai",
+                "Hannaneh Hajishirzi",
+                "Luke Zettlemoyer"
               ],
               "categories": [
-                "cs.DC"
+                "cs.CL",
+                "cs.LG"
               ],
-              "id": "http://arxiv.org/abs/2612.04363v1",
-              "published": "2026-12-02T18:59:56Z",
-              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
-              "title": "Lightning Context Parallel",
-              "updated": "2026-12-02T18:59:56Z"
+              "id": "http://arxiv.org/abs/2612.06319v1",
+              "published": "2026-12-03T18:59:55Z",
+              "summary": "Language models remain limited at improving across a stream of tasks by learning from experience. We study experiential knowledge accumulation: converting earlier task trajectories into reusable knowledge in free-form text that improves performance on later tasks. Although memory harnesses and workflows are effective, they are insufficient alone: models often fail to abstract rules or procedures that are salient for reuse, and instead record task-specific details that do not generalize to future tasks. We therefore propose to learn the memory update policy from outcomes on later tasks, using a minimal harness that leaves the model free to decide what to retain. Our method, NoteTaker, trains a notebook model that rewrites a persistent notebook after each task, in two stages: SFT on teacher-generated notebook updates, followed by RL on short task streams, where each update receives credit only from the rewards of subsequent tasks it can influence. On 40-task streams from AppWorld, ALFWorld, and MiniGrid, with Qwen3.5-9B solving the tasks, our trained 9B notebook model raises average held-out success from 33.6 to 53.8, outperforming prior memory harnesses paired with the untrained mod",
+              "title": "Learning to Learn Experiential Knowledge",
+              "updated": "2026-12-03T18:59:55Z"
             },
             {
               "authors": [
-                "Siyoon Jin",
-                "Dahyun Chung",
-                "Deokhwa Kim",
-                "Kwonyoung Kim",
-                "Seungryong Kim",
-                "Somi Jeong"
+                "Gerald V. Dunne",
+                "Mustafa Türe",
+                "Mithat Ünsal"
               ],
               "categories": [
-                "cs.CV"
+                "hep-th"
               ],
-              "id": "http://arxiv.org/abs/2612.04359v1",
-              "published": "2026-12-02T18:59:51Z",
-              "summary": "Imagining traversals from sparse egocentric observations and a goal image requires predicting where to move and what to see. Yet joint generation can produce camera trajectories that disagree with viewpoint changes in the video. We introduce WAMderer, a spatially grounded world-action generation framework that jointly models camera motion and visual observations using image-aligned camera-ray tokens and shared spatiotemporal positional encoding. To capture 3D scene structure, we further introduce an auxiliary depth branch predicting depth from shared features. We incorporate goal-relative supervision to encourage movement toward the destination, and develop a geometry-guided residual consistency loss to promote coherent visual predictions across viewpoints. We construct a CARLA traversal dataset with aligned RGB, depth, and camera poses, and evaluate video-action coherence by comparing predicted trajectories with motion recovered from generated videos. Experiments on synthetic and unseen real-world benchmarks demonstrate superior performance across most metrics. Our code will be publicly released.",
-              "title": "WAMderer: Spatially Grounded World-Action Model for Coherent Traversals",
-              "updated": "2026-12-02T18:59:51Z"
+              "id": "http://arxiv.org/abs/2612.06313v1",
+              "published": "2026-12-03T18:59:25Z",
+              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
+              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
+              "updated": "2026-12-03T18:59:25Z"
             },
             {
               "authors": [
-                "Shahrzad Haddadan",
-                "Cheng Xin",
-                "Jie Gao"
+                "Jerry Xiong",
+                "Ying Shen",
+                "Ismini Lourentzou"
               ],
               "categories": [
-                "cs.DS"
+                "cs.CV",
+                "cs.AI"
               ],
-              "id": "http://arxiv.org/abs/2612.04355v1",
-              "published": "2026-12-02T18:59:41Z",
-              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
-              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
-              "updated": "2026-12-02T18:59:41Z"
+              "id": "http://arxiv.org/abs/2612.06312v1",
+              "published": "2026-12-03T18:59:23Z",
+              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
+              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
+              "updated": "2026-12-03T18:59:23Z"
             }
           ],
           "query": "proof producing SAT algorithms totality worst case complexity",
@@ -236,63 +249,71 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "169136c365741ac038c7e5013de756a8207391b356d6c0fe959b18380cf313ac",
+          "paper_set_sha256": "28972de9f791451eebfe5d03ccacf0733dfa76e792d5a97cb28f90f2eeee371c",
           "papers": [
             {
               "authors": [
-                "Aryan V S",
-                "Guande He",
-                "Tianpei Gu",
-                "Nan Liu",
-                "Chris Rockwell",
-                "Yanke Song",
-                "Xun Huang"
-              ],
-              "categories": [
-                "cs.DC"
-              ],
-              "id": "http://arxiv.org/abs/2612.04363v1",
-              "published": "2026-12-02T18:59:56Z",
-              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
-              "title": "Lightning Context Parallel",
-              "updated": "2026-12-02T18:59:56Z"
-            },
-            {
-              "authors": [
-                "Qixin Xiao",
-                "Zhengjie Xu",
-                "Ye Li",
-                "Haochen Liu",
-                "Stella X. Yu"
-              ],
-              "categories": [
-                "cs.RO",
-                "cs.CV",
-                "cs.LG"
-              ],
-              "id": "http://arxiv.org/abs/2612.04361v1",
-              "published": "2026-12-02T18:59:55Z",
-              "summary": "Two humanoids carrying a long object through unfamiliar rooms must navigate narrow passages, coordinate their motions, and maintain stable support. Existing methods typically rely on external tracking or prescribed motion guidance. We propose EgoCo, a hierarchical framework that organizes navigation and coordination around the shared object using onboard LiDAR, proprioception, and inter-robot communication. A situation-centric planner selects object waypoints from egocentric perception through privileged imitation and reinforcement learning, without requiring a prior map or route. For coordination, Kinematic-Consensus RL combines object-motion proposals and uses rigid-body kinematics to derive compatible robot commands, with learned corrections for slippage and tracking errors. A low-level controller trained for carrying executes these commands while maintaining balance and steady load support. Experiments on 2,000 simulated routes across ten multi-room layouts, together with real-world deployment on two Unitree G1 humanoids, demonstrate the effectiveness of EgoCo without external tracking.",
-              "title": "EgoCo: From Egocentric Perception to Object-Centric Collaborative Carrying",
-              "updated": "2026-12-02T18:59:55Z"
-            },
-            {
-              "authors": [
-                "Siyoon Jin",
-                "Dahyun Chung",
-                "Deokhwa Kim",
-                "Kwonyoung Kim",
+                "Seokju Cho",
+                "Chan Hee Song",
+                "Abhishek Badki",
+                "Hang Su",
+                "Bowen Wen",
+                "Ryo Hachiuma",
+                "Byung-Kwan Lee",
+                "Siyi Chen",
+                "Valts Blukis",
+                "Chiao-An Yang",
+                "Sifei Liu",
+                "Stan Birchfield",
+                "Jan Kautz",
                 "Seungryong Kim",
-                "Somi Jeong"
+                "Yu-Chiang Frank Wang",
+                "Min-Hung Chen"
+              ],
+              "categories": [
+                "cs.CV",
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.06322v1",
+              "published": "2026-12-03T18:59:57Z",
+              "summary": "AI agents enable a new paradigm of problem solving in which they dynamically compose tools, inspect intermediate results, and adapt their strategies rather than following a fixed procedure. We explore this capability in geometric perception, the recovery of 3D structure and motion from visual observations, where images and videos captured in the wild may require different sources of evidence and reasoning strategies. Existing methods, whether feed-forward, optimization-based, or their combination, follow inference procedures designed in advance, limiting their ability to handle unexpected inputs and to correct errors. We introduce Agentic Geometric Perception, a formulation in which an agent uses test-time computation to search over the inference procedure itself. We instantiate this formulation with an off-the-shelf coding agent that, given images or video, a natural language task description, and existing methods as tools, writes and executes a program tailored to each sample without task-specific training. Across 12 tasks spanning camera and object pose estimation, point tracking, and view synthesis, this minimal instantiation outperforms the strongest existing method in 15 of 1",
+              "title": "Agentic Geometric Perception",
+              "updated": "2026-12-03T18:59:57Z"
+            },
+            {
+              "authors": [
+                "Wataru Ikeda",
+                "Ryosuke Hori",
+                "Mariko Isogawa",
+                "Vladislav Golyanik"
               ],
               "categories": [
                 "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.04359v1",
-              "published": "2026-12-02T18:59:51Z",
-              "summary": "Imagining traversals from sparse egocentric observations and a goal image requires predicting where to move and what to see. Yet joint generation can produce camera trajectories that disagree with viewpoint changes in the video. We introduce WAMderer, a spatially grounded world-action generation framework that jointly models camera motion and visual observations using image-aligned camera-ray tokens and shared spatiotemporal positional encoding. To capture 3D scene structure, we further introduce an auxiliary depth branch predicting depth from shared features. We incorporate goal-relative supervision to encourage movement toward the destination, and develop a geometry-guided residual consistency loss to promote coherent visual predictions across viewpoints. We construct a CARLA traversal dataset with aligned RGB, depth, and camera poses, and evaluate video-action coherence by comparing predicted trajectories with motion recovered from generated videos. Experiments on synthetic and unseen real-world benchmarks demonstrate superior performance across most metrics. Our code will be publicly released.",
-              "title": "WAMderer: Spatially Grounded World-Action Model for Coherent Traversals",
-              "updated": "2026-12-02T18:59:51Z"
+              "id": "http://arxiv.org/abs/2612.06320v1",
+              "published": "2026-12-03T18:59:56Z",
+              "summary": "Egocentric 3D human motion capture is a fundamental and challenging problem. While RGB-based methods achieve high accuracy under favorable conditions, they degrade during fast movements, low-light conditions and severe occlusions. Alternative visual sensors like event cameras offer high temporal resolution and illumination robustness; however, visual-only modalities remain inherently vulnerable to occluded or out-of-frame body parts. Conversely, inertial measurement units (IMUs) provide motion cues independent of visibility but lack spatial visual context. To address these limitations, we propose EvEgoIMU for a sensing setting that combines a body-facing monocular event camera with sparse body-worn IMUs for egocentric 3D full-body pose estimation. To the best of our knowledge, this is the first human motion capture setting to combine event and IMU sensing for this task. Our fusion architecture processes event streams and IMU measurements through dedicated encoders, converting heterogeneous data into spatiotemporal tokens. Joint queries with temporal cross-attention then aggregate these complementary cues using joint and time-dependent weights. For evaluation, we construct two real-",
+              "title": "EvEgoIMU: Event-based Egocentric-Inertial 3D Human Motion Capture",
+              "updated": "2026-12-03T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Mian-Heng Shan",
+                "Cheng-De Fan",
+                "Cheng-Yu Yang",
+                "Cheng-Kuan Lin",
+                "Yu-Chee Tseng",
+                "Yu-Lun Liu"
+              ],
+              "categories": [
+                "cs.CV",
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.06318v1",
+              "published": "2026-12-03T18:59:52Z",
+              "summary": "Feature caching accelerates Diffusion Transformers (DiTs) by reusing intermediate features across timesteps. Recently, forecasting-based methods have shown that module features evolve predictably across timesteps, enabling temporal extrapolation for feature forecasting. However, storing module-level features and their historical states introduces substantial cache memory overhead. To solve this problem, we propose LiteCa, a training-free and plug-and-play memory-efficient feature caching framework. We observe that the Adaptive Layer Normalization (AdaLN) modulation parameters exhibit a low-rank structure, enabling LiteCa to build a more compact cache representation with an adjustable rank for different memory budgets. We further introduce Test-Time Correction to improve generation quality without changing the original forecasting method. Experiments on recent DiT models show that LiteCa reduces feature-cache memory by 90-99% compared with module-level caching, while improving both inference speed and generation quality and achieving state-of-the-art performance. Project page: https://samynhn.github.io/LiteCa/",
+              "title": "LiteCa: Memory-Efficient Feature Caching for Diffusion Acceleration",
+              "updated": "2026-12-03T18:59:52Z"
             }
           ],
           "query": "q-Horn recognition satisfiability polynomial algorithm",
@@ -301,57 +322,66 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "paper_set_sha256": "dbe92930e974ead86a2ade15bac4a150dd11d88596052c3873870748cf4ad2eb",
           "papers": [
             {
               "authors": [
-                "Aryan V S",
-                "Guande He",
-                "Tianpei Gu",
-                "Nan Liu",
-                "Chris Rockwell",
-                "Yanke Song",
-                "Xun Huang"
+                "Wataru Ikeda",
+                "Ryosuke Hori",
+                "Mariko Isogawa",
+                "Vladislav Golyanik"
               ],
               "categories": [
-                "cs.DC"
+                "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.04363v1",
-              "published": "2026-12-02T18:59:56Z",
-              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
-              "title": "Lightning Context Parallel",
-              "updated": "2026-12-02T18:59:56Z"
+              "id": "http://arxiv.org/abs/2612.06320v1",
+              "published": "2026-12-03T18:59:56Z",
+              "summary": "Egocentric 3D human motion capture is a fundamental and challenging problem. While RGB-based methods achieve high accuracy under favorable conditions, they degrade during fast movements, low-light conditions and severe occlusions. Alternative visual sensors like event cameras offer high temporal resolution and illumination robustness; however, visual-only modalities remain inherently vulnerable to occluded or out-of-frame body parts. Conversely, inertial measurement units (IMUs) provide motion cues independent of visibility but lack spatial visual context. To address these limitations, we propose EvEgoIMU for a sensing setting that combines a body-facing monocular event camera with sparse body-worn IMUs for egocentric 3D full-body pose estimation. To the best of our knowledge, this is the first human motion capture setting to combine event and IMU sensing for this task. Our fusion architecture processes event streams and IMU measurements through dedicated encoders, converting heterogeneous data into spatiotemporal tokens. Joint queries with temporal cross-attention then aggregate these complementary cues using joint and time-dependent weights. For evaluation, we construct two real-",
+              "title": "EvEgoIMU: Event-based Egocentric-Inertial 3D Human Motion Capture",
+              "updated": "2026-12-03T18:59:56Z"
             },
             {
               "authors": [
-                "Shahrzad Haddadan",
-                "Cheng Xin",
-                "Jie Gao"
+                "Tong Chen",
+                "Teng Xiao",
+                "Mohan Cao",
+                "Chuanyang Jin",
+                "Faeze Brahman",
+                "Akari Asai",
+                "Hannaneh Hajishirzi",
+                "Luke Zettlemoyer"
               ],
               "categories": [
-                "cs.DS"
+                "cs.CL",
+                "cs.LG"
               ],
-              "id": "http://arxiv.org/abs/2612.04355v1",
-              "published": "2026-12-02T18:59:41Z",
-              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
-              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
-              "updated": "2026-12-02T18:59:41Z"
+              "id": "http://arxiv.org/abs/2612.06319v1",
+              "published": "2026-12-03T18:59:55Z",
+              "summary": "Language models remain limited at improving across a stream of tasks by learning from experience. We study experiential knowledge accumulation: converting earlier task trajectories into reusable knowledge in free-form text that improves performance on later tasks. Although memory harnesses and workflows are effective, they are insufficient alone: models often fail to abstract rules or procedures that are salient for reuse, and instead record task-specific details that do not generalize to future tasks. We therefore propose to learn the memory update policy from outcomes on later tasks, using a minimal harness that leaves the model free to decide what to retain. Our method, NoteTaker, trains a notebook model that rewrites a persistent notebook after each task, in two stages: SFT on teacher-generated notebook updates, followed by RL on short task streams, where each update receives credit only from the rewards of subsequent tasks it can influence. On 40-task streams from AppWorld, ALFWorld, and MiniGrid, with Qwen3.5-9B solving the tasks, our trained 9B notebook model raises average held-out success from 33.6 to 53.8, outperforming prior memory harnesses paired with the untrained mod",
+              "title": "Learning to Learn Experiential Knowledge",
+              "updated": "2026-12-03T18:59:55Z"
             },
             {
               "authors": [
-                "Hongbo Chen",
-                "Zihao Ren"
+                "Haodi Weng",
+                "Bohan Li",
+                "Tong Zhao",
+                "Dongcheng Luo",
+                "Zhenxin Diao",
+                "Xiwu Chen",
+                "Feiyang Tan",
+                "Hangning Zhou",
+                "Hao Zhao"
               ],
               "categories": [
-                "cs.LG",
-                "cs.AI",
-                "math.OC"
+                "cs.CV",
+                "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2612.04353v1",
-              "published": "2026-12-02T18:59:21Z",
-              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
-              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
-              "updated": "2026-12-02T18:59:21Z"
+              "id": "http://arxiv.org/abs/2612.06316v1",
+              "published": "2026-12-03T18:59:47Z",
+              "summary": "End-to-end autonomous driving increasingly relies on Transformer architectures, yet their growing parameter count and inference cost remain major obstacles to real-time deployment. We investigate whether looped Transformers, which reuse a small set of blocks across computation steps, can reduce model size and inference cost without sacrificing driving performance. Taking a strong Transformer-based driving architecture as our testbed, we systematically introduce looping into its perception, trajectory generation, and trajectory scoring modules. We find that looping is effective for perception and trajectory generation, reducing model size and computation while retaining competitive driving performance. Surprisingly, the same strategy does not help the trajectory scorer and slightly lowers driving performance. This asymmetry may reflect the nature of the underlying computation: perception and trajectory generation iteratively refine representations, whereas scoring involves several different judgments that a single shared block may not serve equally well. We further find that directly adapting a pretrained vision backbone to a looped architecture yields worse driving performance than",
+              "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
+              "updated": "2026-12-03T18:59:47Z"
             }
           ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
@@ -360,57 +390,59 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "fe41de2a1b649b96e9b92f7e01ad9bd800c08a412c710bc7efe1cc74a466d59e",
+          "paper_set_sha256": "48657bbf1d42440ff83c39608433075674a28a162c31008d7edd1b696ad8215f",
           "papers": [
             {
               "authors": [
-                "Aryan V S",
-                "Guande He",
-                "Tianpei Gu",
-                "Nan Liu",
-                "Chris Rockwell",
-                "Yanke Song",
-                "Xun Huang"
+                "Haodi Weng",
+                "Bohan Li",
+                "Tong Zhao",
+                "Dongcheng Luo",
+                "Zhenxin Diao",
+                "Xiwu Chen",
+                "Feiyang Tan",
+                "Hangning Zhou",
+                "Hao Zhao"
               ],
               "categories": [
-                "cs.DC"
+                "cs.CV",
+                "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2612.04363v1",
-              "published": "2026-12-02T18:59:56Z",
-              "summary": "Context parallelism (CP) scales attention to long sequences by sharding the sequence across GPUs and exchanging queries, keys, values, or partial outputs between them. Existing implementations keep the attention kernel unchanged and exchange data through separate collectives and layout copies, which leaves the kernel waiting on transfers or competing with collectives for streaming multiprocessors when overlapped on another stream. We present Lightning Context Parallel (LCP), which fuses this communication into a single FlashAttention-4 kernel supporting Ulysses, K/V all-gather, pass-Q, and unified CP algorithms. In each thread block, a warp unused by FlashAttention-4 copies Q, K, and V over NVLink into peer GPUs in the layout attention expects, while the compute warps attend to blocks as they arrive. In algorithms where a GPU computes attention for another GPU's tokens, the kernel writes finished output tiles back to that peer's memory and merges partial outputs in-kernel. This eliminates separate collectives and intermediate layout copies while keeping all streaming multiprocessors dedicated to attention. Across bidirectional, streaming, causal prefill, and chunked prefill workloa",
-              "title": "Lightning Context Parallel",
-              "updated": "2026-12-02T18:59:56Z"
+              "id": "http://arxiv.org/abs/2612.06316v1",
+              "published": "2026-12-03T18:59:47Z",
+              "summary": "End-to-end autonomous driving increasingly relies on Transformer architectures, yet their growing parameter count and inference cost remain major obstacles to real-time deployment. We investigate whether looped Transformers, which reuse a small set of blocks across computation steps, can reduce model size and inference cost without sacrificing driving performance. Taking a strong Transformer-based driving architecture as our testbed, we systematically introduce looping into its perception, trajectory generation, and trajectory scoring modules. We find that looping is effective for perception and trajectory generation, reducing model size and computation while retaining competitive driving performance. Surprisingly, the same strategy does not help the trajectory scorer and slightly lowers driving performance. This asymmetry may reflect the nature of the underlying computation: perception and trajectory generation iteratively refine representations, whereas scoring involves several different judgments that a single shared block may not serve equally well. We further find that directly adapting a pretrained vision backbone to a looped architecture yields worse driving performance than",
+              "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
+              "updated": "2026-12-03T18:59:47Z"
             },
             {
               "authors": [
-                "Shahrzad Haddadan",
-                "Cheng Xin",
-                "Jie Gao"
+                "Yuanyuan Li",
+                "Xianduo Wang",
+                "Xu-jia Wang"
               ],
               "categories": [
-                "cs.DS"
+                "math.AP"
               ],
-              "id": "http://arxiv.org/abs/2612.04355v1",
-              "published": "2026-12-02T18:59:41Z",
-              "summary": "Societal and economic decisions are often derived from users' preferences for a set of items. In today's interconnected world, the social connections between users naturally influence the formation of these preferences. In this paper, we explore the problem of effectively promoting a specific product among a set of competing alternatives, using a group of predefined influencers who communicate item rankings across social ties. We tackle several important algorithmic questions related to this problem. First, we show that independent and sequential myopic strategies can be arbitrarily worse than coordinated optimization. Second, we demonstrate the computational hardness of several related problems, whether there is one influencer or multiple. Finally, under mild assumptions, we propose approximation algorithms for determining an approximately optimal strategy for a coalition of influencers. Our results are supported by rigorous mathematical analysis, and validated by experiments on their practical applicability.",
-              "title": "Coalitional Rank Manipulation under Linear Social Influence: Complexity and Approximation",
-              "updated": "2026-12-02T18:59:41Z"
+              "id": "http://arxiv.org/abs/2611.26571v2",
+              "published": "2026-11-19T18:37:21Z",
+              "summary": "We prove global regularity estimates for optimal transportation under A3w on bounded mutually $c$-convex domains. For nondegenerate continuous densities, we prove global $W^{2,p}$ regularity of the potentials up to the boundary. If in addition the boundary is $C^{1,β}$ and the densities are $C^α$, we improve this to $C^{2,γ}$, where $γ=\\min\\{α,β\\}$.",
+              "title": "Global regularity in optimal transportation under the A3w condition",
+              "updated": "2026-12-03T18:59:28Z"
             },
             {
               "authors": [
-                "Hongbo Chen",
-                "Zihao Ren"
+                "Gerald V. Dunne",
+                "Mustafa Türe",
+                "Mithat Ünsal"
               ],
               "categories": [
-                "cs.LG",
-                "cs.AI",
-                "math.OC"
+                "hep-th"
               ],
-              "id": "http://arxiv.org/abs/2612.04353v1",
-              "published": "2026-12-02T18:59:21Z",
-              "summary": "The Lipschitz constant of neural networks is widely used in robustness, control, generalization bounds, and training stability. As modern neural networks continue to scale, existing methods for Lipschitz estimation are either very time-consuming or overly loose. In this work, we focus on both fast and accurate Lipschitz estimation for large feedforward neural networks. We first reformulate the well-known semidefinite program (SDP) framework into an explicit recursive form, and introduce a key theoretical result, bound backpropagation: the SDP objective has upper and lower bounds that can be propagated backward along the recursive computation graph and depend only on partial variables. Leveraging this property, we decompose the original SDP into a sequence of small subproblems, each minimizing a combination of upper and lower bounds over partial variables. We prove that each subproblem is one-dimensional and convex, enabling fast solution via the secant method. Finally, we present the full FLIP algorithm and its complexity, yielding fast and tight Lipschitz estimation for large feedforward networks. Experiments on both randomly generated and trained networks show that FLIP improves ",
-              "title": "FLIP: Fast and Accurate Global Lipschitz Estimation for Large Feedforward Networks",
-              "updated": "2026-12-02T18:59:21Z"
+              "id": "http://arxiv.org/abs/2612.06313v1",
+              "published": "2026-12-03T18:59:25Z",
+              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
+              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
+              "updated": "2026-12-03T18:59:25Z"
             }
           ],
           "query": "proof complexity lower bounds algorithmic totality",
@@ -459,23 +491,23 @@
               "canonical_url": "https://en.wikipedia.org/wiki/Boolean_satisfiability_problem",
               "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.",
               "extract_sha256": "596f54083d8f7ba638189e195d68d5654e06cedbe9e4e31a5ece5b119a0a8728",
-              "lastrevid": 1387518958,
+              "lastrevid": 1389374285,
               "pageid": 4715,
-              "parent_revision_id": 1386601497,
-              "revision_id": 1387518958,
-              "revision_timestamp": "2026-11-24T09:19:48Z",
+              "parent_revision_id": 1387518958,
+              "revision_id": 1389374285,
+              "revision_timestamp": "2026-12-03T08:58:02Z",
               "title": "Boolean satisfiability problem"
             },
             {
-              "canonical_url": "https://en.wikipedia.org/wiki/Circuit_satisfiability_problem",
-              "extract": "In theoretical computer science, the circuit satisfiability problem (also known as CIRCUIT-SAT, CircuitSAT, CSAT, etc.) is the decision problem of determining whether a given Boolean circuit has an assignment of its inputs that makes the output true. In other words, it asks whether the inputs to a given Boolean circuit can be consistently set to 1 or 0 such that the circuit outputs 1. If that is the case, the circuit is called satisfiable. Otherwise, the circuit is called unsatisfiable. In the figure to the right, the left circuit can be satisfied by setting both inputs to be 1, but the right circuit is unsatisfiable.\nCircuitSAT is closely related to the Boolean satisfiability problem (SAT), and likewise, has been proven to be NP-complete. It is a prototypical NP-complete problem; the Cook–Levin theorem is sometimes proved on CircuitSAT instead of on the SAT, and then CircuitSAT can be reduced to the other satisfiability problems to prove their NP-completeness. The satisfiability of a circuit containing m arbitrary binary gates can be decided in time O(20.4058m).\n\n",
-              "extract_sha256": "1f4772ec061aad68408c316b4870cabbdc05cb66713aa85887f70c309c145b2a",
-              "lastrevid": 1365516081,
-              "pageid": 34599223,
-              "parent_revision_id": 1351163450,
-              "revision_id": 1365516081,
-              "revision_timestamp": "2026-07-22T23:26:04Z",
-              "title": "Circuit satisfiability problem"
+              "canonical_url": "https://en.wikipedia.org/wiki/Cook%E2%80%93Levin_theorem",
+              "extract": "In computational complexity theory, the Cook–Levin theorem, also known as Cook's theorem, states that the Boolean satisfiability problem is NP-complete. That is, it is in NP, and any problem in NP can be reduced in polynomial time by a deterministic Turing machine to the Boolean satisfiability problem.\nThe theorem is named after Stephen Cook and Leonid Levin. The proof is due to Richard Karp, based on an earlier proof (using a different notion of reducibility) by Cook.\nAn important consequence of this theorem is that if there exists a deterministic polynomial-time algorithm for solving Boolean satisfiability, then every NP problem can be solved by a deterministic polynomial-time algorithm. The question of whether such an algorithm for Boolean satisfiability exists is thus equivalent to the P versus NP problem, which is still widely considered the most important unsolved problem in theoretical computer science.\n\n",
+              "extract_sha256": "c328c40797a7bae64a8309275625a4446d5f3bbb8ea11135ae659dee72b5cd5a",
+              "lastrevid": 1387800586,
+              "pageid": 663047,
+              "parent_revision_id": 1371091414,
+              "revision_id": 1387800586,
+              "revision_timestamp": "2026-11-25T14:30:20Z",
+              "title": "Cook–Levin theorem"
             }
           ],
           "status": "PASS",
@@ -486,8 +518,8 @@
           "pages": [
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Search_problem",
-              "extract": "In computational complexity theory and computability theory, a search problem is a computational problem of finding\nan admissible answer for a given input value, provided that such an answer exists. In fact, a search problem is specified by a binary relation R where xRy if and only if \"y is an admissible answer given x\". Search problems frequently occur in graph theory and combinatorial optimization, e.g. searching for matchings, optional cliques, and stable sets in a given undirected graph.\nAn algorithm is said to solve a search problem if, for every input value x, \nit returns an admissible answer y for x when such an answer exists; otherwise, it returns any appropriate output, e.g. \"not found\" for x with no such answer.",
-              "extract_sha256": "ac4aaa77ea2420430f42e82fd0227ea3e95304d28ee286a1d4ec3d1a578698af",
+              "extract": "In computational complexity theory and computability theory, a search problem is a computational problem of finding\nan admissible answer for a given input value, provided that such an answer exists. In fact, a search problem is specified by a binary relation R where xRy if and only if \"y is an admissible answer given x\". Search problems frequently occur in graph theory and combinatorial optimization, e.g. searching for matchings, optional cliques, and stable sets in a given undirected graph.\nAn algorithm is said to solve a search problem if, for every input value x, \nit returns an admissible answer y for x when such an answer exists; otherwise, it returns any appropriate output, e.g. \"not found\" for x with no such answer.\n\n",
+              "extract_sha256": "9cfd2dee3bf5d78f181c3c080d0b13d49a6cb921f4a8c62347b101c81ee52b98",
               "lastrevid": 1338226318,
               "pageid": 1471816,
               "parent_revision_id": 1338153504,
@@ -526,8 +558,8 @@
             },
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Polynomial_hierarchy",
-              "extract": "In computational complexity theory, the polynomial hierarchy (sometimes called the polynomial-time hierarchy) is a hierarchy of complexity classes that generalize the classes NP and co-NP. Each class in the hierarchy is contained within PSPACE. The hierarchy can be defined using oracle machines or alternating Turing machines. It is a resource-bounded counterpart to the arithmetical hierarchy and analytical hierarchy from mathematical logic. The union of the classes in the hierarchy is denoted PH.\nClasses within the hierarchy have complete problems (with respect to polynomial-time reductions) that ask if quantified Boolean formulae hold, for formulae with restrictions on the quantifier order. It is known that equality between classes on the same level or consecutive levels in the hierarchy would imply a \"collapse\" of the hierarchy to that level.",
-              "extract_sha256": "9d8f7b48784dff9eefc72796dadae47267737854dc6c4410256f20613193e314",
+              "extract": "In computational complexity theory, the polynomial hierarchy (sometimes called the polynomial-time hierarchy) is a hierarchy of complexity classes that generalize the classes NP and co-NP. Each class in the hierarchy is contained within PSPACE. The hierarchy can be defined using oracle machines or alternating Turing machines. It is a resource-bounded counterpart to the arithmetical hierarchy and analytical hierarchy from mathematical logic. The union of the classes in the hierarchy is denoted PH.\nClasses within the hierarchy have complete problems (with respect to polynomial-time reductions) that ask if quantified Boolean formulae hold, for formulae with restrictions on the quantifier order. It is known that equality between classes on the same level or consecutive levels in the hierarchy would imply a \"collapse\" of the hierarchy to that level.\n\n",
+              "extract_sha256": "e46c8ef88ed5361b8ab9ece5f33fdcc0283afe1bc91b51ab27c25bfe7e2640a4",
               "lastrevid": 1387639995,
               "pageid": 658651,
               "parent_revision_id": 1356064152,
@@ -546,11 +578,11 @@
               "canonical_url": "https://en.wikipedia.org/wiki/Boolean_satisfiability_problem",
               "extract": "In logic and computer science, the Boolean satisfiability problem (sometimes called propositional satisfiability problem and abbreviated SATISFIABILITY, SAT or B-SAT) asks whether there exists an interpretation that satisfies a given Boolean formula. In other words, it asks whether the formula's variables can be consistently replaced by the values TRUE or FALSE to make the formula evaluate to TRUE. If this is the case, the formula is called satisfiable, else unsatisfiable. For example, the formula \"a AND NOT b\" is satisfiable because one can find the values a = TRUE and b = FALSE, which make (a AND NOT b) = TRUE. In contrast, \"a AND NOT a\" is unsatisfiable.\nSAT is the first problem that was proven to be NP-complete –  this is the Cook–Levin theorem. This means that all problems in the complexity class NP, which includes a wide range of natural decision and optimization problems, are at most as difficult to solve as SAT. There is no known algorithm that efficiently solves each SAT problem (where \"efficiently\" means \"deterministically in polynomial time\"). Although such an algorithm is generally believed not to exist, this belief has not been proven or disproven mathematically. Resolving the question of whether SAT has a polynomial-time algorithm would settle the P versus NP problem –  one of the most important open problems in the theory of computing.\nNevertheless, heuristic SAT-algorithms are able to solve problem instances involving tens of thousands of variables and formulas consisting of millions of symbols, which is sufficient for many practical SAT problems occurring in artificial intelligence, circuit design, and automatic theorem proving.",
               "extract_sha256": "596f54083d8f7ba638189e195d68d5654e06cedbe9e4e31a5ece5b119a0a8728",
-              "lastrevid": 1387518958,
+              "lastrevid": 1389374285,
               "pageid": 4715,
-              "parent_revision_id": 1386601497,
-              "revision_id": 1387518958,
-              "revision_timestamp": "2026-11-24T09:19:48Z",
+              "parent_revision_id": 1387518958,
+              "revision_id": 1389374285,
+              "revision_timestamp": "2026-12-03T08:58:02Z",
               "title": "Boolean satisfiability problem"
             },
             {
