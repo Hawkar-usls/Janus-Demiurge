@@ -1,0 +1,45 @@
+name: PUBG R3.1 corrected daily corpus
+on:
+  push:
+    branches: [feature/pubg-r31-empirical-learning]
+    paths: ['.github/workflows/pubg-r31-empirical.yml']
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pubg-r31-corpus
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_pubg_r31_empirical.py' -v
+  collect:
+    if: github.run_attempt == 1
+    needs: exam
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: observatory/pubg-r31-data
+          path: pubg-data
+          sparse-checkout: observatory/pubg-r31
+          persist-credentials: false
+      - env:
+          PUBG_TOKEN: ${{ secrets.JANUS_GOLEM_PUBG_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBG_DATA_ROOT: pubg-data/observatory/pubg-r31
+        run: python -m tools.pubg_r31_empirical
