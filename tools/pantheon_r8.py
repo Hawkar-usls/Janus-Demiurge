@@ -90,7 +90,7 @@ class Gateway:
         raw=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode()
         if len(raw)>24000 or key.encode() in raw or re.search(rb"(?:nvapi-|ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}",raw):
             raise Hold("input size or credential gate")
-        self.budget.reserve()
+        reservation = self.budget.reserve()
         req=urllib.request.Request(url,data=raw,headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"})
         try:
             with self.transport(req,timeout=90) as r:
@@ -117,4 +117,4 @@ class Gateway:
             raise
         except (OSError,ValueError,KeyError,TypeError,IndexError):
             raise Hold("transport or response schema") from None
-        return {"route":route,"model":model,"input_sha256":hashlib.sha256(raw).hexdigest(),"response_sha256":hashlib.sha256(output).hexdigest(),"provenance":PROVENANCE,"admission":"HOLD_EXTERNAL_UNVERIFIED","result":result}
+        return {"route":route,"model":model,"input_sha256":hashlib.sha256(raw).hexdigest(),"response_sha256":hashlib.sha256(output).hexdigest(),"provenance":PROVENANCE,"admission":"HOLD_EXTERNAL_UNVERIFIED","reservation_commit":reservation,"result":result}
