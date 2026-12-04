@@ -1,0 +1,45 @@
+name: GOLEM PUBG read-only authorization R29
+on:
+  push:
+    branches: [probe/golem-pubg-auth-r29]
+    paths: ['.github/workflows/golem-pubg-auth-r29.yml']
+permissions: {}
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: One official read-only sample request
+        env:
+          PUBG_TOKEN: ${{ secrets.JANUS_GOLEM_PUBG_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          token=os.getenv("PUBG_TOKEN","").strip()
+          def emit(d):
+              print("PUBG_AUTH_R29 "+json.dumps(d,sort_keys=True),flush=True)
+          if not token:
+              emit({"status":"SECRET_MISSING","present":False,"requests":0})
+              raise SystemExit(1)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw): return None
+          url="https://api.pubg.com/shards/steam/samples"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.api+json"})
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as r:
+                  raw=r.read(2000001)
+                  if len(raw)>2000000: raise ValueError("size")
+                  data=json.loads(raw)
+                  items=data["data"]
+                  if not isinstance(items,list) or len(items)!=1: raise ValueError("sample schema")
+                  matches=items[0]["relationships"]["matches"]["data"]
+                  if not isinstance(matches,list): raise ValueError("matches schema")
+                  emit({"status":"AUTH_SAMPLE_PASS","present":True,"http":r.status,"sample_matches":len(matches),"rate_limit":r.headers.get("X-RateLimit-Limit"),"rate_remaining":r.headers.get("X-RateLimit-Remaining"),"requests":1,"match_details_requested":0,"player_queries":0})
+          except urllib.error.HTTPError as e:
+              emit({"status":"HTTP_HOLD","present":True,"http":e.code,"requests":1})
+              raise SystemExit(1)
+          except Exception as e:
+              emit({"status":"HOLD","present":True,"error_type":type(e).__name__,"requests":1})
+              raise SystemExit(1)
+          PY
