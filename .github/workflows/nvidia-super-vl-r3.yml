@@ -1,4 +1,4 @@
-name: NVIDIA Super VL one-shot R3
+name: NVIDIA Super VL shared key R4
 on:
   push:
     branches: [probe/nvidia-super-vl-r3]
@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Verify secret and synthetic image recognition, no checkout or retries
         env:
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY_SUPER_VL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           python3 - <<'PY'
           import os, json, base64, struct, zlib, urllib.request, urllib.error, sys, time
