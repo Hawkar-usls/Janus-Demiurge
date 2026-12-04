@@ -1,7 +1,7 @@
 """R27 academic archive acquisition, read only, no record redistribution."""
 import hashlib,json,os, pathlib, tempfile, urllib.request,zipfile,collections
 from tools.steam_r26_hcrl_probe import URL,Redirect
-MAX=512*1024*1024
+MAX=550*1024*1024
 def run():
     try:
         with tempfile.TemporaryDirectory() as td:
