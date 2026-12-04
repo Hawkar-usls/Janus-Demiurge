@@ -1,4 +1,4 @@
-name: Steam R2.7 empirical corpus acquisition
+name: Steam R2.7 measured-size corpus acquisition
 on:
   push:
     branches: [feature/steam-r27-empirical-bot]
@@ -9,7 +9,7 @@ jobs:
   acquire:
     if: github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
