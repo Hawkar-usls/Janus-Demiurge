@@ -84,8 +84,11 @@ class Gateway:
             if set(data)!={"prompt"}: raise Hold("invalid engineering contract")
             payload={"model":model,"messages":[{"role":"user","content":text(data["prompt"])}],"max_tokens":256,"stream":False}
         else:
-            if set(data)!={"text","direction"} or data["direction"] not in {"en-fr"}:
-                raise Hold("only verified en-fr translation admitted")
+            allowed_directions={"en-fr"}
+            if os.getenv("JANUS_PANTHEON_R82_TRANSLATION_TRIAL")=="1":
+                allowed_directions.update({"ru-en","en-ru"})
+            if set(data)!={"text","direction"} or data["direction"] not in allowed_directions:
+                raise Hold("translation direction not admitted")
             payload={"model":model,"messages":[{"role":"system","content":data["direction"]},{"role":"user","content":text(data["text"])}],"max_tokens":256,"stream":False}
         raw=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode()
         if len(raw)>24000 or key.encode() in raw or re.search(rb"(?:nvapi-|ghp_|github_pat_|sk-)[A-Za-z0-9_-]{12,}",raw):
