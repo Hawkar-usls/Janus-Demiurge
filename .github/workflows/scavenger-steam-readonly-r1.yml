@@ -1,0 +1,69 @@
+name: SCAVENGER Steam read-only verification
+on:
+  push:
+    branches: [probe/scavenger-steam-readonly-r1]
+    paths: ['.github/workflows/scavenger-steam-readonly-r1.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Read-only Steam API catalog and public game statistics
+        env:
+          STEAM_KEY: ${{ secrets.JANUS_STEAM_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,re,urllib.request,urllib.parse,urllib.error
+          key=os.getenv("STEAM_KEY","")
+          def emit(**kw):print("STEAM_R1 "+json.dumps(kw,sort_keys=True),flush=True)
+          emit(secret_present=bool(key),format_valid=bool(re.fullmatch(r"[a-fA-F0-9]{32}",key)))
+          if not key:raise SystemExit(1)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def get(label,path,params):
+              try:
+                  req=urllib.request.Request("https://api.steampowered.com/"+path+"?"+urllib.parse.urlencode(params),headers={"Accept":"application/json","User-Agent":"JANUS-SCAVENGER/1.0"})
+                  with opener.open(req,timeout=20) as r:
+                      raw=r.read(8000001)
+                      if len(raw)>8000000:raise ValueError()
+                      d=json.loads(raw)
+                      emit(method=label,http=r.status,status="HTTP_PASS")
+                      return d
+              except urllib.error.HTTPError as e:emit(method=label,http=e.code,status="HTTP_HOLD")
+              except Exception as e:emit(method=label,status="TRANSPORT_OR_SCHEMA_HOLD",error_type=type(e).__name__)
+              return None
+          def catalog(d):
+              if not isinstance(d,dict):return None
+              result=set()
+              for interface in d.get("apilist",{}).get("interfaces",[]):
+                  name=interface.get("name","")
+                  for m in interface.get("methods",[]):
+                      n=m.get("name","");v=m.get("version",0)
+                      if re.fullmatch(r"[A-Za-z0-9_]{1,100}",name) and re.fullmatch(r"[A-Za-z0-9_]{1,100}",n) and type(v) is int:
+                          result.add((name,n,v,str(m.get("httpmethod","")).upper()=="GET"))
+              return result
+          path="ISteamWebAPIUtil/GetSupportedAPIList/v1/"
+          public=catalog(get("catalog_public",path,{}))
+          auth=catalog(get("catalog_keyed",path,{"key":key}))
+          if public is not None and auth is not None:
+              extra=auth-public
+              safe={"ISteamUser","IPlayerService","ISteamUserStats","ISteamNews","ISteamWebAPIUtil","ISteamApps","IStoreService"}
+              emit(status="KEYED_CATALOG_PASS",public_methods=len(public),keyed_methods=len(auth),extra_methods=len(extra),auth_verified=bool(extra),read_only_methods={i:sum(1 for a,b,c,g in auth if a==i and g) for i in sorted(safe) if any(a==i for a,b,c,g in auth)})
+          # Required-key call against a fixed public game, not a user account.
+          schema=get("game_schema","ISteamUserStats/GetSchemaForGame/v2/",{"key":key,"appid":440})
+          game=schema.get("game",{}) if isinstance(schema,dict) else {}
+          if isinstance(game,dict) and game.get("gameName"):
+              emit(status="GAME_SCHEMA_PASS",appid=440,achievement_count=len(game.get("availableGameStats",{}).get("achievements",[])),stats_count=len(game.get("availableGameStats",{}).get("stats",[])))
+          for app in (730,570,440):
+              d=get("current_players_"+str(app),"ISteamUserStats/GetNumberOfCurrentPlayers/v1/",{"appid":app})
+              if isinstance(d,dict):
+                  r=d.get("response",{})
+                  if r.get("result")==1 and type(r.get("player_count")) is int:emit(status="PLAYER_COUNT_PASS",appid=app,players=r["player_count"])
+          d=get("news","ISteamNews/GetNewsForApp/v2/",{"appid":730,"count":3,"maxlength":100})
+          if isinstance(d,dict) and isinstance(d.get("appnews",{}).get("newsitems"),list):emit(status="NEWS_PASS",items=len(d["appnews"]["newsitems"]))
+          emit(status="COMPLETE",mutations=0,account_queries=0,trade_queries=0,paid_operations=0)
+          if auth is None or not (bool(auth-public) if public is not None else False) and not game.get("gameName"):raise SystemExit(1)
+          PY
