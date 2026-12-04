@@ -1,0 +1,44 @@
+name: NVIDIA Kimi recheck R3
+on:
+  push:
+    branches: [probe/nvidia-kimi-recheck-r3]
+    paths: ['.github/workflows/nvidia-kimi-recheck-r3.yml']
+permissions: {}
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: One Kimi request, no retries
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY_KIMI }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys
+          key=os.environ.get("NVIDIA_API_KEY")
+          if not key:
+              sys.exit("HOLD: secret missing")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):
+                  return None
+          model="moonshotai/kimi-k3.1-pro"
+          body={"model":model,"messages":[{"role":"user","content":"What is 2+2? Reply only with the digit."}],"max_tokens":128,"stream":False}
+          req=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",data=json.dumps(body).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=80) as r:
+                  status=r.status
+                  raw=r.read(1000001)
+              if len(raw)>1000000:
+                  sys.exit("HOLD: oversized")
+              data=json.loads(raw)
+              answer=data["choices"][0]["message"]["content"]
+              exact=isinstance(answer,str) and answer.strip()=="4"
+              print(json.dumps({"http_status":status,"model_requested":model,"exact_answer":exact}))
+              if not exact:
+                  sys.exit("HOLD: answer criterion")
+          except urllib.error.HTTPError as e:
+              sys.exit("HOLD: NVIDIA HTTP "+str(e.code))
+          except Exception:
+              sys.exit("HOLD: transport or schema")
+          PY
