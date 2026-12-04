@@ -1,0 +1,18 @@
+name: Steam Observatory R1 exam
+on:
+  push:
+    branches: [feature/steam-observatory-r1]
+    paths: ['.github/workflows/steam-observatory-r1.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r1.py' -v
+      - run: python -m tools.steam_observatory_r1
