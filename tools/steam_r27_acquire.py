@@ -42,6 +42,8 @@ def run():
                             first=s.readline(8192)
                             headers.append({"name":f.filename[:300],"first_line_bytes":len(first),"comma_count":first.count(b","),"tab_count":first.count(b"\\t")})
                 result["schema_inventory"]=headers[:100]
+                from tools.steam_r27_schema import inspect
+                result["prepared"]=inspect(z,h.hexdigest())
                 return result
     except Exception as e:return {"status":"HOLD","error_type":type(e).__name__}
 if __name__=="__main__":print("STEAM_R27 "+json.dumps(run(),sort_keys=True),flush=True)
