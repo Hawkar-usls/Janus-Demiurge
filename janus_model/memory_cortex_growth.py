@@ -605,6 +605,54 @@ def query(root: Path, text: str, limit=5):
                    "model_inference_executed": False, "scientific_authority_granted": False})
 
 
+def semantic_query(root: Path, text: str, gateway, *, approved_public_sha256,
+                   public_query=False, limit=5):
+    """Optional shadow semantic retrieval, preserving the original FTS evidence.
+    Exact-hash public egress approval is supplied by the authorized caller.
+    Ranking cannot grant authority, publish memory, or mutate the source state.
+    """
+    import math
+    if public_query is not True or not isinstance(approved_public_sha256, (set, frozenset)):
+        raise Hold("SEMANTIC_EGRESS_NOT_APPROVED")
+    if any(not isinstance(s, str) or not re.fullmatch(r"[a-f0-9]{64}", s)
+           for s in approved_public_sha256):
+        raise Hold("SEMANTIC_EGRESS_HASH_INVALID")
+    baseline = query(root, text, limit)
+    candidates = [c for c in baseline.get("citations", [])
+                  if c["sha256"] in approved_public_sha256][:7]
+    if not candidates:
+        return sealed({"status": "SEMANTIC_NO_APPROVED_CANDIDATES",
+                       "baseline": baseline, "semantic_citations": [],
+                       "external_calls": [], "authority_delta": 0})
+    excerpts = [read_object(root, c["sha256"], c["verified_bytes"]).decode("utf-8")[:2000]
+                for c in candidates]
+    # Query and document vectors share a single request and fixed model.
+    emb = gateway.call("MEMORY_CORTEX.embed", {"texts": [text, *excerpts]},
+                       public_synthetic=True)
+    vectors = emb["result"]
+    if len(vectors) != len(candidates)+1:
+        raise Hold("SEMANTIC_VECTOR_COUNT")
+    def cosine(a,b):
+        aa=math.sqrt(sum(x*x for x in a)); bb=math.sqrt(sum(x*x for x in b))
+        if not aa or not bb:
+            return 0.0
+        return sum(x*y for x,y in zip(a,b))/(aa*bb)
+    indices = sorted(range(len(candidates)), key=lambda i: (-cosine(vectors[0],vectors[i+1]),i))
+    rank = gateway.call("MEMORY_CORTEX.rerank",
+                        {"query":text,"passages":[excerpts[i] for i in indices]},
+                        public_synthetic=True)
+    ordered = [indices[row["index"]] for row in rank["result"]]
+    if sorted(ordered) != list(range(len(candidates))):
+        raise Hold("SEMANTIC_RANK_PERMUTATION")
+    return sealed({"status":"SEMANTIC_SHADOW_CANDIDATE",
+                   "baseline":baseline,
+                   "semantic_citations":[candidates[i] for i in ordered],
+                   "external_calls":[{k:r[k] for k in ("route","model","input_sha256","response_sha256","provenance","admission","reservation_commit")} for r in (emb,rank)],
+                   "caller":"janus_model.memory_cortex_growth.semantic_query",
+                   "authority_delta":0,"write_authority":False,
+                   "scientific_authority_granted":False})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["collect", "query"])

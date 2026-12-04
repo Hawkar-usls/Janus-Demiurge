@@ -1,0 +1,20 @@
+name: PANTHEON R8.1 native binding offline exam
+on:
+  push:
+    branches: [feature/pantheon-r81-native]
+    paths: ['.github/workflows/pantheon-r81-native.yml']
+  pull_request:
+    paths: ['janus_model/memory_cortex_growth.py','tools/pantheon_rowan_global.py','tests/test_pantheon_r81_native.py','.github/workflows/pantheon-r81-native.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_pantheon_r8*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v
