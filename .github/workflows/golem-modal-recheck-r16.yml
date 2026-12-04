@@ -1,0 +1,41 @@
+name: GOLEM R16 Modal rotated credential verification
+on:
+  push:
+    branches: [probe/golem-modal-recheck-r16]
+    paths: ['.github/workflows/golem-modal-recheck-r16.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install official Modal SDK without credentials
+        run: python3 -m pip install --quiet 'modal>=1.5.3,<2'
+      - name: Authenticate and inspect account without starting compute
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,re,subprocess
+          def emit(**kw): print("MODAL_R16 "+json.dumps(kw),flush=True)
+          a=os.getenv("MODAL_TOKEN_ID",""); b=os.getenv("MODAL_TOKEN_SECRET","")
+          valid=a.startswith("ak-") and b.startswith("as-") and not any(c.isspace() for c in a+b)
+          emit(id_present=bool(a),secret_present=bool(b),format_valid=valid,compute_started=False)
+          if not valid: raise SystemExit(1)
+          try:
+              import modal
+              s=modal.Workspace.from_context().billing.summary()
+              def amount(v):
+                  v=str(v)
+                  return v if re.fullmatch(r"-?\d+(?:\.\d+)?",v) else None
+              emit(status="BILLING_PASS",metered_cost=amount(s.metered_cost),billed_cost=amount(s.billed_cost),remaining_free_credit_verified=False,hard_cap_verified=False,compute_started=False)
+          except Exception as e:
+              emit(status="BILLING_HOLD",error_type=type(e).__name__,compute_started=False)
+              r=subprocess.run(["modal","app","list","--json"],capture_output=True,text=True,timeout=45)
+              if r.returncode:
+                  emit(status="APP_LIST_HOLD",exit_code=r.returncode,compute_started=False)
+                  raise SystemExit(1)
+              emit(status="APP_LIST_PASS",compute_started=False)
+          PY
