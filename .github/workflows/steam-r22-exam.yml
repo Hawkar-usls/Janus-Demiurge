@@ -1,0 +1,25 @@
+name: Steam R2.2 integrated fingerprint exam
+on:
+  push:
+    branches: [feature/steam-r22-behavioral-fingerprint]
+    paths: ['.github/workflows/steam-r22-exam.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: observatory/steam-r21-data
+          path: steam-data
+          sparse-checkout: observatory/steam-r21
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r2*.py' -v
+      - env:
+          STEAM_DATA_ROOT: steam-data/observatory/steam-r21
+        run: python -m tools.steam_observatory_r22
