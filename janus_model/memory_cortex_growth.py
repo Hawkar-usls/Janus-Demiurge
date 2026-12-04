@@ -647,7 +647,7 @@ def semantic_query(root: Path, text: str, gateway, *, approved_public_sha256,
     return sealed({"status":"SEMANTIC_SHADOW_CANDIDATE",
                    "baseline":baseline,
                    "semantic_citations":[candidates[i] for i in ordered],
-                   "external_calls":[{k:r[k] for k in ("route","model","input_sha256","response_sha256","provenance","admission")} for r in (emb,rank)],
+                   "external_calls":[{k:r[k] for k in ("route","model","input_sha256","response_sha256","provenance","admission","reservation_commit")} for r in (emb,rank)],
                    "caller":"janus_model.memory_cortex_growth.semantic_query",
                    "authority_delta":0,"write_authority":False,
                    "scientific_authority_granted":False})
