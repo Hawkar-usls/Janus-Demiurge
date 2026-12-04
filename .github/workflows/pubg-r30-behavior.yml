@@ -1,0 +1,19 @@
+name: PUBG R3.0 mixed-cohort follow-up exam
+on:
+  push:
+    branches: [feature/pubg-r30-behavioral-intelligence]
+    paths: ['.github/workflows/pubg-r30-behavior.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          PUBG_TOKEN: ${{ secrets.JANUS_GOLEM_PUBG_TOKEN }}
+        run: python -m tools.pubg_r30_behavior
