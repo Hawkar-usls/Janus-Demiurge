@@ -164,5 +164,7 @@ def main():
     r=get_json(url,token,{"message":"Steam Observatory hourly aggregate sample","branch":REF,"content":base64.b64encode(raw).decode()},method="PUT")
     commit=r["commit"]["sha"]
     report=analyze([*history,sample])
-    print("STEAM_R21 "+json.dumps({"status":"SAMPLE_STORED","commit":commit,"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"counts":{str(x["appid"]):x["ccu"] for x in sample["rows"]},"context":{str(x["appid"]):{k:{"status":x[k]["status"],"size":len(x[k].get("value",[]))} for k in ("news","achievements") if k in x} for x in sample["rows"]},"analysis":report},sort_keys=True),flush=True)
+    from tools.steam_observatory_r22 import report as fingerprint
+    fingerprint_report=fingerprint([*history,sample])
+    print("STEAM_R21 "+json.dumps({"status":"SAMPLE_STORED","commit":commit,"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"counts":{str(x["appid"]):x["ccu"] for x in sample["rows"]},"context":{str(x["appid"]):{k:{"status":x[k]["status"],"size":len(x[k].get("value",[]))} for k in ("news","achievements") if k in x} for x in sample["rows"]},"analysis":report,"behavioral_fingerprint":fingerprint_report},sort_keys=True),flush=True)
 if __name__=="__main__":main()
