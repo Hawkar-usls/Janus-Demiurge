@@ -30,6 +30,8 @@ class Exam(unittest.TestCase):
         with self.assertRaises(Hold):observe(999,"ccu",lambda u: {})
     def test_invalid_achievement(self):
         with self.assertRaises(Hold):observe(APPS[0],"achievements",lambda u:{"achievementpercentages":{"achievements":[{"name":"x","percent":101}]}})
+    def test_string_percentage(self):
+        self.assertEqual(observe(APPS[0],"achievements",lambda u:{"achievementpercentages":{"achievements":[{"name":"x","percent":"4.123456"}]}}),{"x":4.123456})
     def test_achievement_delta(self):
         r=[sample(START,[1,2,3]),sample(START+dt.timedelta(days=1),[1,2,3])]
         for s,v in zip(r,[5,7]):s["rows"][0]["achievements"]={"status":"PASS","value":{"a":v},"observed_at":s["slot"]}
