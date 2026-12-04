@@ -1,0 +1,50 @@
+name: GOLEM R15 Modal read-only account verification
+on:
+  push:
+    branches: [probe/golem-modal-recheck-r15]
+    paths: ['.github/workflows/golem-modal-recheck-r15.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install official Modal SDK without secrets
+        run: python3 -m pip install --quiet 'modal>=1.5.3,<2'
+      - name: Verify pair and read billing only
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import os,json,subprocess,re
+          def emit(**kw):print("MODAL_R15 "+json.dumps(kw),flush=True)
+          a=os.getenv("MODAL_TOKEN_ID","");b=os.getenv("MODAL_TOKEN_SECRET","")
+          emit(token_id_present=bool(a),token_secret_present=bool(b),id_prefix_valid=a.startswith("ak-"),secret_prefix_valid=b.startswith("as-"),compute_started=False)
+          if not a or not b:raise SystemExit(1)
+          try:
+              r=subprocess.run(["modal","billing","summary","--json"],capture_output=True,text=True,timeout=65)
+              if r.returncode:
+                  s=(r.stdout+r.stderr).lower()
+                  reason="AUTH_OR_PERMISSION" if any(x in s for x in ("unauthenticated","authentication","permission","unauthorized","invalid token","invalid credentials")) else "CLI_OR_TRANSPORT"
+                  emit(status="BILLING_HOLD",reason=reason,exit_code=r.returncode,compute_started=False)
+                  raise SystemExit(1)
+              d=json.loads(r.stdout)
+              def amount(v):
+                  if isinstance(v,(int,float)) and not isinstance(v,bool):return str(v)
+                  if isinstance(v,str) and re.fullmatch(r"-?\d+(?:\.\d+)?",v):return v
+                  return None
+              out={}
+              for k in ("metered_cost","billed_cost","remaining_credits","remaining_credits_usd","balance","balance_usd"):
+                  v=amount(d.get(k))
+                  if v is not None:out[k]=v
+              adj=d.get("adjustments",{})
+              adj_total={}
+              if isinstance(adj,dict):
+                  for k,v in adj.items():
+                      if re.fullmatch(r"[a-zA-Z_ -]{1,60}",k) and amount(v) is not None:adj_total[k]=amount(v)
+              emit(status="BILLING_PASS",amounts=out,adjustments=adj_total,compute_started=False,remaining_free_credit_verified=False,hard_cap_verified=False)
+          except (ValueError,subprocess.TimeoutExpired,OSError,AttributeError):
+              emit(status="CLI_OR_SCHEMA_HOLD",compute_started=False);raise SystemExit(1)
+          PY
