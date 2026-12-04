@@ -1,0 +1,59 @@
+{
+  "id": "PANTHEON_R84_FEDERATION",
+  "status": "OFFLINE_CANDIDATE",
+  "existing_golem": {
+    "repo": "Hawkar-usls/Janus_Genesis",
+    "merged_prs": [
+      275,
+      276,
+      284
+    ],
+    "adapter": "tools/golem_free_federation.py",
+    "tower": "tools/golem_adaptive_tower.py",
+    "live_binding": false
+  },
+  "providers": [
+    {
+      "id": "nvidia",
+      "secret": "NVIDIA_API_KEY",
+      "status": "prior_live_prototype"
+    },
+    {
+      "id": "openrouter",
+      "secret": "JANUS_GOLEM_OPENROUTER_TOKEN",
+      "plan": "Free",
+      "status": "owner_enrollment_required"
+    },
+    {
+      "id": "groq",
+      "secret": "JANUS_GOLEM_GROQ_TOKEN",
+      "plan": "Free",
+      "status": "owner_enrollment_required"
+    },
+    {
+      "id": "gemini",
+      "secret": "JANUS_GOLEM_GEMINI_TOKEN",
+      "plan": "Free",
+      "status": "owner_enrollment_required"
+    },
+    {
+      "id": "cloudflare",
+      "secret": "JANUS_GOLEM_CLOUDFLARE_TOKEN",
+      "plan": "Workers Free",
+      "status": "owner_enrollment_required"
+    },
+    {
+      "id": "huggingface",
+      "status": "public_models_datasets_metadata_only; current free plan no inference credits"
+    }
+  ],
+  "scavenger": {
+    "scope": "official public provider documentation and authorized owner enrollment metadata only",
+    "secret_acquisition": false,
+    "quota_evasion": false,
+    "auto_enrollment": false,
+    "paid_fallback": false
+  },
+  "admission": "HOLD",
+  "production_global_budget": false
+}

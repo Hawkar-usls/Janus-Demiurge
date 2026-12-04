@@ -1,0 +1,22 @@
+name: PANTHEON R8.4 utility offline exam
+on:
+  push:
+    branches: [feature/pantheon-r84-homeostasis]
+    paths: ['.github/workflows/pantheon-r84-utility.yml']
+  pull_request:
+    paths: ['tools/pantheon_r84_utility.py','tests/test_pantheon_r84_utility.py','protocol/PANTHEON_R84_FEDERATION.json','.github/workflows/pantheon-r84-utility.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_pantheon_r8*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v
