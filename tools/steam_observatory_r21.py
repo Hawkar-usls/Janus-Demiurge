@@ -99,10 +99,25 @@ def daily_periodicity(series):
     a,b=zip(*pairs)
     if st.pstdev(a)==0 or st.pstdev(b)==0:return {"status":"CONSTANT_OR_DEGENERATE","pairs":len(pairs)}
     return {"status":"DESCRIPTIVE","lag24_correlation":round(st.correlation(a,b),4),"pairs":len(pairs)}
+def achievement_changes(samples,app):
+    snapshots=[]
+    for s in sorted(samples,key=lambda x:utc(x["slot"])):
+        for r in s["rows"]:
+            a=r.get("achievements",{})
+            if r["appid"]==app and a.get("status")=="PASS":
+                snapshots.append((a["observed_at"],a["value"]))
+    if len(snapshots)<2:return {"status":"INSUFFICIENT_HISTORY","snapshots":len(snapshots)}
+    (ta,a),(tb,b)=snapshots[-2:]
+    common=set(a)&set(b)
+    if not common:return {"status":"NO_COMMON_ACHIEVEMENTS"}
+    deltas=[(name,round(b[name]-a[name],5)) for name in common]
+    deltas.sort(key=lambda v:(-abs(v[1]),v[0]))
+    return {"status":"DESCRIPTIVE_ONLY","from":ta,"to":tb,"matched":len(common),"added":len(set(b)-set(a)),"removed":len(set(a)-set(b)),"largest_changes_pp":deltas[:5],"attribution":"UNKNOWN_DENOMINATOR_AND_COMPLETION_EFFECTS"}
+
 def analyze(samples):
     allv=values(samples); latest=max((utc(s["slot"]) for s in samples),default=None)
     if latest is None:return {"status":"NO_DATA"}
-    out={str(a):{"sample_count":len(v),"latest":anomaly(v,latest),"daily":daily_periodicity(v)} for a,v in allv.items()}
+    out={str(a):{"sample_count":len(v),"latest":anomaly(v,latest),"daily":daily_periodicity(v),"achievements":achievement_changes(samples,a)} for a,v in allv.items()}
     candidates=[a for a,r in out.items() if r["latest"]["status"]=="CANDIDATE"]
     same_direction=len(candidates)>1 and len({out[a]["latest"]["direction"] for a in candidates})==1
     news={}
