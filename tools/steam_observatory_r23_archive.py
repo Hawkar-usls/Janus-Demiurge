@@ -4,8 +4,16 @@ No keys, no retries, no raw archive redistribution, no interpolation.
 """
 import datetime as dt, hashlib,json,math,statistics as st,urllib.request,urllib.error
 from tools.steam_observatory_r21 import UTC,NoRedirect,anomaly
+from collections import Counter
 from tools.steam_observatory_r22 import rhythm,forecast
 APPS={2767030:"Marvel Rivals",367520:"Hollow Knight",1030300:"Silksong",2357570:"Overwatch 2",440:"Team Fortress 2"}
+def diagnose(raw,now):
+    d=json.loads(raw)
+    if not isinstance(d,list) or len(d)>100000:raise ValueError("archive shape")
+    ts=sorted({dt.datetime.fromtimestamp(r[0]/1000,UTC) for r in d if isinstance(r,list) and len(r)==2 and type(r[0]) is int})
+    recent=[t for t in ts if now-dt.timedelta(days=30)<=t<=now]
+    return {"all_points":len(ts),"recent_points":len(recent),"first":ts[0].isoformat() if ts else None,"last":ts[-1].isoformat() if ts else None,"recent_gap_seconds":Counter(int((b-a).total_seconds()) for a,b in zip(recent,recent[1:])).most_common(5),"recent_minute_offsets":Counter(t.minute for t in recent).most_common(5)}
+
 def parse(raw,now):
     d=json.loads(raw)
     if not isinstance(d,list) or len(d)>100000:raise ValueError("archive shape")
@@ -48,7 +56,7 @@ def run():
             with urllib.request.build_opener(NoRedirect()).open(req,timeout=25) as r:raw=r.read(4000001)
             if len(raw)>4000000:raise ValueError("archive oversized")
             series=parse(raw,now)
-            results[str(app)]={"name":name,"source":url,"source_sha256":hashlib.sha256(raw).hexdigest(),**assess(series)}
+            results[str(app)]={"name":name,"source":url,"source_sha256":hashlib.sha256(raw).hexdigest(),"archive_diagnostic":diagnose(raw,now),**assess(series)}
         except urllib.error.HTTPError as e:results[str(app)]={"name":name,"source":url,"status":"HTTP_HOLD","http":e.code}
         except Exception as e:results[str(app)]={"name":name,"source":url,"status":"HOLD","error_type":type(e).__name__}
     target=results["2767030"];tset={tuple(v) for v in target.get("candidate_times",[])}
