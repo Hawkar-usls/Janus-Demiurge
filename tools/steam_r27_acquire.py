@@ -44,8 +44,8 @@ def run():
                 result["schema_inventory"]=headers[:100]
                 from tools.steam_r27_schema import inspect
                 result["prepared"]=inspect(z,h.hexdigest())
-                from tools.steam_r27_empirical import evaluate
-                result["empirical"]=evaluate(z,h.hexdigest())
+                from tools.steam_r28_labels import audit
+                result["label_audit"]=audit(z,h.hexdigest())
                 return result
     except Exception as e:return {"status":"HOLD","error_type":type(e).__name__}
 if __name__=="__main__":print("STEAM_R27 "+json.dumps(run(),sort_keys=True),flush=True)
