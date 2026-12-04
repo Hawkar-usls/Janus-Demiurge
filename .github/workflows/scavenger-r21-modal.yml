@@ -1,0 +1,36 @@
+name: SCAVENGER R2.1 and Modal ROWAN exam
+on:
+  push:
+    branches: [feature/scavenger-r21-modal-rowan]
+    paths: ['.github/workflows/scavenger-r21-modal.yml']
+permissions: {}
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_scavenger_r21_modal.py' -v
+      - run: python -m unittest discover -s tests -p 'test_pantheon_r8*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v
+  modal_readonly:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official SDK without tokens
+        run: python3 -m pip install --quiet 'modal>=1.5.3,<2'
+      - name: Read billing and rates, no compute
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: python -m tools.modal_rowan_compute
