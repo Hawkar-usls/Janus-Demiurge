@@ -1,0 +1,32 @@
+name: GOLEM R15.1 resource federation exam
+on:
+  push:
+    branches: [feature/golem-r15-resource-federation]
+    paths: ['.github/workflows/golem-r15-federation.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_golem_r15_federation.py' -v
+      - run: python -m unittest discover -s tests -p 'test_scavenger_r21_modal.py' -v
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r1.py' -v
+  usage:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read usage without search or inference
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: python -m tools.golem_r15_federation
