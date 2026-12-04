@@ -50,6 +50,7 @@ def nonnegative(v):
 
 def meter_receipt(provider,d):
     if provider=="tavily":
+        d=d.get("account",d)
         used=nonnegative(d.get("plan_usage"));limit=nonnegative(d.get("plan_limit"));paygo=nonnegative(d.get("paygo_usage"))
         if None in (used,limit,paygo) or used>limit:raise ValueError("invalid Tavily usage schema")
         return {"plan_used":used,"plan_limit":limit,"remaining":limit-used,"paygo_used":paygo}
