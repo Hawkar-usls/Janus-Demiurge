@@ -38,9 +38,9 @@ def get(path,**params):
     except Exception as e:return {"status":"HOLD","error_type":type(e).__name__}
 def data(x):return x.get("data",{})
 def main():
-    # Only the exact owner-supplied vanity identifier; no other accounts.
+    # Owner URL had a trailing @; canonical public Steam profile verified at /id/hawkarlol/.
     audit={"schema":"janus.steam.owner_audit.v1","observed_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"scope":"owner-requested read-only profile, library and gameplay records","limitations":["Steam API is not a complete lifetime session or purchase history","game visibility and endpoint coverage may restrict data","achievement and game stats queries bounded to 300 played titles","no friend identities, payment information, inventory or account changes"]}
-    resolve=get("ISteamUser/ResolveVanityURL/v1/",vanityurl="hawkarlol@",url_type=1)
+    resolve=get("ISteamUser/ResolveVanityURL/v1/",vanityurl="hawkarlol",url_type=1)
     audit["resolve_status"]=resolve.get("status")
     rr=data(resolve).get("response",{})
     sid=rr.get("steamid")
