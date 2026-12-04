@@ -1,0 +1,59 @@
+name: PANTHEON R8.2 bounded prototype exam
+on:
+  push:
+    branches: [feature/pantheon-r82-exam]
+    paths: ['.github/workflows/pantheon-r82-exam.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pantheon-r82-one-shot
+  cancel-in-progress: false
+jobs:
+  model:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        case: [tabular, relational, semantic, rubicon, ru-en, en-ru]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Public Iris release data
+        if: matrix.case == 'tabular' || matrix.case == 'relational'
+        run: curl --fail --silent --show-error --max-time 30 'https://raw.githubusercontent.com/scikit-learn/scikit-learn/1.5.2/sklearn/datasets/data/iris.csv' -o /tmp/iris.csv
+      - name: Bounded owner-requested free prototype exam
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          JANUS_NVIDIA_ENABLED: '1'
+          # Endpoint free prototype status verified from NVIDIA Developer FAQ.
+          # Account billing/remaining balance is NOT independently verified.
+          JANUS_NVIDIA_FREE_ONLY_VERIFIED: '1'
+          JANUS_PANTHEON_R82_TRANSLATION_TRIAL: '1'
+          CASE: ${{ matrix.case }}
+        run: python -m tools.pantheon_r82_exam "$CASE" /tmp/iris.csv
+  rowan:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Disposable ledger race (no NVIDIA secret)
+        env:
+          JANUS_ROWAN_GITHUB_TOKEN: ${{ github.token }}
+        run: python -m tools.pantheon_r82_cas_exam
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tests -p 'test_pantheon_r8*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v
