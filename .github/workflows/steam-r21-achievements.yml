@@ -1,0 +1,29 @@
+name: Steam Observatory R2.1 achievement schema exam
+on:
+  push:
+    branches: [feature/steam-observatory-r21-activity]
+    paths: ['.github/workflows/steam-r21-achievements.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r21.py' -v
+      - name: Read aggregate achievement percentages
+        run: |
+          python - <<'PY'
+          import json
+          from tools.steam_observatory_r21 import APPS,observe,Hold
+          for app in APPS:
+              try:
+                  d=observe(app,"achievements")
+                  print("STEAM_ACH_R21 "+json.dumps({"appid":app,"status":"PASS","achievements":len(d)}))
+              except Exception as e:
+                  print("STEAM_ACH_R21 "+json.dumps({"appid":app,"status":"HOLD","error_type":type(e).__name__,"reason":str(e) if isinstance(e,Hold) else "request_or_schema_failure"}))
+          PY

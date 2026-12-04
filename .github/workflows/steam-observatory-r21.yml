@@ -1,0 +1,45 @@
+name: Steam Observatory R2.1 hourly public activity
+on:
+  push:
+    branches: [feature/steam-observatory-r21-activity]
+    paths: ['.github/workflows/steam-observatory-r21.yml']
+  schedule:
+    - cron: '12 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: steam-observatory-r21-collector
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r21.py' -v
+  collect:
+    if: github.run_attempt == 1
+    needs: exam
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: observatory/steam-r21-data
+          path: steam-data
+          sparse-checkout: observatory/steam-r21
+          persist-credentials: false
+      - name: Collect fixed public endpoints and store one immutable hourly sample
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STEAM_DATA_ROOT: steam-data/observatory/steam-r21
+        run: python -m tools.steam_observatory_r21
