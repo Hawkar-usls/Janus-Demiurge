@@ -1,0 +1,64 @@
+name: GOLEM R16 native resource symbiosis exam
+on:
+  push:
+    branches: [feature/golem-r16-native-symbiosis]
+    paths: ['.github/workflows/golem-r16-native.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_golem_r16_native.py' -v
+      - run: python -m unittest discover -s tests -p 'test_golem_r15_federation.py' -v
+      - run: python -m unittest discover -s tests -p 'test_scavenger_r21_modal.py' -v
+      - run: python -m unittest discover -s tests -p 'test_steam_observatory_r1.py' -v
+  compete:
+    if: github.run_attempt == 1
+    needs: exam
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [alpha,beta]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reserve once and dispatch public observation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GOLEM_WORKER: ${{ matrix.worker }}
+        run: python -m tools.golem_r16_native
+  audit:
+    if: github.run_attempt == 1
+    needs: compete
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify ledger and reject replay
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GOLEM_WORKER: audit
+        run: |
+          python -m tools.golem_r16_native audit
+          python - <<'PY'
+          import os,json
+          from tools.golem_r16_native import CAS,Hold
+          try:CAS(os.environ["GITHUB_TOKEN"]).reserve("replay")
+          except Hold as e:
+              if str(e)!="QUOTA_EXHAUSTED_OR_REPLAY":raise
+              print('GOLEM_R16 '+json.dumps({"status":"REPLAY_BLOCKED","provider_calls":0}))
+          else:raise SystemExit("replay unexpectedly accepted")
+          PY
