@@ -1,0 +1,2 @@
+# PUBG R3.1 aggregate research corpus
+Only coarse match-cohort aggregates (minimum 10 covered participants per group), source hashes, UTC dates, and aggregate evaluation receipts. No player identifiers, names, coordinates, per-player scores, or raw telemetry. Collection capped at 45 daily batches or 160 qualified matches; learning requires 100 qualified matches and a chronological holdout. No inference of Steam CCU manipulation.
