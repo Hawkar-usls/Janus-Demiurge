@@ -1,0 +1,23 @@
+{
+  "id": "PUBG_R30_BEHAVIORAL_INTELLIGENCE",
+  "scope": "aggregate within-match comparison of publisher type user and user_ai; not unauthorized automation or Steam CCU attribution",
+  "prior_match_response_digests": [
+    "ada43ff60f1b5f54d39b572fe11ca49b0674cd46c24c4c8e07ca598a3f926f36",
+    "6deb4901fb45fa7827e712b43779c2cc76a120f65ac14a10953c5d1c2c553c3f",
+    "14b194fec9e6ad325bf5d3290d7bc65a3096cbd9b594faf5c0291de73481a389",
+    "952111323fedad7dad73ad8c56e651f2e490d4013b817b3b1969019605ea9172",
+    "5916eddb6ff5d41d2520620028ffb0b554cf0f71a300cf0f99c76658ebef7cd8",
+    "df45813feba7f51ff9020ae1184cc38d2b9e70c110e070f8535a61900c02f612",
+    "8ca5cb2b3e44c38eb9031c8f526e50d9f9a024ec86afe06e5ecc77af90f06439",
+    "4ef42754be41f003b4610e785e967948969ef117a08ef8db3ad021c7a0b0862f"
+  ],
+  "maximum_match_requests": 12,
+  "maximum_telemetry_requests": 12,
+  "selection_seed": 301206,
+  "split": "fixed selected slot parity; whole-match train/test; no per-account linkage",
+  "minimum_mixed_matches_per_split": 3,
+  "features": "group-level broad event-family entropy and activity coverage in common five-minute window, aggregated over participant-minutes; no movement trajectories, tactical features, or individual scores",
+  "label_policy": "explicit telemetry type agrees with participant prefix; exclude ambiguous or unobserved types; provider label not independent human verification",
+  "outputs": "aggregate score, group coverage, source hashes; no fitted parameters or individual data",
+  "limitations": "match-level comparison only; group labels not independent, nonrepresentative sample, same-account cross-match overlap untested; POWERGAMER and cross-game transfer HOLD"
+}
