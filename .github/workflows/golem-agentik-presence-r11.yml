@@ -1,19 +1,45 @@
-name: GOLEM R11 Agentik secret presence
+name: GOLEM R11 Agentik authorization and balance
 on:
   push:
     branches: [probe/golem-agentik-presence-r11]
     paths: ['.github/workflows/golem-agentik-presence-r11.yml']
 permissions: {}
 jobs:
-  presence:
+  verify:
+    if: github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Presence only, no credential transmission
+      - name: Read-only key status from official Agentik host
         env:
           TOKEN: ${{ secrets.JANUS_GOLEM_AGENTIK_TOKEN }}
         run: |
           python3 - <<'PY'
-          import os,json
-          print("AGENTIK_PRESENCE "+json.dumps({"present":bool(os.environ.get("TOKEN")),"provider_requests":0}))
+          import os,json,urllib.request,urllib.error
+          key=os.getenv("TOKEN")
+          if not key: raise SystemExit("HOLD missing secret")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          try:
+              req=urllib.request.Request("https://api.agentik.cc/v1/keys/me",headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=30) as r:
+                  raw=r.read(200001); status=r.status
+              if len(raw)>200000:raise ValueError()
+              d=json.loads(raw)
+              out={"http":status,"executed_tools":0}
+              for k in ("balance_usd","available_usd","daily_cap_usd","hourly_cap_usd","lifetime_cap_usd","spent_today_usd","amount_owed_usd"):
+                  v=d.get(k)
+                  if k in d and (type(v) in (int,float) or v is None):out[k]=v
+              p=d.get("promo_balance")
+              if isinstance(p,dict):
+                  for k in ("available_usd","max_call_usd"):
+                      try:out["promo_"+k]=float(p[k])
+                      except (ValueError,TypeError,KeyError):pass
+              out["tool_allowlist_configured"]=isinstance(d.get("allowed_tools"),list)
+              out["schema_verified"]="key_id" in d and "balance_usd" in d
+              print("AGENTIK_AUTH "+json.dumps(out))
+              if not out["schema_verified"]:raise SystemExit(1)
+          except urllib.error.HTTPError as e:
+              print("AGENTIK_AUTH "+json.dumps({"http":e.code,"executed_tools":0}));raise SystemExit(1)
+          except Exception:raise SystemExit("HOLD transport/schema")
           PY
