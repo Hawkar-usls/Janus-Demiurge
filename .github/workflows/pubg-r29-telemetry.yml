@@ -1,0 +1,19 @@
+name: PUBG R2.9 real match telemetry pilot
+on:
+  push:
+    branches: [feature/pubg-r29-match-telemetry]
+    paths: ['.github/workflows/pubg-r29-telemetry.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          PUBG_TOKEN: ${{ secrets.JANUS_GOLEM_PUBG_TOKEN }}
+        run: python -m tools.pubg_r29_telemetry
