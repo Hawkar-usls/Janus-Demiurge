@@ -1,4 +1,4 @@
-name: Steam R2.7 empirical schema and AION 2 transfer
+name: Steam R2.7 historical grouped empirical exam
 on:
   push:
     branches: [feature/steam-r27-empirical-bot]
@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python -m pip install --quiet scikit-learn==1.7.2
       - run: python -m tools.steam_r27_acquire
   aion2:
     if: github.run_attempt == 1
