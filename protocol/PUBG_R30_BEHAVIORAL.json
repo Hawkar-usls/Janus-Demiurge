@@ -9,7 +9,11 @@
     "5916eddb6ff5d41d2520620028ffb0b554cf0f71a300cf0f99c76658ebef7cd8",
     "df45813feba7f51ff9020ae1184cc38d2b9e70c110e070f8535a61900c02f612",
     "8ca5cb2b3e44c38eb9031c8f526e50d9f9a024ec86afe06e5ecc77af90f06439",
-    "4ef42754be41f003b4610e785e967948969ef117a08ef8db3ad021c7a0b0862f"
+    "4ef42754be41f003b4610e785e967948969ef117a08ef8db3ad021c7a0b0862f",
+    "75851016fbc8e7335a0427e9da8a3e892e0c36b647e882f8af9702d48053cda9",
+    "3cad06bfdac3d171fd53a007382e83e0a6e435aed1a6c29b5bfb04d9b1f1889a",
+    "a7922cbece77f39ec20424c124cc368ecde354ea9be4b6607356947e52d3e877",
+    "de6f727b330a011d356f0594f52a93cfbb66d088b3cc9126ea64bba3f4cc00b6"
   ],
   "maximum_match_requests": 12,
   "maximum_telemetry_requests": 12,
@@ -19,5 +23,20 @@
   "features": "group-level broad event-family entropy and activity coverage in common five-minute window, aggregated over participant-minutes; no movement trajectories, tactical features, or individual scores",
   "label_policy": "explicit telemetry type agrees with participant prefix; exclude ambiguous or unobserved types; provider label not independent human verification",
   "outputs": "aggregate score, group coverage, source hashes; no fitted parameters or individual data",
-  "limitations": "match-level comparison only; group labels not independent, nonrepresentative sample, same-account cross-match overlap untested; POWERGAMER and cross-game transfer HOLD"
+  "limitations": "match-level comparison only; group labels not independent, nonrepresentative sample, same-account cross-match overlap untested; POWERGAMER and cross-game transfer HOLD",
+  "initial_exam": {
+    "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47448426588",
+    "status": "HOLD_INSUFFICIENT_MIXED_MATCHES",
+    "eligible": 4,
+    "train": 2,
+    "test": 2
+  },
+  "followup": {
+    "seed": 301207,
+    "max_match_details": 24,
+    "max_telemetry": 12,
+    "prefilter": "at least 10 participant slots of each prefix, prior to telemetry",
+    "split": "telemetry-request ordinal parity, before event inspection",
+    "selection_limit": "conditional mixed matches; not representative; follow-up designed after initial coverage failure"
+  }
 }
