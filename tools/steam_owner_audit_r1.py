@@ -39,7 +39,7 @@ def get(path,**params):
 def data(x):return x.get("data",{})
 def main():
     # Owner URL had a trailing @; canonical public Steam profile verified at /id/hawkarlol/.
-    audit={"schema":"janus.steam.owner_audit.v1","observed_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"scope":"owner-requested read-only profile, library and gameplay records","limitations":["Steam API is not a complete lifetime session or purchase history","game visibility and endpoint coverage may restrict data","achievement and game stats queries bounded to 300 played titles","no friend identities, payment information, inventory or account changes"]}
+    audit={"schema":"janus.steam.owner_audit.v1","observed_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"scope":"owner-requested read-only profile, library and gameplay records","limitations":["Steam API is not a complete lifetime session or purchase history","game visibility and endpoint coverage may restrict data","checkpoint excludes per-game achievements and stats; separate detailed audit running","no friend identities, payment information, inventory or account changes"]}
     resolve=get("ISteamUser/ResolveVanityURL/v1/",vanityurl="hawkarlol",url_type=1)
     audit["resolve_status"]=resolve.get("status")
     rr=data(resolve).get("response",{})
@@ -62,7 +62,7 @@ def main():
     played=sorted([g for g in games if type(g.get("appid")) is int and g.get("playtime_forever",0)>0],key=lambda g:-g["playtime_forever"])
     audit["per_game"]=[]
     start=time.monotonic()
-    for g in played[:300]:
+    for g in played[:0]:
         if stop or time.monotonic()-start>390:break
         app=g["appid"]
         ach=get("ISteamUserStats/GetPlayerAchievements/v1/",steamid=sid,appid=app)
