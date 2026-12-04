@@ -5,6 +5,7 @@ The public Iris dataset is not a secret or contamination-proof holdout.
 import csv, hashlib, io, json, math, os, random, re, sys, tempfile
 from pathlib import Path
 from tools.pantheon_r8 import Gateway, Budget, Hold
+from tools.pantheon_r83_selective import parse_choice, voice_structure
 from janus_model import memory_cortex_growth as cortex
 
 def emit(**data):
@@ -124,8 +125,9 @@ def rubicon(g):
             except (TypeError,ValueError):pass
         return hits
     r=g.call("RUBICON.suggest",{"prompt":prompt},public_synthetic=True)
-    answer=r["result"].strip().rstrip(".").upper()
-    if answer not in functions:
+    try:
+        answer=parse_choice(r["result"],tuple(functions))
+    except Hold:
         emit(track="rubicon",status="HOLD_FORMAT",response_sha256=r["response_sha256"]);return
     emit(track="rubicon",status="SCORED",baseline_correct=score(functions["A"]),model_correct=score(functions[answer]),n=len(fixtures),choice=answer,executed_model_code=False,response_sha256=r["response_sha256"])
 
