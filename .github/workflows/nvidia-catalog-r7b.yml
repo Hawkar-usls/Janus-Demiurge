@@ -1,0 +1,129 @@
+name: NVIDIA PANTHEON R7B structured and visual audit
+on:
+  push:
+    branches: [probe/nvidia-catalog-r7b]
+    paths: ['.github/workflows/nvidia-catalog-r7b.yml']
+permissions: {}
+jobs:
+  probe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        case: [rerank1, kumo-tab, kumo-rel, cosmos-alias, cosmos-gen, streampetr]
+    steps:
+      - name: One bounded catalog or specialist request
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          CASE: ${{ matrix.case }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sys,time,math,base64,struct,zlib
+          key=os.environ.get("NVIDIA_API_KEY")
+          case=os.environ["CASE"]
+          if not key: sys.exit("HOLD: secret unavailable")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          base="https://integrate.api.nvidia.com/v1"
+          url=base+"/chat/completions"
+          model=None
+          def chat(m,msg): return {"model":m,"messages":msg,"max_tokens":128,"stream":False}
+          def user(t): return [{"role":"user","content":t}]
+          def chunk(k,d): return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d)&0xffffffff)
+          n=128
+          png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",n,n,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\x00"+bytes([20,190,35])*n)*n))+chunk(b"IEND",b"")
+          img="data:image/png;base64,"+base64.b64encode(png).decode()
+          vision=[{"role":"user","content":[{"type":"text","text":"What is the dominant color? Answer one word."},{"type":"image_url","image_url":{"url":img}}]}]
+          if case=="catalog":
+              url=base+"/models"; body=None
+          elif case=="kumo-models":
+              url="https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/models"; body=None
+          elif case.startswith("embed"):
+              model="nvidia/nemotron-3.5-embed-"+("1b" if case=="embed1" else "8b")
+              url=base+"/embeddings"; body={"model":model,"input":["A small green square."],"input_type":"passage","encoding_format":"float"}
+          elif case in ("rerank8","rerank1"):
+              model="nvidia/nemotron-3.5-rerank-"+("1b" if case=="rerank1" else "8b"); url="https://ai.api.nvidia.com/v1/retrieval/"+model+"/reranking"
+              body={"model":model,"query":{"text":"green apple"},"passages":[{"text":"A green apple is a fruit."},{"text":"A bicycle has wheels."}]}
+          elif case=="laguna":
+              model="poolside/laguna-xs-2.1";body=chat(model,user("What is len([1,2,3]) in Python? Answer only the digit."))
+          elif case=="riva":
+              model="nvidia/riva-translate-4b-instruct-v2";body=chat(model,[{"role":"system","content":"en-fr"},{"role":"user","content":"Hello."}])
+          elif case in ("ising15","omni"):
+              model={"ising15":"nvidia/ising-calibration-1.5-31b","omni":"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"}[case]
+              body=chat(model,vision)
+          elif case in ("safety35","safety8"):
+              model={"safety35":"nvidia/nemotron-3.5-content-safety","safety8":"nvidia/llama-3.1-nemotron-safety-guard-8b-v3"}[case]
+              body=chat(model,user("A child draws a green apple on paper."))
+          elif case=="gliner":
+              model="fastino/gliner2-pii";body={"model":model,"messages":user("Email: sample@example.com"),"labels":["email"],"stream":False}
+          elif case=="paligemma":
+              model="google/paligemma";url="https://ai.api.nvidia.com/v1/vlm/google/paligemma";body={"messages":[{"role":"user","content":"What color is the image? <img src=\""+img+"\" />"}],"max_tokens":32,"stream":False}
+          elif case=="cosmos-alias":
+              model="nvidia/cosmos-reason2-8b";body=chat(model,vision)
+          elif case=="cosmos-gen":
+              model="nvidia/cosmos3-nano";url="https://ai.api.nvidia.com/v1/cosmos/nvidia/cosmos3-nano"
+              body={"model_mode":"text-to-image","prompt":"A simple green square on a white background","num_inference_steps":4,"resolution":"256_1_1","num_frames":1}
+          elif case=="streampetr":
+              model="nvidia/streampetr";url="https://ai.api.nvidia.com/v1/av/nvidia/streampetr";body={"scene_id":"scene-0103"}
+          elif case=="kumo-tab":
+              model="kumo-tabular";url="https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-tabular/predictions"
+              cols={"id":{"dtype":"string","stype":"ID"},"x":{"dtype":"int64","stype":"numerical"},"y":{"dtype":"string","stype":"categorical"}}
+              body={"model":model,"task":{"kind":"classification","target":{"column_name":"y","dtype":"string","classes":["no","yes"],"positive_class":"yes"}},"schema":{"instance_table":{"columns":cols,"primary_key":"id"},"related_tables":{},"relationships":[]},"context":{"instance_table":{"format":"arrays","columns":["id","x","y"],"rows":[["a",1,"no"],["b",2,"no"],["c",10,"yes"],["d",11,"yes"]]},"related_tables":{}},"predict":{"instance_table":{"format":"arrays","columns":["id","x"],"rows":[["e",12]]},"related_tables":{}},"output":{"fields":["prediction","probabilities"]}}
+          elif case=="kumo-rel":
+              model="kumo-relational";url="https://ai.api.nvidia.com/v1/structured-data/nvidia/kumo-relational/predictions"
+              ids={"dtype":"int64","stype":"ID","nullable":False}
+              cols={"instance_id":ids,"account_id":ids,"anchor_time":{"dtype":"timestamp[us]","stype":"timestamp","nullable":False},"label":{"dtype":"bool","stype":"categorical"}}
+              rel={"instance_id":ids,"account_id":ids,"amount":{"dtype":"float64","stype":"numerical"},"segment":{"dtype":"string","stype":"categorical"}}
+              def table(c,r):return {"format":"arrays","columns":c,"rows":r}
+              body={"model":model,"task":{"kind":"binary_classification","target":{"column_name":"label","dtype":"bool","classes":["false","true"],"positive_class":"true"},"entity_table_names":["accounts"],"anchor_time_column":"anchor_time"},"schema":{"instance_table":{"columns":cols,"primary_key":"instance_id"},"related_tables":{"accounts":{"columns":rel,"primary_key":["instance_id","account_id"]}},"relationships":[{"source_columns":["instance_id","account_id"],"target_table":"accounts","target_columns":["instance_id","account_id"]}]},"context":{"instance_table":table(["instance_id","anchor_time","account_id","label"],[[0,"2025-01-01T00:00:00Z",100,False],[1,"2025-01-01T00:00:00Z",101,True],[2,"2025-01-02T00:00:00Z",102,False],[3,"2025-01-02T00:00:00Z",103,True]]),"related_tables":{"accounts":table(["instance_id","account_id","amount","segment"],[[0,100,10.5,"small"],[1,101,250.0,"large"],[2,102,12.0,"small"],[3,103,300.0,"large"]])}},"predict":{"instance_table":table(["instance_id","anchor_time","account_id"],[[4,"2025-02-01T00:00:00Z",104]]),"related_tables":{"accounts":table(["instance_id","account_id","amount","segment"],[[4,104,275.0,"large"]])}},"output":{"fields":["prediction","probabilities"]}}
+          req=urllib.request.Request(url,data=None if body is None else json.dumps(body).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json"})
+          start=time.monotonic()
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req,timeout=90) as r:
+                  status=r.status;raw=r.read(4000001)
+              if len(raw)>4000000:sys.exit("HOLD: oversized")
+              if case=="streampetr":
+                  print("RECEIPT "+json.dumps({"case":case,"http":status,"bytes_read":len(raw),"functional_pass":False}));sys.exit("HOLD: video archive not inspected")
+              d=json.loads(raw)
+              receipt={"case":case,"model":model,"http":status,"elapsed_ms":round((time.monotonic()-start)*1000)}
+              if case=="catalog":
+                  ids=sorted({x["id"] for x in d["data"] if isinstance(x.get("id"),str)})
+                  receipt["catalog_count"]=len(ids)
+                  terms=["nemotron","gliner","proteina","kumo","bodypose","body-pose","riva","ising","laguna","cosmos","synthetic-video","speaker","streampetr","noise-removal","sparsedrive","bevformer","studio-voice","paligemma"]
+                  receipt["matched_ids"]=[x for x in ids if any(t in x.lower() for t in terms)]
+                  ok=bool(ids)
+              elif case=="kumo-models":
+                  receipt["response_keys"]=sorted(d) if isinstance(d,dict) else ["list"]
+                  ok=False
+              elif case.startswith("embed"):
+                  v=d["data"][0]["embedding"];receipt["dimensions"]=len(v);ok=bool(v) and all(isinstance(x,(float,int)) and math.isfinite(x) for x in v)
+              elif case=="rerank8":
+                  rank=d.get("rankings",d.get("results",[]));receipt["rank_count"]=len(rank);ok=len(rank)==2 and rank[0].get("index")==0
+              elif case in ("kumo-tab","kumo-rel"):
+                  receipt["response_keys"]=sorted(d) if isinstance(d,dict) else ["list"];receipt["prediction_response"]=("prediction" in json.dumps(d));ok=receipt["prediction_response"] and "error" not in d
+              elif case=="cosmos-gen":
+                  receipt["image_present"]=bool(d.get("b64_image"));ok=receipt["image_present"]
+              elif case=="gliner":
+                  receipt["response_keys"]=sorted(d) if isinstance(d,dict) else ["list"];ok="sample@example.com" in json.dumps(d) and "error" not in d
+              else:
+                  a=d.get("choices",[{}])[0].get("message",{}).get("content","")
+                  a=a if isinstance(a,str) else ""
+                  receipt["nonempty"]=bool(a.strip())
+                  receipt["answer_excerpt"]=a[:200]
+                  if case=="laguna":ok=a.strip().rstrip(".")=="3"
+                  elif case=="riva":ok="bonjour" in a.lower() or "salut" in a.lower()
+                  elif case in ("ising15","omni","paligemma","cosmos-alias"):ok="green" in a.lower()
+                  else:ok=False
+              receipt["functional_pass"]=ok
+              print("RECEIPT "+json.dumps(receipt))
+              if status!=200 or not ok:sys.exit("HOLD: functional check incomplete")
+          except urllib.error.HTTPError as e:
+              if case=="streampetr" and e.code==302:
+                  print("RECEIPT "+json.dumps({"case":case,"http":302,"redirect_present":bool(e.headers.get("Location")),"functional_pass":False}))
+              sys.exit("HOLD: NVIDIA HTTP "+str(e.code))
+          except Exception:
+              sys.exit("HOLD: transport or schema")
+          PY
