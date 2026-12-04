@@ -1,0 +1,18 @@
+name: GOLEM R16.2 Steam CCU audit
+on:
+  push:
+    branches: [feature/golem-r162-steam-amplification]
+    paths: ['.github/workflows/steam-ccu-audit-r162.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_steam_ccu_audit_r162.py' -v
+      - run: python -m tools.steam_ccu_audit_r162
