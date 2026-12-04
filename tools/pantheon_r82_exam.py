@@ -98,7 +98,7 @@ def semantic(g):
             # Public repository documents, bounded excerpts; no private memory.
             raw=Path(name).read_text(encoding="utf8")[:3500].encode()
             sha=cortex.digest(raw);approved.add(sha);names[sha]=name
-            cortex.add_text(root,state,raw,{"repository":cortex.REGISTRY,"commit":os.environ["GITHUB_SHA"],"path":name,"exam_fixture_public_excerpt":True})
+            cortex.add_text(root,state,raw,{"repository":"Hawkar-usls/Janus-Demiurge","commit":os.environ["GITHUB_SHA"],"path":name,"exam_fixture_public_excerpt":True})
         cortex.publish(root,state,"R82_PUBLIC_FIXTURE")
         cortex.write_json(root/"STATE.json",cortex.sealed(state))
         rows=[]
