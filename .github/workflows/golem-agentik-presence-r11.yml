@@ -1,0 +1,19 @@
+name: GOLEM R11 Agentik secret presence
+on:
+  push:
+    branches: [probe/golem-agentik-presence-r11]
+    paths: ['.github/workflows/golem-agentik-presence-r11.yml']
+permissions: {}
+jobs:
+  presence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Presence only, no credential transmission
+        env:
+          TOKEN: ${{ secrets.JANUS_GOLEM_AGENTIK_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json
+          print("AGENTIK_PRESENCE "+json.dumps({"present":bool(os.environ.get("TOKEN")),"provider_requests":0}))
+          PY
