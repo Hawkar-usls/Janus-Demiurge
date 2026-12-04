@@ -1,7 +1,7 @@
-name: Steam owner audit canonical profile encrypted export
+name: Steam owner audit encrypted library checkpoint
 on:
   push:
-    branches: [probe/steam-owner-audit-r1]
+    branches: [probe/steam-owner-audit-checkpoint]
     paths: ['.github/workflows/steam-owner-audit-r1.yml']
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         run: python tools/steam_owner_audit_r1.py
       - uses: actions/upload-artifact@v4
         with:
-          name: steam-owner-audit-encrypted
+          name: steam-owner-library-encrypted
           path: steam-owner-audit.encrypted.json
           retention-days: 1
           if-no-files-found: error
