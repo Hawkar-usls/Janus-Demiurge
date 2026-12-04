@@ -1,0 +1,27 @@
+name: Steam R2.7 historical grouped empirical exam
+on:
+  push:
+    branches: [feature/steam-r27-empirical-bot]
+    paths: ['.github/workflows/steam-r27-acquire.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install --quiet scikit-learn==1.7.2
+      - run: python -m tools.steam_r27_acquire
+  aion2:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.steam_r27_aion2
