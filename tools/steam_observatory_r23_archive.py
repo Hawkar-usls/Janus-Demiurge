@@ -25,10 +25,12 @@ def parse(raw,now):
         if type(ms) is not int or type(v) not in (int,float) or not math.isfinite(v) or v<0:raise ValueError("point value")
         t=dt.datetime.fromtimestamp(ms/1000,UTC)
         if not cutoff<=t<=now:continue
-        # Keep only exact UTC-hour timestamps, no fabricated hours.
-        if t.minute or t.second or t.microsecond:continue
-        if t in out:duplicates.add(t)
-        out[t]=v
+        # The archive polls at 00–03 minutes past the hour. Bin only
+        # observations within the first five minutes; never interpolate.
+        if t.minute>=5:continue
+        hour=t.replace(minute=0,second=0,microsecond=0)
+        if hour in out:duplicates.add(hour)
+        out[hour]=v
     for t in duplicates:out.pop(t)
     # Sparse daily/monthly archive points are excluded unless both adjacent
     # hour slots exist; require contiguous hourly runs of >= 24 readings.
@@ -62,6 +64,6 @@ def run():
     target=results["2767030"];tset={tuple(v) for v in target.get("candidate_times",[])}
     overlaps={a:len(tset&{tuple(v) for v in r.get("candidate_times",[])}) for a,r in results.items() if a!="2767030" and r.get("status")=="DESCRIPTIVE_ARCHIVE_EXAM"}
     for r in results.values():r.pop("candidate_times",None)
-    return {"schema":"janus.steam.archive.fingerprint.r23","observed_at":now.isoformat(),"games":results,"same_direction_candidate_overlaps":overlaps,"source_scope":"third-party archive; same Valve upstream; separate from native collector","verdict":"NO_BOT_ATTRIBUTION_FROM_AGGREGATE_DATA"}
+    return {"schema":"janus.steam.archive.fingerprint.r23","observed_at":now.isoformat(),"games":results,"same_direction_candidate_overlaps":overlaps,"hour_assignment":"actual observation within first five minutes of UTC hour, duplicate bins rejected; no interpolation","source_scope":"third-party archive; same Valve upstream; separate from native collector","verdict":"NO_BOT_ATTRIBUTION_FROM_AGGREGATE_DATA"}
 if __name__=="__main__":
     print("STEAM_R23 "+json.dumps(run(),sort_keys=True),flush=True)
