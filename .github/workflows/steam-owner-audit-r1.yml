@@ -1,7 +1,7 @@
-name: Steam owner audit canonical profile encrypted export
+name: Steam owner audit encrypted continuation
 on:
   push:
-    branches: [probe/steam-owner-audit-r1]
+    branches: [probe/steam-owner-audit-continuation]
     paths: ['.github/workflows/steam-owner-audit-r1.yml']
 permissions:
   contents: read
@@ -9,7 +9,7 @@ jobs:
   audit:
     if: github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +21,7 @@ jobs:
         run: python tools/steam_owner_audit_r1.py
       - uses: actions/upload-artifact@v4
         with:
-          name: steam-owner-audit-encrypted
+          name: steam-owner-audit-continuation-encrypted
           path: steam-owner-audit.encrypted.json
           retention-days: 1
           if-no-files-found: error
