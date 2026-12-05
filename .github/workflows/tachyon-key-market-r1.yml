@@ -20,9 +20,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Hawkar-usls/janus-meta-registry
-          ref: 4c7fddd9d728c84a2bfd2e3baddf37f0f22a3f1f
+          ref: 968c1e638d39428d63fda33f88e6e0fbfd10ccfa
           path: registry
-          sparse-checkout: data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+          sparse-checkout: |
+            data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+            data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-RESULT.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: python -m tools.tachyon_key_market_r1 test

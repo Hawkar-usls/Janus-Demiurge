@@ -73,6 +73,11 @@ def execute():
     q=source["actual"]["authenticated"]["quota"]
     assert source["actual"]["free_limit_match"] and q["x-credits-limit"]==50000 and q["x-credits-remaining"]>=1000
     assert os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+    # Owner confirmed dashboard Free plan, 150000 displayed credits.
+    # Public standard allowance remains 50000; do not expand local spending authority.
+    prior=json.loads(Path("registry/data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-RESULT.json").read_text())
+    assert prior["actual"]["status"]=="HOLD" and prior["actual"]["quota"]["x-credits-limit"]==150000
+    assert prior["actual"]["quota"]["x-credits-remaining"]>=1000
     end=datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
     start=end-timedelta(hours=N)
     url="https://api.0xarchive.io/v1/hyperliquid/candles/BTC?"+urllib.parse.urlencode({"interval":"1h","start":int(start.timestamp()*1000),"end":int(end.timestamp()*1000)-1,"limit":N})
@@ -84,7 +89,9 @@ def execute():
             report["http"]=resp.status
             quota={k:int(resp.headers[k]) for k in ("x-credits-limit","x-credits-remaining","x-credits-used","x-ratelimit-limit") if resp.headers.get(k,"").isdecimal()}
         report["quota"]=quota
-        if quota.get("x-credits-limit")!=50000 or quota.get("x-ratelimit-limit")!=15 or quota.get("x-credits-remaining",-1)<1000:raise ValueError("quota_hold")
+        report["quota_policy"]="ACCOUNT_FREE_DASHBOARD_CONFIRMED_150000__ONE_REQUEST_ONLY__NO_PAID_FALLBACK"
+        report["expected_request_credit_cost"]=1
+        if quota.get("x-credits-limit") not in (50000,150000) or quota.get("x-ratelimit-limit")!=15 or quota.get("x-credits-remaining",-1)<1000:raise ValueError("quota_hold")
         if len(raw)>1000000:raise ValueError("response_bound")
         report["response_sha256"]=hashlib.sha256(raw).hexdigest()
         d=json.loads(raw)
@@ -93,7 +100,7 @@ def execute():
         r=validate(rows,start,end)
         report["metrics"]=evaluate(r);report["status"]="HISTORICAL_EXAM_COMPLETE"
     except urllib.error.HTTPError as e:report.update(status="HOLD",http=e.code)
-    except (ValueError,KeyError,TypeError,OSError) as e:report.update(status="HOLD",reason=type(e).__name__)
+    except (ValueError,KeyError,TypeError,OSError) as e:report.update(status="HOLD",reason=str(e) if str(e) in ("quota_hold","response_bound","api_schema","incomplete_window","numeric","ohlcv","duplicate","grid") else type(e).__name__)
     report["receipt_sha256"]=sha(report)
     Path("market-report.json").write_text(json.dumps(report,indent=2)+"\n")
     print("MARKET_R1_REPORT "+json.dumps(report),flush=True)
