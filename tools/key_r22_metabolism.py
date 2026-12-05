@@ -83,7 +83,10 @@ def execute(env,call=safe_call):
     t=env.get(TAVILY_KEY,"");g=env.get("KEY_HISTORY_WRITE_TOKEN","")
     receipt={"schema":"janus.key.r22.pilot.v1","task":TASK_ID,"observed_utc":now(),"query_sha256":sha(QUERY),"run_id":rid,"provider":"tavily","organ":"BEETLE","reservation":None,"search_attempts":0,"sources":[],"before":None,"after":None,"paid_fallback":False,"training_admitted":False,"independent_snap":False,"gs_delta":None,"status":"HOLD"}
     try:
-        receipt["before"]=account_gate(call("https://api.tavily.com/usage","GET",t))
+        usage=call("https://api.tavily.com/usage","GET",t)
+        acct=usage.get("account")
+        receipt["billing_shape"]={k:("MISSING" if not isinstance(acct,dict) or k not in acct else "NULL" if acct[k] is None else "INTEGER" if valid_int(acct[k]) else "STRING" if isinstance(acct[k],str) else "OTHER") for k in ("current_plan","plan_usage","plan_limit","paygo_usage","paygo_limit")}
+        receipt["before"]=account_gate(usage)
         reservation={"schema":"janus.key.r22.reservation.v1","task":TASK_ID,"provider":"tavily","max_credits":1,"run_id":rid,"query_sha256":sha(QUERY),"created_utc":now(),"no_retry":True,"paid_fallback":False,"account_gate_sha256":sha(receipt["before"])}
         receipt["reservation"]=write_once("reservations",TASK_ID,reservation,g,call)
         receipt["search_attempts"]=1
