@@ -44,16 +44,21 @@ def safe_call(url,method,token,body=None):
 def account_gate(d):
     a=d.get("account",{});k=d.get("key",{})
     if not isinstance(a,dict) or not isinstance(k,dict):raise Hold("usage_schema")
-    fields=("plan_usage","plan_limit","paygo_usage","paygo_limit")
+    fields=("plan_usage","plan_limit","paygo_usage")
     if any(not valid_int(a.get(f)) for f in fields):raise Hold("billing_fields_missing")
     if a.get("current_plan") not in ("Researcher","Free") or a["plan_limit"]!=1000:
         raise Hold("free_plan_unconfirmed")
-    if a["paygo_limit"]!=0 or a["paygo_usage"]!=0:raise Hold("paid_overage_not_zero")
+    if "paygo_limit" not in a or a["paygo_usage"]!=0:raise Hold("paid_overage_not_zero")
+    cap=a["paygo_limit"]
+    # Owner confirmed no payment card or funded paid account on 2026-12-05.
+    # NULL is not a verified hard cap: allow only one bounded public basic search.
+    if cap is not None and (type(cap) is not int or cap!=0):raise Hold("paid_overage_not_zero")
+    if cap is None and a["plan_limit"]-a["plan_usage"]<100:raise Hold("free_headroom_too_low")
     if not 0<=a["plan_usage"]<=a["plan_limit"]-1:raise Hold("free_quota_exhausted")
     if not valid_int(k.get("usage")):raise Hold("key_usage_unknown")
     limit=k.get("limit")
     if limit is not None and (not valid_int(limit) or k["usage"]>=limit):raise Hold("key_quota_exhausted")
-    return {"plan":a["current_plan"],"plan_used":a["plan_usage"],"plan_limit":a["plan_limit"],"paygo_used":a["paygo_usage"],"paygo_limit":a["paygo_limit"],"key_usage":k["usage"],"key_limit":limit}
+    return {"plan":a["current_plan"],"plan_used":a["plan_usage"],"plan_limit":a["plan_limit"],"paygo_used":a["paygo_usage"],"paygo_limit":a["paygo_limit"],"billing_basis":"OWNER_NO_PAYMENT_METHOD_PLUS_FREE_PLAN_HEADROOM" if cap is None else "EXPLICIT_ZERO_CAP","provider_hard_cap_verified":cap is not None,"key_usage":k["usage"],"key_limit":limit}
 def write_once(kind,name,d,token,call=safe_call):
     import base64
     url="https://api.github.com/repos/"+REPO+"/contents/key-history/"+kind+"/"+name+".json"
@@ -103,7 +108,8 @@ def execute(env,call=safe_call):
             except Hold:
                 receipt["status"]="HOLD_AFTER_METER"
                 raise
-        if receipt["reported_credits"] is not None and receipt["reported_credits"]!=1:raise Hold("credit_drift")
+        if receipt["reported_credits"]!=1:raise Hold("credit_drift_or_unknown")
+        if receipt["after"]["plan_used"]-receipt["before"]["plan_used"]!=1 or receipt["after"]["key_usage"]-receipt["before"]["key_usage"]!=1:raise Hold("meter_delta_not_exact")
     except Hold as e:
         receipt["status"]="HOLD"
         receipt["reason"]=str(e)
@@ -119,9 +125,17 @@ class Tests(unittest.TestCase):
         self.good={"account":{"current_plan":"Researcher","plan_usage":0,"plan_limit":1000,"paygo_usage":0,"paygo_limit":0},"key":{"usage":0,"limit":100}}
     def test_gate(self):self.assertEqual(account_gate(self.good)["paygo_limit"],0)
     def test_paygo(self):
-        for v in (None,True,1):
+        for v in (True,1,-1):
             d=json.loads(json.dumps(self.good));d["account"]["paygo_limit"]=v
             with self.assertRaises(Hold):account_gate(d)
+    def test_nullable_owner_bounded(self):
+        self.good["account"]["paygo_limit"]=None
+        self.assertFalse(account_gate(self.good)["provider_hard_cap_verified"])
+        self.good["account"]["plan_usage"]=901
+        with self.assertRaises(Hold):account_gate(self.good)
+    def test_missing_cap(self):
+        del self.good["account"]["paygo_limit"]
+        with self.assertRaises(Hold):account_gate(self.good)
     def test_quota(self):
         self.good["account"]["plan_usage"]=1000
         with self.assertRaises(Hold):account_gate(self.good)
@@ -159,7 +173,9 @@ class Tests(unittest.TestCase):
         def mock(url,method,token,body=None):
             seen.append(url)
             if url.endswith("/usage"):return self.good
-            if url.endswith("/search"):return {"results":[{"url":"https://arxiv.org/abs/1234.5678","title":"Study","content":"test"}],"usage":{"credits":1}}
+            if url.endswith("/search"):
+                self.good["account"]["plan_usage"]+=1;self.good["key"]["usage"]+=1
+                return {"results":[{"url":"https://arxiv.org/abs/1234.5678","title":"Study","content":"test"}],"usage":{"credits":1}}
             return {"commit":{"sha":"a"*40}}
         d,c=execute(env,mock);self.assertEqual(d["status"],"DISCOVERY_OBSERVED")
         self.assertEqual(d["search_attempts"],1);self.assertTrue("/reservations/" in seen[1]);self.assertEqual(c,"a"*40)
