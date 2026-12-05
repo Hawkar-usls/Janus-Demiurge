@@ -1,0 +1,121 @@
+name: JANUS Gear Score R3 full organ metrology
+on:
+  push:
+    branches: [feature/janus-gear-score-r3]
+    paths: ['.github/workflows/janus-gear-score-r3.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metrology:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            janus_model
+            tools/janus_gear_score_r3.py
+            tools/janus_ai_academy_r2.py
+            tools/janus_ai_academy_r21.py
+            tools/janus_ai_academy_r22.py
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 3f26399f440b36f8bfb665e3cfd7d73846e698d1
+          path: archive
+          persist-credentials: false
+          sparse-checkout: |
+            data/JANUS-OMNI-R52J-NIMB-COGNITIVE-EXCHANGE-IMMUNITY-RESULT-2026-12-04.json
+            data/JANUS-OMNI-R52J-NATIVE-TACHYON-RESULT-2026-12-04.json
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: nimb-reference
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/nimb_r2.py
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: samurai-reference
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/samurai_r52_selective_intelligence.py
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Check original reference code
+        run: |
+          test "$(git hash-object nimb-reference/tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          test "$(git hash-object samurai-reference/tools/samurai_r52_selective_intelligence.py)" = 081b031c57c649201277b8aea6012a7b58609e89
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-gear-score-r2
+          path: primary/gear-r2
+          run-id: '47521195899'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-ai-academy-r2
+          path: primary/academy-r2
+          run-id: '47540163611'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-ai-academy-r22
+          path: primary/academy-r22
+          run-id: '47542264451'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-ai-academy-r23
+          path: primary/academy-r23
+          run-id: '47542828978'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-ai-academy-r24
+          path: primary/academy-r24
+          run-id: '47543446126'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-ai-academy-r25
+          path: primary/academy-r25
+          run-id: '47546237187'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-language-r27
+          path: primary/language-r27
+          run-id: '47550773799'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: flanders-ai-queen-r1
+          path: primary/ai-queen
+          run-id: '47528446694'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: supreme-r3-semantic-acquisition
+          path: primary/supreme-r3
+          run-id: '47531762045'
+          github-token: ${{ github.token }}
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - name: Verify receipts, calculate profiles and reexecute reference tests
+        env:
+          PYTHONPATH: .:nimb-reference/tools:samurai-reference/tools
+        run: python tools/janus_gear_score_r3.py primary archive "$RUNNER_TEMP/gear-r3"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: janus-gear-score-r3
+          path: ${{ runner.temp }}/gear-r3/
+          retention-days: 90
