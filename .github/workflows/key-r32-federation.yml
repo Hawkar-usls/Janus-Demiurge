@@ -1,0 +1,48 @@
+name: KEY R3.2 multi-resource federation
+on:
+  push:
+    branches: [feature/key-r32-resource-federation]
+    paths: ['tools/key_r32_federation.py','protocol/KEY_R32_RESOURCE_FEDERATION.json','.github/workflows/key-r32-federation.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 57eedfe3b26bc07d798ddab816ced5b2921dcee5
+          path: golem
+          sparse-checkout: protocol
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ffe53425ab27eea3150a471f3814c755b6282495
+          path: history
+          sparse-checkout: key-history
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 21932e25ec47bbe003883b38a256ec2831e68d80
+          path: registry
+          sparse-checkout: |
+            data/JANUS-KEY-HF-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-IA-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-ARXIV-SCIENTIFIC-METABOLISM-R1.json
+            data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+            data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-FREE-QUOTA-RETRY-RAW.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: |
+          python -m tools.key_r32_federation test
+          python -m tools.key_r32_federation exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r32-routing-evidence
+          path: key-r32-report.json
+          retention-days: 90
