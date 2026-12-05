@@ -1,0 +1,49 @@
+name: KEY R2.5 cognitive resource symbiosis
+on:
+  push:
+    branches: [feature/key-r25-cognitive-symbiosis]
+    paths:
+      - 'tools/key_r25_symbiosis.py'
+      - '.github/workflows/key-r25-symbiosis.yml'
+  pull_request:
+    paths:
+      - 'tools/key_r25_symbiosis.py'
+      - '.github/workflows/key-r25-symbiosis.yml'
+permissions:
+  contents: read
+concurrency:
+  group: key-r25-bounded
+  cancel-in-progress: false
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.key_r25_symbiosis test
+  compare:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-r25-cognitive-symbiosis' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare fixed public retrieval cases
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m tools.key_r25_symbiosis 1b
+          python3 -m tools.key_r25_symbiosis 8b
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-r25-comparison
+          path: key-r25-*.json
+          retention-days: 30
