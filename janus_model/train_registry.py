@@ -394,6 +394,31 @@ def main():
         candidate_anchor_loss=candidate_anchor_loss,
         incumbent_anchor_loss=incumbent_anchor_loss,
     )
+    # Fixed historical score is an additional veto, never a bypass.
+    from janus_model.gear_score import contract as gear_contract, measure as gear_measure, decide as gear_decide
+    gc = gear_contract(local_contract["anchor"])
+    gs_candidate = gear_measure(candidate, candidate_anchor_loss, gc["sha256"])
+    gs_parent = gear_measure(incumbent_model, incumbent_anchor_loss, gc["sha256"]) if incumbent_loss is not None else None
+    gs_decision = gear_decide(gs_parent, gs_candidate, gate["promote"])
+    # A previously persisted high-water record must refer to this incumbent.
+    # Contract changes or missing matching records fail closed, never reset a record.
+    if incumbent_path and incumbent_loss is not None:
+        state_path = Path(__file__).resolve().parent / "state" / "JANUS_MODEL_STATE.json"
+        if state_path.exists():
+            stored_state = json.loads(state_path.read_text())
+            stored = stored_state.get("gear_score")
+            if stored is not None:
+                from janus_model.gear_score import verify_record
+                verify_record(stored["best"])
+                if stored["best_checkpoint_sha256"] != parent_sha or stored["best"]["contract_sha256"] != gc["sha256"]:
+                    gs_decision = {**gs_decision, "allow": False, "reason": "GEAR_HIGH_WATER_IDENTITY_HOLD"}
+                elif gs_candidate["score"] < stored["best"]["score"] or gs_candidate["anchor_nll"] > stored["best"]["anchor_nll"] or any(v and not gs_candidate["competency_items"][k] for k,v in stored["best"]["competency_items"].items()):
+                    gs_decision = {**gs_decision, "allow": False, "reason": "GEAR_HIGH_WATER_REGRESSION"}
+    gate["original_promote"] = gate["promote"]
+    gate["gear_score"] = {"contract": gc, "parent": gs_parent, "candidate": gs_candidate, "decision": gs_decision}
+    gate["promote"] = gate["promote"] and gs_decision["allow"]
+    if gate["original_promote"] and not gate["promote"]:
+        gate["reason"] = gs_decision["reason"]
     promote = gate["promote"]
     reason = gate["reason"]
 
