@@ -1,0 +1,39 @@
+name: JANUS Gear Score R3.2 universal exam wave 1
+on:
+  push:
+    branches: [feature/janus-gear-score-r32-universal]
+    paths: ['tools/janus_gear_score_r32.py', '.github/workflows/janus-gear-score-r32.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: aa5c209488a9cc00bd3b533db33c01c4366642c2
+          path: pinned
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-gear-score-r31
+          path: prior
+          run-id: '47554833314'
+          github-token: ${{ github.token }}
+      - name: Run original component exams
+        env:
+          PYTHONPATH: .
+        run: python tools/janus_gear_score_r32.py pinned prior/history.json "$RUNNER_TEMP/gear-r32"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: janus-gear-score-r32
+          path: ${{ runner.temp }}/gear-r32/
+          retention-days: 90
