@@ -1,6 +1,6 @@
 {
   "schema": "janus.demiurge.conductor_policy.v1",
-  "version": "1.0",
+  "version": "1.1",
   "enabled": true,
   "mode": "AUTONOMOUS_BOUNDED_ORCHESTRATION",
   "dispatch_ref": "main",
@@ -15,13 +15,37 @@
     "janus-demiurge-full-launcher.yml"
   ],
   "phase_graph": {
-    "START": ["SENSE", "THINK"],
-    "SENSE": ["SENSE", "THINK", "CHALLENGE"],
-    "THINK": ["SENSE", "CHALLENGE", "BUILD", "VERIFY"],
-    "CHALLENGE": ["THINK", "BUILD", "VERIFY"],
-    "BUILD": ["VERIFY", "REMEMBER"],
-    "VERIFY": ["THINK", "REMEMBER"],
-    "REMEMBER": ["COMPLETE"]
+    "START": [
+      "SENSE",
+      "THINK"
+    ],
+    "SENSE": [
+      "SENSE",
+      "THINK",
+      "CHALLENGE"
+    ],
+    "THINK": [
+      "SENSE",
+      "CHALLENGE",
+      "BUILD",
+      "VERIFY"
+    ],
+    "CHALLENGE": [
+      "THINK",
+      "BUILD",
+      "VERIFY"
+    ],
+    "BUILD": [
+      "VERIFY",
+      "REMEMBER"
+    ],
+    "VERIFY": [
+      "THINK",
+      "REMEMBER"
+    ],
+    "REMEMBER": [
+      "COMPLETE"
+    ]
   },
   "phase_overrides": {
     "janus-research-spine.yml": "SENSE",
@@ -43,15 +67,34 @@
     "janus-activator-dispatch-receiver.yml": "VERIFY",
     "janus-activator-readonly-execution.yml": "VERIFY",
     "janus-outcome-learning.yml": "REMEMBER",
-    "janus-keymaster-attribution.yml": "REMEMBER"
+    "janus-keymaster-attribution.yml": "REMEMBER",
+    "key-r21-periodic-observer.yml": "SENSE"
   },
   "phase_rules": [
-    {"phase": "SENSE", "pattern": "research|scout|topa|beetle|ha10|bgs|mail|observer"},
-    {"phase": "THINK", "pattern": "native|cognition|model|synthesis|reason|decision"},
-    {"phase": "CHALLENGE", "pattern": "firewall|guard|hindsight|adversarial|probation|negative|chaos"},
-    {"phase": "BUILD", "pattern": "rex|activator|bridge|evolution|optimizer|genesis|forge|builder"},
-    {"phase": "REMEMBER", "pattern": "outcome|memory|attribution|keymaster|ack|archive|ledger"},
-    {"phase": "VERIFY", "pattern": ".*"}
+    {
+      "phase": "SENSE",
+      "pattern": "research|scout|topa|beetle|ha10|bgs|mail|observer"
+    },
+    {
+      "phase": "THINK",
+      "pattern": "native|cognition|model|synthesis|reason|decision"
+    },
+    {
+      "phase": "CHALLENGE",
+      "pattern": "firewall|guard|hindsight|adversarial|probation|negative|chaos"
+    },
+    {
+      "phase": "BUILD",
+      "pattern": "rex|activator|bridge|evolution|optimizer|genesis|forge|builder"
+    },
+    {
+      "phase": "REMEMBER",
+      "pattern": "outcome|memory|attribution|keymaster|ack|archive|ledger"
+    },
+    {
+      "phase": "VERIFY",
+      "pattern": ".*"
+    }
   ],
   "native_choice": {
     "checkpoint": "janus_model/checkpoints/promoted.pt",
@@ -64,7 +107,8 @@
     "janus_model/state/JANUS_LATEST_DECISION.json",
     "janus_model/state/JANUS_RESEARCH_SPINE.json",
     "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
-    "janus_model/state/JANUS_MODEL_STATE.json"
+    "janus_model/state/JANUS_MODEL_STATE.json",
+    "protocol/KEY_RESOURCE_ROUTE_MEMORY.json"
   ],
   "authority": {
     "conductor_is_admission": false,
