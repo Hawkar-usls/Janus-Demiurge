@@ -1,0 +1,63 @@
+name: KEY R2.8 semantic decision immunity
+on:
+  push:
+    branches: [feature/key-r28-semantic-immunity]
+    paths: ['.github/workflows/key-r28-semantic-immunity.yml']
+  pull_request:
+    paths: ['tools/key_r28_i0_execution.py','tools/key_r28_semantic_exam.py','.github/workflows/key-r28-semantic-immunity.yml']
+permissions:
+  contents: read
+concurrency:
+  group: key-r28-finite-pilot
+  cancel-in-progress: false
+jobs:
+  semantic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.key_r28_semantic_exam test
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.key_r28_semantic_exam exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r28-semantic
+          path: |
+            key-r28-semantic.json
+            key-r28-head.pt
+          retention-days: 90
+  i0:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.key_r28_i0_execution test
+  execution:
+    needs: i0
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-r28-semantic-immunity' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Existing ROWAN R2.6 CAS and one public source
+        env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: python -m tools.key_r28_i0_execution execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-r28-execution
+          path: key-r28-execution.json
+          retention-days: 90
