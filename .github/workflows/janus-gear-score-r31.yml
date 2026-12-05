@@ -1,0 +1,34 @@
+name: JANUS Gear Score R3.1 research history
+on:
+  push:
+    branches: [feature/janus-gear-score-r31-history]
+    paths: ['tools/janus_gear_score_r31.py', '.github/workflows/janus-gear-score-r31.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-gear-score-r3
+          path: primary
+          run-id: '47553748254'
+          github-token: ${{ github.token }}
+      - name: Validate baseline and build research history
+        env:
+          PYTHONPATH: .
+        run: python tools/janus_gear_score_r31.py primary/report.json "$RUNNER_TEMP/gear-r31"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: janus-gear-score-r31
+          path: ${{ runner.temp }}/gear-r31/
+          retention-days: 90
