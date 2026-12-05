@@ -49,7 +49,7 @@ def schedule(tasks, routes, presence, health, ledger, now, providers=None):
                 blocked[pid]="SHARED_ACCOUNT_HOLD";continue
             u=r.get("utility")
             if type(u) not in (int,float) or not math.isfinite(u):continue
-            # SmartKeyring: penalize previous pressure and prefer least-recently used on ties.
+            # SmartKeyring: penalize previous pressure. ROWAN breaks equal-score ties by route ID.
             candidates.append({**r,"utility":u/(1+max(0,h.get("penalty",0)))})
         # Stable tie-breaking: existing ROWAN choose owns quota/terms/utility decisions.
         # Same task may plan a different provider only before any real invocation.
