@@ -58,13 +58,13 @@ def grade(c,profile):
     if profile["catalog_sha256"]!=c["sha256"]:raise ValueError("CATALOG_MISMATCH")
     rows=profile["measurements"]
     if not isinstance(rows,dict) or not set(rows)<=set(c["entries"]):raise ValueError("UNREVIEWED_CAPABILITY")
-    totals={o:Fraction(0) for o in ALL_SLOTS};counts={o:0 for o in ORGANS};details={};seen=set()
+    totals={o:Fraction(0) for o in ALL_SLOTS};counts={o:0 for o in ALL_SLOTS};details={};seen=set()
     for k,r in rows.items():
         m=r["measurement"]
         if not isinstance(m,str) or not m or m in seen:raise ValueError("DUPLICATE_MEASUREMENT")
         seen.add(m);e=c["entries"][k];score=row_score(e,r)
         totals[e["organ"]]+=score;counts[e["organ"]]+=1;details[k]=fmt(score)
-    return {"catalog_sha256":c["sha256"],"bundle":profile["bundle"],"scope":"RESEARCH_PROFILE_NOT_LIVE_ORGANISM","total":fmt(sum(totals.values(),Fraction(0))),"organs":{o:{"score":fmt(totals[o]) if counts[o] else None,"measured_capabilities":counts[o],"status":"MEASURED" if counts[o] else "UNMEASURED"} for o in ORGANS},"capabilities":details,"measured":len(rows),"catalog_capabilities":len(c["entries"]),"missing":sorted(set(c["entries"])-set(rows))}
+    return {"catalog_sha256":c["sha256"],"bundle":profile["bundle"],"scope":"RESEARCH_PROFILE_NOT_LIVE_ORGANISM","total":fmt(sum(totals.values(),Fraction(0))),"organs":{o:{"score":fmt(totals[o]) if counts[o] else None,"measured_capabilities":counts[o],"status":"MEASURED" if counts[o] else "UNMEASURED"} for o in ALL_SLOTS},"capabilities":details,"measured":len(rows),"catalog_capabilities":len(c["entries"]),"missing":sorted(set(c["entries"])-set(rows))}
 def compare(c,best,candidate,retention):
     """Only same contract and complete previous coverage. Exact paired retention
     evidence is externally authenticated by caller; this does not authenticate it."""
