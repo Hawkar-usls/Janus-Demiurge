@@ -92,8 +92,8 @@ def main(prior,r2,out):
             lens=[max(1,len(a.lstrip(" "))) for a in x["answers"]]
             return [(a+2*c)*l for a,c,l in zip(norm([v/l for v,l in zip(raw,lens)]),norm(rets),lens)]
         record(evaluate("JANUS ARC Fusion",hybrid,sum(p.numel() for p in base.parameters()),pin,True))
-        # A reproducible random baseline, not a model. Score based on chosen indices.
-        rng=random.Random(199);record(evaluate("Random baseline",lambda x:[float(rng.random()) for _ in x["answers"]],0,"seed199"))
+        # A reproducible random baseline, not a model. Uniform normalized ranking.
+        rng=random.Random(199);record(evaluate("Random baseline",lambda x:[float(rng.random())*max(1,len(a.lstrip(" "))) for a in x["answers"]],0,"seed199"))
     models=[("DistilGPT2","distilbert/distilgpt2",None),("SmolLM2-135M",REF,REF_REV),("Qwen2.5-0.5B","Qwen/Qwen2.5-0.5B",None)]
     for name,modelid,revision in models:
         try:
@@ -112,7 +112,7 @@ def main(prior,r2,out):
         except Exception as e:
             failures[name]={"error_type":type(e).__name__,"reason":str(e)[:300]};print("AIQUEEN_MODEL_HOLD "+json.dumps({name:failures[name]}),flush=True)
     assert sha256_file(PROMOTED)==pin
-    report={"schema":"janus.ai_queen.report.r1","contract":contract,"contract_sha256":cs,"checkpoint":pin,"results":sorted(results,key=lambda x:-x["score"]),"failures":failures,"production_changed":False,"gear_credit":None,"limits":"24 per task, 96 total. Fixed answer-length eligibility biases subset. Public tasks; possible contamination. Different context and parameter budgets, not official harness. Native byte context truncated; reference uses separate continuation tokenization. Fusion uses train-only lexical retrieval on ARC, not a standalone neural model; raw fusion scores not likelihood, raw metric only for native/external. Random baseline raw ranking uniform, normalized variant is not uniform. No live whole-organism score or external frontier results. CPU wall excludes model download/load and retrieval index construction."}
+    report={"schema":"janus.ai_queen.report.r1","contract":contract,"contract_sha256":cs,"checkpoint":pin,"results":sorted(results,key=lambda x:-x["score"]),"failures":failures,"production_changed":False,"gear_credit":None,"limits":"24 per task, 96 total. Fixed answer-length eligibility biases subset. Public tasks; possible contamination. Different context and parameter budgets, not official harness. Native byte context truncated; reference uses separate continuation tokenization. Fusion uses train-only lexical retrieval on ARC, not a standalone neural model; raw fusion scores not likelihood, raw metric only for native/external. Random baseline normalized ranking uniform; raw metric not meaningful. No live whole-organism score or external frontier results. CPU wall excludes model download/load and retrieval index construction."}
     report["receipt_sha256"]=sha(report);(out/"report.json").write_text(json.dumps(report,indent=2))
     print("AIQUEEN_R1 "+json.dumps({**{k:v for k,v in report.items() if k!="results"},"results":[{**{k:v for k,v in d.items() if k!="tasks"},"tasks":{k:{a:v for a,v in x.items() if a!="rows"} for k,x in d["tasks"].items()}} for d in report["results"]]},sort_keys=True),flush=True)
 if __name__=="__main__":main(*sys.argv[1:])
