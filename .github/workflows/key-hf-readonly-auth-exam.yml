@@ -1,0 +1,43 @@
+name: KEY Hugging Face read-only credential exam
+on:
+  push:
+    branches: [feature/key-hf-readonly-auth-exam]
+    paths: ['.github/workflows/key-hf-readonly-auth-exam.yml']
+permissions: {}
+jobs:
+  auth:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-hf-readonly-auth-exam' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read-only identity verification with anonymous control
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          from datetime import datetime,timezone
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):return None
+          t=os.environ.get("HF_TOKEN","")
+          report={"token_present":bool(t),"uploads":0,"repo_creations":0,"inference_calls":0,"paid_operations":0,"utc":datetime.now(timezone.utc).isoformat()}
+          def check(token=None):
+              h={"Accept":"application/json","User-Agent":"JANUS-KEY read-only credential exam"}
+              if token:h["Authorization"]="Bearer "+token
+              try:
+                  op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+                  with op.open(urllib.request.Request("https://huggingface.co/api/whoami-v2",headers=h,method="GET"),timeout=20) as r:
+                      d=json.loads(r.read(131072))
+                      auth=d.get("auth",{}).get("accessToken",{})
+                      role=auth.get("role")
+                      return {"http":r.status,"identity":bool(d.get("name")),"role":role if role in ("fineGrained","read","write") else "unknown"}
+              except urllib.error.HTTPError as e:return {"http":e.code,"identity":False}
+              except Exception:return {"http":None,"identity":False}
+          if t and all(32<ord(c)<127 for c in t):
+              report["anonymous"]=check()
+              report["authenticated"]=check(t)
+              report["auth_pass"]=report["authenticated"]["http"]==200 and report["authenticated"]["identity"] and not report["anonymous"]["identity"]
+          else:report["auth_pass"]=False
+          print("KEY_HF_AUTH "+json.dumps(report,sort_keys=True))
+          raise SystemExit(0 if report["auth_pass"] else 1)
+          PY
