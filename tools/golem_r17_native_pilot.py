@@ -21,6 +21,7 @@ def main(root,out):
         rng=random.Random(seed); seen=set(); result=[]
         while len(result)<n:
             a,b=rng.randrange(lo,hi),rng.randrange(lo,hi)
+            if seed==1718:a=2*(a//2)
             t=task("ru" if len(result)%2 else "en",a,b,"add" if len(result)%4<2 else "lookup")
             k=digest(t)
             if k not in seen:seen.add(k);result.append(t)
