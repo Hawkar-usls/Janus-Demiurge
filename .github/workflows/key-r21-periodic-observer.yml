@@ -1,0 +1,94 @@
+name: KEY R2.1 periodic resource observation
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [main, feature/key-r21-periodic-observer-main]
+    paths:
+      - '.github/workflows/key-r21-periodic-observer.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/key-r21-periodic-observer.yml'
+permissions:
+  contents: read
+concurrency:
+  group: key-r21-periodic-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57eedfe3b26bc07d798ddab816ced5b2921dcee5
+          persist-credentials: false
+      - name: Exact tested observer and regression tests
+        run: |
+          test "$(git rev-parse HEAD)" = 57eedfe3b26bc07d798ddab816ced5b2921dcee5
+          python3 -m tools.key_r21_homeostasis test
+      - name: Fetch live source refs
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main +refs/heads/janus/daddy-keymaster-ci-queue-state:refs/remotes/origin/key-runtime-queue +refs/heads/pantheon/rowan-global-ledger:refs/remotes/origin/key-rowan-global
+      - name: Read-only validation without provider credentials
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: python3 -m tools.key_r21_homeostasis observe
+      - name: Read approved usage counters only
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: python3 -m tools.key_r21_homeostasis meter
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r21-periodic-receipt
+          path: key-r21-receipt.json
+          retention-days: 30
+  archive:
+    needs: observe
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'schedule')
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/key-observation-history
+          path: history
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r21-periodic-receipt
+          path: ${{ runner.temp }}/key-receipt
+      - name: Validate and append observation to dedicated branch
+        working-directory: history
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          src=pathlib.Path(os.environ["RUNNER_TEMP"])/"key-receipt/key-r21-receipt.json"
+          assert src.is_file() and not src.is_symlink() and src.stat().st_size < 65536
+          d=json.loads(src.read_text())
+          h=d.pop("receipt_sha256")
+          assert re.fullmatch(r"[a-f0-9]{64}",h)
+          assert hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":")).encode()).hexdigest()==h
+          assert d["schema"]=="janus.key.r21.observation.v1"
+          assert d["status"]=="OBSERVATION_ONLY__EXECUTION_HOLD"
+          assert d["external_execution_authority"] is False
+          assert all(type(d[k]) is int and d[k]==0 for k in ("provider_compute_calls","search_calls","paid_operations_requested","quota_reservations"))
+          assert set(d["sources"])=={"decision","queue","rowan"}
+          assert [x["provider"] for x in d["meter_observations"]]==["tavily","firecrawl"]
+          allowed={"provider","status","http","remaining","plan_credits","plan_used","plan_limit","paygo_used","error_type"}
+          assert all(set(x)<=allowed for x in d["meter_observations"])
+          assert d["provider_meter_attempts"]==2
+          assert d["gs_delta"] is None and d["independent_snap"] is False
+          d["receipt_sha256"]=h
+          rid=os.environ["GITHUB_RUN_ID"];assert rid.isdecimal()
+          parent=pathlib.Path("key-history/observations");parent.mkdir(parents=True,exist_ok=True)
+          target=parent/(rid+".json")
+          with target.open("x") as f:json.dump(d,f,indent=2);f.write("\n")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "key-history/observations/${GITHUB_RUN_ID}.json"
+          git commit -m "KEY observation ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/janus/key-observation-history
