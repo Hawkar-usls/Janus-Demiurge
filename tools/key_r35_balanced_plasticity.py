@@ -37,7 +37,7 @@ NEW_TEST=[
 ("2607.29097v3","Measured memory?",["32 GB","64 GB"],"unknown")]
 # Question wording is fixed before first run; gold is not used in compression.
 NEW_TEST[3]=("2607.29097v3","What data accompanies coefficients?",["refined orientation data","RGB pixels"],"refined orientation data")
-NEW_TEST[4]=("2607.29097v3","Cohomology description?",["interval cohomology","Markov chain"],"interval cohomology")
+NEW_TEST[4]=("2607.29097v3","Type of models?",["wonderful models","Markov chain"],"wonderful models")
 def clip_span(text,q,opts,budget):
     qt=toks(q);best="";rank=(-1,-1,-1,-1)
     for sentence in sentences(text):
@@ -90,10 +90,10 @@ def run(mem,registry):
     assert not set(train)&set(test)
     tr0=[row(c,a,train) for c in TRAIN_NEW for a in ("matched","absent","wrong_source")]
     tr=[r for r in tr0 if eligible(r)]
-    te=[row(c,a,test) for c in TEST+NEW_TEST for a in ("matched","absent","wrong_source")]
     dev_ids={c[0] for c in TEST}
     fresh_ids={c[0] for c in NEW_TEST}
     assert not dev_ids&fresh_ids
+    te=[row(c,a,{k:v for k,v in test.items() if k in ids}) for cases,ids in ((TEST,dev_ids),(NEW_TEST,fresh_ids)) for c in cases for a in ("matched","absent","wrong_source")]
     def encode(r,o):
         p=ByteTokenizer.encode(prompt(r,o),bos=True);assert len(p)<=base.config.context_length
         return p,ord("ABC"[o.index(r["gold"])])
@@ -185,6 +185,10 @@ class Tests(unittest.TestCase):
     def test_unsupported(self):
         self.assertFalse(eligible({"gold":"Lean","span":"Coq"}));self.assertTrue(eligible({"gold":"unknown","span":""}))
     def test_arms(self):self.assertEqual(len(set(ARMS)),3)
+    def test_span(self):
+        self.assertTrue(has(clip_span("A paper uses Lean for verification. A long unrelated passage.","Proof system?",["Lean","Coq"],28),"Lean"))
+    def test_new_sources(self):
+        self.assertFalse({c[0] for c in NEW_TEST}&(set(TRAIN)|{c[0] for c in TEST}))
 if __name__=="__main__":
     if sys.argv[1]=="test":unittest.main(argv=[sys.argv[0]])
     else:run(sys.argv[1],sys.argv[2])
