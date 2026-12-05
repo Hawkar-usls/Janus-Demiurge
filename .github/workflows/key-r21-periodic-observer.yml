@@ -1,9 +1,10 @@
 name: KEY R2.1 periodic resource observation
 on:
+  workflow_dispatch:
   schedule:
     - cron: '17 */6 * * *'
   push:
-    branches: [main, fix/key-r21-archive-admission]
+    branches: [main, feature/key-r25-conductor-admission]
     paths:
       - '.github/workflows/key-r21-periodic-observer.yml'
   pull_request:
@@ -34,7 +35,7 @@ jobs:
         if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
         run: python3 -m tools.key_r21_homeostasis observe
       - name: Read approved usage counters only
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
           JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
@@ -46,7 +47,7 @@ jobs:
           retention-days: 30
   archive:
     needs: observe
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'schedule')
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: write
     runs-on: ubuntu-24.04
