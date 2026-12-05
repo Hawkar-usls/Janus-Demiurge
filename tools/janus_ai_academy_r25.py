@@ -115,7 +115,7 @@ class Cortex(nn.Module):
         mask=ids.ne(0).unsqueeze(-1);z=(self.emb(ids)*mask).sum(2)/mask.sum(2).clamp_min(1)
         h,_=self.rnn(torch.cat((z,sh),-1));valid=torch.arange(MAX)[None,:]<lens[:,None];pool=(h*valid[:,:,None]).sum(1)/lens[:,None]
         return self.event(pool),self.role(h)
-def train(m,rows,dev,steps,seed):
+def train(m,rows,steps,seed,dev):
     rng=random.Random(seed);x,sh,l=pack([r["text"] for r in rows]);y=torch.tensor([r["kind"] for r in rows]);t=torch.tensor([r["tags"]+[-100]*(MAX-len(r["tags"])) for r in rows])
     opt=torch.optim.AdamW(m.parameters(),lr=.003);best=-1;state=None;history=[]
     for step in range(1,steps+1):
