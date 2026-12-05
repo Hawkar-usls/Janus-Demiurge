@@ -34,7 +34,7 @@ STOP=set("which what how does did the a an is are was were of in to for from and
 def toks(s):
     return set(re.findall(r"[a-z0-9_]+",s.lower()))-STOP
 def normalize(s):
-    return " ".join(s.replace("$","").split())
+    return " ".join(re.sub(r"[-–—]+","-",s.replace("$","")).split())
 def has(s,a):
     # Exact candidate boundaries, not substring leakage.
     return bool(re.search(r"(?<![a-z0-9_])"+re.escape(normalize(a))+r"(?![a-z0-9_])",normalize(s),re.I))
