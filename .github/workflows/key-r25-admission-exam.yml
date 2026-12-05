@@ -1,0 +1,58 @@
+name: KEY R2.5 admission exam
+on:
+  push:
+    branches: [feature/key-r25-conductor-admission]
+    paths:
+      - 'tools/key_r25_resource_memory.py'
+      - '.github/workflows/key-r25-admission-exam.yml'
+  pull_request:
+    paths:
+      - 'tools/key_r25_resource_memory.py'
+      - 'protocol/KEY_RESOURCE_ROUTE_MEMORY.json'
+      - '.github/workflows/key-r25-admission-exam.yml'
+permissions:
+  contents: read
+jobs:
+  memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/key-observation-history
+          path: history
+          sparse-checkout: key-history
+          persist-credentials: false
+      - run: |
+          python3 -m tools.key_r25_resource_memory test
+          python3 -m tools.key_r25_resource_memory verify history
+  modal:
+    if: github.ref == 'refs/heads/feature/key-r25-conductor-admission' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install --disable-pip-version-check 'modal==1.7.0'
+      - name: Read documented Decimal costs
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          python - <<'PY'
+          import modal, json, decimal
+          from decimal import Decimal
+          def money(v):
+              if not isinstance(v,Decimal) or not v.is_finite(): return None
+              return format(v,'f')
+          try:
+              s=modal.Workspace.from_context().billing.summary(cycle="this month")
+              d={"status":"BILLING_READ_PASS","metered_cost":money(s.metered_cost),"billed_cost":money(s.billed_cost),"adjustments_total":money(sum(s.adjustments.values(),Decimal(0))),"remaining_free_credit_verified":False,"workspace_cap_verified":False,"compute_started":False}
+          except Exception as e:
+              d={"status":"BILLING_READ_HOLD","error_type":type(e).__name__,"compute_started":False}
+          print("KEY_MODAL_BILLING "+json.dumps(d))
+          PY
