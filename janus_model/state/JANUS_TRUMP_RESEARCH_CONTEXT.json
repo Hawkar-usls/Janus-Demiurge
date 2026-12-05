@@ -53,11 +53,11 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "a7015661081a35cbb475d589f6483a47e650bf9e1fdb42dbe6465c95bd0b4670",
+  "context_sha256": "c26af90f16fc5bdaee763106842ca44ecb590bae85e49122323152fca816780b",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
-      "pass_count": 5,
+      "pass_count": 6,
       "queries": [
         {
           "paper_count": 3,
@@ -321,11 +321,72 @@
           "status": "PASS"
         },
         {
-          "error": "TimeoutError:The read operation timed out",
-          "papers": [],
+          "paper_count": 3,
+          "paper_set_sha256": "dbe92930e974ead86a2ade15bac4a150dd11d88596052c3873870748cf4ad2eb",
+          "papers": [
+            {
+              "authors": [
+                "Wataru Ikeda",
+                "Ryosuke Hori",
+                "Mariko Isogawa",
+                "Vladislav Golyanik"
+              ],
+              "categories": [
+                "cs.CV"
+              ],
+              "id": "http://arxiv.org/abs/2612.06320v1",
+              "published": "2026-12-03T18:59:56Z",
+              "summary": "Egocentric 3D human motion capture is a fundamental and challenging problem. While RGB-based methods achieve high accuracy under favorable conditions, they degrade during fast movements, low-light conditions and severe occlusions. Alternative visual sensors like event cameras offer high temporal resolution and illumination robustness; however, visual-only modalities remain inherently vulnerable to occluded or out-of-frame body parts. Conversely, inertial measurement units (IMUs) provide motion cues independent of visibility but lack spatial visual context. To address these limitations, we propose EvEgoIMU for a sensing setting that combines a body-facing monocular event camera with sparse body-worn IMUs for egocentric 3D full-body pose estimation. To the best of our knowledge, this is the first human motion capture setting to combine event and IMU sensing for this task. Our fusion architecture processes event streams and IMU measurements through dedicated encoders, converting heterogeneous data into spatiotemporal tokens. Joint queries with temporal cross-attention then aggregate these complementary cues using joint and time-dependent weights. For evaluation, we construct two real-",
+              "title": "EvEgoIMU: Event-based Egocentric-Inertial 3D Human Motion Capture",
+              "updated": "2026-12-03T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Tong Chen",
+                "Teng Xiao",
+                "Mohan Cao",
+                "Chuanyang Jin",
+                "Faeze Brahman",
+                "Akari Asai",
+                "Hannaneh Hajishirzi",
+                "Luke Zettlemoyer"
+              ],
+              "categories": [
+                "cs.CL",
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2612.06319v1",
+              "published": "2026-12-03T18:59:55Z",
+              "summary": "Language models remain limited at improving across a stream of tasks by learning from experience. We study experiential knowledge accumulation: converting earlier task trajectories into reusable knowledge in free-form text that improves performance on later tasks. Although memory harnesses and workflows are effective, they are insufficient alone: models often fail to abstract rules or procedures that are salient for reuse, and instead record task-specific details that do not generalize to future tasks. We therefore propose to learn the memory update policy from outcomes on later tasks, using a minimal harness that leaves the model free to decide what to retain. Our method, NoteTaker, trains a notebook model that rewrites a persistent notebook after each task, in two stages: SFT on teacher-generated notebook updates, followed by RL on short task streams, where each update receives credit only from the rewards of subsequent tasks it can influence. On 40-task streams from AppWorld, ALFWorld, and MiniGrid, with Qwen3.5-9B solving the tasks, our trained 9B notebook model raises average held-out success from 33.6 to 53.8, outperforming prior memory harnesses paired with the untrained mod",
+              "title": "Learning to Learn Experiential Knowledge",
+              "updated": "2026-12-03T18:59:55Z"
+            },
+            {
+              "authors": [
+                "Haodi Weng",
+                "Bohan Li",
+                "Tong Zhao",
+                "Dongcheng Luo",
+                "Zhenxin Diao",
+                "Xiwu Chen",
+                "Feiyang Tan",
+                "Hangning Zhou",
+                "Hao Zhao"
+              ],
+              "categories": [
+                "cs.CV",
+                "cs.RO"
+              ],
+              "id": "http://arxiv.org/abs/2612.06316v1",
+              "published": "2026-12-03T18:59:47Z",
+              "summary": "End-to-end autonomous driving increasingly relies on Transformer architectures, yet their growing parameter count and inference cost remain major obstacles to real-time deployment. We investigate whether looped Transformers, which reuse a small set of blocks across computation steps, can reduce model size and inference cost without sacrificing driving performance. Taking a strong Transformer-based driving architecture as our testbed, we systematically introduce looping into its perception, trajectory generation, and trajectory scoring modules. We find that looping is effective for perception and trajectory generation, reducing model size and computation while retaining competitive driving performance. Surprisingly, the same strategy does not help the trajectory scorer and slightly lowers driving performance. This asymmetry may reflect the nature of the underlying computation: perception and trajectory generation iteratively refine representations, whereas scoring involves several different judgments that a single shared block may not serve equally well. We further find that directly adapting a pretrained vision backbone to a looped architecture yields worse driving performance than",
+              "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
+              "updated": "2026-12-03T18:59:47Z"
+            }
+          ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
           "paper_count": 3,
@@ -488,11 +549,11 @@
               "canonical_url": "https://en.wikipedia.org/wiki/BQP",
               "extract": "In computational complexity theory, bounded-error quantum polynomial time (BQP) is the class of decision problems solvable by a quantum computer in polynomial time, with an error probability of at most 1/3 for all instances. It is the quantum analogue to the complexity class BPP.\nA decision problem is a member of  BQP if there exists a quantum algorithm (an algorithm that runs on a quantum computer) that solves the decision problem with high probability and is guaranteed to run in polynomial time. A run of the algorithm will correctly solve the decision problem with  a probability of at least 2/3.",
               "extract_sha256": "7f96692de5f4f6df24137d17fa9242dcf6243c5028abe0977a4e6d6adb105c64",
-              "lastrevid": 1388534699,
+              "lastrevid": 1389677844,
               "pageid": 4080,
-              "parent_revision_id": 1374423309,
-              "revision_id": 1388534699,
-              "revision_timestamp": "2026-11-28T17:31:53Z",
+              "parent_revision_id": 1388534699,
+              "revision_id": 1389677844,
+              "revision_timestamp": "2026-12-05T01:43:31Z",
               "title": "BQP"
             },
             {
@@ -825,5 +886,5 @@
     "scientific_question": "Can one fixed TRUMP resolver be proved correct and worst-case polynomial on every admissible 3-CNF, or can a counterexample/resource/completeness obligation falsify that route?"
   },
   "schema": "janus.trump.research_cycle.v2",
-  "status": "READY_DEGRADED"
+  "status": "READY"
 }
