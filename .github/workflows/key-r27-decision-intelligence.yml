@@ -2,7 +2,7 @@ name: KEY R2.7 resource decision intelligence
 on:
   push:
     branches: [feature/key-r27-decision-intelligence]
-    paths: ['.github/workflows/key-r27-decision-intelligence.yml']
+    paths: ['tools/key_r27_decision_exam.py','.github/workflows/key-r27-decision-intelligence.yml']
   pull_request:
     paths: ['tools/key_r27_decision_exam.py','tools/key_r27_cas_exam.py','tools/demiurge_conductor.py','tests/test_demiurge_conductor.py','.github/workflows/key-r27-decision-intelligence.yml']
 permissions:
@@ -58,7 +58,7 @@ jobs:
           assert e["key_admitted_at_start"]
           PY
   cas:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-r27-decision-intelligence' && github.event_name == 'push' && github.run_attempt == 1
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-r27-decision-intelligence' && github.event_name == 'push' && github.run_attempt == 1 && github.sha == '73772613f5f1f57805ee1ae2cf814878e6a0ffae'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
