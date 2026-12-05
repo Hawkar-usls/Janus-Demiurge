@@ -1,0 +1,41 @@
+name: KEY R3.3 cognitive assimilation bridge
+on:
+  push:
+    branches: [feature/key-r33-cognitive-assimilation]
+    paths: ['tools/key_r33_cognitive_bridge.py','.github/workflows/key-r33-cognitive-bridge.yml']
+permissions:
+  contents: read
+concurrency:
+  group: key-r33-cognitive-bridge
+  cancel-in-progress: false
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m tools.key_r33_cognitive_bridge test
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: memory-cortex-state
+          path: memory-state
+          sparse-checkout: |
+            data/memory-cortex/objects/6b/2218376216776d082f7825a6d04a6b01dc52935424872ff83d0bd0055a2225.txt
+            data/memory-cortex/objects/e7/7d45a4b88db8f5d189fff5986d420f726a4bc0a4901ab357560184a7ced2cf.txt
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python -m tools.key_r33_cognitive_bridge memory-state
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: key-r33-cognitive-bridge
+          path: |
+            key-r33-exam.json
+            key-r33-candidate.pt
+          retention-days: 90
