@@ -111,3 +111,28 @@ def test_authority_law_and_budget_are_present():
     assert POLICY["authority"]["conductor_grants_lifecycle"] is False
     assert "NO_SELF_DISPATCH" in POLICY["firewall"]
     assert "NO_FULL_LAUNCHER_RECURSION" in POLICY["firewall"]
+
+
+def test_key_observer_targeted_inventory_when_bulk_omits_it(tmp_path, monkeypatch):
+    import subprocess
+    from tools.demiurge_conductor import key_observer_inventory
+    wf = tmp_path / "workflows"
+    wf.mkdir()
+    name = "key-r21-periodic-observer.yml"
+    (wf / name).write_text("name: KEY\non:\n  workflow_dispatch:\n")
+    bulk = active_inventory(*[f"dummy-{i}.yml" for i in range(200)])
+    def fake(cmd, **kw):
+        assert cmd == ["gh", "api", "repos/Hawkar-usls/Janus-Demiurge/actions/workflows/"+name]
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"path":".github/workflows/"+name,"state":"active","name":"KEY"}), "")
+    monkeypatch.setattr(subprocess,"run",fake)
+    rows, evidence = key_observer_inventory("Hawkar-usls/Janus-Demiurge",bulk)
+    assert evidence == {"bulk_count":200,"key_in_bulk":False,"targeted_lookup":True,"state":"active"}
+    assert name in {r["workflow"] for r in admitted_buttons(POLICY,LAUNCHER,wf,rows,"START",set(),0)}
+
+def test_key_observer_never_recovers_disabled_or_wrong_path(monkeypatch):
+    import subprocess
+    from tools.demiurge_conductor import key_observer_inventory
+    for obj in ({"path":".github/workflows/key-r21-periodic-observer.yml","state":"disabled_manually"},{"path":"unexpected","state":"active"}):
+        monkeypatch.setattr(subprocess,"run",lambda cmd, **kw: subprocess.CompletedProcess(cmd,0,json.dumps(obj),""))
+        rows,evidence=key_observer_inventory("Hawkar-usls/Janus-Demiurge",[])
+        assert rows==[] and evidence["state"]=="NOT_ACTIVE_OR_INVALID"
