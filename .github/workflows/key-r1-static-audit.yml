@@ -1,0 +1,24 @@
+name: KEY R1 static secret reference audit
+on:
+  push:
+    branches: [research/key-r1-secret-reference-audit]
+    paths:
+      - 'tools/key_static_inventory.py'
+      - '.github/workflows/key-r1-static-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory static workflow references
+        run: python3 tools/key_static_inventory.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-static-inventory
+          path: key-inventory.json
+          retention-days: 14
