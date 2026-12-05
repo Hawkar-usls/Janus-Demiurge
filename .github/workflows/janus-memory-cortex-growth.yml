@@ -98,10 +98,20 @@ jobs:
           path: beetle-source
           sparse-checkout: data/beetle-state/candidates.parts
           persist-credentials: false
+      - name: Read KEY discovery history without credentials
+        id: key_history
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: janus/key-observation-history
+          path: key-history-source
+          sparse-checkout: key-history/r29
+          persist-credentials: false
       - name: Accumulate unseen verified information and publish only at threshold
         working-directory: code
         env:
           BEETLE_AVAILABLE: ${{ steps.beetle.outcome == 'success' }}
+          KEY_HISTORY_AVAILABLE: ${{ steps.key_history.outcome == 'success' }}
           BASELINE_INITIALIZED: ${{ steps.state.outputs.initialized }}
         shell: bash
         run: |
@@ -112,6 +122,9 @@ jobs:
             --report "$RUNNER_TEMP/MEMORY_CORTEX_GROWTH.json")
           if [[ "$BEETLE_AVAILABLE" == 'true' ]]; then
             args+=(--beetle "$GITHUB_WORKSPACE/beetle-source")
+          fi
+          if [[ "$KEY_HISTORY_AVAILABLE" == 'true' ]]; then
+            args+=(--key-history "$GITHUB_WORKSPACE/key-history-source")
           fi
           if [[ "$BASELINE_INITIALIZED" != 'true' ]]; then
             args+=(--baseline-catalog "$GITHUB_WORKSPACE/baseline-catalog"
