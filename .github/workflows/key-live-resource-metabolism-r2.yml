@@ -1,0 +1,108 @@
+name: KEY R2 live resource metabolism
+on:
+  push:
+    branches: [feature/key-live-resource-metabolism-r2]
+    paths: ['tools/key_live_resource_metabolism_r2.py','.github/workflows/key-live-resource-metabolism-r2.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-live-resource-metabolism-r2' && github.run_attempt == 1
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 57eedfe3b26bc07d798ddab816ced5b2921dcee5
+          path: golem
+          sparse-checkout: |
+            protocol
+            tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ffe53425ab27eea3150a471f3814c755b6282495
+          path: history
+          sparse-checkout: key-history
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a305a7eea7f4848a7100c53c6cc9b9d77627887f
+          path: registry
+          sparse-checkout: |
+            data/JANUS-KEY-HF-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-IA-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+            data/JANUS-KEY-ARXIV-SCIENTIFIC-METABOLISM-R1.json
+            data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-FREE-QUOTA-RETRY-RAW.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: |
+          python -m tools.key_r25_resource_memory test
+          python -m tools.key_universal_resource_symbiosis test
+          python -m tools.key_universal_resource_symbiosis run golem history registry key-universal-report.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: models/gen0002
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 0afed6e9bc1e8df5d73af180a1c8177281f27070
+          path: sovereignty
+          sparse-checkout: data/JANUS-KEY-R2-INTELLECTUAL-SOVEREIGNTY-RESULT-RAW.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python -m tools.key_live_resource_metabolism_r2 test
+      - name: Original GOLEM read-only meters
+        working-directory: golem
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from tools.golem_r15_federation import read_meter
+          with open("../golem-meter.json","w") as f:
+              json.dump([read_meter(p,os.environ) for p in ("tavily","firecrawl")],f)
+          PY
+      - name: Read-only storage identity heartbeat
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          IA_S3_ACCESS_KEY: ${{ secrets.IA_S3_ACCESS_KEY }}
+          IA_S3_SECRET_KEY: ${{ secrets.IA_S3_SECRET_KEY }}
+        run: python -m tools.key_live_resource_metabolism_r2 heartbeat
+      - run: python -m tools.key_live_resource_metabolism_r2 package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r2-transfer
+          path: transfer/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r2-live-report
+          path: live-report.json
+          retention-days: 90
+  restore:
+    needs: exam
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r2-transfer
+          path: restored/payload
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r2-live-report
+          path: restored/report
+      - run: python -m tools.key_live_resource_metabolism_r2 restore
