@@ -1,0 +1,32 @@
+name: KEY R2 smart resource distributor
+on:
+  push:
+    branches: [feature/key-r2-smart-distributor]
+    paths:
+      - 'tools/key_r2_distributor.py'
+      - '.github/workflows/key-r2-distributor.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: key-r2-distributor
+  cancel-in-progress: false
+jobs:
+  distributor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: SmartKeyring and ROWAN regression exam
+        run: python3 -m tools.key_r2_distributor test
+      - name: Generate resource scheduling receipt
+        run: python3 -m tools.key_r2_distributor cycle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r2-cycle
+          path: key-cycle.json
+          retention-days: 30
