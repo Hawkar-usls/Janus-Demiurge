@@ -63,19 +63,20 @@ def measure(rows,scores):
     pred=[pick(x) for x in scores];ok=[p==r["gold"] for p,r in zip(pred,rows)]
     return {"correct":sum(ok),"n":len(rows),"predictions":pred,"by_task":{k:{"correct":sum(v and r["task"]==k for v,r in zip(ok,rows)),"n":sum(r["task"]==k for r in rows)} for k in sorted({r["task"] for r in rows})}}
 def mix(a,b,w):return [[x+w*y for x,y in zip(zs(u),zs(v))] for u,v in zip(a,b)]
-def main(prior,out):
+def main(prior,flanders,out):
     from datasets import load_dataset
     torch.set_num_threads(2);torch.manual_seed(200);torch.use_deterministic_algorithms(True)
     out=Path(out);out.mkdir(parents=True,exist_ok=True);d=json.loads(Path(prior).read_text())
     assert d["receipt_sha256"]==PIN==sha({k:v for k,v in d.items() if k!="receipt_sha256"})
     pin=preflight(PROMOTED);assert pin==d["checkpoint"];base,_=load_checkpoint(PROMOTED,pin);base.eval().requires_grad_(False)
+    f=json.loads(Path(flanders).read_text());assert f["receipt_sha256"]=="acb5f01d9363a8b6d9da9ee027c2c6015e681f435564b3819f8cae1ab10f2fce"==sha({k:v for k,v in f.items() if k!="receipt_sha256"})
     c=d["contract"];train=[];dev=[];monitor=[];fresh=[];raw_monitor={}
     for name,spec in c["tasks"].items():
         def load(split):
             args=[spec["dataset"]]+([spec["config"]] if spec["config"] else [])
             return convert(name,load_dataset(*args,split=split,revision=spec["revision"]))
         ev=load(spec["split"]);by={r["id"]:r for r in ev};mm=[by[i] for i in c["ids"][name]];raw_monitor[name]=mm
-        ff=order([r for r in ev if eligible(r) and r["id"] not in set(c["ids"][name])],"SUPREME-R3-FRESH-"+name)[:48];assert len(ff)==48
+        ff=order([r for r in ev if eligible(r) and r["id"] not in (set(c["ids"][name]) | (set(f["contract"]["sample_ids"]) if name.startswith("ARC") else set()))],"SUPREME-R3-FRESH-"+name)[:48];assert len(ff)==48
         # Use only public train split for learning and model selection.
         # Exclude exact normalized prompts matching either assessment cohort.
         banned={canon(r["ctx"]) for r in mm+ff};seen=set();pool=[]
@@ -91,7 +92,11 @@ def main(prior,out):
     assert sha(raw_monitor)==c["data_sha256"]
     # Cross-task ARC duplicates cannot leak from train into any assessment/dev.
     forbidden={canon(r["ctx"]) for r in dev+monitor+fresh}
-    seen=set();train=[r for r in train if canon(r["ctx"]) not in forbidden and (canon(r["ctx"]) not in seen and not seen.add(canon(r["ctx"])))]
+    seen=set();unique=[]
+    for r in train:
+        q=canon(r["ctx"])
+        if q not in forbidden and q not in seen:unique.append(r);seen.add(q)
+    train=unique
     assert len(train)>1000 and len(dev)==512 and len(monitor)==96 and len(fresh)==192
     # No selection uses the two assessment cohorts. Keep exact content digests.
     split={"train":len(train),"dev":len(dev),"monitor":len(monitor),"fresh":len(fresh),"sha256":{k:sha(v) for k,v in (("train",train),("dev",dev),("monitor",monitor),("fresh",fresh))}}
