@@ -28,7 +28,7 @@ FORMS={
 def guard(s):
     if len(s)>240 or re.search(r"[^\w\s,.?:!+\-*/]",s,re.UNICODE):return None
     if any(ord(c)>127 and c.isdigit() for c in s):return None
-    if re.search(r"\d[.,]\d|[-*/]|\d\w*\D*\d\w*\D*\d",s):return None
+    if re.search(r"\d[.,]\d|[-*/]",s):return None
     nums=re.findall(r"(?<!\w)[0-9]+(?!\w)",s)
     if len(nums)!=2 or len(re.findall(r"[0-9]+",s))!=2 or any(len(n)>9 for n in nums):return None
     # Explicit denial, meta-language, conflict and unsupported-operation veto.
@@ -77,6 +77,7 @@ def main(prior,out):
     cell=DigitCell();cell.load_state_dict(torch.load(prior/"learned_digit_cell.pt",weights_only=True)["state"]);cell.eval().requires_grad_(False)
     torch.set_num_threads(2);torch.manual_seed(521);torch.use_deterministic_algorithms(True)
     pin=preflight(PROMOTED);assert d["checkpoint"]==pin
+    assert guard("Add 123 and 456.")==(123,456) and guard("Add 123 and 456 and 789.") is None and guard("Add 12.5 and 43.") is None
     tr=make("train",521,12,10,999);dev=make("dev",522,10,1000,9999);exam=make("exam",523,12,10000,99999999)
     ts=[{r["template"] for r in rows} for rows in (tr,dev,exam)];assert not(ts[0]&ts[1] or ts[0]&ts[2] or ts[1]&ts[2])
     x=torch.stack([encode(r["text"]) for r in tr]);y=torch.tensor([r["label"] for r in tr]);dx=torch.stack([encode(r["text"]) for r in dev]);ex=torch.stack([encode(r["text"]) for r in exam])
