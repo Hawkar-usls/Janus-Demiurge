@@ -1,0 +1,36 @@
+name: KEY R2.1 live resource homeostasis
+on:
+  push:
+    branches: [feature/key-r21-live-homeostasis]
+    paths:
+      - 'tools/key_r21_homeostasis.py'
+      - '.github/workflows/key-r21-homeostasis.yml'
+permissions:
+  contents: read
+concurrency:
+  group: key-r21-homeostasis
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Regression tests
+        run: python3 -m tools.key_r21_homeostasis test
+      - name: Fetch exact live state refs
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main +refs/heads/janus/daddy-keymaster-ci-queue-state:refs/remotes/origin/key-runtime-queue +refs/heads/pantheon/rowan-global-ledger:refs/remotes/origin/key-rowan-global
+      - name: Read live state and authorized usage meters
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: python3 -m tools.key_r21_homeostasis meter
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r21-observation
+          path: key-r21-receipt.json
+          retention-days: 30
