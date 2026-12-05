@@ -1,0 +1,34 @@
+name: KEY Cat-log meter reconciliation
+on:
+  push:
+    branches: [feature/key-cat-log-r2]
+    paths: ['.github/workflows/key-cat-log-meter.yml']
+permissions:
+  contents: read
+jobs:
+  meter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read account meter only, no search or charge
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from tools.key_cat_log_r2 import safe_call,account_gate,Hold
+          try:
+              m=account_gate(safe_call("https://api.tavily.com/usage","GET",os.environ.get("JANUS_GOLEM_TAVILY_TOKEN","")))
+              r={"status":"READ_ONLY_METER_PASS","meter":m,"prior_plan_used":1,"prior_key_used":1,"search_calls":0,"owner_free_plan_confirmed":True}
+              r["delta_plan"]=m["plan_used"]-1
+              r["delta_key"]=m["key_usage"]-1
+              r["attribution"]="UNPROVEN_SHARED_ACCOUNT"
+          except Hold as e: r={"status":"HOLD","reason":str(e),"search_calls":0}
+          print("KEY_METER "+json.dumps(r))
+          open("key-cat-log-meter.json","w").write(json.dumps(r,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-cat-log-meter
+          path: key-cat-log-meter.json
