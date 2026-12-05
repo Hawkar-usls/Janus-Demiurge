@@ -1,0 +1,109 @@
+name: HELIOS task refresh
+on:
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/extensions/helios_refresh_task.py'
+      - 'tests/extensions/test_helios_refresh_task.py'
+      - '.github/workflows/helios-task-refresh.yml'
+permissions:
+  contents: read
+concurrency:
+  group: helios-task-refresh
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests/extensions -p 'test_helios*.py' -v
+  refresh:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect pinned task and checkpoint
+        id: preflight
+        shell: bash
+        run: |
+          git fetch origin janus/helios-learning:refs/remotes/origin/helios-learning
+          git worktree add runtime/helios-data refs/remotes/origin/helios-learning
+          python - <<'PYCODE'
+          import hashlib,json,os,re
+          from pathlib import Path
+          root=Path("runtime/helios-data")
+          manifest=json.loads((root/"LATEST.json").read_text())
+          task=manifest.get("task_sha256",""); worker=manifest.get("worker_sha256","")
+          if manifest.get("schema")!="janus.helios.task_manifest.v1" or not re.fullmatch(r"[a-f0-9]{64}",task) or not re.fullmatch(r"[a-f0-9]{64}",worker) or manifest.get("task_path")!="tasks/"+task+".json":
+              raise SystemExit("MANIFEST_REJECTED")
+          if hashlib.sha256((root/manifest["task_path"]).read_bytes()).hexdigest()!=task:
+              raise SystemExit("PREVIOUS_TASK_HASH_REJECTED")
+          checkpoint=hashlib.sha256(Path("janus_model/checkpoints/promoted.pt").read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("required="+str(manifest.get("checkpoint_sha256")!=checkpoint).lower()+"\n")
+              out.write("previous="+task+"\nworker="+worker+"\ncheckpoint="+checkpoint+"\n")
+          PYCODE
+      - name: Install isolated exporter runtime
+        if: steps.preflight.outputs.required == 'true'
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Test task refresh and auditor
+        if: steps.preflight.outputs.required == 'true'
+        run: python -m unittest discover -s tests/extensions -p 'test_helios*.py' -v
+      - name: Generate immutable versioned task
+        if: steps.preflight.outputs.required == 'true'
+        run: |
+          python -m tools.extensions.helios_refresh_task \
+            --previous-task runtime/helios-data/tasks/${{ steps.preflight.outputs.previous }}.json \
+            --previous-sha ${{ steps.preflight.outputs.previous }} \
+            --source-commit "$GITHUB_SHA" \
+            --worker-sha ${{ steps.preflight.outputs.worker }} \
+            --out runtime/helios-bundle
+      - name: Publish only if source and data branch are unchanged
+        if: steps.preflight.outputs.required == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_CHECKPOINT: ${{ steps.preflight.outputs.checkpoint }}
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 2 https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/main/janus_model/state/JANUS_MODEL_STATE.json > runtime/current-model-state.json
+          python - <<'PYCODE'
+          import hashlib,json,os,urllib.request
+          from pathlib import Path
+          state=json.loads(Path("runtime/current-model-state.json").read_text())
+          bundle=json.loads(Path("runtime/helios-bundle/LATEST.json").read_text())
+          if state.get("checkpoint_sha256")!=os.environ["EXPECTED_CHECKPOINT"] or bundle.get("checkpoint_sha256")!=os.environ["EXPECTED_CHECKPOINT"]:
+              raise SystemExit("CHECKPOINT_CHANGED_DURING_EXPORT")
+          with urllib.request.urlopen("https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/main/janus_model/model.py",timeout=20) as r:
+              current_model=hashlib.sha256(r.read()).hexdigest()
+          if current_model!=bundle.get("model_source_sha256"):
+              raise SystemExit("MODEL_SOURCE_CHANGED_DURING_EXPORT")
+          PYCODE
+          git fetch origin janus/helios-learning
+          [ "$(git -C runtime/helios-data rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || { echo "TASK_BRANCH_CHANGED"; exit 1; }
+          cp runtime/helios-bundle/tasks/*.json runtime/helios-data/tasks/
+          cp runtime/helios-bundle/LATEST.json runtime/helios-data/LATEST.json
+          git -C runtime/helios-data config user.name janus-helios-task-refresh
+          git -C runtime/helios-data config user.email janus-helios-task-refresh@users.noreply.github.com
+          git -C runtime/helios-data add tasks LATEST.json
+          git -C runtime/helios-data commit -m "Stage HELIOS task for current checkpoint"
+          gh auth setup-git
+          git -C runtime/helios-data push origin HEAD:janus/helios-learning
+
+

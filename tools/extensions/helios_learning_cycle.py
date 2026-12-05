@@ -44,15 +44,17 @@ def collect(state, drill=False):
         rows = [json.loads(read_public(RAW + "janus/helios-learning/operator-drill.json"))]
     else:
         obj = json.loads(read_public(CANDIDATES))
-        if obj.get("schema") != "janus.helios.public_candidates.v1" or obj.get("task_sha256") != TASK_SHA:
+        active_task = obj.get("task_sha256")
+        if obj.get("schema") != "janus.helios.public_candidates.v1" or not re.fullmatch(r"[a-f0-9]{64}", str(active_task or "")):
             raise ValueError("PUBLIC_CANDIDATE_SCHEMA_REJECTED")
         rows = obj.get("candidates")
     if not isinstance(rows, list) or len(rows) > 20:
         raise ValueError("CANDIDATE_BUDGET_REJECTED")
+    active_task = TASK_SHA if drill else active_task
     pending = []
     for row in rows:
         ident = row.get("candidate_id", "")
-        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", ident) or row.get("task_sha256") != TASK_SHA:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", ident) or row.get("task_sha256") != active_task:
             continue
         if not drill and row.get("consent_version") != "HELIOS_NATIVE_CALIBRATION_2026_10_31":
             continue
@@ -71,8 +73,15 @@ def immutable(path, value):
 
 
 def run_cycle(state, rows):
-    raw = read_public(RAW + "janus/helios-learning/tasks/" + TASK_SHA + ".json")
-    if digest(raw) != TASK_SHA:
+    if not rows:
+        return
+    task_sha = rows[0].get("task_sha256")
+    if not isinstance(task_sha, str) or not re.fullmatch(r"[a-f0-9]{64}", task_sha):
+        raise ValueError("PINNED_TASK_HASH_REJECTED")
+    if any(candidate.get("task_sha256") != task_sha for candidate in rows):
+        raise ValueError("MIXED_TASKS_REJECTED")
+    raw = read_public(RAW + "janus/helios-learning/tasks/" + task_sha + ".json")
+    if digest(raw) != task_sha:
         raise ValueError("PINNED_TASK_HASH_REJECTED")
     task = json.loads(raw)
     checkpoint = Path("janus_model/checkpoints/promoted.pt")
@@ -83,14 +92,20 @@ def run_cycle(state, rows):
         previous = None
     if previous:
         validate_admission(previous, checkpoint_sha)
-    immutable(state / "baselines" / (checkpoint_sha + ".json"), {
-        "checkpoint_sha256": checkpoint_sha, "weights_replaced": False,
-        "restore": "Remove optional output adapter; load unchanged promoted.pt from this exact SHA",
-        "task_sha256": TASK_SHA,
-    })
+    baseline = state / "baselines" / (checkpoint_sha + ".json")
+    if baseline.exists():
+        prior_baseline = json.loads(baseline.read_text(encoding="utf-8"))
+        if prior_baseline.get("checkpoint_sha256") != checkpoint_sha or prior_baseline.get("weights_replaced") is not False:
+            raise ValueError("CALIBRATION_BASELINE_MISMATCH")
+    else:
+        immutable(baseline, {
+            "checkpoint_sha256": checkpoint_sha, "weights_replaced": False,
+            "restore": "Remove optional output adapter; load unchanged promoted.pt from this exact SHA",
+            "task_sha256": task_sha,
+        })
     for candidate in rows:
         if checkpoint_sha != task.get("checkpoint_sha256"):
-            receipt = {"candidate_id": candidate["candidate_id"], "status": "STALE_CHECKPOINT_TASK", "task_sha256": TASK_SHA}
+            receipt = {"candidate_id": candidate["candidate_id"], "status": "STALE_CHECKPOINT_TASK", "task_sha256": task_sha}
         else:
             receipt = audit(task, candidate, checkpoint, Path("janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt").read_text(encoding="utf-8"), previous)
         # A rejected result is a permanent lesson too; never replace its history.
@@ -136,3 +151,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
