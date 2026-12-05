@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '17 */6 * * *'
   push:
-    branches: [main, feature/key-r21-periodic-observer-main]
+    branches: [main, fix/key-r21-archive-admission]
     paths:
       - '.github/workflows/key-r21-periodic-observer.yml'
   pull_request:
@@ -56,6 +56,7 @@ jobs:
         with:
           ref: janus/key-observation-history
           path: history
+          sparse-checkout: key-history
       - uses: actions/download-artifact@v4
         with:
           name: key-r21-periodic-receipt
@@ -89,6 +90,10 @@ jobs:
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git check-ignore -q -- "key-history/observations/${GITHUB_RUN_ID}.json"; then
+            echo "KEY receipt path not admitted by history branch policy"
+            exit 1
+          fi
           git add -- "key-history/observations/${GITHUB_RUN_ID}.json"
           git commit -m "KEY observation ${GITHUB_RUN_ID}"
           git push origin HEAD:refs/heads/janus/key-observation-history
