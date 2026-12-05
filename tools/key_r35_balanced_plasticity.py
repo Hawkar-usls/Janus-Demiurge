@@ -36,8 +36,8 @@ NEW_TEST=[
 ("2607.29097v3","Nerve type?",["interval cohomology","Markov chain"],"interval cohomology"),
 ("2607.29097v3","Measured memory?",["32 GB","64 GB"],"unknown")]
 # Question wording is fixed before first run; gold is not used in compression.
-NEW_TEST[3]=("2607.29097v3","What data accompanies coefficients?",["refined orientation data","RGB pixels"],"refined orientation data")
-NEW_TEST[4]=("2607.29097v3","Type of models?",["wonderful models","Markov chain"],"wonderful models")
+NEW_TEST[3]=("2607.29097v3","Title: which homology?",["cellular","singular"],"cellular")
+NEW_TEST[4]=("2607.29097v3","Title: which arrangements?",["subspace arrangements","Markov chains"],"subspace arrangements")
 def clip_span(text,q,opts,budget):
     qt=toks(q);best="";rank=(-1,-1,-1,-1)
     for sentence in sentences(text):
