@@ -12,7 +12,7 @@ CASES=[
  ("Whiel","Which proof system?",("Lean","Coq","unknown"),"Lean",0,"Lean-certified reasoning"),
  ("Whiel","Program type?",("imperative","functional","unknown"),"imperative",0,"imperative relational programs"),
  ("Quantum Knowledge Distillation","Transferred output?",("predictions","hardware","unknown"),"predictions",1,"transfers predictions, representations"),
- ("Quantum Knowledge Distillation","Transferred internal information?",("representations","licenses","unknown"),"representations",1,"transfers predictions, representations"),
+ ("Quantum Knowledge Distillation","Transferred internal info?",("representations","licenses","unknown"),"representations",1,"transfers predictions, representations"),
  ("Whiel","Measured speedup?",("2x","10x","unknown"),"unknown",0,"Lean-certified reasoning"),
  ("Quantum Knowledge Distillation","Measured accuracy gain?",("5%","20%","unknown"),"unknown",1,"transfers predictions, representations")
 ]
@@ -20,7 +20,7 @@ DECOYS=("quantum machine learning","imperative relational programs")
 def make_prompt(q,choices,span):
     # 40-byte source field; all arms same prompt byte length for a given permutation.
     if len(span.encode())>40:raise ValueError("evidence bound")
-    return "Evidence:"+span.ljust(40)+"\n"+q+" "+" ".join(k+"="+v for k,v in zip("ABC",choices))+"\nAnswer:"
+    return "E:"+span.ljust(40)+"\n"+q+" "+" ".join(k+"="+v for k,v in zip("ABC",choices))+"\nAnswer:"
 def source_records(history):
     root=Path(history);state=g.new_state();scan=g.read_key_leads(state,root)
     records=[]
