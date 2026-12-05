@@ -41,7 +41,7 @@ jobs:
           cp key-arxiv-report.json "$dest"
           git -C history config user.name "JANUS KEY"
           git -C history config user.email "janus-key@users.noreply.github.com"
-          git -C history add "key-history/arxiv/${GITHUB_RUN_ID}.json"
+          git -C history add -f "key-history/arxiv/${GITHUB_RUN_ID}.json"
           git -C history commit -m "KEY arXiv receipt ${GITHUB_RUN_ID}"
           git -C history push origin HEAD:refs/heads/janus/key-observation-history
       - uses: actions/upload-artifact@v4
