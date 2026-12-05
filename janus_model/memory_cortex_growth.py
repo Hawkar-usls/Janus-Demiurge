@@ -362,15 +362,23 @@ def read_key_leads(state: dict, key_history: Path, max_leads=16):
     """KEY outcomes are discovery pointers, never verified content or authority."""
     commit = git_head(key_history)
     prefix = "key-history/r29/"
-    tree = {p: (b, n) for p, b, n in git_files(key_history)
-            if p.startswith(prefix)}
+    # Scope enumeration to checked-out evidence; do not lazily fetch unrelated blobs.
+    listing = subprocess.run(["git", "-C", str(key_history), "ls-tree", "-rz", "HEAD", "--", prefix],
+                             check=True, capture_output=True, timeout=20).stdout
+    tree = {}
+    for entry in listing.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.split(b"\t", 1)
+        mode, kind, blob = header.decode().split()
+        if mode == "100644" and kind == "blob":
+            tree[name.decode("utf-8", errors="strict")] = blob
     accepted = queued = already = rejected = 0
     def record(path):
-        blob, size = tree[path]
-        if not 0 < size <= 65536:
-            raise ValueError("KEY size")
+        blob = tree[path]
         raw = raw_from_tree(key_history, path, 65536)
-        if len(raw) != size or hashlib.sha1(b"blob " + str(size).encode() + b"\0" + raw).hexdigest() != blob:
+        size = len(raw)
+        if not 0 < size <= 65536 or hashlib.sha1(b"blob " + str(size).encode() + b"\0" + raw).hexdigest() != blob:
             raise ValueError("KEY Git blob")
         d = json.loads(raw)
         if not isinstance(d, dict):
