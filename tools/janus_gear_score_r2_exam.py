@@ -37,6 +37,9 @@ class Rules(unittest.TestCase):
     def test_unreviewed(self):
         b=self.candidate();b["measurements"]["invented"]=b["measurements"]["a"]
         with self.assertRaises(ValueError):grade(self.c,b)
+    def test_concrete_organ(self):
+        e=make_entry("new_nimb_skill","NIMB");c=make_catalog([e]);p=profile(c,"a"*64,{e["id"]:exact(e["suite"],"c"*64,"nimb",1,1)})
+        self.assertEqual(grade(c,p)["organs"]["NIMB"]["score"]["display"],1000)
     def test_unknown(self):self.assertIsNone(grade(self.c,self.a)["organs"]["PRE"]["score"])
     def test_no_cap(self):
         entries=[make_entry("cap"+str(i),"INT") for i in range(25)];c=make_catalog(entries)
@@ -70,9 +73,9 @@ def main(path,out):
     ret=retained(a,b,vr["old_lost"],vr["old_false"],vr["new_false"]);ret["receipt"]=v["receipt_sha256"]
     state,event=transition(c,initial(c,a),b,ret);assert not event["decision"]["allow"] and state["best"]==a
     # Separate scorecards: not summed across incompatible research executions.
-    native_entry=dict(id="native_language_r1",organ="LING",suite=g["parent"]["contract_sha256"],award=10000,kind="native_r1")
+    native_entry=dict(id="native_language_r1",organ="ESSENCE",suite=g["parent"]["contract_sha256"],award=10000,kind="native_r1")
     nc=make_catalog([native_entry]);np=profile(nc,g["parent_checkpoint"],{native_entry["id"]:dict(kind="native_r1",suite=native_entry["suite"],receipt=g["receipt_sha256"],measurement="native_r1",record=g["parent"])})
-    ver=v["arms"]["version_adapter"];ve=make_entry("version_metadata_qa_r194","ADAPT");vc=make_catalog([ve])
+    ver=v["arms"]["version_adapter"];ve=make_entry("version_metadata_qa_r194","VERSION_MEMORY");vc=make_catalog([ve])
     vp=profile(vc,sha(ver["modules"]),{ve["id"]:exact(ve["suite"],v["receipt_sha256"],"version_metadata_qa_r194",ver["exam1"]["correct"]+ver["exam2"]["correct"],ver["exam1"]["n"]+ver["exam2"]["n"])})
     report={"schema":"janus.gear_score.r2.exam.v1","tests":suite.testsRun,"registry_blob":PIN,"catalog":c,"best":event["decision"]["best"],"candidate":event["decision"]["candidate"],"decision":event["decision"],"retained_best_bundle":state["best"]["bundle"],"ledger":state,"separate_profiles":{"native":grade(nc,np),"version_metadata":grade(vc,vp)},"no_global_cap":True,"production_changed":False,"limits":"Retrospective pinned aggregate receipts; partition identity is authored and not independent re-execution. Award weights provisional. Numeric system scores are INT/SYNC/IMM diagnostic proxies, not all organ functions; SYNC does not establish Trinity coordination. Separate native and version QA profiles cannot be summed into live total. Missing organs unmeasured, not zero. Catalog growth requires reviewed disjoint suite identity and matched re-evaluation; hashes alone do not authenticate evidence. No production admission."}
     report["receipt_sha256"]=sha(report);out=Path(out);out.mkdir(parents=True,exist_ok=True);(out/"report.json").write_text(json.dumps(report,indent=2));print("GEAR_R2 "+json.dumps({k:v for k,v in report.items() if k!="ledger"},sort_keys=True))
