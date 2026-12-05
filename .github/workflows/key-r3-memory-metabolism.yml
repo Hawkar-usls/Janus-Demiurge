@@ -1,0 +1,35 @@
+name: KEY R3 memory metabolism exam
+on:
+  push:
+    branches: [feature/key-r3-memory-metabolism]
+    paths: ['.github/workflows/key-r3-memory-metabolism.yml','tools/key_r3_memory_exam.py','janus_model/memory_cortex_growth.py']
+  pull_request:
+    paths: ['.github/workflows/key-r3-memory-metabolism.yml','tools/key_r3_memory_exam.py','janus_model/memory_cortex_growth.py']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: janus/key-observation-history
+          path: key-history-source
+          sparse-checkout: key-history/r29
+          persist-credentials: false
+      - name: Independent primary fetch and isolated retrieval
+        run: python -m tools.key_r3_memory_exam key-history-source
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: key-r3-intake-exam
+          path: key-r3-intake-exam.json
+          retention-days: 90
