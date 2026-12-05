@@ -1,0 +1,73 @@
+name: KEY 0xArchive bounded read-only exam
+on:
+  push:
+    branches: [feature/key-oxarchive-readonly-exam]
+    paths: ['.github/workflows/key-oxarchive-readonly-exam.yml']
+permissions: {}
+jobs:
+  auth:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-oxarchive-readonly-exam' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: One bounded historical data request and anonymous control
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,hashlib,math,urllib.request,urllib.error,urllib.parse
+          from datetime import datetime,timezone,timedelta
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):return None
+          key=os.environ.get("OXARCHIVE_API_KEY","")
+          now=datetime.now(timezone.utc)
+          start=(now.replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=1))
+          end=start+timedelta(hours=3)
+          params={"interval":"1h","start":int(start.timestamp()*1000),"end":int(end.timestamp()*1000)-1,"limit":3}
+          url="https://api.0xarchive.io/v1/hyperliquid/candles/BTC?"+urllib.parse.urlencode(params)
+          report={"token_present":bool(key),"utc":now.isoformat(),"route":"/v1/hyperliquid/candles/BTC","window_start":start.isoformat(),"window_end_exclusive":end.isoformat(),"limit":3,"authenticated_requests":0,"purchase_requests":0,"trade_requests":0,"wallet_requests":0,"raw_data_persisted":False,"training":False}
+          def request(token=None):
+              h={"Accept":"application/json","User-Agent":"JANUS-KEY bounded research credential exam"}
+              if token:h["X-API-Key"]=token
+              try:
+                  op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+                  with op.open(urllib.request.Request(url,headers=h,method="GET"),timeout=25) as r:
+                      raw=r.read(65537)
+                      headers=r.headers
+                      status=r.status
+                  if len(raw)>65536:return {"http":status,"valid":False,"reason":"response_bound"}
+                  d=json.loads(raw)
+                  if not isinstance(d,dict):return {"http":status,"valid":False}
+                  rows=d.get("data",[])
+                  valid=isinstance(rows,list) and 0<len(rows)<=3
+                  times=[]
+                  if valid:
+                      for x in rows:
+                          ts=datetime.fromisoformat(x["timestamp"].replace("Z","+00:00"))
+                          times.append(ts)
+                          if not start<=ts<end or ts.minute or ts.second or ts.microsecond:valid=False
+                          v=[x[k] for k in ("open","high","low","close","volume")]
+                          if not all(type(y) in (int,float) and math.isfinite(y) and y>=0 for y in v):valid=False;continue
+                          o,hi,lo,cl,vol=v
+                          if not (0<lo<=min(o,cl)<=max(o,cl)<=hi):valid=False
+                  valid=valid and len(set(times))==len(times)
+                  q={}
+                  for k in ("x-credits-limit","x-credits-used","x-credits-remaining","x-ratelimit-limit"):
+                      v=headers.get(k)
+                      if v and v.isascii() and v.isdecimal() and len(v)<=12:q[k]=int(v)
+                  return {"http":status,"success":d.get("success") is True,"valid":bool(valid),"row_count":len(rows) if isinstance(rows,list) else None,"quota":q,"complete_three_hours":bool(valid and len(times)==3),"response_sha256":hashlib.sha256(raw).hexdigest()}
+              except urllib.error.HTTPError as e:return {"http":e.code,"valid":False}
+              except Exception:return {"http":None,"valid":False}
+          if key and all(32<ord(c)<127 for c in key):
+              report["anonymous"]=request()
+              if report["anonymous"]["http"]==401:
+                  report["authenticated_requests"]=1
+                  report["authenticated"]=request(key)
+          a=report.get("authenticated",{})
+          q=a.get("quota",{})
+          report["auth_pass"]=report.get("anonymous",{}).get("http")==401 and a.get("http")==200 and a.get("success") is True
+          report["free_limit_match"]=q.get("x-credits-limit")==50000 and q.get("x-ratelimit-limit")==15
+          report["data_pass"]=report["auth_pass"] and a.get("valid") is True
+          print("KEY_OX_AUTH "+json.dumps(report,sort_keys=True))
+          raise SystemExit(0 if report["data_pass"] and report["free_limit_match"] else 1)
+          PY
