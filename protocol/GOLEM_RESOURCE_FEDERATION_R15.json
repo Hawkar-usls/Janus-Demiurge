@@ -1,0 +1,241 @@
+{
+  "id": "GOLEM_RESOURCE_FEDERATION_R15",
+  "version": 1,
+  "scope": "owner-enrolled credentials; evidence history not current entitlement",
+  "providers": [
+    {
+      "id": "nvidia",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "NVIDIA_API_KEY"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning",
+        "code",
+        "vision",
+        "embedding",
+        "tabular"
+      ],
+      "evidence": "LIVE_MODEL_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47420622484",
+      "blocker": "quota_and_terms_pending",
+      "execution": "HOLD"
+    },
+    {
+      "id": "openrouter",
+      "repo": "Hawkar-usls/Janus_Genesis",
+      "secrets": [
+        "JANUS_GOLEM_OPENROUTER_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning",
+        "code"
+      ],
+      "evidence": "LIVE_ZERO_COST_SAMPLE",
+      "run": "https://github.com/Hawkar-usls/Janus_Genesis/actions/runs/47426356472",
+      "blocker": "cross_repo_and_global_budget_pending",
+      "execution": "HOLD"
+    },
+    {
+      "id": "gemini",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_GEMINI_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning",
+        "vision"
+      ],
+      "evidence": "CATALOG_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47427053531",
+      "blocker": "free_plan_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "cloudflare",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_CLOUDFLARE_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "embedding",
+        "reasoning",
+        "speech"
+      ],
+      "evidence": "CATALOG_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47428126905",
+      "blocker": "free_plan_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "cohere",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_COHERE_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "embedding",
+        "rerank",
+        "reasoning"
+      ],
+      "evidence": "AUTH_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47431706785",
+      "blocker": "trial_plan_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "sambanova",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_SAMBANOVA_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning"
+      ],
+      "evidence": "CATALOG_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47429639311",
+      "blocker": "auth_enforcement_and_free_plan_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "vercel",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "AI_GATEWAY_API_KEY"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning"
+      ],
+      "evidence": "ZERO_BALANCE",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47431706785",
+      "blocker": "no_available_credit",
+      "execution": "HOLD"
+    },
+    {
+      "id": "inference",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_INFERENCE_TOKEN"
+      ],
+      "kind": "inference",
+      "capabilities": [
+        "reasoning"
+      ],
+      "evidence": "HTTP_403",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47431706785",
+      "blocker": "access_denied",
+      "execution": "HOLD"
+    },
+    {
+      "id": "modal",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "MODAL_TOKEN_ID",
+        "MODAL_TOKEN_SECRET"
+      ],
+      "kind": "compute",
+      "capabilities": [
+        "training",
+        "evaluation"
+      ],
+      "evidence": "BILLING_READ_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47433801947",
+      "blocker": "credit_and_spend_limit_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "tavily",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_TAVILY_TOKEN"
+      ],
+      "kind": "search",
+      "capabilities": [
+        "web_search"
+      ],
+      "evidence": "USAGE_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47429639311",
+      "blocker": "fresh_quota_and_terms_required",
+      "execution": "HOLD"
+    },
+    {
+      "id": "firecrawl",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_FIRECRAWL_TOKEN"
+      ],
+      "kind": "search",
+      "capabilities": [
+        "web_extract"
+      ],
+      "evidence": "USAGE_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47429639311",
+      "blocker": "fresh_quota_and_terms_required",
+      "execution": "HOLD"
+    },
+    {
+      "id": "exa",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_EXA_TOKEN"
+      ],
+      "kind": "search",
+      "capabilities": [
+        "web_search"
+      ],
+      "evidence": "PRESENCE_ONLY",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47429639311",
+      "blocker": "auth_unverified",
+      "execution": "HOLD"
+    },
+    {
+      "id": "agentik",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_GOLEM_AGENTIK_TOKEN"
+      ],
+      "kind": "agent",
+      "capabilities": [
+        "tool_execution"
+      ],
+      "evidence": "HTTP_403",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47427711541",
+      "blocker": "access_denied",
+      "execution": "HOLD"
+    },
+    {
+      "id": "steam",
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "secrets": [
+        "JANUS_STEAM_API_KEY"
+      ],
+      "kind": "data",
+      "capabilities": [
+        "game_statistics",
+        "hardware_survey"
+      ],
+      "evidence": "PUBLIC_AND_KEYED_READ_PASS",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/47435146365",
+      "blocker": "public_no_key_path_only",
+      "execution": "HOLD"
+    }
+  ],
+  "excluded": [
+    "groq"
+  ],
+  "policy": {
+    "paid_fallback": false,
+    "private_payloads": false,
+    "credential_transfer": false,
+    "default": "HOLD",
+    "public_data_without_key": true
+  },
+  "preserved_program": "STEAM OBSERVATORY R2 HARDWARE ADAPTIVE INTELLIGENCE"
+}

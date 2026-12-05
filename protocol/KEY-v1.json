@@ -1,0 +1,47 @@
+{
+  "id": "KEY",
+  "name": "KEY",
+  "title_ru": "Ключ Януса",
+  "version": "1.0",
+  "date": "2026-12-05",
+  "status": "NAMING_CONTRACT__EXISTING_IMPLEMENTATION_BOUND__LIVE_ADMISSION_UNCHANGED",
+  "symbol": "Key depicted in the owner's image of Janus (IANUS IANUARIUS); threshold and authorized access.",
+  "scope": "Logical credential and access boundary of existing GOLEM provider federation; not a second credential store or execution engine.",
+  "implementation": {
+    "repository": "Hawkar-usls/Janus-Demiurge",
+    "pr": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/848",
+    "source_commit": "9a5ec84d2ee216de3be93093e208f8efa3638c49",
+    "manifest": "protocol/GOLEM_RESOURCE_FEDERATION_R15.json",
+    "code": "tools/golem_r15_federation.py",
+    "functions": [
+      "capability_plan",
+      "route_shadow",
+      "read_meter"
+    ],
+    "workflow": ".github/workflows/golem-r15-federation.yml"
+  },
+  "boundaries": {
+    "KEY": "Repository-scoped authorized credential presence and authenticated provider access; never disclose values.",
+    "GOLEM": "Provider routing and execution.",
+    "ROWAN": "Quota, cost and zero-paid-fallback admission.",
+    "SCAVENGER": "Discovery of official services and owner-authorized enrollment.",
+    "DADDY_KEYMASTER": "Separate distributed compute broker; no rename."
+  },
+  "security": {
+    "credential_storage": "GitHub Actions Secrets (existing owner-approved scope)",
+    "secret_values_in_repository": false,
+    "secret_values_in_logs": false,
+    "cross_repository_secret_transfer": false,
+    "automatic_credential_collection": false,
+    "automatic_paid_fallback": false,
+    "missing_or_unapproved": "HOLD",
+    "runtime_change": false,
+    "secret_rotation": false
+  },
+  "evidence": {
+    "prior_provider_inventory": 14,
+    "inventory_is_not_live_entitlement": true,
+    "live_admission": "UNCHANGED",
+    "gs_delta": null
+  }
+}
