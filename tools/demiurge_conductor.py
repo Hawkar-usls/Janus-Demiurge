@@ -434,6 +434,27 @@ def run_cycle(
     return receipt, state, rc
 
 
+def key_observer_inventory(repo: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Recover exactly the already admitted KEY observer, not every missing workflow."""
+    filename = "key-r21-periodic-observer.yml"
+    before = normalize_active(rows)
+    if filename in before:
+        return rows, {"bulk_count": len(rows), "key_in_bulk": True, "targeted_lookup": False,
+                      "state": before[filename]["state"]}
+    p = subprocess.run(["gh", "api", f"repos/{repo}/actions/workflows/{filename}"],
+                       capture_output=True, text=True, timeout=30)
+    if p.returncode != 0:
+        return rows, {"bulk_count": len(rows), "key_in_bulk": False, "targeted_lookup": True, "state": "UNKNOWN"}
+    try:
+        obj = json.loads(p.stdout)
+    except ValueError:
+        return rows, {"bulk_count": len(rows), "key_in_bulk": False, "targeted_lookup": True, "state": "INVALID"}
+    if not isinstance(obj, dict) or obj.get("path") != ".github/workflows/" + filename or obj.get("state") != "active":
+        return rows, {"bulk_count": len(rows), "key_in_bulk": False, "targeted_lookup": True, "state": "NOT_ACTIVE_OR_INVALID"}
+    return rows + [{"path": obj["path"], "name": str(obj.get("name") or filename), "state": "active"}], {
+        "bulk_count": len(rows), "key_in_bulk": False, "targeted_lookup": True, "state": "active"}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="JANUS native-model Demiurge Conductor")
     ap.add_argument("--policy", default="demiurge/JANUS_CONDUCTOR_POLICY.json")
@@ -450,12 +471,14 @@ def main() -> int:
         raise SystemExit("CONDUCTOR_REPO_AND_EXACT_SOURCE_SHA_REQUIRED")
     policy = load_json(pathlib.Path(a.policy))
     launcher = load_json(pathlib.Path(a.launcher_policy))
-    active = gh_workflow_inventory(a.repo)
+    active, key_inventory = key_observer_inventory(a.repo, gh_workflow_inventory(a.repo))
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
         workflow_dir=pathlib.Path(a.workflow_dir), active_rows=active,
         checkpoint=pathlib.Path(a.checkpoint),
     )
+    receipt["key_inventory"] = key_inventory
+    state["last_receipt_sha256"] = canonical_sha(receipt)
     out_dir = pathlib.Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     receipt_path = out_dir / f"{receipt['cycle_id']}.json"
