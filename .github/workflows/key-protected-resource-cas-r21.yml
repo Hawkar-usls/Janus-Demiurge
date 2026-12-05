@@ -1,0 +1,21 @@
+name: KEY R2.1 protected resource CAS exam
+on:
+  push:
+    branches: [feature/key-protected-resource-cas-r21]
+    paths: ['tools/key_protected_resource_cas_r21.py','.github/workflows/key-protected-resource-cas-r21.yml']
+permissions:
+  contents: write
+jobs:
+  cas:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-protected-resource-cas-r21' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.key_r25_resource_memory test
+      - name: Actual isolated Git CAS race
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.key_protected_resource_cas_r21
