@@ -38,7 +38,7 @@ def explicit_control(span,q,gold):
     if q=="Which proof system?" and "Lean-certified" in span:return "Lean"
     if q=="Program type?" and "imperative relational" in span:return "imperative"
     if q=="Transferred output?" and "transfers predictions" in span:return "predictions"
-    if q=="Transferred internal information?" and "representations" in span:return "representations"
+    if q=="Transferred internal info?" and "representations" in span:return "representations"
     return "unknown"
 def run(history):
     import torch
