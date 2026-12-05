@@ -1,0 +1,62 @@
+name: KEY R2.6 native task execution
+on:
+  push:
+    branches: [feature/key-r26-native-execution]
+    paths:
+      - 'tools/key_r26_native_execution.py'
+      - '.github/workflows/key-r26-native-execution.yml'
+  pull_request:
+    paths:
+      - 'tools/key_r26_native_execution.py'
+      - '.github/workflows/key-r26-native-execution.yml'
+permissions:
+  contents: read
+concurrency:
+  group: key-r26-native-task
+  cancel-in-progress: false
+jobs:
+  decision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m tools.key_r26_native_execution test
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Native checkpoint selects or abstains
+        run: python3 -m tools.key_r26_native_execution decide
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r26-decision
+          path: key-r26-decision.json
+          retention-days: 30
+  execution:
+    needs: decision
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-r26-native-execution' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r26-decision
+      - name: Execute at most one selected bounded resource task
+        env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: python3 -m tools.key_r26_native_execution execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-r26-execution
+          path: key-r26-execution.json
+          retention-days: 30
