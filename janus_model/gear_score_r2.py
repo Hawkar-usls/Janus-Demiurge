@@ -10,6 +10,10 @@ from fractions import Fraction
 from janus_model.gear_score import verify_record
 SCHEMA="janus.gear_score.r2.v1"
 ORGANS=("INT","WIS","MEM","SPD","PRE","LING","ADAPT","SYNC","IMM","ENG")
+# Category scores must not be silently attributed to individual organs.
+# Concrete organ slots may also earn separately reviewed, nonoverlapping credits.
+ORGAN_SLOTS=("ESSENCE","AURA","AUTODIDACT","TACHYON","SAMURAI","NIMB","MEMORY_CORTEX","I0","ROWAN","GOLEM","RUBICON","TRINITY","ARMOR_OF_GOD","SNAP","BEACON","RETINA","BEETLE","CHRONOS","VERSION_MEMORY","CORTEX_ROUTER","RELATIONAL_CORTEX","LOGICAL_CORTEX","LANGUAGE_RENDERER","SEMANTIC_FUSION")
+ALL_SLOTS=ORGANS+ORGAN_SLOTS
 HEX=re.compile(r"[0-9a-f]{64}\Z")
 def sha(d):
     return hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
@@ -23,7 +27,7 @@ def make_catalog(entries):
     for e in entries:
         if set(e)!={"id","organ","suite","award","kind"}:raise ValueError("CATALOG_FIELDS")
         if not isinstance(e["id"],str) or not e["id"] or e["id"] in out:raise ValueError("DUPLICATE_CAPABILITY")
-        if e["organ"] not in ORGANS or e["kind"] not in ("exact","native_r1") or type(e["award"]) is not int or e["award"]<=0:raise ValueError("CATALOG_VALUE")
+        if e["organ"] not in ALL_SLOTS or e["kind"] not in ("exact","native_r1") or type(e["award"]) is not int or e["award"]<=0:raise ValueError("CATALOG_VALUE")
         check_hash(e["suite"]);out[e["id"]]=copy.deepcopy(e)
     if len({e["suite"] for e in out.values()})!=len(out):raise ValueError("DUPLICATE_SUITE")
     return {"schema":SCHEMA,"entries":out,"sha256":sha({"schema":SCHEMA,"entries":out})}
@@ -54,7 +58,7 @@ def grade(c,profile):
     if profile["catalog_sha256"]!=c["sha256"]:raise ValueError("CATALOG_MISMATCH")
     rows=profile["measurements"]
     if not isinstance(rows,dict) or not set(rows)<=set(c["entries"]):raise ValueError("UNREVIEWED_CAPABILITY")
-    totals={o:Fraction(0) for o in ORGANS};counts={o:0 for o in ORGANS};details={};seen=set()
+    totals={o:Fraction(0) for o in ALL_SLOTS};counts={o:0 for o in ORGANS};details={};seen=set()
     for k,r in rows.items():
         m=r["measurement"]
         if not isinstance(m,str) or not m or m in seen:raise ValueError("DUPLICATE_MEASUREMENT")
@@ -92,12 +96,16 @@ def initial(c,profile):
 def transition(c,state,candidate,retention):
     """Append only in research memory; update best pointer on strictly safe gain."""
     if state["schema"]!=SCHEMA or state["catalog_sha256"]!=c["sha256"] or state["production_authority"] is not False:raise ValueError("STATE_CONTRACT")
-    old=copy.deepcopy(state);head="0"*64;seen=set()
+    old=copy.deepcopy(state);head="0"*64;seen=set();expected_best=None
     for e in old["events"]:
         h=e["sha256"];body={k:v for k,v in e.items() if k!="sha256"}
         if e["previous"]!=head or h!=sha(body) or e["candidate_bundle"] in seen:raise ValueError("LEDGER_CHAIN")
+        if expected_best is not None and e["prior_best"]!=expected_best:raise ValueError("BEST_CHAIN")
+        if e["resulting_best"]!=(e["candidate_bundle"] if e["decision"]["allow"] else e["prior_best"]):raise ValueError("BEST_TRANSITION")
+        expected_best=e["resulting_best"]
         seen.add(e["candidate_bundle"]);head=h
     if head!=old["head"]:raise ValueError("LEDGER_HEAD")
+    if expected_best is not None and old["best"]["bundle"]!=expected_best:raise ValueError("BEST_POINTER")
     if candidate["bundle"] in seen:raise ValueError("REPLAYED_CANDIDATE")
     decision=compare(c,old["best"],candidate,retention)
     event={"previous":head,"candidate_bundle":candidate["bundle"],"prior_best":old["best"]["bundle"],"decision":decision,"retention":retention,"resulting_best":candidate["bundle"] if decision["allow"] else old["best"]["bundle"]}
