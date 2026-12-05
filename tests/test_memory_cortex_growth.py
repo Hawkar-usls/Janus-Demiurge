@@ -353,5 +353,56 @@ class GrowthTests(unittest.TestCase):
         self.assertLess(len(json.dumps(report)), 4096)
 
 
+    def seed_key(self, ident="2611.05612v2"):
+        source = "https://arxiv.org/abs/" + ident
+        self.put("key-history/r29/evidence/" + ident + ".json", json.dumps({
+            "schema":"janus.key.r29.capture.v1","target":ident,"source":source,
+            "title":"A primary title","training_admitted":False,"response_sha256":"a"*64}))
+        self.put("key-history/r29/outcomes/" + ident + ".json", json.dumps({
+            "schema":"janus.key.r29.outcome.v1","target":ident,"status":"KNOWLEDGE_CANDIDATE",
+            "training_admitted":False,"independent_snap":False,"capture_commit":"b"*40,
+            "result":{"source":source,"title":"A primary title","training_admitted":False,
+                      "evidence_class":"EXTERNAL_UNVERIFIED","abstract_excerpt":"not trusted"}}))
+        self.commit()
+
+    def test_key_lead_primary_refetch_and_provenance(self):
+        self.seed_key()
+        lead = g.read_key_leads(self.state,self.source)
+        self.assertEqual((lead["accepted"],lead["queued"]),(1,1))
+        self.assertEqual(g.read_key_leads(self.state,self.source)["queued"],0)
+        raw = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2611.05612v2</id><title>A primary title</title><summary>An original primary abstract describing independently retrieved relational verification evidence.</summary></entry></feed>'
+        r = g.consume_beetle(self.root,self.state,fetch=lambda u:raw)
+        self.assertEqual(r["new_primary_texts"],1)
+        rec = self.state["records"][self.state["pending"][0]]
+        self.assertIn("key_provenance",rec["origin"])
+        self.assertNotIn("beetle_commit",rec["origin"])
+        self.assertNotIn(b"not trusted",g.read_object(self.root,self.state["pending"][0],rec["size"]))
+        self.assertEqual(g.read_key_leads(self.state,self.source)["already_known"],1)
+        self.assertEqual(g.consume_beetle(self.root,self.state,fetch=lambda u:self.fail("duplicate"))["primary_fetches"],0)
+
+    def test_key_refuses_training_authority_and_worktree_drift(self):
+        self.seed_key()
+        p=self.source/"key-history/r29/outcomes/2611.05612v2.json"
+        d=json.loads(p.read_text())
+        d["training_admitted"]=True
+        p.write_text(json.dumps(d))
+        self.assertEqual(g.read_key_leads(self.state,self.source)["rejected"],1)
+        self.commit()
+        self.assertEqual(g.read_key_leads(self.state,self.source)["rejected"],1)
+        self.assertFalse(self.state["beetle_queue"])
+
+    def test_key_prioritizes_existing_lead_without_replacing_beetle_origin(self):
+        self.seed_key()
+        ident="arxiv:2611.05612v2"
+        self.seed_lead(ident)
+        self.state["beetle_queue"][ident]["url"]="https://export.arxiv.org/api/query?id_list=2611.05612v2"
+        self.state["beetle_queue"][ident]["priority"]=1
+        self.assertEqual(g.read_key_leads(self.state,self.source)["already_known"],1)
+        item=self.state["beetle_queue"][ident]
+        self.assertEqual(item["priority"],3)
+        self.assertEqual(item["beetle_commit"],"b"*40)
+        self.assertIn("key_provenance",item)
+
+
 if __name__ == "__main__":
     unittest.main()

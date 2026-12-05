@@ -358,6 +358,78 @@ def read_beetle_leads(state: dict, beetle: Path, max_lines=2000):
             "historical_backfill_paused": len(state["beetle_queue"]) >= 4096}
 
 
+def read_key_leads(state: dict, key_history: Path, max_leads=16):
+    """KEY outcomes are discovery pointers, never verified content or authority."""
+    commit = git_head(key_history)
+    prefix = "key-history/r29/"
+    # Scope enumeration to checked-out evidence; do not lazily fetch unrelated blobs.
+    listing = subprocess.run(["git", "-C", str(key_history), "ls-tree", "-rz", "HEAD", "--", prefix],
+                             check=True, capture_output=True, timeout=20).stdout
+    tree = {}
+    for entry in listing.split(b"\0"):
+        if not entry:
+            continue
+        header, name = entry.split(b"\t", 1)
+        mode, kind, blob = header.decode().split()
+        if mode == "100644" and kind == "blob":
+            tree[name.decode("utf-8", errors="strict")] = blob
+    accepted = queued = already = rejected = 0
+    def record(path):
+        blob = tree[path]
+        raw = raw_from_tree(key_history, path, 65536)
+        size = len(raw)
+        if not 0 < size <= 65536 or hashlib.sha1(b"blob " + str(size).encode() + b"\0" + raw).hexdigest() != blob:
+            raise ValueError("KEY Git blob")
+        d = json.loads(raw)
+        if not isinstance(d, dict):
+            raise ValueError("KEY record")
+        return d, blob
+    for path in sorted(tree):
+        match = re.fullmatch(r"key-history/r29/outcomes/([0-9]{4}\.[0-9]{4,5}v[0-9]+)\.json", path)
+        if not match:
+            continue
+        if accepted + rejected >= max_leads:
+            break
+        target = match[1]
+        try:
+            d, blob = record(path)
+            if d.get("schema") != "janus.key.r29.outcome.v1" or d.get("target") != target or d.get("status") != "KNOWLEDGE_CANDIDATE" or d.get("training_admitted") is not False or d.get("independent_snap") is not False:
+                raise ValueError("KEY outcome not admitted")
+            result = d["result"]
+            cap, cap_blob = record(prefix + "evidence/" + target + ".json")
+            source = "https://arxiv.org/abs/" + target
+            if (not isinstance(result, dict) or result.get("source") != source or
+                result.get("training_admitted") is not False or result.get("evidence_class") != "EXTERNAL_UNVERIFIED" or
+                cap.get("schema") != "janus.key.r29.capture.v1" or cap.get("source") != source or
+                cap.get("target") != target or cap.get("title") != result.get("title") or cap.get("training_admitted") is not False or
+                not re.fullmatch(r"[a-f0-9]{64}", str(cap.get("response_sha256"))) or
+                not re.fullmatch(r"[a-f0-9]{40}", str(d.get("capture_commit")))):
+                raise ValueError("KEY provenance")
+            ident, url = canonical_lead(source)
+        except (KeyError, TypeError, ValueError, Hold):
+            rejected += 1
+            continue
+        accepted += 1
+        provenance = {"repository": "Hawkar-usls/Janus-Demiurge", "commit": commit,
+                      "outcome_path": path, "outcome_blob": blob, "capture_blob": cap_blob,
+                      "capture_commit_claim": d["capture_commit"], "target": target}
+        if ident in state["beetle_done"]:
+            already += 1
+            continue
+        if ident in state["beetle_queue"]:
+            item = state["beetle_queue"][ident]
+            item["priority"] = max(3, item.get("priority", 0))
+            item.setdefault("key_provenance", provenance)
+            already += 1
+        elif len(state["beetle_queue"]) < 8192:
+            state["beetle_queue"][ident] = {"url": url, "candidate_id": "KEY:" + target,
+                "key_provenance": provenance, "discovered_at": "", "attempts": 0,
+                "retry_at": 0, "priority": 3}
+            queued += 1
+    return {"available": True, "source_commit": commit, "accepted": accepted,
+            "queued": queued, "already_known": already, "rejected": rejected}
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise Hold("GROWTH_PRIMARY_REDIRECT_REFUSED")
@@ -428,8 +500,11 @@ def consume_beetle(root: Path, state: dict, max_fetches=8, fetch=fetch_primary, 
             text = primary_text(ident, raw)
             origin = {"kind": "PRIMARY_ABSTRACT_METADATA_NOT_FULL_PAPER_OR_PROOF",
                       "url": item["url"], "primary_id": ident, "provider_sha256": digest(raw),
-                      "beetle_repository": BEETLE, "beetle_commit": item["beetle_commit"],
-                      "beetle_path": item["beetle_path"], "candidate_id": item["candidate_id"]}
+                      "candidate_id": item["candidate_id"]}
+            if "beetle_commit" in item:
+                origin.update(beetle_repository=BEETLE, beetle_commit=item["beetle_commit"], beetle_path=item["beetle_path"])
+            if "key_provenance" in item:
+                origin["key_provenance"] = item["key_provenance"]
             if add_text(root, state, text, origin):
                 added += 1
             state["beetle_done"][ident] = {"status": "PRIMARY_TEXT_VERIFIED_OR_DUPLICATE", "sha256": digest(text)}
@@ -524,7 +599,7 @@ def publish(root: Path, state: dict, reason: str):
 
 
 def collect(root: Path, source: Path, beetle: Path | None, policy: dict,
-            baseline_catalog=None, baseline_source=None, fetch=fetch_primary):
+            baseline_catalog=None, baseline_source=None, fetch=fetch_primary, key_history=None):
     state = load_state(root)
     before = canonical(sealed(state))
     if state["generation"] < 0:
@@ -535,6 +610,7 @@ def collect(root: Path, source: Path, beetle: Path | None, policy: dict,
     priority = priority_error_memory(root, state, source)
     registry = collect_registry(root, state, source, policy["max_registry_documents_per_scan"])
     beetle_scan = read_beetle_leads(state, beetle) if beetle else {"available": False}
+    key_scan = read_key_leads(state, key_history) if key_history else {"available": False}
     beetle_read = consume_beetle(root, state, policy["max_primary_fetches_per_scan"], fetch=fetch)
     pending_bytes = sum(state["records"][s]["size"] for s in state["pending"])
     capacity_paused = registry.get("capacity_admission_paused", False) or beetle_read.get("capacity_admission_paused", False)
@@ -561,6 +637,7 @@ def collect(root: Path, source: Path, beetle: Path | None, policy: dict,
                     "observed_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "error_memory": {**priority, "active": ERROR_MEMORY_SOURCE_SHA in state["active"]},
                     "registry": registry, "beetle_scan": beetle_scan, "beetle_read": beetle_read,
+                    "key_scan": key_scan,
                     "intake_health": intake_health(state),
                     "model_weights_updated": False, "independent_qa_passed": False,
                     "cold_source_store": "GIT_CONTENT_ADDRESSED_TEXT_AND_VERSIONED_MANIFESTS",
@@ -611,6 +688,7 @@ def main():
     ap.add_argument("--state", type=Path, required=True)
     ap.add_argument("--registry", type=Path)
     ap.add_argument("--beetle", type=Path)
+    ap.add_argument("--key-history", type=Path)
     ap.add_argument("--baseline-catalog", type=Path)
     ap.add_argument("--baseline-source", type=Path)
     ap.add_argument("--policy", type=Path, default=Path("beetle/MEMORY_CORTEX_GROWTH.json"))
@@ -619,7 +697,7 @@ def main():
     args = ap.parse_args()
     root = args.state.resolve()
     # Never let state writes target a source checkout.
-    for src in (args.registry, args.beetle, args.baseline_catalog, args.baseline_source):
+    for src in (args.registry, args.beetle, args.baseline_catalog, args.baseline_source, args.key_history):
         if src and (root.is_relative_to(src.resolve()) or src.resolve().is_relative_to(root)):
             raise Hold("GROWTH_STATE_SOURCE_OVERLAP")
     if args.mode == "collect":
@@ -630,7 +708,7 @@ def main():
                 not 4096 <= policy["publish_new_bytes"] <= 64 * MAX_DOC):
             raise Hold("GROWTH_POLICY_INVALID")
         result = collect(root, args.registry, args.beetle, policy,
-                         args.baseline_catalog, args.baseline_source)
+                         args.baseline_catalog, args.baseline_source, key_history=args.key_history)
     else:
         result = query(root, args.query)
     write_json(args.report, result)
