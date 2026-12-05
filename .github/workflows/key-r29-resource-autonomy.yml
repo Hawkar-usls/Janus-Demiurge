@@ -1,0 +1,46 @@
+name: KEY R2.9 resource autonomy
+on:
+  schedule:
+    - cron: '31 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, feature/key-r29-resource-autonomy]
+    paths: ['tools/key_r29_resource_autonomy.py','.github/workflows/key-r29-resource-autonomy.yml']
+  pull_request:
+    paths: ['tools/key_r29_resource_autonomy.py','.github/workflows/key-r29-resource-autonomy.yml']
+permissions:
+  contents: read
+concurrency:
+  group: key-r29-resource-autonomy
+  cancel-in-progress: false
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.key_r29_resource_autonomy test
+  intake:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && ((github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feature/key-r29-resource-autonomy' && github.event_name == 'push'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select one missing public source and preserve its outcome
+        env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+          JANUS_GOLEM_FIRECRAWL_TOKEN: ${{ secrets.JANUS_GOLEM_FIRECRAWL_TOKEN }}
+        run: python -m tools.key_r29_resource_autonomy execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-r29-cycle
+          path: key-r29-cycle.json
+          retention-days: 90
