@@ -25,7 +25,7 @@ def sha(d):return hashlib.sha256(canon(d)).hexdigest()
 def utc():return datetime.now(timezone.utc)
 def target_url(i):return "https://arxiv.org/abs/"+i
 def transport(url,method="GET",key=None,body=None):
-    git=url.startswith(ROOT) and re.fullmatch(r"(?:rowan/r29-[0-9]{4}-[0-9]{2}\.json|r29/(?:evidence|outcomes)/[0-9.]+v[0-9]+\.json|r29/cycles/[0-9]+\.json)(?:\?ref=janus/key-observation-history)?",url[len(ROOT):])
+    git=url.startswith(ROOT) and re.fullmatch(r"(?:rowan/r29-[0-9]{4}-[0-9]{2}\.json|r29/(?:evidence|outcomes|claims)/[0-9.]+v[0-9]+\.json|r29/cycles/[0-9]+\.json)(?:\?ref=janus/key-observation-history)?",url[len(ROOT):])
     direct=url in [target_url(i) for i in TARGETS]
     if not (git or direct or url in (METER,SCRAPE)):raise Hold("endpoint_denied")
     if direct and (key or body is not None or method!="GET"):raise Hold("direct_scope")
@@ -84,7 +84,7 @@ class Meta(HTMLParser):
 def words(s):return " ".join(s.split())
 def title_key(s):return re.sub(r"[^a-z0-9]+","",s.lower())
 def parse_text(text,ident,title,mode):
-    if not isinstance(text,str) or not 100<=len(text)<=200000:raise Hold("body_bound")
+    if not isinstance(text,str) or not 100<=len(text)<=1000000:raise Hold("body_bound")
     abstract=None;method=None
     if mode=="html":
         p=Meta();p.feed(text);f=p.fields
@@ -134,8 +134,8 @@ def execute():
         raw=Path("janus_model/state/JANUS_RESEARCH_SPINE.json").read_bytes();report["spine_sha256"]=hashlib.sha256(raw).hexdigest()
         for ident,title in candidates(json.loads(raw)):
             op="r29/outcomes/"+ident+".json";ep="r29/evidence/"+ident+".json"
-            old,_=read_git(op,g);cap,_=read_git(ep,g)
-            if old is not None or cap is not None:continue # no retry after uncertain capture
+            old,_=read_git(op,g);cap,_=read_git(ep,g);claim,_=read_git("r29/claims/"+ident+".json",g)
+            if old is not None or cap is not None or claim is not None:continue # no retry after uncertain capture
             report["target"]=ident
             try:
                 txt=transport(target_url(ident));mode="html";report["route"]="DIRECT_ARXIV"
@@ -147,6 +147,8 @@ def execute():
                 path="rowan/r29-"+month+".json";old,blob=read_git(path,g)
                 n=transition(old,month,day,ident,before)
                 report["reservation"]=write_git(path,n,g,blob);report["before"]=before
+                # Lifetime claim forbids repeating an uncertain POST across monthly rollover.
+                report["claim_commit"]=write_git("r29/claims/"+ident+".json",{"schema":"janus.key.r29.claim.v1","target":ident,"run_id":rid,"reservation":report["reservation"],"no_retry":True},g)
                 report["route"]="RETINA_FIRECRAWL";report["provider_calls"]=1
                 try:
                     r=transport(SCRAPE,"POST",f,{"url":target_url(ident),"formats":["markdown"],"onlyMainContent":True,"timeout":30000})
