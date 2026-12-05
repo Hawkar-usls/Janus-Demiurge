@@ -1,0 +1,51 @@
+name: KEY Internet Archive read-only credential exam
+on:
+  push:
+    branches: [feature/key-ia-readonly-auth-exam]
+    paths: ['.github/workflows/key-ia-readonly-auth-exam.yml']
+permissions: {}
+jobs:
+  auth:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/key-ia-readonly-auth-exam' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read-only credential test with anonymous control
+        env:
+          IA_S3_ACCESS_KEY: ${{ secrets.IA_S3_ACCESS_KEY }}
+          IA_S3_SECRET_KEY: ${{ secrets.IA_S3_SECRET_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          from datetime import datetime,timezone
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          a=os.environ.get("IA_S3_ACCESS_KEY","")
+          s=os.environ.get("IA_S3_SECRET_KEY","")
+          report={"access_present":bool(a),"secret_present":bool(s),"uploads":0,"paid_operations":0,"utc":datetime.now(timezone.utc).isoformat()}
+          endpoint="https://archive.org/services/user.php?op=whoami"
+          def check(auth=None):
+              headers={"User-Agent":"JANUS-KEY/3.2 (read-only credential verification)","Accept":"application/json"}
+              if auth: headers["Authorization"]=auth
+              try:
+                  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+                  with opener.open(urllib.request.Request(endpoint,headers=headers,method="GET"),timeout=20) as r:
+                      status=r.status
+                      d=json.loads(r.read(65536))
+                  # Account identity must be present; never emit any identity or response body.
+                  def identity(x):
+                      if not isinstance(x,dict):return False
+                      if x.get("error") or x.get("success") is False:return False
+                      return any(isinstance(x.get(k),str) and bool(x[k].strip()) for k in ("screenname","itemname","email","username")) or any(identity(x.get(k)) for k in ("value","user","result","data"))
+                  return {"http":status,"identity":identity(d)}
+              except urllib.error.HTTPError as e:return {"http":e.code,"identity":False}
+              except Exception:return {"http":None,"identity":False}
+          valid=bool(a and s and all(32<ord(c)<127 and c!=":" for c in a+s))
+          if valid:
+              report["anonymous"]=check()
+              report["authenticated"]=check("LOW "+a+":"+s)
+              report["auth_pass"]=report["authenticated"]["http"]==200 and report["authenticated"]["identity"] and not report["anonymous"]["identity"]
+          else:report["auth_pass"]=False
+          print("KEY_IA_AUTH "+json.dumps(report,sort_keys=True))
+          raise SystemExit(0 if report["auth_pass"] else 1)
+          PY
