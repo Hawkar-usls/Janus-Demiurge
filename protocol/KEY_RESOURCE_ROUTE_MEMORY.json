@@ -1,0 +1,70 @@
+{
+  "schema": "janus.key.resource_route_memory.v1",
+  "version": "2.5",
+  "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+  "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+  "record_count": 4,
+  "training_eligible_count": 0,
+  "evidence_class": "LIVE_EXTERNAL_RESEARCH_NOT_INDEPENDENT",
+  "recorded_utc": "2026-12-05T20:00:18Z",
+  "records": [
+    {
+      "provider": "nvidia",
+      "phase": "R2.4",
+      "outcome": "FAILURE",
+      "top1": 0,
+      "total": 1,
+      "protocol": "mixed_passage",
+      "receipt": "key-history/metabolism/47562452047-nvidia.json",
+      "receipt_sha256": "86cc21783d2133bedd00220f44f60ea8daabc1333bc383b6d0c83e353646ef4b"
+    },
+    {
+      "provider": "firecrawl",
+      "phase": "R2.4",
+      "outcome": "SUCCESS",
+      "credit_delta": 1,
+      "receipt": "key-history/metabolism/47562452047-firecrawl.json",
+      "receipt_sha256": "7e35a97b74bd7dd190d270f843183374484c178592b434bd9ed2894e71573e8f"
+    },
+    {
+      "provider": "nvidia",
+      "phase": "R2.5",
+      "outcome": "SUCCESS",
+      "model": "nvidia/nemotron-3.5-embed-1b",
+      "top1": 6,
+      "total": 6,
+      "lexical_control": 2,
+      "receipt": "key-history/metabolism/47562749657-r25-1b.json",
+      "receipt_sha256": "08b1ea83fe0c6c63b5d3298f31f7914933d22939522cc4a6b33c40a5263bcffe"
+    },
+    {
+      "provider": "nvidia",
+      "phase": "R2.5",
+      "outcome": "SUCCESS",
+      "model": "nvidia/nemotron-3.5-embed-8b",
+      "top1": 6,
+      "total": 6,
+      "lexical_control": 2,
+      "receipt": "key-history/metabolism/47562749657-r25-8b.json",
+      "receipt_sha256": "6361c8656d5c0df28ef405f62271b88205988d5d6a9586122d94b2fbc25c1f24"
+    }
+  ],
+  "history_ref": "janus/key-observation-history",
+  "selection_basis": "Equal authored retrieval score; smaller dimension/model preferred provisionally; latency and monetary costs not compared.",
+  "authority": {
+    "external_execution": false,
+    "training": false,
+    "production": false,
+    "independent_snap": false,
+    "gs_delta": null
+  },
+  "rowan": {
+    "paid_fallback": false,
+    "provider_hard_cap_verified": false,
+    "shared_all_provider_cas": false
+  },
+  "modal": {
+    "execution": "HOLD",
+    "reason": "Current remaining free credits and hard spend cap unverified"
+  }
+}
