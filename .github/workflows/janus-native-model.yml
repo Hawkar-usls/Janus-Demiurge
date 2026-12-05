@@ -327,6 +327,16 @@ jobs:
           old['last_training_status']=status
           old['last_training_receipt']=f"janus_model/receipts/training-{os.environ['GITHUB_RUN_ID']}.json"
           old['last_promotion_reason']=receipt.get('promotion_reason')
+          gear=receipt['promotion_gate']['gear_score']
+          if status=='PROMOTED':
+              old['gear_score']={'best':gear['candidate'],'best_checkpoint_sha256':sha,'last_candidate':gear['candidate'],'last_decision':gear['decision']}
+          elif old.get('gear_score') is None and gear['parent'] is not None:
+              old['gear_score']={'best':gear['parent'],'best_checkpoint_sha256':sha,'last_candidate':gear['candidate'],'last_decision':gear['decision']}
+          elif old.get('gear_score') is not None:
+              old['gear_score']['last_candidate']=gear['candidate']
+              old['gear_score']['last_decision']=gear['decision']
+          # Existing Git CAS persists checkpoint, state and receipt together.
+          print('JANUS_GEAR_SCORE='+json.dumps(old.get('gear_score'),sort_keys=True))
           old['config']=receipt['config'] if status=='PROMOTED' or 'config' not in old else old['config']
           old['history']=[*old.get('history',[]),{
               'run_id':os.environ['GITHUB_RUN_ID'],'event':os.environ['GITHUB_EVENT_NAME'],'source_commit':corpus['source_commit'],
