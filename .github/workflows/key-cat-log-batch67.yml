@@ -1,0 +1,30 @@
+name: KEY Cat-log 67 credit one-shot batch
+on:
+  push:
+    branches: [research/key-cat-log-batch-67]
+    paths: ['.github/workflows/key-cat-log-batch67.yml']
+permissions:
+  contents: write
+concurrency:
+  group: key-cat-log-daily
+  cancel-in-progress: false
+jobs:
+  batch:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run bounded KEY batch
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.key_cat_log_batch67
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-cat-log-batch67
+          path: key-batch67/
+          retention-days: 30
