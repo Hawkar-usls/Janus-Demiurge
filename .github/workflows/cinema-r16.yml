@@ -1,0 +1,35 @@
+name: JANUS CINEMA R1.6 protected semantic adapter
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r16_train.py','protocol/CINEMA_R16_CONTRAST.json','.github/workflows/cinema-r16.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-r16-training
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r16_train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-r16-isolated-adapter
+          path: runtime/cinema-r16/
+          retention-days: 30
