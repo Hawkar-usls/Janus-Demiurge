@@ -275,6 +275,9 @@ jobs:
           test "$RC" -eq 75
           SEAL=$(python -c 'import json;print(json.load(open("runtime/native-continuity/latest-receipt.json"))["manifest_sha256"])')
           cp runtime/native-continuity/latest-receipt.json runtime/native-continuity/segment-one-receipt.json
+          mkdir -p runtime/temporal-first
+          cp runtime/native-continuity/{latest.json,latest-receipt.json} runtime/temporal-first/
+          python -m janus_model.extensions.living_timeline clock runtime/temporal-first/chronos.json
           set +e
           python -m janus_model.train_registry "${ARGS[@]}" --resume-seal "$SEAL"
           RC=$?
@@ -285,6 +288,8 @@ jobs:
           echo "training_steps=$STEPS" >> "$GITHUB_OUTPUT"
           echo "training_lr=$LR" >> "$GITHUB_OUTPUT"
           echo "JANUS_NATIVE_TRAINING_STATUS=$STATUS"
+          python -m janus_model.extensions.living_timeline clock runtime/native-continuity/chronos.json
+          python -m janus_model.extensions.living_timeline build --first runtime/temporal-first --final runtime/native-continuity --training runtime/training-receipt.json --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --clock-first runtime/temporal-first/chronos.json --clock-final runtime/native-continuity/chronos.json --out runtime/living-timeline
 
       - name: Promote or reject candidate and persist lineage state
         if: steps.decide.outputs.do_train == 'true'
@@ -626,6 +631,48 @@ jobs:
           fi
           echo 'JANUS_NATIVE_DOWNSTREAM_PERSIST=PASS'
 
+      - name: Persist independent temporal observation ledger
+        if: always() && steps.train.outcome == 'success' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m janus_model.extensions.living_timeline verify runtime/living-timeline
+          BRANCH=janus/living-timeline-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch origin refs/heads/$BRANCH
+            git worktree add --detach timeline-ledger FETCH_HEAD
+          else
+            git worktree add --detach timeline-ledger HEAD
+          fi
+          DEST=timeline-ledger/research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT
+          test ! -e "$DEST"
+          mkdir -p "$DEST"
+          cp runtime/living-timeline/{journal.json,receipt.json,chronos.json} "$DEST/"
+          # Bounded pilot: retain full verified payloads for at most four attempts.
+          # Other attempts retain receipts; no claim of durable tensor possession.
+          COUNT=$(find timeline-ledger/research/living_timeline -name payload-pair.json -type f | wc -l)
+          if [ "$COUNT" -lt 4 ]; then
+            mkdir -p "$DEST/first" "$DEST/final"
+            cp runtime/temporal-first/{latest.json,latest-receipt.json} "$DEST/first/"
+            cp runtime/native-continuity/{latest.json,latest-receipt.json} "$DEST/final/"
+            python - "$DEST" <<'PY'
+          import sys
+          from pathlib import Path
+          from janus_model.extensions.living_timeline import write
+          from janus_model.extensions.native_continuity import filehash
+          from janus_model.extensions.temporal_address import seal
+          d=Path(sys.argv[1])
+          write(d/'payload-pair.json',seal({'schema':'janus.temporal.payload.pair.v1','files':{str(f.relative_to(d)):filehash(f) for f in sorted(d.glob('*/*.json'))}}))
+          PY
+          fi
+          git -C timeline-ledger config user.name janus-living-timeline
+          git -C timeline-ledger config user.email janus-living-timeline@users.noreply.github.com
+          git -C timeline-ledger add -f -- "research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git -C timeline-ledger commit -m "Record intellectual timeline $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git -C timeline-ledger push origin HEAD:refs/heads/$BRANCH
+          echo "LIVING_TIMELINE_ARCHIVE=$(git -C timeline-ledger rev-parse HEAD)"
+
       - name: Upload native run evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -640,6 +687,8 @@ jobs:
             runtime/corpus/corpus_manifest.json
             runtime/training-receipt.json
             runtime/native-continuity/
+            runtime/temporal-first/
+            runtime/living-timeline/
             runtime/training-persist-guard.json
             runtime/helios-calibration.json
             runtime/native-inspect.json
