@@ -35,7 +35,7 @@ def rows(split):
     for skill in ("comparison","parity"):
         r=[]
         for i in range(n):
-            x=lo+i; y=x+1 if i%2 else x-1
+            x=lo+i; delta=1+(i//4)%7; y=x+delta if i%4>=2 else x-delta
             if skill=="comparison":
                 prompt={"train":f"Q:{x}>{y}? Y or N:\nJANUS:","dev":f"Q:Is {x}>{y}? Y/N:\nJANUS:","test":f"Q:Greater: {x} > {y}? Y/N:\nJANUS:"}[split]; ans="Y" if x>y else "N"
             else:
