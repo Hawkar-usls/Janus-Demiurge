@@ -651,23 +651,8 @@ jobs:
           cp runtime/living-timeline/{journal.json,receipt.json,chronos.json} "$DEST/"
           cp runtime/training-receipt.json "$DEST/training.json"
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
-          # Bounded pilot: retain full verified payloads for at most four attempts.
-          # Other attempts retain receipts; no claim of durable tensor possession.
-          COUNT=$(find timeline-ledger/research/living_timeline -name payload-pair.json -type f | wc -l)
-          if [ "$COUNT" -lt 4 ]; then
-            mkdir -p "$DEST/first" "$DEST/final"
-            cp runtime/temporal-first/{latest.json,latest-receipt.json} "$DEST/first/"
-            cp runtime/native-continuity/{latest.json,latest-receipt.json} "$DEST/final/"
-            python - "$DEST" <<'PY'
-          import sys
-          from pathlib import Path
-          from janus_model.extensions.living_timeline import write
-          from janus_model.extensions.native_continuity import filehash
-          from janus_model.extensions.temporal_address import seal
-          d=Path(sys.argv[1])
-          write(d/'payload-pair.json',seal({'schema':'janus.temporal.payload.pair.v1','files':{str(f.relative_to(d)):filehash(f) for f in sorted(d.glob('*/*.json'))}}))
-          PY
-          fi
+          # Byte-budgeted retention, no fixed attempt count; never evict history.
+          python -m janus_model.extensions.nimb_payload_durability stage --ledger timeline-ledger/research/living_timeline --dest "$DEST" --first runtime/temporal-first --final runtime/native-continuity
           git -C timeline-ledger config user.name janus-living-timeline
           git -C timeline-ledger config user.email janus-living-timeline@users.noreply.github.com
           git -C timeline-ledger add -f -- "research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
