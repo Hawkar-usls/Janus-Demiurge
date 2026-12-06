@@ -118,6 +118,10 @@ jobs:
             python -m janus_model.extensions.evolution_admission publish --audit audit --state "$STATE" --expected "$EXPECTED"
           else
             echo 'JANUS_EVOLUTION_NO_PROMOTION=HOLD'
+            if [ -f audit/receipt.json ] && [ -f "$STATE/active.json" ]; then
+              EXPECTED=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$STATE/active.json")
+              python -m janus_model.extensions.evolution_admission revoke --audit audit --state "$STATE" --expected "$EXPECTED"
+            fi
           fi
           git -C state-tree config user.name janus-native-evolution
           git -C state-tree config user.email janus-native-evolution@users.noreply.github.com

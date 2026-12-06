@@ -84,24 +84,26 @@ def validate_receipt(receipt,bundle,base):
 def activate(state,bundle,receipt,base,expected):
     # CAS at the data-state boundary. Caller additionally uses non-force Git push.
     old=obj(state/"active.json") if (state/"active.json").exists() else None
+    if old and not verify(old):raise ValueError("ACTIVE_POINTER_CORRUPT")
     actual=old["sha256"] if old else None
     if actual!=expected:raise ValueError("STALE_ACTIVE")
     validate_receipt(receipt,bundle,base)
     ident=bundle["sha256"];dest=state/"bundles"/ident
-    for name,value in (("bundle.json",bundle),("receipt.json",receipt)):
-        path=dest/name
+    if old and old["bundle_sha256"]==ident and old["base_sha256"]==base:
+        load_active(state,base)
+        return old
+    for path,value in ((dest/"bundle.json",bundle),(dest/"receipts"/(receipt["sha256"]+".json"),receipt)):
         if path.exists():
             if obj(path)!=value:raise ValueError("IMMUTABLE_CONFLICT")
         else:atomic(path,value)
-    if old and old["bundle_sha256"]==ident:return old
     pointer=seal({"schema":"janus.evolution.active.v1","base_sha256":base,"bundle_sha256":ident,"receipt_sha256":receipt["sha256"],"previous":old["sha256"] if old else None})
     atomic(state/"history"/(pointer["sha256"]+".json"),pointer);atomic(state/"active.json",pointer)
     return pointer
 def load_active(state,base):
     state=Path(state);pointer=obj(state/"active.json")
-    if not verify(pointer) or pointer.get("schema")!="janus.evolution.active.v1" or pointer["base_sha256"]!=base or not re.fullmatch("[0-9a-f]{64}",pointer["bundle_sha256"]):raise ValueError("STALE_OR_INVALID_ACTIVE")
+    if not verify(pointer) or pointer.get("schema")!="janus.evolution.active.v1" or pointer["base_sha256"]!=base or not re.fullmatch("[0-9a-f]{64}",pointer["bundle_sha256"]) or not re.fullmatch("[0-9a-f]{64}",pointer["receipt_sha256"]):raise ValueError("STALE_OR_INVALID_ACTIVE")
     dest=state/"bundles"/pointer["bundle_sha256"]
-    bundle=obj(dest/"bundle.json");receipt=obj(dest/"receipt.json")
+    bundle=obj(dest/"bundle.json");receipt=obj(dest/"receipts"/(pointer["receipt_sha256"]+".json"))
     if bundle["sha256"]!=pointer["bundle_sha256"] or receipt["sha256"]!=pointer["receipt_sha256"]:raise ValueError("POINTER_BINDING")
     validate_receipt(receipt,bundle,base);return bundle
 def rollback(state,base,expected):
@@ -113,8 +115,8 @@ def rollback(state,base,expected):
         return "BASE_ONLY"
     if not re.fullmatch("[0-9a-f]{64}",previous):raise ValueError("HISTORY_ID")
     p=obj(state/"history"/(previous+".json"))
-    if not verify(p) or p["sha256"]!=previous or p["base_sha256"]!=base or not re.fullmatch("[0-9a-f]{64}",p["bundle_sha256"]):raise ValueError("ROLLBACK_LINEAGE")
-    dest=state/"bundles"/p["bundle_sha256"];b=obj(dest/"bundle.json");r=obj(dest/"receipt.json")
+    if not verify(p) or p["sha256"]!=previous or p["base_sha256"]!=base or not re.fullmatch("[0-9a-f]{64}",p["bundle_sha256"]) or not re.fullmatch("[0-9a-f]{64}",p["receipt_sha256"]):raise ValueError("ROLLBACK_LINEAGE")
+    dest=state/"bundles"/p["bundle_sha256"];b=obj(dest/"bundle.json");r=obj(dest/"receipts"/(p["receipt_sha256"]+".json"))
     if b["sha256"]!=p["bundle_sha256"] or r["sha256"]!=p["receipt_sha256"]:raise ValueError("ROLLBACK_BINDING")
     validate_receipt(r,b,base);atomic(state/"active.json",p);return previous
 def probes(model):
@@ -158,8 +160,18 @@ def main():
     ap=argparse.ArgumentParser();sub=ap.add_subparsers(dest="cmd",required=True)
     q=sub.add_parser("audit");q.add_argument("--source",type=Path,required=True);q.add_argument("--holdout",type=Path,required=True);q.add_argument("--out",type=Path,required=True)
     q=sub.add_parser("publish");q.add_argument("--audit",type=Path,required=True);q.add_argument("--state",type=Path,required=True);q.add_argument("--expected",required=True)
+    q=sub.add_parser("revoke");q.add_argument("--audit",type=Path,required=True);q.add_argument("--state",type=Path,required=True);q.add_argument("--expected",required=True)
     a=ap.parse_args()
     if a.cmd=="audit":audit(a.source,a.holdout,a.out)
+    elif a.cmd=="revoke":
+        r=obj(a.audit/"receipt.json");b=obj(a.audit/"bundle.json");base=sha256_file(PROMOTED)
+        decode(b,base)
+        if not verify(r) or r.get("schema")!="janus.evolution.native_audit.v1" or r.get("policy")!=POLICY or r.get("bundle_sha256")!=b["sha256"] or r.get("base_sha256")!=base or r.get("contract_sha256")!=contract_identity()["contract_sha256"] or r.get("status")!="HOLD_NATIVE_GATE" or gate(r["metrics"]):raise ValueError("REVOCATION_EVIDENCE")
+        if not (a.state/"active.json").exists():print("EVOLUTION_NO_ACTIVE");return
+        old=obj(a.state/"active.json")
+        if not verify(old) or old["sha256"]!=a.expected:raise ValueError("STALE_ACTIVE")
+        if old["bundle_sha256"]!=b["sha256"] or old["base_sha256"]!=base:print("EVOLUTION_UNRELATED_HOLD");return
+        print("EVOLUTION_ROLLBACK="+rollback(a.state,base,a.expected))
     else:
         r=obj(a.audit/"receipt.json");b=obj(a.audit/"bundle.json")
         if r["status"]!="ADMITTED":raise SystemExit("HOLD_NATIVE_GATE")
