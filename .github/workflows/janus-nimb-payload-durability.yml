@@ -1,0 +1,128 @@
+name: JANUS NIMB Payload Durability R1.7
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/nimb_payload_durability.py'
+      - '.github/workflows/janus-nimb-payload-durability.yml'
+      - '.github/workflows/janus-native-model.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/nimb_payload_durability.py'
+      - '.github/workflows/janus-nimb-payload-durability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-nimb-backfill
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Read current committed timeline
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/janus/living-timeline-v1
+          mkdir -p result
+          git rev-parse FETCH_HEAD > result/source-commit
+          git worktree add --detach ledger FETCH_HEAD
+      - name: Test quota refusal, exact pair copy and idempotent replay with real archived tensors
+        run: |
+          python - <<'PY'
+          import tempfile,shutil
+          from pathlib import Path
+          from janus_model.extensions.nimb_payload_durability import stage,usage
+          src=Path('ledger/research/living_timeline/47683672193/1')
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp);d=root/'47683672193'/'1';d.mkdir(parents=True)
+              for n in ('journal.json','receipt.json','chronos.json'):shutil.copyfile(src/n,d/n)
+              assert stage(root,d,src/'first',src/'final',budget=1)['status']=='HOLD_BYTE_BUDGET'
+              assert usage(root)==0 and not (d/'first').exists()
+              assert stage(root,d,src/'first',src/'final')['status']=='STAGED_VERIFIED'
+              assert stage(root,d,src/'first',src/'final')['status']=='ALREADY_PRESENT'
+              print('NIMB_REAL_PAYLOAD_GUARDS=3/3')
+          PY
+      - name: Recover exact historical pairs from surviving native artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ROOT=ledger/research/living_timeline
+          for RUN in 47707193694 47707519366 47708304705 47710111802 47710127264 47710550687 47712395854 47713136000 47713827473 47714332275; do
+            DEST="$ROOT/$RUN/1"
+            if [ ! -f "$DEST/receipt.json" ]; then echo "BACKFILL_MISSING_RECEIPT=$RUN" | tee -a result/status.log; continue; fi
+            if [ -f "$DEST/payload-pair.json" ]; then echo "BACKFILL_ALREADY_PRESENT=$RUN" | tee -a result/status.log; continue; fi
+            if ! gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "janus-native-model-$RUN" --dir "downloads/$RUN"; then echo "BACKFILL_ARTIFACT_UNAVAILABLE=$RUN" | tee -a result/status.log; continue; fi
+            python -m janus_model.extensions.nimb_payload_durability backfill --ledger "$ROOT" --dest "$DEST" --download "downloads/$RUN" | tee -a result/status.log
+            if [ -f "$DEST/payload-pair.json" ]; then
+              PATCH="result/patch/research/living_timeline/$RUN/1"
+              mkdir -p "$PATCH"
+              cp -r "$DEST/first" "$DEST/final" "$DEST/payload-pair.json" "$PATCH/"
+            fi
+            rm -rf "downloads/$RUN"
+          done
+          git -C ledger diff --name-only
+          python - <<'PY'
+          from pathlib import Path
+          from janus_model.extensions.nimb_payload_durability import usage
+          root=Path('ledger/research/living_timeline')
+          print('NIMB_BACKFILL_TOTAL_PAIRS='+str(len(list(root.glob('*/*/payload-pair.json')))))
+          print('NIMB_BACKFILL_PAYLOAD_BYTES='+str(usage(root)))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimb-durable-backfill
+          path: result/
+          if-no-files-found: error
+          retention-days: 7
+  persist:
+    needs: recover
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: nimb-durable-backfill
+          path: result
+      - name: Revalidate and persist append-only pairs
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/janus/living-timeline-v1
+          git worktree add --detach ledger FETCH_HEAD
+          ROOT=ledger/research/living_timeline
+          if [ -d result/patch/research/living_timeline ]; then
+            for SRC in result/patch/research/living_timeline/*/*; do
+              [ -f "$SRC/payload-pair.json" ] || exit 1
+              RUN=$(basename "$(dirname "$SRC")")
+              ATTEMPT=$(basename "$SRC")
+              python -m janus_model.extensions.nimb_payload_durability stage --ledger "$ROOT" --dest "$ROOT/$RUN/$ATTEMPT" --first "$SRC/first" --final "$SRC/final"
+            done
+          fi
+          git -C ledger add -f -- research/living_timeline
+          if git -C ledger diff --cached --quiet; then echo NIMB_BACKFILL=NO_NEW_PAIRS; exit 0; fi
+          git -C ledger config user.name janus-nimb-durability
+          git -C ledger config user.email janus-nimb-durability@users.noreply.github.com
+          git -C ledger commit -m "Recover verified historical NIMB snapshot pairs"
+          git -C ledger push origin HEAD:refs/heads/janus/living-timeline-v1
+          echo "NIMB_BACKFILL_ARCHIVE=$(git -C ledger rev-parse HEAD)"
