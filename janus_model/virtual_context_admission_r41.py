@@ -47,17 +47,33 @@ def chains(edges,by,limit=12):
             out[e["sourceId"]].append(e)
     found=[]
     for a in sorted(out):
+        root_count=0
         for e in out[a]:
             for f in out.get(e["targetId"],[]):
                 if len({a,e["targetId"],f["targetId"]})!=3:continue
-                found.append((e,f))
+                found.append((e,f));root_count+=1
                 if len(found)>=limit:return found
+                if root_count>=2:break
+            if root_count>=2:break
     return found
 
-def verify_edge(edge,source,doc,proof,pointer_get):
+def verify_edge(edge,source,doc,proof,pointer_get,target=None):
     if proof["sha256"]!=edge["sourceSha256"] or proof["gitBlobSha"]!=edge["sourceGitBlobSha"]:
         raise ValueError("EDGE_SOURCE_DRIFT")
-    if pointer_get(doc,edge["jsonPointer"])!=edge["authoredUrl"]:raise ValueError("EDGE_POINTER_DRIFT")
+    from janus_full_json_relations import extract_references,decode_reference
+    value=pointer_get(doc,edge["jsonPointer"])
+    if not isinstance(value,str):raise ValueError("EDGE_POINTER_TYPE")
+    refs,truncated=extract_references(value)
+    if truncated or not any(x["jsonPointer"]=="" and x["authoredUrl"]==edge["authoredUrl"] for x in refs):
+        raise ValueError("EDGE_POINTER_DRIFT")
+    if target is None:raise ValueError("EDGE_TARGET_REQUIRED")
+    parsed=decode_reference(edge["authoredUrl"])
+    if parsed is None:raise ValueError("EDGE_URL_INVALID")
+    repo,rev,path=parsed
+    if (repo,path)!=(target["repository"],target["path"]) or rev not in ("main",target["sourceCommit"]):
+        raise ValueError("EDGE_TARGET_DRIFT")
+    if rev=="main" and edge["referenceMode"]!="BRANCH_MAIN_REBOUND_TO_SNAPSHOT":
+        raise ValueError("EDGE_REFERENCE_MODE_DRIFT")
     return {"source":edge["sourceId"],"target":edge["targetId"],"pointer":edge["jsonPointer"],"sha256":proof["sha256"],"reference_mode":edge["referenceMode"]}
 
 def main(hrain,inaihr,out):
@@ -84,7 +100,7 @@ def main(hrain,inaihr,out):
         row={"route":[a,b,c],"parent_sha256":parent}
         try:
             da,pa=read(a);db,pb=read(b);dc,pc=read(c)
-            links=[verify_edge(e,by[a],da,pa,pointer_get),verify_edge(f,by[b],db,pb,pointer_get)]
+            links=[verify_edge(e,by[a],da,pa,pointer_get,by[b]),verify_edge(f,by[b],db,pb,pointer_get,by[c])]
             assoc=navigate(manifest,records,focus=c,limit=1,related=3)["mindmap"]["related"]
             # Actual source-derived yes/no property; class balance is not guaranteed.
             # Not a proof of multi-hop reasoning: deterministic route is supplied.

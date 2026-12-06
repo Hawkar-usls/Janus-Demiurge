@@ -1,4 +1,9 @@
+import os
+import sys
 import unittest
+from pathlib import Path
+# Workflow supplies pinned upstream parser, not a copied or loosened regex.
+sys.path.insert(0,str(Path(os.environ.get("HRAIN_TOOLS","_read_only/hrain/tools")).resolve()))
 from janus_model.virtual_context_admission_r41 import chains,verify_edge
 class Admission(unittest.TestCase):
     def test_two_hop_no_cycle(self):
@@ -11,7 +16,13 @@ class Admission(unittest.TestCase):
         by={k:{"sizeBytes":10,"path":k+".json"} for k in ["a","b","holdout"]}
         self.assertFalse(chains([{"sourceId":"a","targetId":"b"},{"sourceId":"b","targetId":"holdout"}],by))
     def test_source_pointer_binding(self):
-        e={"sourceId":"a","targetId":"b","sourceSha256":"x","sourceGitBlobSha":"y","jsonPointer":"/ref","authoredUrl":"url","referenceMode":"test"}
+        url="https://github.com/Hawkar-usls/Hrain/blob/main/a.json"
+        e={"sourceId":"a","targetId":"b","sourceSha256":"x","sourceGitBlobSha":"y","jsonPointer":"/ref","authoredUrl":url,"referenceMode":"BRANCH_MAIN_REBOUND_TO_SNAPSHOT"}
         p={"sha256":"x","gitBlobSha":"y"}
-        self.assertEqual(verify_edge(e,{},{"ref":"url"},p,lambda d,k:d[k[1:]])["target"],"b")
-        with self.assertRaises(ValueError):verify_edge(e,{},{"ref":"other"},p,lambda d,k:d[k[1:]])
+        t={"repository":"Hawkar-usls/Hrain","path":"a.json","sourceCommit":"a"*40}
+        read=lambda d,k:d[k[1:]]
+        for text in (url,"See "+url+" for details"):
+            self.assertEqual(verify_edge(e,{},{"ref":text},p,read,t)["target"],"b")
+        for text in ("other",url+".evil"):
+            with self.assertRaises(ValueError):verify_edge(e,{},{"ref":text},p,read,t)
+        with self.assertRaises(ValueError):verify_edge(e,{},{"ref":url},p,read,{**t,"path":"b.json"})
