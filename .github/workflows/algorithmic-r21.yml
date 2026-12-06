@@ -1,0 +1,28 @@
+name: JANUS R2.1 algorithmic autodidact
+on:
+  push:
+    branches: [main]
+    paths: ['tools/algorithmic_r21*.py','janus_model/algorithmic/static_ir.py','.github/workflows/algorithmic-r21.yml']
+  schedule:
+    - cron: '53 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: algorithmic-r21-queue
+  cancel-in-progress: false
+jobs:
+  extract:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m tools.algorithmic_r21_queue test
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.algorithmic_r21_queue
