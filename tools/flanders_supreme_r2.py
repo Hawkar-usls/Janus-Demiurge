@@ -100,8 +100,10 @@ def main(prior,flanders,out):
     selected=max(eligible,key=lambda x:(x["correct"],-int(x["mode"].startswith("extended")),-x["weight"]))
     # The only legitimate prior for new exam is an explicitly labeled
     # dev-derived estimate; TACHYON abstains without a same-contract time series.
-    p=Predictor("symbiosis");forecast=p.observe(round(selected["correct"]*63/64))
-    forecast_record={"selected":selected,"tachyon":forecast,"dev_rate_estimate":selected["correct"]/64,"persistence_same_exam":None,"reason":"one distinct dev observation; no same-contract longitudinal history"}
+    # The pinned native TACHYON predicts the next workload index (0..63), not
+    # task success. A dev accuracy fraction is a different target, so fail closed.
+    forecast_record={"selected":selected,"tachyon":None,"tachyon_status":"HOLD_INCOMPATIBLE_TARGET","dev_rate_estimate":selected["correct"]/64,"persistence_same_exam":None,"reason":"native TACHYON target is next workload index; no compatible same-contract longitudinal success history"}
+    assert forecast_record["tachyon"] is None and forecast_record["tachyon_status"]=="HOLD_INCOMPATIBLE_TARGET"
     (out/"forecast_before_assessment.json").write_text(json.dumps(forecast_record,indent=2));j.record(b,"forecast","DEFERRED",forecast_record)
     er,ecpu=evaluate(exam);results={}
     # Predeclared report all four factor arms, plus standalone baselines.
