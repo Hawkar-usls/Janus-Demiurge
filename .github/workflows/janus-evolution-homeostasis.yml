@@ -4,6 +4,8 @@ on:
     paths:
       - 'janus_model/extensions/evolution_homeostasis.py'
       - 'tests/test_evolution_homeostasis.py'
+      - 'janus_model/extensions/evolution_assimilation.py'
+      - 'tests/test_evolution_assimilation.py'
       - '.github/workflows/janus-evolution-homeostasis.yml'
   schedule:
     - cron: '4,19,34,49 * * * *'
@@ -15,15 +17,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   observe:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-homeostasis-r13')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-assimilation-r14')
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - run: python -m unittest -v tests.test_evolution_homeostasis
+      - run: python -m unittest -v tests.test_evolution_homeostasis tests.test_evolution_assimilation
       - uses: actions/checkout@v4
         with:
           repository: Hawkar-usls/janus-meta-registry
@@ -31,9 +33,18 @@ jobs:
           path: registry
           sparse-checkout: data
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus
+          ref: 26737fe7ad427c0b92eb92ab742d5e169a6b930b
+          path: organism
+          sparse-checkout: organism/JANUS_ORGANISM_v1.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Observe actual registry and prior state
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p result
@@ -43,6 +54,7 @@ jobs:
             git rev-parse FETCH_HEAD > result/previous_commit
             git show FETCH_HEAD:janus_model/evolution_homeostasis/state.json > result/state.json
             sha256sum result/state.json | cut -d' ' -f1 > result/previous_state_sha
+            if git show FETCH_HEAD:janus_model/evolution_homeostasis/assimilation.json > previous-assimilation.json 2>/dev/null; then cp previous-assimilation.json result/assimilation.json; else rm -f previous-assimilation.json; fi
           else
             echo NONE > result/previous_commit
           fi
@@ -62,12 +74,16 @@ jobs:
               python -m janus_model.extensions.evolution_homeostasis --registry registry --state result/state.json --active active.json --force-observe
             done
           fi
+          CURRENT=$(sha256sum result/state.json | cut -d' ' -f1)
+          if [ ! -f result/previous_state_sha ] || [ "$CURRENT" != "$(cat result/previous_state_sha)" ] || [ ! -f result/assimilation.json ]; then
+            python -m janus_model.extensions.evolution_assimilation --registry registry --manifest organism/organism/JANUS_ORGANISM_v1.json --out result/assimilation.json --previous previous-assimilation.json
+          fi
           python - <<'PY'
           import hashlib,json,os
           from pathlib import Path
           from janus_model.extensions.evolution_homeostasis import verify,seal,canonical
           p=Path('result/state.json');s=json.loads(p.read_text());assert verify(s)
-          q=seal({'run':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'event':os.environ['GITHUB_EVENT_NAME'],'state_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'previous_commit':Path('result/previous_commit').read_text().strip(),'last_decision':s['history'][-1],'history_count':len(s['history']),'activation_authority':False})
+          q=seal({'run':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'event':os.environ['GITHUB_EVENT_NAME'],'state_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'assimilation_sha256':hashlib.sha256(Path('result/assimilation.json').read_bytes()).hexdigest(),'previous_commit':Path('result/previous_commit').read_text().strip(),'last_decision':s['history'][-1],'history_count':len(s['history']),'activation_authority':False})
           Path('result/receipt.json').write_bytes(canonical(q)+b'\n')
           print('EVOLUTION_HOMEOSTASIS_RECEIPT='+canonical(q).decode())
           PY
@@ -101,6 +117,8 @@ jobs:
           from pathlib import Path
           from janus_model.extensions.evolution_homeostasis import verify
           p=Path('result/state.json');s=json.loads(p.read_text());r=json.loads(Path('result/receipt.json').read_text())
+          a=Path('result/assimilation.json');x=json.loads(a.read_text())
+          assert verify(x) and x['schema']=='janus.evolution.assimilation.v1' and r['assimilation_sha256']==hashlib.sha256(a.read_bytes()).hexdigest() and x['summary']['activation_authority'] is False
           assert verify(s) and verify(r) and r['run']==os.environ['GITHUB_RUN_ID'] and r['head']==os.environ['GITHUB_SHA'] and r['state_sha256']==hashlib.sha256(p.read_bytes()).hexdigest() and r['activation_authority'] is False
           PY
           BRANCH=janus/evolution-homeostasis-state-v1
@@ -119,6 +137,7 @@ jobs:
             test "$(sha256sum "$DEST/state.json" | cut -d' ' -f1)" = "$(cat result/previous_state_sha)"
           fi
           cp result/state.json "$DEST/state.json"
+          cp result/assimilation.json "$DEST/assimilation.json"
           test ! -e "$DEST/receipts/$GITHUB_RUN_ID.json"
           cp result/receipt.json "$DEST/receipts/$GITHUB_RUN_ID.json"
           git -C state-tree config user.name janus-evolution-observer
