@@ -1,0 +1,40 @@
+name: KEY CINEMA bounded resource admission
+on:
+  push:
+    branches: [main]
+    paths: ['tools/key_cinema_r1.py','protocol/KEY_CINEMA_RESOURCE_ADMISSION.json','.github/workflows/key-cinema-r1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: key-cinema-r1
+  cancel-in-progress: false
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m tools.key_cinema_r1 test
+  broker:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Central quota gate and durable receipt
+        env:
+          JANUS_GOLEM_TAVILY_TOKEN: ${{ secrets.JANUS_GOLEM_TAVILY_TOKEN }}
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.key_cinema_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-key-receipt
+          path: cinema-key-receipt.json
+          retention-days: 30
