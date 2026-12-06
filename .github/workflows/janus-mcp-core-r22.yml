@@ -99,6 +99,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.interrupt.outputs.checkpoint_id }}
           path: incoming
+          merge-multiple: true
       - name: Resume existing task and compare against uninterrupted model
         env:
           CHECKPOINT_ARTIFACT_DIGEST: ${{ needs.interrupt.outputs.checkpoint_digest }}
