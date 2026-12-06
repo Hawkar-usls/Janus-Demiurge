@@ -136,6 +136,7 @@ def main():
     run.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     run.add_argument("--prompt", required=True)
     run.add_argument("--organ-context")
+    run.add_argument("--portable-state-dir", help="Reconstruct model through verified data-only native genome before inference")
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
     run.add_argument("--max-new-tokens", type=int, default=160)
     run.add_argument("--temperature", type=float, default=0.75)
@@ -164,6 +165,9 @@ def main():
             )
         )
         return
+    if a.portable_state_dir:
+        from janus_model.extensions.native_portable import roundtrip,seal,canonical
+        model, portable_receipt = roundtrip(model, sha256_file(path), Path(a.portable_state_dir))
     if a.calibration:
         from janus_model.extensions.helios_calibration import attach_calibration
         receipt = json.loads(Path(a.calibration).read_text(encoding="utf-8"))
@@ -180,7 +184,13 @@ def main():
         temperature=a.temperature,
         top_k=40,
     )[0].tolist()
-    print(ByteTokenizer.decode(out))
+    answer=ByteTokenizer.decode(out)
+    if a.portable_state_dir:
+        import hashlib
+        from janus_model.extensions.native_portable import save
+        evidence=seal({**{k:v for k,v in portable_receipt.items() if k!="sha256"},"restored_model_used_for_inference":True,"generation_sha256":hashlib.sha256(answer.encode()).hexdigest()})
+        save(Path(a.portable_state_dir)/"inference-receipt.json",canonical(evidence)+b"\n")
+    print(answer)
 
 
 if __name__ == "__main__":

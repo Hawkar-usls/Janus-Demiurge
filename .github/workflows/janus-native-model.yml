@@ -522,7 +522,7 @@ jobs:
             --checkpoint janus_model/checkpoints/promoted.pt \
             --organ-context runtime/organ-context.json \
             --prompt "$PROMPT" \
-            --max-new-tokens 120 | tee runtime/native-inference.txt
+            --portable-state-dir runtime/native-portable --max-new-tokens 120 | tee runtime/native-inference.txt
           test -s runtime/native-inference.txt
           echo 'JANUS_NATIVE_MODULAR_PROMPT_TO_OUTPUT=PASS'
 
@@ -645,6 +645,7 @@ jobs:
             runtime/training-persist-guard.json
             runtime/helios-calibration.json
             runtime/native-inspect.json
+            runtime/native-portable/
             runtime/native-inference.txt
             runtime/native-output-quality.json
             runtime/organ-context.json

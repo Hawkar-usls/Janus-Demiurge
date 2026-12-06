@@ -1,0 +1,52 @@
+name: JANUS Native Heritage Portability R1.5
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/native_portable.py'
+      - 'janus_model/cli.py'
+      - 'tests/test_native_portable.py'
+      - '.github/workflows/validate-native-heritage-portability.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/native_portable.py'
+      - 'janus_model/cli.py'
+      - '.github/workflows/validate-native-heritage-portability.yml'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_native_portable tests.test_janus_checkpoint_admission tests.test_janus_native_model
+      - name: Actual native CLI direct versus restored checkpoint
+        run: |
+          set -euo pipefail
+          mkdir -p result
+          python -m janus_model.cli run --prompt 'JANUS, report from your own checkpoint.' --max-new-tokens 32 > result/direct.txt
+          python -m janus_model.cli run --prompt 'JANUS, report from your own checkpoint.' --max-new-tokens 32 --portable-state-dir result/portable > result/restored.txt
+          cmp result/direct.txt result/restored.txt
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path('result/portable/inference-receipt.json').read_text())
+          assert p['restored_model_used_for_inference'] and p['exact_tensors']==p['tensor_count'] and p['exact_logit_probes']==4
+          print('HERITAGE_NATIVE_APPLICATION='+json.dumps(p,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-heritage-portability
+          path: result/
+          if-no-files-found: error
+          retention-days: 30
