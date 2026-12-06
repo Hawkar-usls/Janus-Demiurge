@@ -1,0 +1,129 @@
+name: JANUS Evolution Homeostasis R1.3
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/evolution_homeostasis.py'
+      - 'tests/test_evolution_homeostasis.py'
+      - '.github/workflows/janus-evolution-homeostasis.yml'
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-evolution-homeostasis
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-homeostasis-r13')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: python -m unittest -v tests.test_evolution_homeostasis
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: main
+          path: registry
+          sparse-checkout: data
+          persist-credentials: false
+      - name: Observe actual registry and prior state
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p result
+          BRANCH=janus/evolution-homeostasis-state-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch --depth=1 origin refs/heads/$BRANCH
+            git rev-parse FETCH_HEAD > result/previous_commit
+            git show FETCH_HEAD:janus_model/evolution_homeostasis/state.json > result/state.json
+            sha256sum result/state.json | cut -d' ' -f1 > result/previous_state_sha
+          else
+            echo NONE > result/previous_commit
+          fi
+          if git ls-remote --exit-code origin refs/heads/janus/native-selective-evolution-v1 >/dev/null 2>&1; then
+            git fetch --depth=1 origin refs/heads/janus/native-selective-evolution-v1
+            if ! git show FETCH_HEAD:janus_model/selective_state/active.json > active.json 2>/dev/null; then rm -f active.json; fi
+          fi
+          FORCE=()
+          if [ "$EVENT" != schedule ]; then FORCE=(--force-observe); fi
+          python -m janus_model.extensions.evolution_homeostasis --registry registry --state result/state.json --active active.json "${FORCE[@]}"
+          if [ "$EVENT" = pull_request ]; then
+            # Three actual snapshots, forced only for a read-only shadow exam.
+            # No simulated elapsed time or claimed scheduled activation.
+            for i in 2 3; do
+              git -C registry fetch --depth=1 origin main
+              git -C registry checkout --detach FETCH_HEAD
+              python -m janus_model.extensions.evolution_homeostasis --registry registry --state result/state.json --active active.json --force-observe
+            done
+          fi
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from janus_model.extensions.evolution_homeostasis import verify,seal,canonical
+          p=Path('result/state.json');s=json.loads(p.read_text());assert verify(s)
+          q=seal({'run':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'event':os.environ['GITHUB_EVENT_NAME'],'state_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'previous_commit':Path('result/previous_commit').read_text().strip(),'last_decision':s['history'][-1],'history_count':len(s['history']),'activation_authority':False})
+          Path('result/receipt.json').write_bytes(canonical(q)+b'\n')
+          print('EVOLUTION_HOMEOSTASIS_RECEIPT='+canonical(q).decode())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evolution-homeostasis-evidence
+          path: result/
+          if-no-files-found: error
+          retention-days: 7
+  persist:
+    needs: observe
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: evolution-homeostasis-evidence
+          path: result
+      - name: Verify and persist observer state only
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from janus_model.extensions.evolution_homeostasis import verify
+          p=Path('result/state.json');s=json.loads(p.read_text());r=json.loads(Path('result/receipt.json').read_text())
+          assert verify(s) and verify(r) and r['run']==os.environ['GITHUB_RUN_ID'] and r['head']==os.environ['GITHUB_SHA'] and r['state_sha256']==hashlib.sha256(p.read_bytes()).hexdigest() and r['activation_authority'] is False
+          PY
+          BRANCH=janus/evolution-homeostasis-state-v1
+          EXPECTED=$(cat result/previous_commit)
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch origin refs/heads/$BRANCH
+            test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED"
+            git worktree add --detach state-tree FETCH_HEAD
+          else
+            test "$EXPECTED" = NONE
+            git worktree add --detach state-tree HEAD
+          fi
+          DEST=state-tree/janus_model/evolution_homeostasis
+          mkdir -p "$DEST/receipts"
+          if [ -f result/previous_state_sha ]; then
+            test "$(sha256sum "$DEST/state.json" | cut -d' ' -f1)" = "$(cat result/previous_state_sha)"
+          fi
+          cp result/state.json "$DEST/state.json"
+          test ! -e "$DEST/receipts/$GITHUB_RUN_ID.json"
+          cp result/receipt.json "$DEST/receipts/$GITHUB_RUN_ID.json"
+          git -C state-tree config user.name janus-evolution-observer
+          git -C state-tree config user.email janus-evolution-observer@users.noreply.github.com
+          git -C state-tree add -f -- janus_model/evolution_homeostasis
+          git -C state-tree commit -m "Persist observed evolution state $GITHUB_RUN_ID"
+          git -C state-tree push origin HEAD:refs/heads/$BRANCH
+          echo "EVOLUTION_HOMEOSTASIS_ARCHIVE=$(git -C state-tree rev-parse HEAD)"
