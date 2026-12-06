@@ -37,7 +37,7 @@ class Ledger:
     def __init__(self,events=()):
         self.events=[];self.by_id={};self.keys={};self.states={};self.forecasts={};self.resolved={}
         for r in events:
-            if not verified(r):raise ValueError("EVENT_HASH")
+            if not verified(r) or r.get("index")!=len(self.events):raise ValueError("EVENT_HASH_OR_REPLAY")
             got=self.append(r["op"],r["key"],r["data"])
             if got!=r:raise ValueError("JOURNAL_BINDING")
     @property
@@ -56,7 +56,7 @@ class Ledger:
         if event_key in self.keys:
             old=self.keys[event_key]
             if old["op"]!=op or old["data"]!=data:raise ValueError("REPLAY_CONFLICT")
-            return old
+            return json.loads(canonical(old))
         if len(self.events)>=MAX_EVENTS:raise ValueError("SEGMENT_REQUIRED")
         # Event identity excludes physical observation metadata and execution provider.
         logical=canonical({"op":op,"key":event_key,"data":data})
@@ -108,7 +108,7 @@ class Ledger:
         if op in ("GENESIS","ADVANCE","FORK","MERGE"):self.states[identifier]=record["value"]
         elif op=="FORECAST":self.forecasts[identifier]=record["value"]
         else:self.resolved[data["forecast"]]=identifier
-        return record
+        return json.loads(canonical(record))
     def experience(self,state):
         return sorted(self.ancestors([state]))
     def document(self):

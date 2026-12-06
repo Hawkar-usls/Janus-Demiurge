@@ -70,6 +70,11 @@ class Temporal(unittest.TestCase):
         p=Path(d)/"ledger.json";r=t.append_file(p,None,"GENESIS","root",state())
         x=json.loads(p.read_bytes());x["events"][0]["value"]["epoch"]="42";p.write_bytes(t.canonical(x))
         with self.assertRaises(ValueError):t.load(p,r["sha256"])
+ def test_duplicate_serialized_event(self):
+    with self.assertRaisesRegex(ValueError,"REPLAY"):t.Ledger([self.l.events[0],self.l.events[0]])
+ def test_return_detached(self):
+    r=self.l.append("GENESIS","root",state());r["value"]["epoch"]="9"
+    self.assertEqual(self.l.states[self.a]["epoch"],"0")
  def test_missing_parent(self):
     with self.assertRaisesRegex(ValueError,"PARENT_UNKNOWN"):self.l.append("ADVANCE","missing",state([D]))
  def test_receipt_binding(self):
