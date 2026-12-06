@@ -184,7 +184,8 @@ class LanguageRoute(nn.Module):
         if not self.enabled: return self.base(x,targets)
         hidden,logits=self.features(x)
         z=logits+self.adapter(hidden)
-        return z,None
+        loss=None if targets is None else F.cross_entropy(z.reshape(-1,z.size(-1)),targets.reshape(-1))
+        return z,loss
 
 def make_fresh(prior_prompts):
     rng=random.Random(202612060601)
