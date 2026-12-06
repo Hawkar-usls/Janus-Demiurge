@@ -32,7 +32,7 @@ def identity(args,parent,seed,config):
     files=[root/"train_registry.py",root/"model.py",root/"eval_contract.py",root/"checkpoint_admission.py",root/"extensions/native_portable.py",Path(__file__)]
     return {"parent":parent,"train":filehash(args.train),"holdout":filehash(args.holdout),"corpus":filehash(args.corpus_manifest),"anchor":filehash(args.anchor),"steps":args.steps,"batch_size":args.batch_size,"lr":args.lr,"seed":seed,"config":config,"runtime":fingerprint(),"implementation":{f.name:filehash(f) for f in files}}
 def batch_digest(x,y):
-    return hashlib.sha256(x.contiguous().numpy().tobytes()+y.contiguous().numpy().tobytes()).hexdigest()
+    return hashlib.sha256(bytes(x.contiguous().reshape(-1).view(torch.uint8).tolist())+bytes(y.contiguous().reshape(-1).view(torch.uint8).tolist())).hexdigest()
 def atomic(path,data):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     fd,name=tempfile.mkstemp(dir=path.parent,prefix=".continuity-")

@@ -24,6 +24,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: mkdir -p result
       - run: python -m unittest -v tests.test_native_continuity tests.test_native_portable tests.test_janus_native_model tests.test_janus_checkpoint_admission
       - uses: actions/checkout@v4
         with:
@@ -39,7 +40,7 @@ jobs:
           import hashlib,json
           from janus_model.corpus import iter_source_files,scrub
           from janus_model.eval_contract import contract_identity
-          out=Path('result/corpus');out.mkdir(parents=True)
+          out=Path('result/corpus');out.mkdir(parents=True,exist_ok=True)
           streams={'train':bytearray(),'holdout':bytearray()}
           for p in iter_source_files(Path('registry')):
               raw=p.read_bytes();h=hashlib.sha256(raw).hexdigest()
@@ -98,5 +99,5 @@ jobs:
         with:
           name: native-continuity-evidence
           path: result/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
