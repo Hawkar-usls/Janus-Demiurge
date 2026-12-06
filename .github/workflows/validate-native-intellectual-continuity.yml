@@ -31,18 +31,25 @@ jobs:
           repository: Hawkar-usls/janus-meta-registry
           ref: 2eedfefa4d3fd089d414321079041c123496829d
           path: registry
-          sparse-checkout: data
+          sparse-checkout: |
+            data
+            EYE/training
           persist-credentials: false
       - name: Prepare bounded actual registry corpus for continuity exam
         run: |
           python - <<'PY'
           from pathlib import Path
-          import hashlib,json
+          import hashlib,json,subprocess
           from janus_model.corpus import iter_source_files,scrub
           from janus_model.eval_contract import contract_identity
           out=Path('result/corpus');out.mkdir(parents=True,exist_ok=True)
           streams={'train':bytearray(),'holdout':bytearray()}
-          for p in iter_source_files(Path('registry')):
+          root=Path('registry')
+          assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()=='2eedfefa4d3fd089d414321079041c123496829d'
+          eye=root/'EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json'
+          assert eye.is_file()
+          for p in iter_source_files(root):
+              if p.relative_to(root).parts[0]!='data':continue
               raw=p.read_bytes();h=hashlib.sha256(raw).hexdigest()
               k='holdout' if int(h[:8],16)%10==0 else 'train'
               cap=30000 if k=='holdout' else 100000
@@ -52,7 +59,7 @@ jobs:
           for k,b in streams.items():
               assert len(b)>=10000
               (out/(k+'.txt')).write_text(b.decode('utf-8',errors='ignore'))
-          d=hashlib.sha256(bytes(streams['train'])+bytes(streams['holdout'])).hexdigest()
+          d=hashlib.sha256((out/'train.txt').read_bytes()+(out/'holdout.txt').read_bytes()).hexdigest()
           (out/'manifest.json').write_text(json.dumps({'source_repository':'Hawkar-usls/janus-meta-registry','source_commit':'2eedfefa4d3fd089d414321079041c123496829d','source_digest':d,'registry_source_digest':d,'evaluation_contract_sha256':contract_identity()['contract_sha256'],'anchor_is_training_source':False,'scope':'BOUNDED_CONTINUITY_EXAM_SUBSET'}))
           PY
       - name: Compare uninterrupted and resumed actual native training
