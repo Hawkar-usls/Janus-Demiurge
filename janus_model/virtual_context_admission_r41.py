@@ -100,6 +100,10 @@ def main(hrain,inaihr,out):
             completed+=1
         except Exception as exc:
             row.update({"status":"HOLD","reason":type(exc).__name__});holds+=1
+            # Only diagnostic exception class and a safe machine code; never raw source content.
+            reason=str(exc)
+            safe=reason if re.fullmatch(r"[A-Z][A-Z0-9_]{2,96}",reason) else "DETAIL_REDACTED"
+            print(json.dumps({"route_hold":row["route"],"exception":type(exc).__name__,"reason_code":safe},sort_keys=True))
         row["sha256"]=seal(row);parent=row["sha256"];journal.append(row)
     if sha256_file(PROMOTED)!=checkpoint:raise ValueError("CHECKPOINT_DRIFT")
     result={"schema":"janus.virtual_context_admission.r4.1","status":"SOURCE_NAVIGATION_CANARY" if completed else "HOLD",
