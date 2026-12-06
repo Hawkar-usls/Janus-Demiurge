@@ -64,13 +64,13 @@ def pair(old,new,rng):
     return torch.tensor([ByteTokenizer.encode(a),ByteTokenizer.encode(b)]),torch.tensor([48,49])
 
 @torch.no_grad()
-def retrieval(model,old,new,seed,count=64):
+def retrieval(model,old,new,seed,count=64,window=None):
     model.eval()
     rng=random.Random(seed)
     wins=greedy=0
     for _ in range(count):
         x,y=pair(old,new,rng)
-        logits,_=model(x[:,-model.config.context_length:])
+        logits,_=model(x[:,-(window or model.config.context_length):])
         last=logits[:,-1]
         pred=last[:,[48,49]].argmax(-1)+48
         wins+=int(bool((pred==y).all()))
@@ -114,6 +114,7 @@ def main():
     ap.add_argument("--holdout",type=Path,required=True)
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--steps",type=int,default=240)
+    ap.add_argument("--pressure-observations",type=Path)
     args=ap.parse_args()
     if not 1<=args.steps<=480 or args.out.exists() or sha256_file(args.train)==sha256_file(args.holdout):
         raise ValueError("INVALID_EXPERIMENT")
@@ -128,10 +129,16 @@ def main():
     pressure=sum(n>old for n in sizes)/max(1,len(sizes))
     # Prior R1 HOLD is bound to the exact incumbent tested in run 47707975242.
     prior_hold=parent=="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662"
+    line_pressure=pressure
+    observed=None
+    if args.pressure_observations:
+        from janus_model.context_metabolism_r12 import pressure as measured_pressure
+        observed=measured_pressure(json.loads(args.pressure_observations.read_text()),parent,old)
+        pressure=observed["pressure"]
     policy=plan(old,pressure,prior_hold,base.config.n_heads,base.config.n_layers)
     args.out.mkdir(parents=True)
     receipt={"schema":"janus.context_homeostasis.r1.1","parent_sha256":parent,"old_context":old,
-             "policy":policy,"corpus_line_pressure_proxy":pressure,"prior_hold_applied":prior_hold,
+             "policy":policy,"corpus_line_pressure_proxy":line_pressure,"observed_pressure":observed,"prior_hold_applied":prior_hold,
              "promoted":False,"external_model_calls":0,"paid_provider_calls":0,
              "train_sha256":sha256_file(args.train),"holdout_sha256":sha256_file(args.holdout)}
     if policy["status"]!="PROBE":
@@ -173,13 +180,13 @@ def main():
         after=score(base,candidate,heldout)
         exam=retrieval(candidate,old,new,seed=802019)
         control=retrieval(base,old,new,seed=802019)
-        short_control=retrieval(candidate,old,new,seed=802019) if new==old else None
+        short_control=retrieval(candidate,old,new,seed=802019,window=old)
         comp=competencies(candidate,old)
         finite=all(bool(torch.isfinite(t).all()) for t in candidate.state_dict().values())
-        passed=gate(after,exam,incumbent_comp,comp,finite) and control["paired_full_vocab_correct"]==0
+        passed=gate(after,exam,incumbent_comp,comp,finite) and control["paired_full_vocab_correct"]==0 and short_control["paired_full_vocab_correct"]==0
         receipt.update({"status":"ELIGIBLE_FOR_SEPARATE_ADMISSION_REVIEW" if passed else "HOLD",
                         "candidate_context":new,"before":before,"after":after,
-                        "retrieval":exam,"incumbent_truncated_control":control,
+                        "retrieval":exam,"incumbent_truncated_control":control,"candidate_truncated_control":short_control,
                         "competency_base":incumbent_comp,"competency_candidate":comp,
                         "finite":finite,"steps":args.steps,"elapsed_seconds":time.monotonic()-start,
                         "old_position_weights_exact":bool(torch.equal(base.pos.weight,candidate.pos.weight[:old])),
