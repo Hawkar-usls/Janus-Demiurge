@@ -1,0 +1,111 @@
+name: ORGANISM HOMEOSTASIS R1 P0.1f language bottleneck
+on:
+  pull_request:
+    paths:
+      - 'research/organism_homeostasis/p01f_language_bottleneck.py'
+      - '.github/workflows/organism-homeostasis-p01f.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bottleneck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a3297475e11ab18ba076e592acf69a72b6c8187
+          path: pinned-archive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d08437bc21cfba40017f731c7495774755be3a79
+          path: pinned-registry
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Compare detached linear and MLP language routes
+        run: |
+          PYTHONPATH="$PWD/pinned-native" python research/organism_homeostasis/p01f_language_bottleneck.py --source pinned-native --registry pinned-registry --start pinned-archive/research/organism_homeostasis/weight_archive/exam03/projection_r2_half_lr.pt --prior-train pinned-archive/research/organism_homeostasis/weight_archive/exam05/47639298708/train_pairs.json --prior-exam pinned-archive/research/organism_homeostasis/weight_archive/exam05/47639298708/exam_pairs.json --out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-homeostasis-p01f-${{ github.run_id }}
+          path: |
+            results/*.json
+            results/*.pt
+          if-no-files-found: error
+          retention-days: 90
+  archive:
+    needs: bottleneck
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/organism-homeostasis-r1-p01f-language-bottleneck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: organism-homeostasis-weight-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/organism-homeostasis-weight-archive
+          fetch-depth: 0
+          path: archive
+      - uses: actions/download-artifact@v4
+        with:
+          name: organism-homeostasis-p01f-${{ github.run_id }}
+          path: incoming
+      - name: Append four adapter checkpoints and evidence to research archive
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,shutil,os
+          from pathlib import Path
+          src=Path('incoming');receipt=json.loads((src/'receipt.json').read_text())
+          assert receipt['production_authority'] is False and receipt['base_sha256']=='06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662'
+          expected={a['arm']+'_'+p['phase']+'.pt':p['adapter_sha256'] for a in receipt['arms'] for p in a['phases']}
+          assert set(expected)=={'linear_overfit.pt','linear_broader.pt','mlp_overfit.pt','mlp_broader.pt'}
+          dst=Path('archive/research/organism_homeostasis/weight_archive/exam06')/os.environ['GITHUB_RUN_ID']
+          dst.mkdir(parents=True,exist_ok=True);manifest=[]
+          for p in sorted(src.iterdir()):
+              assert p.is_file() and not p.is_symlink() and p.suffix in ('.json','.pt')
+              data=p.read_bytes();sha=hashlib.sha256(data).hexdigest()
+              if p.suffix=='.pt': assert expected[p.name]==sha
+              target=dst/p.name
+              if target.exists(): assert target.read_bytes()==data
+              else: shutil.copyfile(p,target)
+              manifest.append({'name':p.name,'sha256':sha,'bytes':len(data)})
+          assert set(expected)<=set(r['name'] for r in manifest)
+          text=json.dumps({'research_only':True,'production_authority':False,'entries':manifest},sort_keys=True,indent=2)+'\n'
+          m=dst/'manifest.json'
+          if m.exists(): assert m.read_text()==text
+          else: m.write_text(text)
+          PY
+          cd archive
+          test "$(git branch --show-current)" = "research/organism-homeostasis-weight-archive"
+          git config user.name janus-research-archive
+          git config user.email janus-research-archive@users.noreply.github.com
+          git add -f -- research/organism_homeostasis/weight_archive/exam06
+          if ! git diff --cached --quiet; then
+            test -z "$(git diff --cached --name-only | grep -v '^research/organism_homeostasis/weight_archive/exam06/' || true)"
+            git commit -m "Archive P0.1f isolated language adapters and evidence"
+            git push origin HEAD:refs/heads/research/organism-homeostasis-weight-archive
+          fi
+          test "$(git ls-remote origin refs/heads/research/organism-homeostasis-weight-archive | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "P01F_ARCHIVE_COMMIT=$(git rev-parse HEAD)"
