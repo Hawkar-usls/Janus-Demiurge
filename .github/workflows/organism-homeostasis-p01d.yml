@@ -1,0 +1,128 @@
+name: ORGANISM HOMEOSTASIS R1 P0.1d post-freeze SNAP and weight archive
+on:
+  pull_request:
+    paths:
+      - 'research/organism_homeostasis/p01d_snap.py'
+      - '.github/workflows/organism-homeostasis-p01d.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  snap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47634629495
+          name: organism-homeostasis-p01c-47634629495
+          path: candidate
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify exact frozen binary and evaluate raw native answers
+        run: |
+          PYTHONPATH="$PWD/pinned-native" python research/organism_homeostasis/p01d_snap.py --parent pinned-native/janus_model/checkpoints/promoted.pt --candidate candidate/projection_r2_half_lr.pt --out snap-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-homeostasis-p01d-${{ github.run_id }}
+          path: snap-results/
+          if-no-files-found: error
+          retention-days: 90
+  archive:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/organism-homeostasis-r1-p01d-independent-snap'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: organism-homeostasis-weight-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/organism-homeostasis-weight-archive
+          path: archive
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47632360045
+          name: organism-homeostasis-p01-47632360045
+          path: incoming/exam01
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47633276607
+          name: organism-homeostasis-p01b-47633276607
+          path: incoming/exam02
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47634629495
+          name: organism-homeostasis-p01c-47634629495
+          path: incoming/exam03
+      - name: Verify exact eight candidate binaries and append only to dedicated research archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          spec=json.loads('[[47632360045,"organism-homeostasis-p01-47632360045","exam01",{"ordinary.pt":"19dcaa08978f4fdc68785fbbc624d309853d9826cdd1a5020ec0b432933bd5ed","protected_kl.pt":"12ba0516092cc06f1220ecbba159460d2b394d93e940ae592c8f71e64209d465"}],[47633276607,"organism-homeostasis-p01b-47633276607","exam02",{"low_lr_all.pt":"0cc7473025fab956d7148e0b5d24dda2316565d0e3464ee283d03a812a01243c","low_lr_selective.pt":"471e29831d270f27acb7786b52a6d393fe0f8082310408c2e8797b3fc695fb8c","selective_projection.pt":"e64fe1ddae73c66114b4d9441fb73e39a7148910fc04235f7fef2d4377a906f7"}],[47634629495,"organism-homeostasis-p01c-47634629495","exam03",{"projection_r2_half_lr.pt":"4c5d6d240e13a2e66f344208028f4ad8e8148b0f75e2197390eb37a176430672","projection_r2_quarter_lr.pt":"d915508f95dd218c996efce74f3ef5963d791d5fb70addfa5506a541a20c7c0b","projection_r2_strong_retention.pt":"92b19a60a98dcbe557a847ef65af952a56ea14a21f5d12ad6f158cb96e954086"}]]')
+          root=Path('archive/research/organism_homeostasis/weight_archive')
+          root.mkdir(parents=True,exist_ok=True)
+          manifest=[]
+          for run,name,exam,expected in spec:
+              source=Path('incoming')/exam
+              receipt=json.loads((source/'receipt.json').read_text())
+              assert {a['arm']+'.pt':a['weight_sha256'] for a in receipt['arms']}==expected
+              assert {p.name for p in source.glob('*.pt')}==set(expected)
+              target=root/exam
+              target.mkdir(exist_ok=True)
+              for filename in ['receipt.json',*expected]:
+                  src=source/filename
+                  assert src.is_file() and not src.is_symlink()
+                  data=src.read_bytes()
+                  sha=hashlib.sha256(data).hexdigest()
+                  if filename in expected: assert sha==expected[filename],filename
+                  dst=target/filename
+                  if dst.exists(): assert dst.read_bytes()==data,'ARCHIVE_IMMUTABILITY'
+                  else: shutil.copyfile(src,dst)
+                  manifest.append({'run_id':run,'path':str(dst.relative_to(Path('archive'))),'sha256':sha,'bytes':len(data)})
+          content=json.dumps({'schema':'janus.organism_homeostasis.weight_archive.v1','research_only':True,'production_authority':False,'entries':manifest},sort_keys=True,indent=2)+'\n'
+          dest=root/'manifest.json'
+          if dest.exists(): assert dest.read_text()==content,'MANIFEST_IMMUTABILITY'
+          else: dest.write_text(content)
+          print('ARCHIVE_HASH_VERIFIED_BINARIES=8')
+          PY
+          cd archive
+          test "$(git branch --show-current)" = "research/organism-homeostasis-weight-archive"
+          git config user.name 'janus-research-archive'
+          git config user.email 'janus-research-archive@users.noreply.github.com'
+          git add -f -- research/organism_homeostasis/weight_archive
+          if ! git diff --cached --quiet; then
+            test -z "$(git diff --cached --name-only | grep -v '^research/organism_homeostasis/weight_archive/' || true)"
+            git commit -m "Archive exact P0.1 research candidates and receipts"
+            git push origin HEAD:refs/heads/research/organism-homeostasis-weight-archive
+          fi
+          HEAD_SHA="$(git rev-parse HEAD)"
+          test "$(git ls-remote origin refs/heads/research/organism-homeostasis-weight-archive | cut -f1)" = "$HEAD_SHA"
+          echo "DURABLE_ARCHIVE_COMMIT=$HEAD_SHA"
+          echo "DURABLE_ARCHIVE_VERIFIED=PASS"
