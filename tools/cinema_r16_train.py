@@ -12,7 +12,7 @@ from tools.cinema_r15_train import anchor,retention
 from tools.key_cat_log_daily import sha,write_once
 OUT=Path("runtime/cinema-r16")
 LABELS=["trust","duty","team","identity","loss"]
-MEM_URL="https://api.github.com/repos/Hawkar-usls/Janus_Cinema/contents/memory/72cf471588ba29c3192d061ad5e280a5b4083e739252cffceaa2b4822fe997f9.json?ref=e383fec87227a3af0d03b702252e7f59b423c96ec0bce1519140dbc7914c6160"
+MEM_URL="https://api.github.com/repos/Hawkar-usls/Janus_Cinema/contents/memory/72cf471588ba29c3192d061ad5e280a5b4083e739252cffceaa2b4822fe997f9.json?ref=0f97cc7e5c5096ec8cb480a0f93c47b64bbce6e8bccc166d003b6e660d3c0196"
 def weights(m):
     h=hashlib.sha256()
     for k,v in sorted(m.state_dict().items()):
