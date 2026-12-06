@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import time
+import struct
 
 import torch
 from janus_model.model import ByteTokenizer
@@ -58,7 +59,7 @@ def measure(model,ids,checkpoint):
         raise RuntimeError("NATIVE_HOOK_COVERAGE_HOLD")
     return {"checkpoint_sha256":checkpoint,"input_tokens":len(ids),"layers":sensors.rows,
             "native_forward_executed":True,"elapsed_seconds":elapsed,
-            "logits_sha256":hashlib.sha256(logits.contiguous().numpy().tobytes()).hexdigest(),
+            "logits_sha256":hashlib.sha256(struct.pack('<'+'f'*logits.numel(), *logits.detach().cpu().float().reshape(-1).tolist())).hexdigest(),
             "attention_pair_upper_bound":len(ids)**2}
 
 def page(query,text,window):
