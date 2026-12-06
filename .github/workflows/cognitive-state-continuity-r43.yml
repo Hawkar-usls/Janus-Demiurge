@@ -1,0 +1,60 @@
+name: Cognitive State Continuity R4.3 cross-runner exam
+on:
+  pull_request:
+    paths:
+      - 'janus_model/cognitive_state_continuity_r43.py'
+      - 'tests/test_cognitive_state_continuity_r43.py'
+      - '.github/workflows/cognitive-state-continuity-r43.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  producer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      manifest_sha256: ${{ steps.produce.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests -p 'test_cognitive_state_continuity_r43.py' -v
+      - id: produce
+        run: |
+          python -m janus_model.cognitive_state_continuity_r43 produce --out runtime/handoff
+          echo "manifest_sha256=$(sha256sum runtime/handoff/manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cognitive-state-handoff-r43
+          path: runtime/handoff/
+          retention-days: 7
+  consumer:
+    needs: producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: cognitive-state-handoff-r43
+          path: runtime/incoming
+      - env:
+          MANIFEST_SHA: ${{ needs.producer.outputs.manifest_sha256 }}
+        run: python -m janus_model.cognitive_state_continuity_r43 consume --input runtime/incoming --out runtime/continued --manifest-sha256 "$MANIFEST_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cognitive-state-continuation-r43
+          path: runtime/continued/
+          if-no-files-found: warn
+          retention-days: 7
