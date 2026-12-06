@@ -147,7 +147,7 @@ def main():
     ins.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     a = ap.parse_args()
     if a.cmd == "capability":
-        from janus_model.algorithmic.metabolism import run as capability_run
+        from janus_model.algorithmic.nervous import run as capability_run
         print(json.dumps(capability_run(json.loads(a.request_json)), ensure_ascii=False, sort_keys=True))
         return
     path = Path(a.checkpoint)
