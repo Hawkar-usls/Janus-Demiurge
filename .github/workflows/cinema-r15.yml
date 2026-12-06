@@ -1,0 +1,35 @@
+name: JANUS CINEMA R1.5 native cognitive cortex
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r15_train.py','janus_model/curricula/CINEMA_R15.json','.github/workflows/cinema-r15.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-r15-training
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r15_train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-r15-isolated-candidate
+          path: runtime/cinema-r15/
+          retention-days: 30
