@@ -302,7 +302,7 @@ def generated_rows(n,seed,mode):
         if train:
             x=rng.randint(2,29);y=rng.randint(1,29)
         elif mode=="transfer":
-            x=2+(i*7)%28;y=1+(i*11+3)%29
+            x=2+2*i;y=1+(i*11+3)%29
         else:
             x=70+i;y=31+i%13
         a="".join(rng.choice("bcdfghkmnprstv23456789") for _ in range(4 if train else 5))
