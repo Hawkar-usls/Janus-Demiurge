@@ -1,0 +1,39 @@
+{
+  "schema": "janus.key.cinema.admission.v1",
+  "date": "2026-12-06",
+  "organ": "cinema",
+  "repository": "Hawkar-usls/Janus_Cinema",
+  "controller": "Hawkar-usls/Janus-Demiurge",
+  "authority": "CENTRAL_KEY_ROWAN_ONLY",
+  "owner_authorization": "REQUEST_FREE_QUOTA_VIA_DEMIURGE",
+  "quota": {
+    "paid_budget": 0,
+    "provider_fallback_paid": false,
+    "local_pc": false,
+    "central_secret_distribution": false,
+    "all_existing_KEY_routes": "discover_and_request_according_to_capability_and_existing_admission",
+    "default": "HOLD_UNTIL_PROVIDER_AND_BUDGET_VERIFIED",
+    "pilot": {
+      "provider": "tavily",
+      "max_credits": 1,
+      "lifetime_request_id": "cinema-r1-film-2008",
+      "explicit_zero_paygo_cap_required": true,
+      "minimum_free_headroom": 100,
+      "duplicate_or_uncertain": "NO_RETRY",
+      "shared_global_budget": "NOT_ESTABLISHED; NO_MULTI_PROVIDER_DISPATCH"
+    }
+  },
+  "routing": {
+    "catalog": "Hawkar-usls/janus-meta-registry:data/JANUS_FILMS_LIBRARY.json",
+    "member_link": "Hawkar-usls/Janus_Cinema:.janus/JANUS_ORGANISM_LINK.json",
+    "request": "Hawkar-usls/Janus_Cinema:requests/KEY_R1.json",
+    "result": "Hawkar-usls/Janus-Demiurge:janus/key-observation-history:key-history/metabolism/cinema-r1-film-2008-<run_id>.json"
+  },
+  "authority_limits": {
+    "cross_repo_write_default": "DENY",
+    "private_bindings": "EXPLICIT_ONLY",
+    "native_training": false,
+    "production_admission": false
+  },
+  "status": "CENTRAL_BOUNDED_PILOT_PENDING_CI"
+}
