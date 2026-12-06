@@ -1,0 +1,48 @@
+name: ORGANISM HOMEOSTASIS R1 P0.1c plasticity homeostasis
+on:
+  pull_request:
+    paths:
+      - 'research/organism_homeostasis/p01c_plasticity_homeostasis.py'
+      - '.github/workflows/organism-homeostasis-p01c.yml'
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d08437bc21cfba40017f731c7495774755be3a79
+          path: pinned-registry
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Three prespecified actual-update projection arms
+        run: |
+          test "$(git -C pinned-native rev-parse HEAD)" = "aaaaccc724acb32277b9dfdf43eedc6f1482728f"
+          test "$(git -C pinned-registry rev-parse HEAD)" = "d08437bc21cfba40017f731c7495774755be3a79"
+          PYTHONPATH="$PWD/pinned-native" python research/organism_homeostasis/p01c_plasticity_homeostasis.py --source "$PWD/pinned-native" --registry "$PWD/pinned-registry" --out "$PWD/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-homeostasis-p01c-${{ github.run_id }}
+          path: |
+            results/receipt.json
+            results/*.pt
+          if-no-files-found: error
+          retention-days: 90
