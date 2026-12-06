@@ -266,23 +266,20 @@ jobs:
             *) STEPS=180; LR=0.0004 ;;
           esac
           echo "JANUS_NATIVE_BOUNDED_TRAINING_PROFILE=ORDINAL_${ORD}:STEPS_${STEPS}:LR_${LR}"
+          ARGS=(--train runtime/corpus/train.txt --holdout runtime/corpus/holdout.txt --corpus-manifest runtime/corpus/corpus_manifest.json "${INCUMBENT[@]}" --out runtime/candidate.pt --receipt runtime/training-receipt.json --steps "$STEPS" --batch-size 12 --lr "$LR" --seed 1337 --continuity-dir runtime/native-continuity --continuity-interval 40)
+          HALF=$((STEPS / 2))
           set +e
-          python -m janus_model.train_registry \
-            --train runtime/corpus/train.txt \
-            --holdout runtime/corpus/holdout.txt \
-            --corpus-manifest runtime/corpus/corpus_manifest.json \
-            "${INCUMBENT[@]}" \
-            --out runtime/candidate.pt \
-            --receipt runtime/training-receipt.json \
-            --steps "$STEPS" \
-            --batch-size 12 \
-            --lr "$LR" \
-            --seed 1337
+          python -m janus_model.train_registry "${ARGS[@]}" --stop-after "$HALF"
           RC=$?
           set -e
-          if [ "$RC" -ne 0 ] && [ "$RC" -ne 2 ]; then
-            exit "$RC"
-          fi
+          test "$RC" -eq 75
+          SEAL=$(python -c 'import json;print(json.load(open("runtime/native-continuity/latest-receipt.json"))["manifest_sha256"])')
+          cp runtime/native-continuity/latest-receipt.json runtime/native-continuity/segment-one-receipt.json
+          set +e
+          python -m janus_model.train_registry "${ARGS[@]}" --resume-seal "$SEAL"
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ] && [ "$RC" -ne 2 ]; then exit "$RC"; fi
           STATUS=$(python -c "import json; print(json.load(open('runtime/training-receipt.json'))['status'])")
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
           echo "training_steps=$STEPS" >> "$GITHUB_OUTPUT"
@@ -642,6 +639,7 @@ jobs:
             runtime/memory-v2/inference-binding.json
             runtime/corpus/corpus_manifest.json
             runtime/training-receipt.json
+            runtime/native-continuity/
             runtime/training-persist-guard.json
             runtime/helios-calibration.json
             runtime/native-inspect.json

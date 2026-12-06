@@ -301,7 +301,18 @@ def main():
     ap.add_argument("--batch-size", type=int, default=12)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--continuity-dir")
+    ap.add_argument("--continuity-interval", type=int, default=40)
+    ap.add_argument("--resume-seal")
+    ap.add_argument("--stop-after", type=int)
     a = ap.parse_args()
+    if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
+        raise SystemExit("CONTINUITY_DIR_REQUIRED")
+    if a.continuity_dir:
+        from janus_model.extensions import native_continuity as continuity
+        continuity.configure()
+        if not 1 <= a.continuity_interval <= 320 or (a.stop_after is not None and not 1 <= a.stop_after < a.steps):
+            raise SystemExit("CONTINUITY_INTERVAL_BOUND")
 
     training_seed, training_seed_source = resolve_training_seed(a.seed)
     seed_everything(training_seed)
@@ -359,7 +370,20 @@ def main():
     opt = torch.optim.AdamW(candidate.parameters(), lr=a.lr, weight_decay=0.01)
     g = torch.Generator().manual_seed(training_seed + 1)
     losses = []
-    for _ in range(a.steps):
+    trace = []
+    continuity_receipt = None
+    resume_step = 0
+    if a.continuity_dir:
+        ident = continuity.identity(a, parent_sha, training_seed, candidate.config.to_dict())
+        if a.resume_seal:
+            trace = continuity.restore(a.continuity_dir, ident, a.resume_seal, candidate, opt, g)
+            resume_step = len(trace)
+            losses = [float.fromhex(r["loss_hex"]) for r in trace]
+        elif (Path(a.continuity_dir) / "latest.json").exists():
+            raise SystemExit("EXISTING_CONTINUITY_REQUIRES_SEAL")
+    if a.stop_after is not None and a.stop_after <= resume_step:
+        raise SystemExit("STOP_ALREADY_REACHED")
+    for index in range(resume_step, a.steps):
         x, y = batch_from(
             train_stream,
             a.batch_size,
@@ -372,6 +396,15 @@ def main():
         torch.nn.utils.clip_grad_norm_(candidate.parameters(), 1.0)
         opt.step()
         losses.append(float(loss.item()))
+        if a.continuity_dir:
+            step = index + 1
+            trace.append({"step":step,"batch_sha256":continuity.batch_digest(x,y),"loss_hex":losses[-1].hex()})
+            if step % a.continuity_interval == 0 or step == a.steps or step == a.stop_after:
+                continuity_receipt = continuity.save(a.continuity_dir, ident, candidate, opt, g, trace)
+            if step == a.stop_after:
+                raise SystemExit(75)
+    if a.continuity_dir and continuity_receipt is None:
+        continuity_receipt = continuity.save(a.continuity_dir, ident, candidate, opt, g, trace)
 
     candidate_loss = eval_loss(
         candidate,
@@ -509,6 +542,7 @@ def main():
             "anchor": anchor_eval_seed,
         },
         "sample": sample[-500:],
+        "continuity": {"receipt": continuity_receipt, "resumed_from_step": resume_step, "new_steps": a.steps-resume_step} if a.continuity_dir else None,
         "claim_ceiling": {
             "own_weights_trained": True,
             "external_llm_used_for_training_or_inference": False,

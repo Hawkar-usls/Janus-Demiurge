@@ -1,0 +1,102 @@
+name: JANUS Native Intellectual Continuity R1.6
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/native_continuity.py'
+      - 'janus_model/train_registry.py'
+      - 'tests/test_native_continuity.py'
+      - '.github/workflows/validate-native-intellectual-continuity.yml'
+      - '.github/workflows/janus-native-model.yml'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_native_continuity tests.test_native_portable tests.test_janus_native_model tests.test_janus_checkpoint_admission
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 2eedfefa4d3fd089d414321079041c123496829d
+          path: registry
+          sparse-checkout: data
+          persist-credentials: false
+      - name: Prepare bounded actual registry corpus for continuity exam
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          from janus_model.corpus import iter_source_files,scrub
+          from janus_model.eval_contract import contract_identity
+          out=Path('result/corpus');out.mkdir(parents=True)
+          streams={'train':bytearray(),'holdout':bytearray()}
+          for p in iter_source_files(Path('registry')):
+              raw=p.read_bytes();h=hashlib.sha256(raw).hexdigest()
+              k='holdout' if int(h[:8],16)%10==0 else 'train'
+              cap=30000 if k=='holdout' else 100000
+              if len(streams[k])>=cap:continue
+              streams[k].extend((scrub(raw.decode('utf-8',errors='replace'))+'\n').encode()[:cap-len(streams[k])])
+              if all(len(streams[k])>=cap for k,cap in [('train',100000),('holdout',30000)]):break
+          for k,b in streams.items():
+              assert len(b)>=10000
+              (out/(k+'.txt')).write_text(b.decode('utf-8',errors='ignore'))
+          d=hashlib.sha256(bytes(streams['train'])+bytes(streams['holdout'])).hexdigest()
+          (out/'manifest.json').write_text(json.dumps({'source_repository':'Hawkar-usls/janus-meta-registry','source_commit':'2eedfefa4d3fd089d414321079041c123496829d','source_digest':d,'registry_source_digest':d,'evaluation_contract_sha256':contract_identity()['contract_sha256'],'anchor_is_training_source':False,'scope':'BOUNDED_CONTINUITY_EXAM_SUBSET'}))
+          PY
+      - name: Compare uninterrupted and resumed actual native training
+        shell: bash
+        run: |
+          set -euo pipefail
+          A=(--train result/corpus/train.txt --holdout result/corpus/holdout.txt --corpus-manifest result/corpus/manifest.json --incumbent janus_model/checkpoints/promoted.pt --steps 8 --batch-size 2 --lr .0003 --seed 918273 --continuity-interval 3)
+          mkdir -p result/direct result/resumed
+          set +e
+          python -m janus_model.train_registry "${A[@]}" --out result/direct/candidate.pt --receipt result/direct/training.json --continuity-dir result/direct/state
+          R=$?
+          set -e
+          test "$R" -eq 0 || test "$R" -eq 2
+          set +e
+          python -m janus_model.train_registry "${A[@]}" --out result/resumed/candidate.pt --receipt result/resumed/training.json --continuity-dir result/resumed/state --stop-after 3
+          R=$?
+          set -e
+          test "$R" -eq 75
+          cp result/resumed/state/latest-receipt.json result/first-segment.json
+          SEAL=$(python -c 'import json;print(json.load(open("result/first-segment.json"))["manifest_sha256"])')
+          set +e
+          python -m janus_model.train_registry "${A[@]}" --out result/resumed/candidate.pt --receipt result/resumed/training.json --continuity-dir result/resumed/state --resume-seal "$SEAL"
+          R=$?
+          set -e
+          test "$R" -eq 0 || test "$R" -eq 2
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions.native_portable import canonical,seal
+          root=Path('result')
+          def load(p):return json.loads((root/p).read_text())
+          a=load('direct/state/latest-receipt.json');b=load('resumed/state/latest-receipt.json');first=load('first-segment.json')
+          x=load('direct/training.json');y=load('resumed/training.json')
+          assert a==b and a['step']==8 and first['step']==3
+          assert y['continuity']['resumed_from_step']==3 and y['continuity']['new_steps']==5
+          keys=['status','promotion_reason','incumbent_eval_loss','candidate_eval_loss','incumbent_anchor_eval_loss','candidate_anchor_eval_loss','final_train_loss','mean_last_20_train_loss','sample','promotion_gate']
+          assert all(x[k]==y[k] for k in keys)
+          r=seal({'schema':'janus.heritage.continuity.exam.v1','status':'PASS','steps':8,'saved':3,'resumed':5,'repeated_committed_steps':0,'complete_state_exact':True,'trace_exact':True,'evaluation_exact':True,'generation_exact':True,'first':first,'final':b,'gate_result':y['status'],'promotion_authority':False,'scope':'SEPARATE_PROCESS_SAME_RUNNER_BOUNDED_REAL_REGISTRY_SUBSET'})
+          (root/'exam.json').write_bytes(canonical(r)+b'\n')
+          print('HERITAGE_CONTINUITY_EXAM='+canonical(r).decode())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-continuity-evidence
+          path: result/
+          if-no-files-found: error
+          retention-days: 7
