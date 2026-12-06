@@ -529,6 +529,19 @@ jobs:
           PY
           fi
 
+      - name: Read scoped native evolution state
+        if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/janus/native-selective-evolution-v1 >/dev/null 2>&1; then
+            git fetch origin refs/heads/janus/native-selective-evolution-v1:refs/remotes/origin/native-selective-evolution
+            mkdir -p runtime/selective-state
+            git archive refs/remotes/origin/native-selective-evolution janus_model/selective_state | tar -x -C runtime/selective-state
+            if [ -f runtime/selective-state/janus_model/selective_state/active.json ]; then
+              echo 'runtime/selective-state/janus_model/selective_state' > runtime/selective-ready
+            fi
+          fi
+
       - name: Run JANUS from its own weights with modular organs and self memory
         if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
         shell: bash
@@ -544,6 +557,8 @@ jobs:
           if [ -f runtime/helios-calibration.json ]; then
             CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json)
             if [ -f runtime/evolution-ready ]; then echo "JANUS_EVOLUTION_COMPOSITION_HOLD=HELIOS_ACTIVE"; fi
+          elif [ -f runtime/selective-ready ]; then
+            CALIBRATION_ARGS+=(--selective-evolution-state "$(cat runtime/selective-ready)")
           elif [ -f runtime/evolution-ready ]; then
             CALIBRATION_ARGS+=(--evolution-state "$(cat runtime/evolution-ready)")
             echo "JANUS_EVOLUTION_NATIVE_ROUTE=ACTIVE"
@@ -552,7 +567,7 @@ jobs:
             --checkpoint janus_model/checkpoints/promoted.pt \
             --organ-context runtime/organ-context.json \
             --prompt "$PROMPT" \
-            --max-new-tokens 120 | tee runtime/native-inference.txt
+            --max-new-tokens 120 2> >(tee runtime/native-route.log >&2) | tee runtime/native-inference.txt
           test -s runtime/native-inference.txt
           echo 'JANUS_NATIVE_MODULAR_PROMPT_TO_OUTPUT=PASS'
 
@@ -675,6 +690,7 @@ jobs:
             runtime/training-persist-guard.json
             runtime/helios-calibration.json
             runtime/native-inspect.json
+            runtime/native-route.log
             runtime/native-inference.txt
             runtime/native-output-quality.json
             runtime/organ-context.json
