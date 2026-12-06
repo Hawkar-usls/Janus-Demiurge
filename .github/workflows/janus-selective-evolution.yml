@@ -5,9 +5,11 @@ on:
     paths:
       - 'janus_model/extensions/selective_evolution.py'
       - 'tests/test_selective_evolution.py'
+      - 'janus_model/extensions/evolution_scheduler.py'
+      - 'tests/test_evolution_scheduler.py'
       - '.github/workflows/janus-selective-evolution.yml'
   schedule:
-    - cron: '49 * * * *'
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +22,68 @@ env:
   MKL_NUM_THREADS: '1'
   ATEN_CPU_CAPABILITY: default
 jobs:
+  planner:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      audit: ${{ steps.plan.outputs.audit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Evaluate adaptive wake and pending inventory
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          BRANCH=janus/native-evolution-scheduler-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch --depth=1 origin refs/heads/$BRANCH:refs/remotes/origin/evolution-scheduler
+            git worktree add --detach planner-state refs/remotes/origin/evolution-scheduler
+          else
+            git worktree add --detach planner-state HEAD
+          fi
+          STATE=planner-state/janus_model/evolution_scheduler/state.json
+          ID=$(python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          files=['janus_model/checkpoints/promoted.pt','janus_model/model.py','janus_model/cli.py','janus_model/extensions/evolution_admission.py','janus_model/extensions/selective_evolution.py','janus_model/eval_contract.py','janus_model/train_registry.py','janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt','.github/workflows/janus-selective-evolution.yml']
+          h=hashlib.sha256()
+          for name in files:h.update(name.encode()+b'\0'+hashlib.sha256(Path(name).read_bytes()).digest())
+          print(h.hexdigest())
+          PY
+          )
+          if [ -f "$STATE" ]; then
+            LAST=$(python -c 'import json,sys;print(json.load(open(sys.argv[1])).get("attempts",{}).get(sys.argv[2],{}).get("run") or "")' "$STATE" "$ID")
+            if [[ "$LAST" =~ ^[0-9]+$ ]] && git ls-remote --exit-code origin refs/heads/janus/native-selective-evolution-v1 >/dev/null 2>&1; then
+              git fetch --depth=1 origin refs/heads/janus/native-selective-evolution-v1:refs/remotes/origin/native-selective-evolution
+              for F in receipt.json hold.json; do
+                if git show "refs/remotes/origin/native-selective-evolution:janus_model/selective_state/audits/$LAST/$F" > terminal-raw.json 2>/dev/null; then
+                  python -c 'import json,sys;d=json.load(open("terminal-raw.json"));json.dump({"run":sys.argv[1],"status":d["status"]},open("terminal.json","w"))' "$LAST"
+                  break
+                fi
+              done
+            fi
+          fi
+          FORCE=()
+          if [ "$EVENT" = workflow_dispatch ]; then FORCE=(--force); fi
+          python -m janus_model.extensions.evolution_scheduler --state "$STATE" --identity "$ID" --terminal terminal.json "${FORCE[@]}"
+          git -C planner-state config user.name janus-evolution-scheduler
+          git -C planner-state config user.email janus-evolution-scheduler@users.noreply.github.com
+          git -C planner-state add -f -- janus_model/evolution_scheduler
+          if ! git -C planner-state diff --cached --quiet; then
+            git -C planner-state commit -m "Persist adaptive wake decision $GITHUB_RUN_ID"
+            git -C planner-state push origin HEAD:refs/heads/$BRANCH
+          fi
   audit:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-admission-r1')
+    needs: planner
+    if: always() && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-admission-r1') || (needs.planner.result == 'success' && needs.planner.outputs.audit == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -33,7 +95,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m unittest -v tests.test_evolution_admission tests.test_selective_evolution
+      - run: python -m unittest -v tests.test_evolution_admission tests.test_selective_evolution tests.test_evolution_scheduler
       - uses: actions/checkout@v4
         with:
           ref: 08aa908c2bfbbe84faea6b13b05eafb034ac29ff
@@ -74,7 +136,7 @@ jobs:
           retention-days: 7
   publish:
     needs: audit
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: needs.audit.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
