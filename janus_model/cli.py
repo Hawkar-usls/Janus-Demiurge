@@ -136,6 +136,7 @@ def main():
     run.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     run.add_argument("--prompt", required=True)
     run.add_argument("--organ-context")
+    run.add_argument("--context-observation",type=Path,help="Write counts only; no raw prompt")
     run.add_argument("--portable-state-dir", help="Reconstruct model through verified data-only native genome before inference")
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
     run.add_argument("--max-new-tokens", type=int, default=160)
@@ -184,6 +185,17 @@ def main():
         temperature=a.temperature,
         top_k=40,
     )[0].tolist()
+    if a.context_observation:
+        from janus_model.context_metabolism_r12 import observe
+        original=len(a.prompt.encode("utf-8",errors="replace"))
+        if a.organ_context:
+            fixed=f"\n{CONTEXT_PREFIX}{_derive_compact_context(_load_read_only_organ_context(a.organ_context))}{ASSISTANT_SUFFIX}"
+            retained=len(prompt.encode("utf-8"))-len(fixed.encode("utf-8"))-len(PROMPT_PREFIX.encode("utf-8"))
+        else:
+            retained=len(prompt.encode("utf-8"))
+        obs=observe(original,retained,len(ids),len(out)-len(ids),model.config.context_length,sha256_file(path),"NATIVE_RUNTIME")
+        a.context_observation.parent.mkdir(parents=True,exist_ok=True)
+        a.context_observation.write_text(json.dumps(obs,sort_keys=True)+"\n")
     answer=ByteTokenizer.decode(out)
     if a.portable_state_dir:
         import hashlib

@@ -1,0 +1,36 @@
+name: Native context homeostasis R1.1 shadow
+on:
+  pull_request:
+    paths:
+      - 'janus_model/context_homeostasis_r11.py'
+      - 'tests/test_context_homeostasis_r11.py'
+      - '.github/workflows/native-context-homeostasis-r11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: context-homeostasis-shadow
+  cancel-in-progress: false
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests/test_context_homeostasis_r11.py
+      - run: |
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/context-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          python -m janus_model.context_homeostasis_r11 --train runtime/context-corpus/train.txt --holdout runtime/context-corpus/holdout.txt --out runtime/context-homeostasis
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-context-homeostasis-r11
+          path: runtime/context-homeostasis/
+          if-no-files-found: warn
+          retention-days: 7
