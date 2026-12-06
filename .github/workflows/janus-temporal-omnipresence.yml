@@ -1,0 +1,140 @@
+name: JANUS Temporal Omnipresence R1.2
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/temporal_omnipresence.py'
+      - 'tests/test_temporal_omnipresence.py'
+      - '.github/workflows/janus-temporal-omnipresence.yml'
+  workflow_run:
+    workflows: ['JANUS Native Model']
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-temporal-omnipresence
+  cancel-in-progress: false
+jobs:
+  index:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_temporal_address tests.test_temporal_omnipresence
+      - name: Fetch actual committed temporal archive
+        run: |
+          set -euo pipefail
+          mkdir -p result
+          if git ls-remote --exit-code origin refs/heads/janus/living-timeline-v1; then
+            git fetch origin refs/heads/janus/living-timeline-v1
+            git rev-parse FETCH_HEAD > result/source-commit
+            git worktree add --detach live-ledger FETCH_HEAD
+          else
+            echo NONE > result/source-commit
+            mkdir -p live-ledger/research/living_timeline
+          fi
+      - name: Retrieve prior independently verified R1.1 exam for shadow comparison
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 47683177547
+          name: living-timeline-evidence
+          path: historical
+      - name: Prepare separately labeled exam input
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          D=exam/47683177547/1
+          mkdir -p "$D"/{first,final}
+          cp historical/timeline/{journal.json,receipt.json,chronos.json} "$D/"
+          cp historical/first/{latest.json,latest-receipt.json} "$D/first/"
+          cp historical/resumed/state/{latest.json,latest-receipt.json} "$D/final/"
+          cp historical/resumed/training.json "$D/training.json"
+          python - "$D" <<'PY'
+          from pathlib import Path
+          import sys
+          from janus_model.extensions.living_timeline import write
+          from janus_model.extensions.native_continuity import filehash
+          from janus_model.extensions.temporal_address import seal
+          d=Path(sys.argv[1]);write(d/'payload-pair.json',seal({'schema':'janus.temporal.payload.pair.v1','files':{str(f.relative_to(d)):filehash(f) for f in sorted(d.glob('*/*.json'))}}))
+          PY
+      - name: Build and read address index
+        run: |
+          set -euo pipefail
+          python -m janus_model.extensions.temporal_omnipresence build --archive live-ledger/research/living_timeline --exam exam --source-commit "$(cat result/source-commit)" --out result/index.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions.temporal_omnipresence import locate
+          d=json.loads(Path('result/index.json').read_bytes())
+          for h in d['states']:assert locate(d,h)['restore_authority'] is False
+          print('TEMPORAL_ADDRESS_READBACK='+str(len(d['states'])))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-omnipresence-index
+          path: result/
+          if-no-files-found: error
+  persist:
+    needs: index
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-omnipresence-index
+          path: result
+      - name: Persist index from exact source commit
+        run: |
+          set -euo pipefail
+          SOURCE=$(cat result/source-commit)
+          if [ "$SOURCE" = NONE ]; then echo TEMPORAL_INDEX=HOLD_NO_LIVE_ARCHIVE; exit 0; fi
+          test "$(git ls-remote origin refs/heads/janus/living-timeline-v1 | cut -f1)" = "$SOURCE"
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          x=json.loads(Path('result/index.json').read_bytes());h=x.pop('sha256')
+          assert hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False).encode()).hexdigest()==h
+          assert x['source_commit']==Path('result/source-commit').read_text().strip() and x['summary']['exam_attempts']==0 and x['summary']['activation_authority'] is False
+          PY
+          BRANCH=janus/temporal-omnipresence-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH; then
+            git fetch origin refs/heads/$BRANCH
+            git worktree add --detach index-ledger FETCH_HEAD
+          else
+            git worktree add --detach index-ledger HEAD
+          fi
+          DEST=index-ledger/research/temporal_omnipresence
+          mkdir -p "$DEST/snapshots"
+          if [ -e "$DEST/snapshots/$SOURCE.json" ]; then
+            cmp result/index.json "$DEST/snapshots/$SOURCE.json"
+            echo TEMPORAL_INDEX=ALREADY_PERSISTED
+            exit 0
+          fi
+          cp result/index.json "$DEST/snapshots/$SOURCE.json"
+          cp result/index.json "$DEST/latest.json"
+          git -C index-ledger config user.name janus-temporal-index
+          git -C index-ledger config user.email janus-temporal-index@users.noreply.github.com
+          git -C index-ledger add -f -- research/temporal_omnipresence
+          git -C index-ledger commit -m "Index temporal archive $SOURCE"
+          git -C index-ledger push origin HEAD:refs/heads/$BRANCH
+          echo "TEMPORAL_INDEX_ARCHIVE=$(git -C index-ledger rev-parse HEAD)"
