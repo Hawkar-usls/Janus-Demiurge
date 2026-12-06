@@ -1,0 +1,32 @@
+name: JANUS R1.9 algorithmic metabolism
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r19.py','janus_model/algorithmic/metabolism.py','protocol/ALGORITHMIC_DNA_R19.json','.github/workflows/cinema-r19.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r19
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-r19-distillation
+          path: runtime/cinema-r19/
+          retention-days: 30
