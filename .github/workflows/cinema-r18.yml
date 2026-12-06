@@ -1,0 +1,36 @@
+name: JANUS R1.8 algorithmic intelligence
+on:
+  push:
+    branches: [main]
+    paths: ['janus_model/algorithmic/**','protocol/ALGORITHMIC_GENOME_R18.json','tools/cinema_r18.py','.github/workflows/cinema-r18.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-r18
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.cinema_r18 test
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r18
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-r18-exam
+          path: runtime/cinema-r18/
+          retention-days: 30

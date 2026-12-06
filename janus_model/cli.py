@@ -140,10 +140,16 @@ def main():
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
     run.add_argument("--max-new-tokens", type=int, default=160)
     run.add_argument("--temperature", type=float, default=0.75)
+    cap = sub.add_parser("capability", help="Execute a bounded algorithmic research capability")
+    cap.add_argument("--request-json", required=True)
     ins = sub.add_parser("inspect")
     ins.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     ins.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     a = ap.parse_args()
+    if a.cmd == "capability":
+        from janus_model.algorithmic.runtime import run as capability_run
+        print(json.dumps(capability_run(json.loads(a.request_json)), ensure_ascii=False, sort_keys=True))
+        return
     path = Path(a.checkpoint)
     if not path.exists():
         raise SystemExit("JANUS_CHECKPOINT_MISSING")
