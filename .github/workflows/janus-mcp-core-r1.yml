@@ -1,0 +1,132 @@
+name: JANUS MCP CORE R1 protected research orchestration
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/**'
+      - '.github/workflows/janus-mcp-core-r1.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r1-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  policy:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r1-protected-orchestration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check mcp==1.29.0
+      - run: python research/mcp_orchestrator/test_policy.py
+  workers:
+    needs: policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        task: [base, byte_control, digit_grounded]
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+      TASK_ID: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 49de95f43fbdc12c02d8e3f134e764b7ab11dd49
+          path: pinned-exam
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 87f85388e78a2ae0a2704ac7b0060a1abf6570c2
+          path: pinned-archive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Reproduce frozen model exam
+        run: |
+          PYTHONPATH="$PWD/pinned-native:$PWD/pinned-exam/research/organism_homeostasis" python research/mcp_orchestrator/worker.py --task "$TASK_ID" --source pinned-native --archive pinned-archive --out worker-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcp-r1-${{ matrix.task }}-${{ github.run_attempt }}
+          path: worker-results/*.json
+          if-no-files-found: warn
+          retention-days: 7
+  aggregate:
+    needs: [policy, workers]
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r1-protected-orchestration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: janus-mcp-orchestrator-receipts
+      cancel-in-progress: false
+    env:
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+      POLICY_RESULT: ${{ needs.policy.result }}
+      WORKER_RESULT: ${{ needs.workers.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: mcp-r1-*-${{ github.run_attempt }}
+          path: incoming
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: archive
+          fetch-depth: 0
+      - name: Validate and persist batch receipts
+        run: |
+          set -euo pipefail
+          python research/mcp_orchestrator/aggregate.py --incoming incoming --out batch-result
+          cd archive
+          test "$(git branch --show-current)" = "research/mcp-orchestrator-receipts"
+          export DEST="research/mcp_orchestrator/receipts/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          python - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          src=Path('../batch-result');dst=Path(os.environ['DEST'])
+          for p in src.rglob('*.json'):
+              q=dst/p.relative_to(src);q.parent.mkdir(parents=True,exist_ok=True)
+              if q.exists():assert q.read_bytes()==p.read_bytes(),"IMMUTABLE_RECEIPT_CONFLICT"
+              else:shutil.copyfile(p,q)
+          PY
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            test -z "$(git diff --cached --name-only | grep -v '^research/mcp_orchestrator/receipts/' || true)"
+            git commit -m "Persist MCP R1 research batch evidence"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R1_ARCHIVE_COMMIT=$(git rev-parse HEAD)"
+          python -c 'import json;assert json.load(open("../batch-result/aggregate.json"))["status"]=="CLOUD_BATCH_REPRODUCTION_PASS"'
