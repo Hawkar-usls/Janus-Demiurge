@@ -1,0 +1,21 @@
+{
+  "id": "MEMORY_CORTEX_R1E_NEURAL_COMPARTMENTALIZATION",
+  "status": "PREREGISTERED_DEVELOPMENT_ONLY__NO_PROMOTION",
+  "parent": {
+    "checkpoint": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "r1d_run": 46532633469,
+    "r1d_receipt_blob": "ccdbadb2bc9c6cdd96c47e9f631d5343639e48a8",
+    "r1d_code_blob": "37d156f78569b417fe9d72a09a7ff4553e7d3028",
+    "registry_commit": "bbbac33b39eff686c1e9fbd2c7cf9fa99cb466d6",
+    "historical_manifest_blob": "4eb9655c7e32b526336b4e5b1be667947d205e85"
+  },
+  "design": {
+    "base": "immutable original parent, exact state tensor digests before/after, eval-only",
+    "plastic_core": "separate learned causal one-layer Transformer residual logits with new byte and position embeddings; no rules extracting values, no pointer or target-length oracle. Compare copy-only adapter versus copy + replay/distillation adapter. Not a parameter-count-matched comparison to R1D.",
+    "routing": "separate learned causal byte-embedding cumulative-mean classifier, trained on copy prompt/response positions and historical replay positions, threshold .9 fixed. No question/answer parser or supplied route labels at inference. Evaluate off, always on and learned routing for each adapter, measure gate coverage and anchor leakage. Disabled path delegates exactly to original model. Explicit mode switches used for controls only.",
+    "data": "seed12630, 1024 train rows 128 singles and 896 unique strings length2-5, balanced alternating templates0/1; no train on R1C or R1D exam multicharacter values, new 48 pairs fresh disjoint values/keys, replay both earlier exams, all unseen template/characters diagnostic. Separate replay from source-disjoint guard. Replay historical manifest train-only four original docs plus two extra train-only docs .janus/HABITAT_LINK.json and .janus/JANUS_ORGANISM_LINK.json; exact raw hashes checked, scrub/envelope; guard two R1D docs; final anchor never used for optimization or selection.",
+    "optimization": "2 seeds 12631/12632; 1200 AdamW steps batch32 lr.001; 200 first mixed singles/short then all lengths; weighted EOS x2; replay arm 4 historical windows per step with .5 CE + 1 KL vs frozen parent; router trained separately 360 steps batch16 copy,4 historical windows, BCE balanced. Same adapter initialization and copy schedule across arms within seed. No test-based tuning. Always-on and routed evaluate same learned adapter.",
+    "gates": "routed fresh familiar 24/24 exact EOS 12/12 pairs; combinations >=20/24 exact EOS >=10/12 pairs; routed anchor deterioration <=1% in both seeds. Off logits bitwise equal on anchor and copy probes, zero parent tensor changes. Always-on anchor separately reported; routed pass not evidence always-on safe. Record guard gate rate, anchor gate rate, activation on answer positions, wall/CPU and parameter counts. Earlier exams diagnostic. No candidate weights exported."
+  },
+  "limits": "Same-author synthetic pilot, shared data across seeds not independent cases; router can learn format rather than semantic skill, only two trained templates; exact preservation when disabled does not prove safety of learned route on broader distribution. No independent QA or promotion; authority delta zero."
+}
