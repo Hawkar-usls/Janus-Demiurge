@@ -1,0 +1,37 @@
+name: KEY NVIDIA image capability inventory
+on:
+  push:
+    branches: [research/key-nvidia-upscale-inventory]
+    paths: ['.github/workflows/key-nvidia-upscale-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Read model catalog using existing NVIDIA KEY
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,re,hashlib
+          from urllib.request import Request,build_opener,HTTPRedirectHandler
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*a,**k):return None
+          key=os.environ.get('NVIDIA_API_KEY','')
+          out={'endpoint':'https://integrate.api.nvidia.com/v1/models','status':'HOLD','inference_calls':0,'scientific_image_upscaler_verified':False,'note':'This endpoint inventories the OpenAI-compatible route, not every NVIDIA media endpoint.'}
+          try:
+              if not key:raise ValueError('credential unavailable')
+              with build_opener(NoRedirect()).open(Request(out['endpoint'],headers={'Authorization':'Bearer '+key,'Accept':'application/json'}),timeout=25) as r:raw=r.read(2000001)
+              if len(raw)>2000000:raise ValueError('response cap')
+              d=json.loads(raw);ids=sorted(set(x['id'] for x in d['data'] if isinstance(x.get('id'),str)))
+              out.update(status='INVENTORY_PASS',models_count=len(ids),ids=ids,upscale_name_matches=[x for x in ids if re.search(r'upscal|super.?resol|\bvsr\b|esrgan',x,re.I)],response_sha256=hashlib.sha256(raw).hexdigest())
+          except Exception as e:out['error']=type(e).__name__+': '+str(e)[:180]
+          print('NVIDIA_INVENTORY '+json.dumps({k:v for k,v in out.items() if k!='ids'}))
+          open('nvidia-inventory.json','w').write(json.dumps(out,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nvidia-image-inventory
+          path: nvidia-inventory.json
