@@ -505,6 +505,30 @@ jobs:
         continue-on-error: true
         run: python -m tools.extensions.helios_learning_cycle fetch-adapter --state runtime --pending runtime/helios-calibration.json
 
+      - name: Read automatically admitted native evolution state
+        if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/janus/native-evolution-state-v1 >/dev/null 2>&1; then
+            git fetch origin refs/heads/janus/native-evolution-state-v1:refs/remotes/origin/native-evolution-state
+            mkdir -p runtime/evolution-state
+            git archive refs/remotes/origin/native-evolution-state janus_model/evolution_state | tar -x -C runtime/evolution-state
+            python - <<'PY'
+          from pathlib import Path
+          from janus_model.extensions.evolution_admission import load_active
+          from janus_model.checkpoint_admission import PROMOTED,sha256_file
+          root=Path("runtime/evolution-state/janus_model/evolution_state")
+          if (root/"active.json").exists():
+              try:
+                  load_active(root,sha256_file(PROMOTED))
+              except (ValueError,OSError,KeyError,TypeError) as exc:
+                  print("JANUS_EVOLUTION_FALLBACK="+type(exc).__name__)
+              else:
+                  Path("runtime/evolution-ready").write_text(str(root))
+                  print("JANUS_EVOLUTION_ACTIVE_VALID=TRUE")
+          PY
+          fi
+
       - name: Run JANUS from its own weights with modular organs and self memory
         if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
         shell: bash
@@ -517,7 +541,13 @@ jobs:
             echo 'JANUS_NATIVE_MEMORY_REFERENCE_IN_PROMPT=TRUE'
           fi
           CALIBRATION_ARGS=()
-          if [ -f runtime/helios-calibration.json ]; then CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json); fi
+          if [ -f runtime/helios-calibration.json ]; then
+            CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json)
+            if [ -f runtime/evolution-ready ]; then echo "JANUS_EVOLUTION_COMPOSITION_HOLD=HELIOS_ACTIVE"; fi
+          elif [ -f runtime/evolution-ready ]; then
+            CALIBRATION_ARGS+=(--evolution-state "$(cat runtime/evolution-ready)")
+            echo "JANUS_EVOLUTION_NATIVE_ROUTE=ACTIVE"
+          fi
           python -m janus_model.cli run "${CALIBRATION_ARGS[@]}" \
             --checkpoint janus_model/checkpoints/promoted.pt \
             --organ-context runtime/organ-context.json \

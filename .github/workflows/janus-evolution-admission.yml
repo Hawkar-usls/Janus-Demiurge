@@ -1,0 +1,128 @@
+name: JANUS Native Evolution Admission R1
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/evolution_admission.py'
+      - 'tests/test_evolution_admission.py'
+      - '.github/workflows/janus-evolution-admission.yml'
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-native-evolution-admission
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-admission-r1')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_evolution_admission
+      - uses: actions/checkout@v4
+        with:
+          ref: 08aa908c2bfbbe84faea6b13b05eafb034ac29ff
+          path: candidate-archive
+          sparse-checkout: research/mcp_orchestrator/r23c_ledger/47660079850/1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 93e9b9782c1bb283eb2166717e0ac84351a58021
+          path: registry
+          persist-credentials: false
+      - name: Construct exact registry hash-split holdout only
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.corpus import iter_source_files,scrub,sha256_bytes
+          root=Path('registry');parts=[];n=0
+          for p in iter_source_files(root):
+              raw=p.read_bytes();h=sha256_bytes(raw)
+              if int(h[:8],16)%10:continue
+              text=scrub(raw.decode('utf-8',errors='replace'))
+              envelope=f'\n<JANUS_REGISTRY_RECORD path={json.dumps(p.relative_to(root).as_posix())} sha256={h} authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">\n{text}\n</JANUS_REGISTRY_RECORD>\n'
+              b=envelope.encode('utf-8')[:300000-n]
+              parts.append(b.decode('utf-8',errors='ignore'));n+=len(b)
+              if n>=300000:break
+          assert n>=10000
+          Path('holdout.txt').write_text(''.join(parts),encoding='utf-8')
+          PY
+      - name: Audit actual R23c genome through native model
+        run: python -m janus_model.extensions.evolution_admission audit --source candidate-archive/research/mcp_orchestrator/r23c_ledger/47660079850/1 --holdout holdout.txt --out result
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-evolution-audit
+          path: result/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: audit
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-evolution-audit
+          path: audit
+      - name: Publish native audit and admitted data only with non-force Git CAS
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD:janus_model/checkpoints/promoted.pt)" = "$(git rev-parse origin/main:janus_model/checkpoints/promoted.pt)"
+          BRANCH=janus/native-evolution-state-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch origin refs/heads/$BRANCH:refs/remotes/origin/native-evolution-state
+            git worktree add --detach state-tree refs/remotes/origin/native-evolution-state
+          else
+            git worktree add --detach state-tree HEAD
+          fi
+          STATE=state-tree/janus_model/evolution_state
+          mkdir -p "$STATE/audits"
+          for f in receipt.json probes.json hold.json; do
+            if [ -f "audit/$f" ]; then
+              dest="$STATE/audits/$GITHUB_RUN_ID-$f"
+              if [ -e "$dest" ]; then cmp "audit/$f" "$dest"; else cp "audit/$f" "$dest"; fi
+            fi
+          done
+          if [ -f audit/receipt.json ] && python -c 'import json,sys;sys.exit(0 if json.load(open("audit/receipt.json"))["status"]=="ADMITTED" else 1)'; then
+            EXPECTED=NONE
+            if [ -f "$STATE/active.json" ]; then EXPECTED=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$STATE/active.json"); fi
+            python -m janus_model.extensions.evolution_admission publish --audit audit --state "$STATE" --expected "$EXPECTED"
+          else
+            echo 'JANUS_EVOLUTION_NO_PROMOTION=HOLD'
+          fi
+          git -C state-tree config user.name janus-native-evolution
+          git -C state-tree config user.email janus-native-evolution@users.noreply.github.com
+          git -C state-tree add -f -- janus_model/evolution_state
+          if ! git -C state-tree diff --cached --quiet; then git -C state-tree commit -m "JANUS native evolution receipt $GITHUB_RUN_ID"; fi
+          git -C state-tree push origin HEAD:refs/heads/$BRANCH
+          test "$(git ls-remote origin refs/heads/$BRANCH | cut -f1)" = "$(git -C state-tree rev-parse HEAD)"
+          echo "JANUS_EVOLUTION_DURABLE_COMMIT=$(git -C state-tree rev-parse HEAD)"
