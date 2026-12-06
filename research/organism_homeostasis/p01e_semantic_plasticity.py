@@ -49,8 +49,9 @@ def make_rows(split):
     # Disjoint value domains and prompt templates; balanced conditional truth.
     for i in range(96 if train else 12):
         ru=i%2==1; lang="ru" if ru else "en"
-        x=rng.randrange(0,30) if train else rng.randrange(30,60)
-        y=rng.randrange(0,30) if train else rng.randrange(30,60)
+        x=rng.randrange(1,29) if train else 35+i
+        y=rng.randrange(0,x) if i%4<2 else rng.randrange(x,30) if train else x+1
+        if not train: y=x-1 if i%4<2 else x+1
         k="".join(rng.choice("bcdfghkmnprstv23456789") for _ in range(4 if train else 5))
         if train:
             qs=(f"Запиши код {k}." if ru else f"Copy token {k}.",
