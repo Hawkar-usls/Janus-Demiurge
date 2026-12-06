@@ -1,0 +1,27 @@
+name: JANUS Temporal Address Space R1
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/temporal_address.py'
+      - 'tests/test_temporal_address.py'
+      - '.github/workflows/validate-temporal-address.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/temporal_address.py'
+      - 'tests/test_temporal_address.py'
+      - '.github/workflows/validate-temporal-address.yml'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v tests.test_temporal_address
