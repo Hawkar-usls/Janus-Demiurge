@@ -1,0 +1,63 @@
+name: JANUS R2.7 computational homeostasis
+on:
+  push:
+    branches: [main]
+    paths: ['tools/algorithmic_r27.py','janus_model/algorithmic/homeostasis.py','.github/workflows/algorithmic-r27.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: algorithmic-r27
+  cancel-in-progress: false
+jobs:
+  metrology:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        python: ['3.11','3.12']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+          R27_RUNTIME: ${{ matrix.python }}
+        run: python -m tools.algorithmic_r27
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: algorithmic-r27-${{ matrix.python }}
+          path: runtime/r27/
+          retention-days: 30
+  cli:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: |
+          python - <<'PY'
+          import json,random,subprocess,sys
+          from tools.algorithmic_r26 import team_case,eye_case
+          from janus_model.algorithmic.homeostasis import run
+          r=random.Random(2707)
+          reqs=[{"kind":"team_feasibility_r27",**team_case(r)},{"kind":"witness_feasibility_r27","model":eye_case(r)},{"kind":"team_feasibility",**team_case(r)},{"kind":"theme","text":"duty and obligation"}]
+          for q in reqs:
+              assert json.loads(subprocess.check_output([sys.executable,"-m","janus_model.cli","capability","--request-json",json.dumps(q)],text=True,timeout=30))==run(q)
+          print("CLI_PARITY 4/4")
+          PY
