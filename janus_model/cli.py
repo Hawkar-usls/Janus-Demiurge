@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import torch
@@ -136,6 +137,8 @@ def main():
     run.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     run.add_argument("--prompt", required=True)
     run.add_argument("--organ-context")
+    run.add_argument("--selective-evolution-state", help="Native scoped specialist admission state")
+    run.add_argument("--evolution-state", help="Trusted native evolution state directory, mutually exclusive with calibration")
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
     run.add_argument("--max-new-tokens", type=int, default=160)
     run.add_argument("--temperature", type=float, default=0.75)
@@ -164,11 +167,24 @@ def main():
             )
         )
         return
+    if sum(bool(x) for x in (a.evolution_state,a.calibration,a.selective_evolution_state))>1:
+        raise SystemExit("JANUS_UNVERIFIED_EXTENSION_COMPOSITION_HOLD")
+    if a.evolution_state:
+        from janus_model.extensions.evolution_admission import attach, load_active
+        bundle = load_active(Path(a.evolution_state), sha256_file(path))
+        attach(model, bundle, sha256_file(path))
     if a.calibration:
         from janus_model.extensions.helios_calibration import attach_calibration
         receipt = json.loads(Path(a.calibration).read_text(encoding="utf-8"))
         attach_calibration(model, receipt, sha256_file(path))
     prompt = _augment_prompt(a.prompt, a.organ_context, model.config.context_length)
+    if a.selective_evolution_state:
+        from janus_model.extensions.selective_evolution import apply
+        try:
+            route = apply(model, Path(a.selective_evolution_state), sha256_file(path), a.prompt, prompt)
+        except (ValueError,OSError,KeyError,TypeError) as exc:
+            route = {"active":False,"fallback":type(exc).__name__}
+        print("JANUS_SELECTIVE_ROUTE="+json.dumps(route,sort_keys=True),file=sys.stderr)
     ids = ByteTokenizer.encode(prompt, bos=True)
     if len(ids) > model.config.context_length:
         raise SystemExit("JANUS_RUNTIME_PROMPT_EXCEEDS_CONTEXT")

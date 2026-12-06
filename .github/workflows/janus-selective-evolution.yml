@@ -1,0 +1,183 @@
+name: JANUS Native Selective Evolution R1.1
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/selective_evolution.py'
+      - 'tests/test_selective_evolution.py'
+      - 'janus_model/extensions/evolution_scheduler.py'
+      - 'tests/test_evolution_scheduler.py'
+      - '.github/workflows/janus-selective-evolution.yml'
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-native-selective-evolution
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+jobs:
+  planner:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      audit: ${{ steps.plan.outputs.audit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Evaluate adaptive wake and pending inventory
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          BRANCH=janus/native-evolution-scheduler-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch --depth=1 origin refs/heads/$BRANCH:refs/remotes/origin/evolution-scheduler
+            git worktree add --detach planner-state refs/remotes/origin/evolution-scheduler
+          else
+            git worktree add --detach planner-state HEAD
+          fi
+          STATE=planner-state/janus_model/evolution_scheduler/state.json
+          ID=$(python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          files=['janus_model/checkpoints/promoted.pt','janus_model/model.py','janus_model/cli.py','janus_model/extensions/evolution_admission.py','janus_model/extensions/selective_evolution.py','janus_model/eval_contract.py','janus_model/train_registry.py','janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt','.github/workflows/janus-selective-evolution.yml']
+          h=hashlib.sha256()
+          for name in files:h.update(name.encode()+b'\0'+hashlib.sha256(Path(name).read_bytes()).digest())
+          print(h.hexdigest())
+          PY
+          )
+          if [ -f "$STATE" ]; then
+            LAST=$(python -c 'import json,sys;print(json.load(open(sys.argv[1])).get("attempts",{}).get(sys.argv[2],{}).get("run") or "")' "$STATE" "$ID")
+            if [[ "$LAST" =~ ^[0-9]+$ ]] && git ls-remote --exit-code origin refs/heads/janus/native-selective-evolution-v1 >/dev/null 2>&1; then
+              git fetch --depth=1 origin refs/heads/janus/native-selective-evolution-v1:refs/remotes/origin/native-selective-evolution
+              for F in receipt.json hold.json; do
+                if git show "refs/remotes/origin/native-selective-evolution:janus_model/selective_state/audits/$LAST/$F" > terminal-raw.json 2>/dev/null; then
+                  python -c 'import json,sys;d=json.load(open("terminal-raw.json"));json.dump({"run":sys.argv[1],"status":d["status"]},open("terminal.json","w"))' "$LAST"
+                  break
+                fi
+              done
+            fi
+          fi
+          FORCE=()
+          if [ "$EVENT" = workflow_dispatch ]; then FORCE=(--force); fi
+          python -m janus_model.extensions.evolution_scheduler --state "$STATE" --identity "$ID" --terminal terminal.json "${FORCE[@]}"
+          git -C planner-state config user.name janus-evolution-scheduler
+          git -C planner-state config user.email janus-evolution-scheduler@users.noreply.github.com
+          git -C planner-state add -f -- janus_model/evolution_scheduler
+          if ! git -C planner-state diff --cached --quiet; then
+            git -C planner-state commit -m "Persist adaptive wake decision $GITHUB_RUN_ID"
+            git -C planner-state push origin HEAD:refs/heads/$BRANCH
+          fi
+  audit:
+    needs: planner
+    if: always() && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/evolution-admission-r1') || (needs.planner.result == 'success' && needs.planner.outputs.audit == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_evolution_admission tests.test_selective_evolution tests.test_evolution_scheduler
+      - uses: actions/checkout@v4
+        with:
+          ref: 08aa908c2bfbbe84faea6b13b05eafb034ac29ff
+          path: candidate-archive
+          sparse-checkout: research/mcp_orchestrator/r23c_ledger/47660079850/1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 93e9b9782c1bb283eb2166717e0ac84351a58021
+          path: registry
+          persist-credentials: false
+      - name: Construct exact registry hash-split holdout only
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.corpus import iter_source_files,scrub,sha256_bytes
+          root=Path('registry');parts=[];n=0
+          for p in iter_source_files(root):
+              raw=p.read_bytes();h=sha256_bytes(raw)
+              if int(h[:8],16)%10:continue
+              text=scrub(raw.decode('utf-8',errors='replace'))
+              envelope=f'\n<JANUS_REGISTRY_RECORD path={json.dumps(p.relative_to(root).as_posix())} sha256={h} authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">\n{text}\n</JANUS_REGISTRY_RECORD>\n'
+              b=envelope.encode('utf-8')[:300000-n]
+              parts.append(b.decode('utf-8',errors='ignore'));n+=len(b)
+              if n>=300000:break
+          assert n>=10000
+          Path('holdout.txt').write_text(''.join(parts),encoding='utf-8')
+          PY
+      - name: Audit actual R23c genome through native model
+        run: python -m janus_model.extensions.selective_evolution audit --source candidate-archive/research/mcp_orchestrator/r23c_ledger/47660079850/1 --holdout holdout.txt --out result
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selective-evolution-audit
+          path: result/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: audit
+    if: needs.audit.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: selective-evolution-audit
+          path: audit
+      - run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD:janus_model/checkpoints/promoted.pt)" = "$(git rev-parse origin/main:janus_model/checkpoints/promoted.pt)"
+          BRANCH=janus/native-selective-evolution-v1
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch origin refs/heads/$BRANCH:refs/remotes/origin/native-selective-evolution
+            git worktree add --detach state-tree refs/remotes/origin/native-selective-evolution
+          else
+            git worktree add --detach state-tree HEAD
+          fi
+          STATE=state-tree/janus_model/selective_state
+          mkdir -p "$STATE/audits/$GITHUB_RUN_ID"
+          for f in receipt.json probes.json hold.json transaction.json; do
+            if [ -f "audit/$f" ]; then
+              dest="$STATE/audits/$GITHUB_RUN_ID/$f"
+              if [ -e "$dest" ]; then cmp "audit/$f" "$dest"; else cp "audit/$f" "$dest"; fi
+            fi
+          done
+          python -m janus_model.extensions.selective_evolution publish --audit audit --state "$STATE"
+          git -C state-tree config user.name janus-native-evolution
+          git -C state-tree config user.email janus-native-evolution@users.noreply.github.com
+          git -C state-tree add -f -- janus_model/selective_state
+          if ! git -C state-tree diff --cached --quiet; then git -C state-tree commit -m "JANUS scoped native evolution receipt $GITHUB_RUN_ID"; fi
+          git -C state-tree push origin HEAD:refs/heads/$BRANCH
+          test "$(git ls-remote origin refs/heads/$BRANCH | cut -f1)" = "$(git -C state-tree rev-parse HEAD)"
+          echo "JANUS_SELECTIVE_DURABLE_COMMIT=$(git -C state-tree rev-parse HEAD)"
