@@ -37,6 +37,22 @@ jobs:
           mkdir -p result
           git rev-parse FETCH_HEAD > result/source-commit
           git worktree add --detach ledger FETCH_HEAD
+      - name: Test quota refusal, exact pair copy and idempotent replay with real archived tensors
+        run: |
+          python - <<'PY'
+          import tempfile,shutil
+          from pathlib import Path
+          from janus_model.extensions.nimb_payload_durability import stage,usage
+          src=Path('ledger/research/living_timeline/47683672193/1')
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp);d=root/'47683672193'/'1';d.mkdir(parents=True)
+              for n in ('journal.json','receipt.json','chronos.json'):shutil.copyfile(src/n,d/n)
+              assert stage(root,d,src/'first',src/'final',budget=1)['status']=='HOLD_BYTE_BUDGET'
+              assert usage(root)==0 and not (d/'first').exists()
+              assert stage(root,d,src/'first',src/'final')['status']=='STAGED_VERIFIED'
+              assert stage(root,d,src/'first',src/'final')['status']=='ALREADY_PRESENT'
+              print('NIMB_REAL_PAYLOAD_GUARDS=3/3')
+          PY
       - name: Recover exact historical pairs from surviving native artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,6 +65,11 @@ jobs:
             if [ -f "$DEST/payload-pair.json" ]; then echo "BACKFILL_ALREADY_PRESENT=$RUN" | tee -a result/status.log; continue; fi
             if ! gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "janus-native-model-$RUN" --dir "downloads/$RUN"; then echo "BACKFILL_ARTIFACT_UNAVAILABLE=$RUN" | tee -a result/status.log; continue; fi
             python -m janus_model.extensions.nimb_payload_durability backfill --ledger "$ROOT" --dest "$DEST" --download "downloads/$RUN" | tee -a result/status.log
+            if [ -f "$DEST/payload-pair.json" ]; then
+              PATCH="result/patch/research/living_timeline/$RUN/1"
+              mkdir -p "$PATCH"
+              cp -r "$DEST/first" "$DEST/final" "$DEST/payload-pair.json" "$PATCH/"
+            fi
             rm -rf "downloads/$RUN"
           done
           git -C ledger diff --name-only
@@ -59,11 +80,6 @@ jobs:
           print('NIMB_BACKFILL_TOTAL_PAIRS='+str(len(list(root.glob('*/*/payload-pair.json')))))
           print('NIMB_BACKFILL_PAYLOAD_BYTES='+str(usage(root)))
           PY
-          # Export only the newly verified immutable pairs, not unrelated archive content.
-          while IFS= read -r -d '' p; do
-            mkdir -p "result/patch/$(dirname "$p")"
-            cp "ledger/$p" "result/patch/$p"
-          done < <(git -C ledger ls-files --others --exclude-standard -z -- research/living_timeline)
       - uses: actions/upload-artifact@v4
         with:
           name: nimb-durable-backfill
