@@ -1,0 +1,28 @@
+name: JANUS R2.6 computational metacognition
+on:
+  push:
+    branches: [main]
+    paths: ['tools/algorithmic_r26.py','janus_model/algorithmic/metacognition.py','.github/workflows/algorithmic-r26.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.algorithmic_r26
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: algorithmic-r26-metrology
+          path: runtime/r26/
+          retention-days: 30
