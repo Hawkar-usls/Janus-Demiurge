@@ -1,0 +1,245 @@
+name: JANUS MCP CORE R2.3a numerical continuity
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r23a/**'
+      - '.github/workflows/janus-mcp-core-r23a.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r23a-fixed-diagnostic
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  preserve_failure:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23a-numerical-continuity' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify prior failure artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/15990495823 > prior.json
+          python - <<'PY'
+          import json
+          a=json.load(open('prior.json'))
+          assert a['workflow_run']['id']==47655796058 and a['digest']=='sha256:1c35857917d2bc17deda6e6119bc4129ebbeb446709a7848e291beeb4c9c41b6' and not a['expired']
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47655796058
+          artifact-ids: 15990495823
+          path: negative
+          merge-multiple: true
+      - run: python -m research.mcp_orchestrator.r23a.preserve_failure negative saved-negative
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - name: Persist negative experience
+        run: |
+          set -euo pipefail
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST=research/mcp_orchestrator/r23a_ledger/negative/47655796058/1
+          mkdir -p "$DEST"
+          for f in ../saved-negative/*; do
+            n=$(basename "$f")
+            if [ -e "$DEST/$n" ]; then cmp "$f" "$DEST/$n"; else cp "$f" "$DEST/$n"; fi
+          done
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve R23 HOLD report and NIMB SQLite bytes"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23A_NEGATIVE_ARCHIVE=$(git rev-parse HEAD)"
+  producer:
+    needs: preserve_failure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        profile: [fp32, fp64]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: |
+          if [ "$PROFILE" = fp64 ]; then export MKL_CBWR=COMPATIBLE; fi
+          python -m research.mcp_orchestrator.r23a.diagnostic produce --profile "$PROFILE" --out source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r23a-source-${{ matrix.profile }}
+          path: source/
+          if-no-files-found: error
+          retention-days: 7
+  consumer:
+    needs: producer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        profile: [fp32, fp64]
+        torch: ['2.8.0', '2.7.1']
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==${{ matrix.torch }} --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: r23a-source-${{ matrix.profile }}
+          path: source
+      - run: |
+          if [ "$PROFILE" = fp64 ]; then export MKL_CBWR=COMPATIBLE; fi
+          python -m research.mcp_orchestrator.r23a.diagnostic consume --profile "$PROFILE" --source source --out result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r23a-result-${{ matrix.profile }}-${{ matrix.torch }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
+  archive:
+    needs: [preserve_failure, producer, consumer]
+    if: always() && needs.preserve_failure.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23a-numerical-continuity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: r23a-*
+          path: incoming
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - name: Verify and archive bounded experiment artifacts
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,shutil
+          from pathlib import Path
+          from research.mcp_orchestrator.r21.recovery_policy import canonical,seal,verify
+          src=Path('incoming');out=Path('ledger/research/mcp_orchestrator/r23a_ledger')/os.environ['GITHUB_RUN_ID']/os.environ['GITHUB_RUN_ATTEMPT']
+          out.mkdir(parents=True,exist_ok=True)
+          expected={f'r23a-source-{p}' for p in ('fp32','fp64')}|{f'r23a-result-{p}-{v}' for p in ('fp32','fp64') for v in ('2.8.0','2.7.1')}
+          found={};errors=[]
+          for name in sorted(expected):
+              d=src/name
+              try:
+                  f=d/('manifest.json' if '-source-' in name else 'report.json');r=json.loads(f.read_text())
+                  assert verify(r) and r['identity']['run']==int(os.environ['GITHUB_RUN_ID']) and r['identity']['attempt']==int(os.environ['GITHUB_RUN_ATTEMPT']) and r['identity']['head']==os.environ['WORKER_COMMIT']
+                  declared=r['files'] if '-source-' in name else {'resumed.pt':r['resumed_sha256']}
+                  files={f.name:hashlib.sha256(f.read_bytes()).hexdigest()}
+                  for n,h in declared.items():
+                      assert n in ('step09.pt','baseline.pt','resumed.pt')
+                      p=d/n;assert p.is_file() and not p.is_symlink() and p.stat().st_size<10000000 and hashlib.sha256(p.read_bytes()).hexdigest()==h
+                      files[n]=h
+                  dest=out/name;dest.mkdir(exist_ok=True)
+                  for n,h in files.items():
+                      p=dest/n
+                      if p.exists():assert hashlib.sha256(p.read_bytes()).hexdigest()==h
+                      else:shutil.copyfile(d/n,p)
+                  found[name]={'files':files,'exact_pass':r.get('exact_pass'),'portable_diagnostic_pass':r.get('portable_diagnostic_pass'),'exact_pairs':r.get('exact_pairs')}
+              except (OSError,ValueError,KeyError,AssertionError,TypeError) as exc:errors.append(name+':'+type(exc).__name__)
+          result=seal({'schema':'janus.mcp.r23a.aggregate','run':int(os.environ['GITHUB_RUN_ID']),'attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),'head':os.environ['WORKER_COMMIT'],'found':found,'errors':errors,'status':'DIAGNOSTIC_COMPLETE' if not errors else 'HOLD_INCOMPLETE','production_authority':False,'gs_credit':0})
+          p=out/'aggregate.json';raw=canonical(result)+b'\n'
+          if p.exists():assert p.read_bytes()==raw
+          else:p.write_bytes(raw)
+          print('MCP_R23A_AGGREGATE='+canonical(result).decode())
+          PY
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST=research/mcp_orchestrator/r23a_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Archive numerical continuity source weights and all verified results"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23A_ARCHIVE=$(git rev-parse HEAD)"
+          python -c 'import json,os;assert json.load(open(os.environ.get("DEST","research/mcp_orchestrator/r23a_ledger/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_RUN_ATTEMPT"])+"/aggregate.json"))["status"]=="DIAGNOSTIC_COMPLETE"'
