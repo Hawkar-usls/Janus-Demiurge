@@ -649,6 +649,8 @@ jobs:
           test ! -e "$DEST"
           mkdir -p "$DEST"
           cp runtime/living-timeline/{journal.json,receipt.json,chronos.json} "$DEST/"
+          cp runtime/training-receipt.json "$DEST/training.json"
+          if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
           # Bounded pilot: retain full verified payloads for at most four attempts.
           # Other attempts retain receipts; no claim of durable tensor possession.
           COUNT=$(find timeline-ledger/research/living_timeline -name payload-pair.json -type f | wc -l)
