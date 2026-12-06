@@ -40,18 +40,19 @@ def extract(row,raw):
     if not sentences:raise Hold("no_sentence")
     ev.update({"scope":"OFFICIAL_PAGE_PARAGRAPH_CANDIDATE","paragraph_sha256":hashlib.sha256(para.encode()).hexdigest(),"paragraph_words":len(para.split()),"raw_persisted":False})
     return ev,sentences[:3]
-def pack(sentence,context):
-    prefix="Q: Theme of ";suffix=" A:"
+def pack(sentence,context,key="theme"):
+    if key not in ("theme","rule"):raise ValueError("key")
+    prefix='Q: Return only JSON {"'+key+'":"..."} for text: ';suffix="\nA:"
     budget=context-1-len((prefix+suffix).encode())
     if budget<24:raise Hold("context_insufficient")
     raw=sentence.encode()[:budget];piece=raw.decode("utf-8",errors="ignore")
     return prefix+piece+suffix
-def gate(answer):
+def gate(answer,key="theme"):
     # A free-form reply is NOT a grounded bilingual decomposition or executable code.
     if not isinstance(answer,str) or not answer.strip():return "EMPTY"
     try:d=json.loads(answer)
     except (ValueError,TypeError):return "NON_JSON"
-    if not isinstance(d,dict) or set(d)!={"theme_en","theme_ru","mechanism","test"} or any(not isinstance(x,str) or not 4<=len(x)<=300 for x in d.values()):return "INVALID_SCHEMA"
+    if not isinstance(d,dict) or set(d)!={key} or not isinstance(d[key],str) or not 4<=len(d[key])<=80:return "INVALID_SCHEMA"
     return "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED"
 def native(sentences):
     import torch
@@ -61,13 +62,14 @@ def native(sentences):
     checkpoint=preflight(PROMOTED);model,_=load_checkpoint(PROMOTED);model.eval();torch.set_num_threads(2)
     results=[]
     for i,sentence in enumerate(sentences):
-        prompt=pack(sentence,model.config.context_length)
+        key=("theme","rule","theme")[i]
+        prompt=pack(sentence,model.config.context_length,key)
         ids=ByteTokenizer.encode(prompt,bos=True)
         if len(ids)>model.config.context_length:raise Hold("context_overflow")
         torch.manual_seed(1400+i)
-        with torch.no_grad():out=model.generate(torch.tensor([ids],dtype=torch.long),max_new_tokens=64,temperature=0.65,top_k=20)
+        with torch.no_grad():out=model.generate(torch.tensor([ids],dtype=torch.long),max_new_tokens=96,temperature=0.65,top_k=20)
         answer=ByteTokenizer.decode(out[0].tolist()[len(ids):])
-        results.append({"prompt_sha256":hashlib.sha256(prompt.encode()).hexdigest(),"output_sha256":hashlib.sha256(answer.encode()).hexdigest(),"output_chars":len(answer),"format_gate":gate(answer)})
+        results.append({"prompt_sha256":hashlib.sha256(prompt.encode()).hexdigest(),"output_sha256":hashlib.sha256(answer.encode()).hexdigest(),"output_chars":len(answer),"requested_key":key,"format_gate":gate(answer,key)})
     return checkpoint,model.config.context_length,results
 def prepare():
     row,epoch,h=frontier(json.loads(get(CAT)),json.loads(fetch(STATE)))
@@ -78,7 +80,7 @@ def main():
     row,epoch,h=prepare()
     from janus_model.checkpoint_admission import PROMOTED,preflight
     ck=preflight(PROMOTED)
-    name="cinema-r14-"+str(row["id"])+"-e"+str(epoch)+"-"+sha([h,ck])[:20]
+    name="cinema-r14b-"+str(row["id"])+"-e"+str(epoch)+"-"+sha([h,ck])[:20]
     try:
         old=json.loads(fetch(HISTORY+name+".json"));copy=dict(old);digest=copy.pop("receipt_sha256",None)
         if digest!=sha(copy) or copy.get("request")!=name:raise Hold("old_receipt_invalid")
@@ -86,7 +88,7 @@ def main():
     except HTTPError as e:
         if e.code!=404:raise
     claim=write_once("reservations",name,{"schema":"janus.rowan.reservation.v1","organ":"cinema","request":name,"credits":0,"paid_budget":0,"run_id":rid,"no_retry":True},g)
-    receipt={"schema":"janus.cinema.r14.native_probe.v1","film":row,"epoch":epoch,"request":name,"spiral_sha256":h,"reservation":claim,"run_id":rid,"paid_budget":0,"provider_calls":0,"status":"HOLD","native_training":False,"native_admission":False,"independent_snap":False,"gs_delta":None}
+    receipt={"schema":"janus.cinema.r14.native_probe.v2","film":row,"epoch":epoch,"request":name,"spiral_sha256":h,"reservation":claim,"run_id":rid,"paid_budget":0,"provider_calls":0,"status":"HOLD","prompt_protocol":"EXPLICIT_SINGLE_KEY_JSON__STRUCTURAL_ONLY","native_training":False,"native_admission":False,"independent_snap":False,"gs_delta":None}
     try:
         ev,sentences=extract(row,get(row["source_url"]));receipt["source"]=ev
         checkpoint,context,results=native(sentences)
@@ -107,7 +109,7 @@ class Tests(unittest.TestCase):
     def test_gate(self):
         self.assertEqual(gate("some text"),"NON_JSON")
         self.assertEqual(gate("{}"),"INVALID_SCHEMA")
-        self.assertEqual(gate(json.dumps({k:"test value" for k in ("theme_en","theme_ru","mechanism","test")})),"STRUCTURAL_CANDIDATE_REVIEW_REQUIRED")
+        self.assertEqual(gate(json.dumps({"theme":"test value"})),"STRUCTURAL_CANDIDATE_REVIEW_REQUIRED")
 if __name__=="__main__":
     import sys
     if len(sys.argv)>1 and sys.argv[1]=="test":unittest.main(argv=[sys.argv[0]])
