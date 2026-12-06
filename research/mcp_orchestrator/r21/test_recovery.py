@@ -28,7 +28,7 @@ class T(unittest.TestCase):
     q=self.q();t=p.claim(q,"lab_a")
     with self.assertRaises(ValueError):p.finish(q,"lab_a",t,True,"not-a-hash")
  def test_unknown(self):
-    self.assertEqual(p.reconcile_known({},None,{},"a"*40")["retry"],[])
+    self.assertEqual(p.reconcile_known({},None,{},"a"*40)["retry"],[])
  def test_identity(self):
     with self.assertRaises(ValueError):p.new(True,1,"a"*40)
  def test_pending_lease(self):
