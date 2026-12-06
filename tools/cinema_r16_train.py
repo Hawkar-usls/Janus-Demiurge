@@ -12,18 +12,17 @@ from tools.cinema_r15_train import anchor,retention
 from tools.key_cat_log_daily import sha,write_once
 OUT=Path("runtime/cinema-r16")
 LABELS=["trust","duty","team","identity","loss"]
-MEM_URL="https://api.github.com/repos/Hawkar-usls/Janus_Cinema/contents/memory/72cf471588ba29c3192d061ad5e280a5b4083e739252cffceaa2b4822fe997f9.json?ref=0f97cc7e5c5096ec8cb480a0f93c47b64bbce6e8bccc166d003b6e660d3c0196"
+MEM_URL="https://raw.githubusercontent.com/Hawkar-usls/Janus_Cinema/0f97cc7e5c5096ec8cb480a0f93c47b64bbce6e8bccc166d003b6e660d3c0196/memory/72cf471588ba29c3192d061ad5e280a5b4083e739252cffceaa2b4822fe997f9.json"
 def weights(m):
     h=hashlib.sha256()
     for k,v in sorted(m.state_dict().items()):
-        h.update(k.encode()+b"\0");h.update(v.detach().cpu().contiguous().numpy().tobytes())
+        h.update(k.encode()+b"\0");h.update(bytes(v.detach().cpu().contiguous().reshape(-1).view(torch.uint8).tolist()))
     return h.hexdigest()
 def words(s):return set(re.findall(r"[a-z]+",s.lower()))
 def memory():
     import base64
     with urlopen(Request(MEM_URL,headers={"User-Agent":"JANUS-CINEMA-R16","Accept":"application/vnd.github+json"}),timeout=25) as r:raw=r.read(500001)
     if len(raw)>500000:raise ValueError("memory bound")
-    d=json.loads(raw);raw=base64.b64decode(d["content"])
     if hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!="1e387b0c233faf751e2954e3307d7ee9ca2d5e91443e47ab500948bdc466eeb1":raise ValueError("memory blob")
     g=json.loads(raw)["graph"];h=g.pop("graph_sha256")
     if sha(g)!=h or h!="72cf471588ba29c3192d061ad5e280a5b4083e739252cffceaa2b4822fe997f9":raise ValueError("graph identity")
