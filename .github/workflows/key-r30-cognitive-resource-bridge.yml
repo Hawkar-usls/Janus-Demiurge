@@ -1,0 +1,45 @@
+name: KEY R3.0 cognitive resource bridge
+on:
+  push:
+    branches: [feature/key-r30-cognitive-resource-bridge]
+    paths: ['tools/key_r30_cognitive_resource_bridge.py','.github/workflows/key-r30-cognitive-resource-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5f20e24147ee772728549a20842a7d0784508ee9
+          path: history
+          persist-credentials: false
+          sparse-checkout: key-history
+      - uses: actions/checkout@v4
+        with:
+          ref: d1442e6f72348d0871c2e3ed7e687398a76e4992
+          path: ledger
+          persist-credentials: false
+          sparse-checkout: pantheon/ROWAN_GLOBAL.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: da58a3cdae95d53ca7516d49b873fca7008cdb57
+          path: registry
+          persist-credentials: false
+          sparse-checkout: data/JANUS-GEAR-SCORE-R35-COGNITIVE-HOMEOSTASIS-RESULT.json
+          sparse-checkout-cone-mode: false
+      - run: |
+          python -m tools.key_r25_resource_memory test
+          python -m tools.key_r30_cognitive_resource_bridge test
+          python -m tools.key_r30_cognitive_resource_bridge run history ledger registry results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r30-cognitive-bridge
+          path: results/report.json
+          retention-days: 90
