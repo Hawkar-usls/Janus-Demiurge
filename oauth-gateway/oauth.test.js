@@ -119,3 +119,30 @@ test('required unknown fields block requests',()=>{const r=c.schemaPlan([directT
 test('coverage schema supports enum and union without guessing',()=>{const r=c.schemaPlan([directTool('get_symbol_coverage',{exchange:{enum:['spot','hip3']},symbol:{anyOf:[str,{type:'null'}]}},['exchange','symbol'])]);assert.deepEqual(r.plan,[{name:'get_symbol_coverage',args:{exchange:'spot',symbol:'BTT-USDC'}}]);assert.equal(r.schemas[1].status,'VALIDATED_ARGUMENTS')});
 test('schema snapshot excludes descriptions and defaults',()=>{const r=c.schemaSummary({type:'object',description:'untrusted',properties:{symbol:{type:'string',default:'private'}}});assert.equal(JSON.stringify(r).includes('private'),false);assert.equal(JSON.stringify(r).includes('untrusted'),false)});
 test('schema task does not repeat catalogs or train',async()=>{let n=0;const r=await c.schemaIntelligence([directTool('get_spot_pairs'),directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async m=>{n++;assert.equal(m.params.name,'get_symbol_coverage');return {structuredContent:{code:'invalid_symbol'}}});assert.equal(n,1);assert.equal(r.checks[0].status,'NEGATIVE_PROVIDER_MARKER');assert.equal(r.training_rows,0)});
+
+test('beacon learns a classified tool error only after forecasting',async()=>{
+ const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({isError:true,content:[{type:'text',text:'invalid symbol'}]}),true);
+ assert.equal(r.events[0].predicted,.5);assert.equal(r.events[0].actual,0);assert.equal(r.events[0].loss,.25);assert.equal(r.events[0].after,1/3);assert.equal(r.market_rows,0);assert.equal(r.native_training,false);
+});
+test('observe mode never updates predictor',async()=>{
+ const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({structuredContent:{status:'ok'}}),false);
+ assert.equal(r.events[0].after,.5);assert.equal(r.state.get_symbol_coverage.ok,0);
+});
+test('unknown transport does not become a training label',async()=>{
+ const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>{throw Error('secret')},true);
+ assert.equal(r.events[0].actual,null);assert.equal(r.events[0].loss,null);assert.equal(r.state.get_symbol_coverage.fail,0);
+});
+test('beacon never repeats unvalidated resolver range',async()=>{
+ const r=await c.adaptiveBeacon([directTool('resolve_market_data',{family:str,symbol:str,dataset:str,end:{$ref:'#/$defs/End'}},['family','symbol','dataset'])],async()=>{throw Error('unexpected')},true);
+ assert.equal(r.events.length,0);assert.equal(r.blocked[0].tool,'resolve_market_data');
+});
+test('beacon session modes validated',()=>{const s=c.random(),v=c.random();for(const m of ['beaconlearn','beaconobserve'])assert.equal(c.getSession(c.cookie(s+'.'+v+'.'+Date.now()+'.'+m,600).split(';')[0]).task,m)});
+test('quota error halts further calls',async()=>{
+ let n=0;const r=await c.adaptiveBeacon(directTools,async()=>{n++;return {isError:true,structuredContent:{code:'insufficient_credits'}}},true);
+ assert.equal(n,1);assert.equal(r.events[0].classification,'QUOTA');
+});
+
+test('dashboard renders unknown for unavailable signals and escapes server data',()=>{
+ const d=require('./lib/beacon-dashboard');const html=d.render(null);assert.match(html,/UNKNOWN/);assert.match(html,/112269/);assert.match(html,/1488/);assert.match(html,/BINANCE/);
+ const x=d.render({events:[{tool:'<script>alert(1)</script>',predicted:.5,after:.5,actual:null}],blocked:[],mode:'OBSERVE'});assert.ok(!x.includes('<script>alert(1)</script>'));
+});

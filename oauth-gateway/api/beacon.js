@@ -1,0 +1,1 @@
+const c=require('../lib/oauth'),d=require('../lib/beacon-dashboard');module.exports=(req,res)=>{if(req.method!=='GET'||!c.hostOK(req))return c.page(res,400,'Неверный адрес','<p>Используй официальный адрес JANUS.</p>');return d.send(res)};

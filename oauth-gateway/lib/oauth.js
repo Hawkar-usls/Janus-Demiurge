@@ -26,7 +26,7 @@ function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
   const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect','bttcschema'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect','bttcschema','beaconlearn','beaconobserve'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
   return task?{state,verifier,task}:{state,verifier};
 }
@@ -373,6 +373,50 @@ async function schemaIntelligence(tools,post){
  return {target:'BTTC / BitTorrent (BTT)',status:checks.length?'SCHEMA_ADAPTED_METADATA_REVIEW':'SCHEMA_CAPTURED_CALL_HOLD',schemas,checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
 }
 
+
+const BEACON_PRIOR={get_symbol_coverage:{ok:0,fail:0},resolve_market_data:{ok:0,fail:0}};
+function toolErrorClass(r){
+ const text=(Array.isArray(r?.content)?r.content:[]).filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text.slice(0,1500)).join(' ').toLowerCase();
+ const markers=directShape(r).markers;
+ if(markers.includes('INSUFFICIENT_CREDITS')||/insufficient credits|quota exceeded|credit limit/.test(text))return 'QUOTA';
+ if(markers.includes('RATE_LIMITED')||/rate.limit|too many requests/.test(text))return 'RATE';
+ if(markers.includes('FORBIDDEN')||/unauthori[sz]ed|forbidden|permission denied/.test(text))return 'AUTH';
+ if(markers.some(m=>['NOT_FOUND','UNKNOWN_SYMBOL','INVALID_SYMBOL','NO_DATA','UNSUPPORTED_SYMBOL','UNSUPPORTED_MARKET','UNSUPPORTED_FOR_VENUE','NO_MATCH','MARKET_NOT_FOUND'].includes(m))||/unknown symbol|invalid symbol|market not found|unsupported symbol|no data available/.test(text))return 'MARKET_UNCONFIRMED';
+ if(/invalid (argument|parameter)|validation error|required field|schema mismatch/.test(text))return 'ARGUMENT';
+ return r?.isError===true?'UNKNOWN_TOOL_ERROR':directShape(r).parsed?'STRUCTURED_REVIEW':'UNRECOGNIZED';
+}
+function toolPredict(state,name){const s=state[name];return (s.ok+1)/(s.ok+s.fail+2)}
+function toolUpdate(state,name,outcome,enabled){if(enabled&&typeof outcome==='number')state[name][outcome===1?'ok':'fail']++;return toolPredict(state,name)}
+async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
+ const {plan,schemas}=schemaPlan(tools),state=JSON.parse(JSON.stringify(BEACON_PRIOR)),events=[];
+ // Coverage is independent of prior failed resolver; do not replay identical resolver parameters.
+ const ordered=plan.filter(p=>p.name==='get_symbol_coverage');
+ const resolver=plan.find(p=>p.name==='resolve_market_data');
+ const schema=tools.find(t=>t?.name==='resolve_market_data')?.inputSchema;
+ if(resolver&&schema){
+  const args={...resolver.args,start:'2026-12-06T00:00:00Z',end:'2026-12-07T00:00:00Z'};
+  if(validateSchema(schema,args))ordered.push({...resolver,args});
+ }
+ const blocked=schemas.filter(x=>!ordered.some(p=>p.name===x.tool)).map(x=>({tool:x.tool,reason:x.status==='VALIDATED_ARGUMENTS'?'PREVIOUS_ARGUMENTS_NOT_REPLAYED_OR_RANGE_UNVALIDATED':x.status}));
+ for(let i=0;i<ordered.length;i++){
+  const p=ordered[i],before=toolPredict(state,p.name),t=Date.now();
+  let e={tool:p.name,predicted:before,actual:null,loss:null,after:before,latency_ms:0,receipt_sha256:null,classification:'UNKNOWN'};
+  try{
+   const r=await post({jsonrpc:'2.0',id:60+i,method:'tools/call',params:{name:p.name,arguments:p.args}});
+   e.classification=toolErrorClass(r);
+   e.receipt_sha256=crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex');
+   // Endpoint success, not proof of market existence. Ambiguous data never counts as learning label.
+   if(r?.isError===true)e.actual=0;
+   else if(e.classification==='STRUCTURED_REVIEW'||e.classification==='MARKET_UNCONFIRMED')e.actual=1;
+  }catch(err){const d=diagnostic(err);e.classification=[401,403].includes(d.status)?'AUTH':d.status===429?'RATE':d.status===402?'QUOTA':'TRANSPORT_UNKNOWN';}
+  e.latency_ms=Math.max(0,Date.now()-t);
+  if(e.actual!==null){e.loss=(before-e.actual)**2;e.after=toolUpdate(state,p.name,e.actual,learning)}
+  events.push(e);emit({event:'JANUS_BEACON_CALL',...e});
+  if(['AUTH','RATE','QUOTA','TRANSPORT_UNKNOWN','UNKNOWN_TOOL_ERROR'].includes(e.classification))break;
+ }
+ return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
+}
+
 async function probe(access,transport=fetch,task=false){
   const deadline=Date.now()+20000;
   let session,version;
@@ -385,7 +429,7 @@ async function probe(access,transport=fetch,task=false){
     if(session)headers['Mcp-Session-Id']=session;
     if(version)headers['MCP-Protocol-Version']=version;
     let r;
-    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(['bttcdirect','bttcschema'].includes(task)?Math.max(1,Math.min(5000,deadline-Date.now())):8000),headers,body:JSON.stringify(message)})}
+    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(['bttcdirect','bttcschema','beaconlearn','beaconobserve'].includes(task)?Math.max(1,Math.min(5000,deadline-Date.now())):8000),headers,body:JSON.stringify(message)})}
     catch(e){throw fault(stage,e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':'TRANSPORT')}
     if(!r.ok){await r.body?.cancel().catch(()=>{});throw fault(stage,'HTTP',r.status)}
     if(message.id===undefined){await r.body?.cancel().catch(()=>{});return null}
@@ -403,7 +447,8 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task==='bttcschema')result.bttc=await schemaIntelligence(list.tools,post);
+  if(task==='beaconlearn'||task==='beaconobserve')result.beacon=await adaptiveBeacon(list.tools,post,task==='beaconlearn',e=>console.info(JSON.stringify(e)));
+  else if(task==='bttcschema')result.bttc=await schemaIntelligence(list.tools,post);
   else if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
   else if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
   else if(task)result.bttc=await bttcCatalog(list.tools,post);
@@ -415,4 +460,4 @@ function diagnostic(e){
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery,validateSchema,schemaSummary,schemaPlan,schemaIntelligence};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery,validateSchema,schemaSummary,schemaPlan,schemaIntelligence,toolErrorClass,toolPredict,toolUpdate,adaptiveBeacon};

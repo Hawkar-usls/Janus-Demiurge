@@ -1,4 +1,5 @@
 const c=require('../lib/oauth');
+const dashboard=require('../lib/beacon-dashboard');
 module.exports=async(req,res)=>{
  c.common(res);res.setHeader('Set-Cookie',c.cookie('',0));
  if(req.method!=='GET'||!c.hostOK(req))return c.page(res,400,'Неверный адрес','<p>Авторизация остановлена.</p>');
@@ -11,6 +12,7 @@ module.exports=async(req,res)=>{
  try{
    const p=await c.probe(token.access,fetch,session.task||false);
    console.info(JSON.stringify({event:'JANUS_MCP_PASS',count:p.count,version:p.version}));
+   if(p.beacon){console.info(JSON.stringify({event:'JANUS_BEACON_SESSION',mode:p.beacon.mode,calls:p.beacon.events.length,labels:p.beacon.events.filter(x=>x.actual!==null).length,market_rows:0,credits_spent:null}));return dashboard.send(res,{...p.beacon,tools:p.count,protocol:p.version});}
    if(p.bttc&&session.task==='bttcschema'){
      console.info(JSON.stringify({event:'JANUS_BTTC_SCHEMA',...p.bttc}));
      const escape=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
