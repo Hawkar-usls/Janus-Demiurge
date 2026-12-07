@@ -145,6 +145,165 @@ def main(out):
       "baseline_correct":sum(r["correct"] for r in base_rows),"baseline_anchor":base_loss,"runs":summary,
       "comparisons":comparisons,"independent_custody":False,"native_admission":False,
       "new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
+# R1.4B: first repair iteration on the actual native checkpoint.
+# Retains the original R1.4 experiment above for reproducibility.
+def paired_rows(pool, templates, n, seed, excluded=()):
+    rng = random.Random(seed)
+    forbidden = set(excluded)
+    available = [(a,b) for a in pool for b in pool if a < b and (a,b) not in forbidden]
+    chosen = rng.sample(available, n)
+    rows = []
+    for i,(a,b) in enumerate(chosen):
+        template = templates[i % len(templates)]
+        rows.append([{"prompt":template.format(a=a,b=b),"answer":" yes","pair":[a,b]},
+                     {"prompt":template.format(a=b,b=a),"answer":" no","pair":[a,b]}])
+    return rows, chosen
+
+def flatten(pairs):
+    return [r for p in pairs for r in p]
+
+def pair_stats(rows):
+    from collections import Counter
+    return {"correct":sum(r["correct"] for r in rows),
+            "both_correct":sum(rows[i]["correct"] and rows[i+1]["correct"] for i in range(0,len(rows),2)),
+            "outputs":dict(Counter(r["actual"].strip().lower() for r in rows)),
+            "terminated":sum(r["eos"] for r in rows),"total":len(rows)}
+
+def tensor_digest(model):
+    h=hashlib.sha256()
+    for name,t in model.named_parameters():
+        h.update(name.encode()); h.update(t.detach().cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()
+
+def repair(out):
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    root=pathlib.Path("janus_model")
+    checkpoint=root/"checkpoints/promoted.pt"
+    anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt"
+    receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT:
+        raise ValueError("source identity mismatch")
+    source=json.loads(receipt.read_bytes())
+    if source["status"]!="REJECTED":
+        raise ValueError("source rejection missing")
+    train_templates=("Q: Loss went from {a} to {b}. Did it increase?\\nJANUS:",
+                     "Q: Error before {a}, after {b}. Is it higher now?\\nJANUS:",
+                     "Q: Initial loss {a}, final loss {b}. Was there an increase?\\nJANUS:",
+                     "Q: Error was {a}; now {b}. Did the error rise?\\nJANUS:")
+    test_templates=("Q: Previous error {a}; current error {b}. Is current error greater?\\nJANUS:",
+                    "Q: The loss moved from {a} to {b}. Has the loss grown?\\nJANUS:")
+    train, used=paired_rows(range(10,90),train_templates,128,413)
+    familiar, familiar_keys=paired_rows(range(10,90),test_templates,32,419,used)
+    novel, novel_keys=paired_rows(range(101,190),test_templates,32,421)
+    test={"new_pairs":flatten(familiar),"new_range":flatten(novel)}
+    train_flat=flatten(train)
+    if set(used)&set(familiar_keys) or set(used)&set(novel_keys):
+        raise ValueError("pair leakage")
+    if {r["prompt"] for r in train_flat}&{r["prompt"] for rs in test.values() for r in rs}:
+        raise ValueError("prompt leakage")
+    seeds=(31415,92653)
+    arms=("answer_control","paired","paired_distill")
+    steps=320
+    lr=0.0002
+    incumbent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+    incumbent.eval()
+    replay=tokens(receipt)
+    protected=tokens(anchor)
+    before_digest=tensor_digest(incumbent)
+    base={k:exam(incumbent,rs) for k,rs in test.items()}
+    base_loss=eval_loss(incumbent,protected,24,8,1366)
+    write(out/"contract.json",{"version":"R1.4B","source":BASE,"weights":WEIGHTS,
+        "previous_run":47880399199,"previous_artifact":16088080907,
+        "previous_artifact_digest":"270bcdd6ac81c266c4d01f9a5f1afeeed46be54b68e14e7cd1402fcb3fdc330f",
+        "previous_status":"SHADOW_FAIL","previous_correct":[32,32,32,32],
+        "target":"paired semantic discrimination and retention; not free speech",
+        "seeds":seeds,"arms":arms,"steps":steps,"lr":lr,"pairs_per_batch":4,
+        "train":train_flat,"test":test,"trainable":"blocks.layers.1 only",
+        "replay":"historical receipt only; narrow retention proxy",
+        "forecast":{"kind":"preregistered hypothesis not calibrated TACHYON",
+                    "paired_better_than_control":True,"distill_reduces_anchor_regression":True},
+        "gate":{"min_correct_per_cell":48,"min_pairs_per_cell":24,"min_gain_per_cell":4,
+                "protected_losses":0,"anchor_max_relative_increase":0.0005}})
+    write(out/"baseline.json",{"cells":{k:pair_stats(v) for k,v in base.items()},
+          "rows":base,"anchor_loss":base_loss,"tensor_digest":before_digest})
+    summary=[]
+    for seed in seeds:
+        for arm in arms:
+            model,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+            torch.manual_seed(seed)
+            for name,p in model.named_parameters():
+                p.requires_grad_(name.startswith("blocks.layers.1."))
+            active=[p for p in model.parameters() if p.requires_grad]
+            if not active:
+                raise ValueError("empty trainable block")
+            frozen={n:p.detach().clone() for n,p in model.named_parameters() if not p.requires_grad}
+            opt=torch.optim.AdamW(active,lr=lr,weight_decay=0)
+            rng=random.Random(seed)
+            g=torch.Generator().manual_seed(seed)
+            trace=[]
+            started=time.monotonic()
+            for step in range(steps):
+                model.train()
+                rows=flatten(rng.sample(train,4))
+                x,y=batch(rows,True)
+                rx,ry=batch_from(replay,8,128,g)
+                opt.zero_grad()
+                logits,_=model(x)
+                ce=F.cross_entropy(logits.reshape(-1,258),y.reshape(-1))
+                # First distinguishing answer byte follows the shared leading space.
+                positions=[len(ByteTokenizer.encode(r["prompt"],bos=True)) for r in rows]
+                margins=logits[torch.arange(len(rows)),positions,ord("y")]-logits[torch.arange(len(rows)),positions,ord("n")]
+                pair_loss=F.softplus(1.0-(margins[0::2]-margins[1::2])).mean()
+                r_logits,r_loss=model(rx,ry)
+                with torch.no_grad():
+                    teacher,_=incumbent(rx)
+                kl=F.kl_div(F.log_softmax(r_logits,dim=-1),F.softmax(teacher,dim=-1),reduction="none").sum(-1).mean()
+                total=ce+0.25*r_loss+(0.0 if arm=="answer_control" else 0.5)*pair_loss+(2.0 if arm=="paired_distill" else 0.0)*kl
+                if not torch.isfinite(total):
+                    raise ValueError("nonfinite loss")
+                total.backward()
+                torch.nn.utils.clip_grad_norm_(active,1.0)
+                opt.step()
+                trace.append({"step":step+1,"ce":float(ce.detach()),"pair":float(pair_loss.detach()),
+                              "replay":float(r_loss.detach()),"kl":float(kl.detach())})
+            if any(not torch.equal(p,frozen[n]) for n,p in model.named_parameters() if n in frozen):
+                raise ValueError("frozen parameter changed")
+            digest=tensor_digest(model)
+            if digest==before_digest:
+                raise ValueError("no actual weight change")
+            results={k:exam(model,rs) for k,rs in test.items()}
+            al=eval_loss(model,protected,24,8,1366)
+            name=f"{seed}-{arm}"
+            dest=out/(name+".pt")
+            save_checkpoint(dest,model,{"source":WEIGHTS,"seed":seed,"arm":arm,"steps":steps,"promotion":False})
+            row={"seed":seed,"arm":arm,"cells":{k:pair_stats(v) for k,v in results.items()},
+                 "protected_losses":sum(a["correct"] and not b["correct"] for k in test for a,b in zip(base[k],results[k])),
+                 "anchor_loss":al,"anchor_relative_change":al/base_loss-1,
+                 "checkpoint_sha256":sha(dest),"tensor_digest":digest,
+                 "trainable_parameters":sum(p.numel() for p in active),"seconds":time.monotonic()-started}
+            write(out/(name+".json"),{"summary":row,"rows":results,"trace":trace})
+            summary.append(row)
+    comparisons=[]
+    for seed in seeds:
+        c,p,d=[r for r in summary if r["seed"]==seed]
+        for candidate in (p,d):
+            gains={k:candidate["cells"][k]["correct"]-c["cells"][k]["correct"] for k in test}
+            passed=all(candidate["cells"][k]["correct"]>=48 and candidate["cells"][k]["both_correct"]>=24 and gains[k]>=4 for k in test)
+            passed=passed and candidate["protected_losses"]==0 and candidate["anchor_loss"]<=base_loss*1.0005
+            comparisons.append({"seed":seed,"arm":candidate["arm"],"gains":gains,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(incumbent)!=before_digest:
+        raise ValueError("incumbent mutated")
+    passing=[arm for arm in arms[1:] if all(c["pass"] for c in comparisons if c["arm"]==arm)]
+    write(out/"result.json",{"version":"R1.4B","status":"SHADOW_PASS" if passing else "SHADOW_FAIL",
+         "baseline_cells":{k:pair_stats(v) for k,v in base.items()},"baseline_anchor":base_loss,
+         "runs":summary,"comparisons":comparisons,"passing_arms":passing,
+         "independent_custody":False,"native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
-    main(p.parse_args().out)
+    p.add_argument("--historical-r14",action="store_true")
+    args=p.parse_args()
+    (main if args.historical_r14 else repair)(args.out)
