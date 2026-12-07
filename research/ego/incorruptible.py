@@ -85,6 +85,8 @@ def assess(receipt, signature, key, policy, pinned_policy_sha, target, predecess
         ids.add(row["id"])
         if any(type(row[k])!=bool for k in ("before","after","control")):
             raise ValueError("item verdict must be boolean")
+    if seal(sorted(ids)) != cfg["bank_sha256"]:
+        raise ValueError("item membership differs from committed bank")
     verify_signature(key,receipt,signature,policy["key_sha256"])
     n=len(rows)
     before=sum(r["before"] for r in rows)
