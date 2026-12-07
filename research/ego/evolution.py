@@ -303,8 +303,202 @@ def repair(out):
          "runs":summary,"comparisons":comparisons,"passing_arms":passing,
          "independent_custody":False,"native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
 
+
+# R1.4C: train factorized representations, compare native generation without
+# auxiliary heads or numeric parsing at inference. No change to production.
+def crystal_pairs(pool, templates, count, seed, excluded=()):
+    rng=random.Random(seed)
+    excluded=set(excluded)
+    keys=[(a,b) for a in pool for b in pool if a<b and (a,b) not in excluded]
+    chosen=rng.sample(keys,count)
+    result=[]
+    for i,(a,b) in enumerate(chosen):
+        template,direction=templates[i%len(templates)]
+        pair=[]
+        for left,right in ((a,b),(b,a)):
+            relation=int(right>left)
+            answer=relation if direction==1 else 1-relation
+            pair.append({"prompt":template.format(a=left,b=right),"answer":" yes" if answer else " no",
+                         "digits":[int(c) for c in str(left)+str(right)],
+                         "relation":relation,"direction":direction,"key":[a,b]})
+        # yes first for the contrastive objective, irrespective of wording
+        result.append(sorted(pair,key=lambda r:r["answer"]!=" yes"))
+    return result,chosen
+
+def crystal(out):
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    root=pathlib.Path("janus_model")
+    checkpoint=root/"checkpoints/promoted.pt"
+    anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt"
+    receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT:
+        raise ValueError("source identity mismatch")
+    train_templates=(
+        ("Q: Loss was {a}, now {b}. Did it increase?\nJANUS:",1),
+        ("Q: Error before {a}, after {b}. Did it decrease?\nJANUS:",0),
+        ("Q: Start {a}, end {b}. Is the end greater?\nJANUS:",1),
+        ("Q: Initial error {a}, final error {b}. Is final smaller?\nJANUS:",0))
+    held_templates=(
+        ("Q: Previous loss {a}; current loss {b}. Is it higher now?\nJANUS:",1),
+        ("Q: The error moved from {a} to {b}. Has it fallen?\nJANUS:",0),
+        ("Q: Old value {a}; new value {b}. Is the new value larger?\nJANUS:",1),
+        ("Q: At first {a}; afterward {b}. Is the later value lower?\nJANUS:",0))
+    pool=range(200,700)
+    tr,used=crystal_pairs(pool,train_templates,512,811)
+    dev,dev_keys=crystal_pairs(pool,train_templates,32,813,used)
+    familiar,familiar_keys=crystal_pairs(pool,held_templates,64,817,used+dev_keys)
+    novel,novel_keys=crystal_pairs(range(700,900),held_templates,64,819)
+    cohorts=[set(used),set(dev_keys),set(familiar_keys),set(novel_keys)]
+    if any(a&b for i,a in enumerate(cohorts) for b in cohorts[i+1:]):
+        raise ValueError("unordered pair leakage")
+    train_flat=flatten(tr)
+    test={"new_wording":flatten(familiar),"new_range":flatten(novel)}
+    if {r["prompt"] for r in train_flat}&{r["prompt"] for rs in test.values() for r in rs}:
+        raise ValueError("prompt leakage")
+    seeds=(8357,9127)
+    arms=("contrast_control","factorized","factorized_protected")
+    steps=480
+    incumbent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+    incumbent.eval()
+    replay=tokens(receipt)
+    protected=tokens(anchor)
+    original_digest=tensor_digest(incumbent)
+    base={k:exam(incumbent,rs) for k,rs in test.items()}
+    base_loss=eval_loss(incumbent,protected,24,8,1366)
+    write(out/"contract.json",{"version":"R1.4C","source":BASE,"weights":WEIGHTS,
+        "previous_run":47884016526,"previous_artifact":16087088975,
+        "previous_artifact_digest":"2ad67871459e40deb7a466a6a6e9d322e6451922c09b705d3bc786102f2e249b",
+        "previous_status":"SHADOW_FAIL","previous_best_familiar":40,
+        "previous_best_novel":34,"previous_best_anchor_relative":0.1181738807036139,
+        "seeds":seeds,"arms":arms,"max_steps":steps,"train":train_flat,"dev":flatten(dev),"test":test,
+        "auxiliary":"six digit roles, numeric relation and question direction from final prompt hidden state; training only",
+        "forecast":{"kind":"preregistered directional hypothesis, not calibrated TACHYON",
+                    "factorized_improves_pair_accuracy":True,"projection_reduces_replay_regression":True},
+        "budget":"fixed matched cap; protected actual step may be projected or zeroed, no exam-based stopping",
+        "gate":{"min_correct_per_cell":96,"min_pairs_per_cell":48,"min_gain_per_cell":8,
+                "protected_losses":0,"anchor_max_relative_increase":0.0005},
+        "scope":"synthetic numeric relations; independent custody absent"})
+    write(out/"baseline.json",{"cells":{k:pair_stats(v) for k,v in base.items()},"rows":base,
+                              "anchor_loss":base_loss,"tensor_digest":original_digest})
+    summary=[]
+    for seed in seeds:
+        for arm in arms:
+            model,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+            torch.manual_seed(seed)
+            for name,p in model.named_parameters():
+                p.requires_grad_(name.startswith("blocks.layers.1."))
+            active=[p for p in model.parameters() if p.requires_grad]
+            if not active: raise ValueError("missing native block")
+            frozen={n:p.detach().clone() for n,p in model.named_parameters() if not p.requires_grad}
+            aux=torch.nn.Linear(model.config.d_model,64)
+            opt=torch.optim.AdamW(active+list(aux.parameters()),lr=0.0002,weight_decay=0)
+            rng=random.Random(seed)
+            g=torch.Generator().manual_seed(seed)
+            trace=[]
+            started=time.monotonic()
+            for step in range(steps):
+                model.train()
+                rows=flatten(rng.sample(tr,4))
+                x,y=batch(rows,True)
+                rx,ry=batch_from(replay,8,128,g)
+                opt.zero_grad()
+                captured=[]
+                handle=model.norm.register_forward_hook(lambda m,i,o: captured.append(o))
+                try:
+                    logits,_=model(x)
+                finally:
+                    handle.remove()
+                prompt_end=[len(ByteTokenizer.encode(r["prompt"],bos=True))-1 for r in rows]
+                z=captured[0][torch.arange(len(rows)),prompt_end]
+                pred=aux(z)
+                digit_loss=F.cross_entropy(pred[:,:60].reshape(-1,10),torch.tensor([r["digits"] for r in rows]).reshape(-1))
+                relation_loss=F.cross_entropy(pred[:,60:62],torch.tensor([r["relation"] for r in rows]))
+                direction_loss=F.cross_entropy(pred[:,62:64],torch.tensor([r["direction"] for r in rows]))
+                ce=F.cross_entropy(logits.reshape(-1,258),y.reshape(-1))
+                pos=[p+1 for p in prompt_end]
+                margins=logits[torch.arange(len(rows)),pos,ord("y")]-logits[torch.arange(len(rows)),pos,ord("n")]
+                contrast=F.softplus(1.0-(margins[0::2]-margins[1::2])).mean()
+                rlogits,rloss=model(rx,ry)
+                with torch.no_grad():
+                    teacher,_=incumbent(rx)
+                kl=F.kl_div(F.log_softmax(rlogits,dim=-1),F.softmax(teacher,dim=-1),reduction="none").sum(-1).mean()
+                factor=digit_loss+relation_loss+direction_loss
+                total=ce+0.5*contrast+0.25*rloss+2.0*kl+(0.0 if arm=="contrast_control" else 0.5)*factor
+                # Identical diagnostic compute in every arm. Evaluation-mode replay
+                # gradient is a local protection proxy, never the sealed anchor.
+                model.eval()
+                _,proxy=model(rx,ry)
+                pg=torch.autograd.grad(proxy,active)
+                model.train()
+                if not torch.isfinite(total) or any(not torch.isfinite(v).all() for v in pg):
+                    raise ValueError("nonfinite objective")
+                total.backward()
+                torch.nn.utils.clip_grad_norm_(active+list(aux.parameters()),1.0)
+                old=[p.detach().clone() for p in active]
+                opt.step()
+                with torch.no_grad():
+                    delta=[p-o for p,o in zip(active,old)]
+                    dot=sum(float((d*v).sum()) for d,v in zip(delta,pg))
+                    norm2=sum(float((v*v).sum()) for v in pg)
+                    projected=False
+                    if arm=="factorized_protected" and dot>0:
+                        projected=True
+                        if norm2>1e-20:
+                            for p,v in zip(active,pg): p.sub_(v*(dot/norm2))
+                        else:
+                            for p,o in zip(active,old): p.copy_(o)
+                    actual=[p-o for p,o in zip(active,old)]
+                    actual_dot=sum(float((d*v).sum()) for d,v in zip(actual,pg))
+                    if arm=="factorized_protected" and actual_dot>1e-7:
+                        for p,o in zip(active,old): p.copy_(o)
+                        actual_dot=0.0
+                # Optimizer moments are not projected; next step is independently constrained.
+                trace.append({"step":step+1,"ce":float(ce.detach()),"factor":float(factor.detach()),
+                              "contrast":float(contrast.detach()),"replay":float(rloss.detach()),
+                              "forecast_raw_proxy_delta":dot,"forecast_applied_proxy_delta":actual_dot,
+                              "projected":projected})
+                if (step+1)%120==0:
+                    observed=exam(model,flatten(dev))
+                    trace[-1]["dev"]=pair_stats(observed)
+            if any(not torch.equal(p,frozen[n]) for n,p in model.named_parameters() if n in frozen):
+                raise ValueError("frozen parameter changed")
+            digest=tensor_digest(model)
+            if digest==original_digest: raise ValueError("no native weight change")
+            results={k:exam(model,rs) for k,rs in test.items()}
+            al=eval_loss(model,protected,24,8,1366)
+            name=f"{seed}-{arm}"
+            dest=out/(name+".pt")
+            save_checkpoint(dest,model,{"source":WEIGHTS,"seed":seed,"arm":arm,"steps":steps,"promotion":False})
+            aux_dest=out/(name+"-aux.pt")
+            torch.save(aux.state_dict(),aux_dest)
+            row={"seed":seed,"arm":arm,"cells":{k:pair_stats(v) for k,v in results.items()},
+                 "protected_losses":sum(a["correct"] and not b["correct"] for k in test for a,b in zip(base[k],results[k])),
+                 "anchor_loss":al,"anchor_relative_change":al/base_loss-1,"checkpoint_sha256":sha(dest),
+                 "aux_sha256":sha(aux_dest),"tensor_digest":digest,"trainable_parameters":sum(p.numel() for p in active),
+                 "projection_count":sum(t["projected"] for t in trace),"seconds":time.monotonic()-started}
+            write(out/(name+".json"),{"summary":row,"rows":results,"trace":trace})
+            summary.append(row)
+    comparisons=[]
+    for seed in seeds:
+        c,p,d=[r for r in summary if r["seed"]==seed]
+        for candidate in (p,d):
+            gains={k:candidate["cells"][k]["correct"]-c["cells"][k]["correct"] for k in test}
+            passed=all(candidate["cells"][k]["correct"]>=96 and candidate["cells"][k]["both_correct"]>=48 and gains[k]>=8 for k in test)
+            passed=passed and candidate["protected_losses"]==0 and candidate["anchor_loss"]<=base_loss*1.0005
+            comparisons.append({"seed":seed,"arm":candidate["arm"],"gains":gains,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(incumbent)!=original_digest: raise ValueError("incumbent mutated")
+    passing=[arm for arm in arms[1:] if all(c["pass"] for c in comparisons if c["arm"]==arm)]
+    write(out/"result.json",{"version":"R1.4C","status":"SHADOW_PASS" if passing else "SHADOW_FAIL",
+         "baseline_cells":{k:pair_stats(v) for k,v in base.items()},"baseline_anchor":base_loss,
+         "runs":summary,"comparisons":comparisons,"passing_arms":passing,
+         "independent_custody":False,"native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
-    p.add_argument("--historical-r14",action="store_true")
+    group=p.add_mutually_exclusive_group()
+    group.add_argument("--historical-r14",action="store_true")
+    group.add_argument("--historical-r14b",action="store_true")
     args=p.parse_args()
-    (main if args.historical_r14 else repair)(args.out)
+    (main if args.historical_r14 else repair if args.historical_r14b else crystal)(args.out)
