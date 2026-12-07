@@ -16,15 +16,25 @@ def api(url,headers,body=None):
         with build_opener(NoRedirect()).open(Request(url,headers=headers,data=None if body is None else json.dumps(body).encode()),timeout=30) as r:raw=r.read(200001)
         if len(raw)>200000:raise Hold("response_bound")
         return json.loads(raw)
-    except HTTPError as e:raise Hold("HTTP_"+str(e.code)) from None
+    except HTTPError as e:
+        reason="UNKNOWN"
+        try:
+            err=json.loads(e.read(16384)).get("error",{})
+            allowed={"SERVICE_DISABLED","IAM_PERMISSION_DENIED","ACCESS_TOKEN_SCOPE_INSUFFICIENT","USER_PROJECT_DENIED","CONSUMER_INVALID","API_KEY_INVALID","BILLING_DISABLED","RATE_LIMIT_EXCEEDED"}
+            for item in err.get("details",[]):
+                if isinstance(item,dict) and item.get("reason") in allowed:reason=item["reason"];break
+        except (ValueError,TypeError,AttributeError,OSError):pass
+        raise Hold("HTTP_"+str(e.code)+"_"+reason) from None
     except (OSError,ValueError):raise Hold("transport_or_schema") from None
 def billing(key,oauth,call=api):
     if not key or not oauth:raise Hold("FREE_PROJECT_PROOF_CREDENTIALS_MISSING")
     auth={"Authorization":"Bearer "+oauth}
-    p=call("https://apikeys.googleapis.com/v2/keys:lookupKey?"+urlencode({"keyString":key}),auth)
+    try:p=call("https://apikeys.googleapis.com/v2/keys:lookupKey?"+urlencode({"keyString":key}),auth)
+    except Hold as e:raise Hold("KEY_LOOKUP_"+str(e)) from None
     parent=p.get("parent","");m=re.fullmatch(r"projects/([0-9]+)/locations/global",parent)
     if not m or not p.get("name","").startswith(parent+"/keys/"):raise Hold("KEY_PROJECT_BINDING_UNVERIFIED")
-    info=call("https://cloudbilling.googleapis.com/v1/projects/"+m.group(1)+"/billingInfo",auth)
+    try:info=call("https://cloudbilling.googleapis.com/v1/projects/"+m.group(1)+"/billingInfo",auth)
+    except Hold as e:raise Hold("BILLING_INFO_"+str(e)) from None
     if info.get("billingEnabled") is not False or info.get("billingAccountName") not in ("",None):raise Hold("BILLING_NOT_DISABLED")
     return {"billing_enabled":False,"account_linked":False,"project_binding_sha256":sha(parent),"method":"GOOGLE_KEY_LOOKUP_AND_LIVE_BILLING_INFO"}
 def pair(v):
