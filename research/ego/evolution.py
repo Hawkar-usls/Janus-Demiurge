@@ -1004,6 +1004,212 @@ def genesis(out):
           "parent_exact":True,"independent_custody":False,"native_admission":False,
           "new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
 
+
+# R1.4F: exact inheritance, learned semantic composition and learned routing.
+# An intervention on the diagnostic heads is not counted as native success.
+class BindingSpecialist(GenesisSpecialist):
+    def __init__(self,width):
+        super().__init__(width)
+        self.binding=torch.nn.Sequential(torch.nn.Linear(4,32),torch.nn.GELU(),torch.nn.Linear(32,2))
+        self.bind_context=torch.nn.Linear(2,96,bias=False)
+        self.router=torch.nn.Sequential(torch.nn.Linear(width,32),torch.nn.GELU(),torch.nn.Linear(32,1))
+        torch.nn.init.zeros_(self.bind_context.weight)
+        self.routing=False
+        self.last_binding=None
+        self.last_route=None
+    def encode(self,embedding,lengths):
+        ctx,roles,digits,relation,direction=super().encode(embedding,lengths)
+        binding=self.binding(torch.cat((relation.softmax(-1),direction.softmax(-1)),-1))
+        self.last_binding=binding
+        mask=torch.arange(embedding.shape[1])[None,:]<lengths[:,None]
+        avg=(embedding*mask[:,:,None]).sum(1)/lengths[:,None]
+        route=self.router(avg).squeeze(-1)
+        self.last_route=route
+        ctx=ctx+self.bind_context(binding.softmax(-1))
+        gate=(route>=0).to(ctx.dtype) if self.routing else torch.ones_like(route)
+        return torch.cat((ctx,gate[:,None]),-1),roles,digits,relation,direction
+    def decode(self,embedding,ctx):
+        return super().decode(embedding,ctx[:,:96])*ctx[:,96,None,None]
+
+def binding_rows(pool,templates,count,seed,excluded):
+    rng=random.Random(seed); used=set(excluded); result=[]
+    buckets={}
+    for n in pool: buckets.setdefault(n//10,[]).append(n)
+    hard=[v for v in buckets.values() if len(v)>=2]
+    for i in range(count):
+        while True:
+            a,b=sorted(rng.sample(rng.choice(hard) if i%4==0 else pool,2))
+            if (a,b) not in used: break
+        used.add((a,b))
+        template,words=templates[i%len(templates)]
+        for direction in (1,0):
+            pair=[]
+            for left,right in ((a,b),(b,a)):
+                prompt=template.format(a=left,b=right,word=words[direction])
+                first=prompt.index(str(left));second=prompt.index(str(right),first+4)
+                relation=int(right>left)
+                pair.append({"prompt":prompt,"answer":" yes" if relation==direction else " no",
+                    "digits":[int(c) for c in str(left)+str(right)],
+                    "positions":[first+1+j for j in range(4)]+[second+1+j for j in range(4)],
+                    "relation":relation,"direction":direction,"key":[a,b]})
+            result.extend(sorted(pair,key=lambda r:r["answer"]!=" yes"))
+    return result,used
+
+@torch.no_grad()
+def binding_metrics(parent,model,rows):
+    model.eval()
+    counts={"rows":len(rows),"binding_correct":0,"route_on":0,"relation_correct":0,
+            "direction_correct":0,"oracle_binding_correct":0}
+    for off in range(0,len(rows),32):
+        group=rows[off:off+32]
+        x,lengths=prompt_batch(group)
+        _,_,_,rel,direct=model.encode(parent.token(x),lengths)
+        _,r,q=diagnostic_labels(group)
+        y=torch.tensor([int(row["answer"]==" yes") for row in group])
+        counts["binding_correct"]+=int((model.last_binding.argmax(-1)==y).sum())
+        counts["route_on"]+=int((model.last_route>=0).sum())
+        counts["relation_correct"]+=int((rel.argmax(-1)==r).sum())
+        counts["direction_correct"]+=int((direct.argmax(-1)==q).sum())
+        oracle=model.binding(torch.cat((F.one_hot(r,2),F.one_hot(q,2)),-1).float())
+        counts["oracle_binding_correct"]+=int((oracle.argmax(-1)==y).sum())
+    return counts
+
+def binding_run(out,archive):
+    import zipfile,io
+    torch.set_num_threads(2);torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    expected_archive="a8d1417fa52941ea79f8a05558ffbae27eb3ce642ab678aef33ea0f9ea7b3e97"
+    if archive is None or sha(archive)!=expected_archive:
+        raise ValueError("exact R1.4E archive required; no fresh initialization fallback")
+    seeds=(1723,1759)
+    expected={1723:"19e40b9b4feb58a4da88fe3ac5761d28850f7bfcefc1c8b42f58ca187ce80c81",
+              1759:"39d196c4653aa52e0f32b7af670dc1a7d80573c50ba61688b96fdce3b10f3d99"}
+    inherited={}
+    with zipfile.ZipFile(archive) as z:
+        previous=json.loads(z.read("contract.json"))
+        if previous["version"]!="R1.4E" or previous["weights"]!=WEIGHTS: raise ValueError("wrong predecessor")
+        for seed in seeds:
+            raw=z.read(f"{seed}-staged_slots-stage320.pt")
+            if hashlib.sha256(raw).hexdigest()!=expected[seed]: raise ValueError("stage digest mismatch")
+            obj=torch.load(io.BytesIO(raw),map_location="cpu",weights_only=True)
+            if obj["base"]!=WEIGHTS or obj["step"]!=320 or obj["arm"]!="staged_slots": raise ValueError("stage metadata mismatch")
+            inherited[seed]=obj["state"]
+    oldrows=previous["train"]+previous["dev"]+flatten(list(previous["test"].values()))
+    oldkeys={tuple(r["key"]) for r in oldrows}
+    oldvalues={n for k in oldkeys for n in k}
+    train_templates=(
+        ("Q: Value {a} became {b}. Did it {word}?\nJANUS:",("fall","rise")),
+        ("Q: From {a} to {b}, did the amount {word}?\nJANUS:",("decrease","increase")),
+        ("Q: First {a}, then {b}. Is the latter {word}?\nJANUS:",("lower","higher")),
+        ("Q: Start {a}, end {b}. Is the end {word}?\nJANUS:",("smaller","larger")))
+    test_templates=(
+        ("Q: Before {a}; afterward {b}. Is the new value {word}?\nJANUS:",("lower","higher")),
+        ("Q: The amount moved from {a} to {b}. Did it {word}?\nJANUS:",("decrease","increase")),
+        ("Q: Old reading {a}, current reading {b}: did it {word}?\nJANUS:",("fall","rise")),
+        ("Q: Initial reading {a}; final reading {b}. Is final {word}?\nJANUS:",("smaller","larger")))
+    pool=[n for n in range(1000,7000) if n not in oldvalues]
+    novel=[n for n in range(7000,10000) if n not in oldvalues]
+    train,used=binding_rows([n for n in pool if n%5<3],train_templates,384,1801,oldkeys)
+    dev,used=binding_rows([n for n in pool if n%5==3],train_templates,32,1803,used)
+    test_a,used=binding_rows([n for n in pool if n%5==4],test_templates,64,1805,used)
+    test_b,used=binding_rows(novel,test_templates,64,1807,used)
+    test={"new_values_wording":test_a,"new_range_wording":test_b}
+    sets=[{n for r in rs for n in r["key"]} for rs in (train,dev,test_a,test_b)]
+    if any(a&b for i,a in enumerate(sets) for b in sets[i+1:]) or any(a&oldvalues for a in sets):
+        raise ValueError("value leakage")
+    root=pathlib.Path("janus_model")
+    checkpoint=root/"checkpoints/promoted.pt";anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt"
+    receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT: raise ValueError("base mismatch")
+    parent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS);parent.eval()
+    for p in parent.parameters():p.requires_grad_(False)
+    digest=tensor_digest(parent);protected=tokens(anchor);replay=tokens(receipt)
+    historic=eval_loss(parent,protected,24,8,1366);proxy,_=genesis_anchor(parent,None,protected)
+    baseline={k:exam(parent,v) for k,v in test.items()}
+    arms=("continued_control","binding")
+    steps=240
+    write(out/"contract.json",{"version":"R1.4F","archive":expected_archive,"stage_digests":expected,
+      "train":train,"dev":dev,"test":test,"seeds":seeds,"arms":arms,"steps":steps,
+      "forecast":"binding should improve dev head and counterfactual pair accuracy over continued control at same seed; not calibrated",
+      "gate":{"min_correct":192,"min_both_pairs":96,"min_gain":16,"proxy_relative_max":0.0005,"min_route_recall":0.95},
+      "limitations":"known comparison words, novel wording and values; explicit learned route; oracle diagnostic only; no independent custody"})
+    summary=[]
+    for seed in seeds:
+        original=GenesisSpecialist(parent.config.d_model);original.load_state_dict(inherited[seed],strict=True)
+        predecessor={k:pair_stats(genesis_exam(parent,original,v)) for k,v in test.items()}
+        for arm in arms:
+            torch.manual_seed(seed)
+            model=BindingSpecialist(parent.config.d_model)
+            missing,unexpected=model.load_state_dict(inherited[seed],strict=False)
+            if unexpected or not missing or any(not n.startswith(("binding.","bind_context.","router.")) for n in missing):
+                raise ValueError("inherited tensor mismatch")
+            if any(not torch.equal(model.state_dict()[k],v) for k,v in inherited[seed].items()): raise ValueError("inheritance failure")
+            initial=tensor_digest(model)
+            opt=torch.optim.AdamW(model.parameters(),lr=0.0005,weight_decay=0)
+            rng=random.Random(seed);g=torch.Generator().manual_seed(seed)
+            groups=[train[i:i+4] for i in range(0,len(train),4)]
+            trace=[]
+            for step in range(steps):
+                model.train();model.routing=False
+                rows=flatten(rng.sample(groups,4))
+                opt.zero_grad()
+                logits,targets,roles,digits,rel,direct=genesis_batch(parent,model,rows)
+                route=model.last_route;binding=model.last_binding
+                d,r,q=diagnostic_labels(rows);p=torch.tensor([row["positions"] for row in rows])
+                y=torch.tensor([int(row["answer"]==" yes") for row in rows])
+                ce=F.cross_entropy(logits.reshape(-1,258),targets.reshape(-1))
+                aux=F.cross_entropy(roles.reshape(-1,roles.shape[-1]),p.flatten())+F.cross_entropy(digits.reshape(-1,10),d.flatten())+F.cross_entropy(rel,r)+F.cross_entropy(direct,q)
+                bind=F.cross_entropy(binding,y)
+                # Every question quartet changes both order and requested direction.
+                margin=binding[:,1]-binding[:,0]
+                cf=F.softplus(1-(margin[0::2]-margin[1::2])).mean()
+                rx,ry=batch_from(replay,8,128,g)
+                # Also train on short random receipt prefixes, not just length 128.
+                length=24+(step%73)
+                rx=rx[:,:length]
+                with torch.no_grad(): emb=parent.token(rx)
+                neg=model.router(emb.mean(1)).squeeze(-1)
+                route_loss=F.binary_cross_entropy_with_logits(route,torch.ones_like(route))+F.binary_cross_entropy_with_logits(neg,torch.zeros_like(neg))
+                total=ce+0.5*aux+route_loss+(bind+0.5*cf if arm=="binding" else 0.)
+                if not torch.isfinite(total): raise ValueError("nonfinite objective")
+                total.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1.);opt.step()
+                entry={"step":step+1,"ce":float(ce.detach()),"aux":float(aux.detach()),"binding":float(bind.detach()),"route":float(route_loss.detach())}
+                if step+1 in (80,160,240):
+                    model.routing=True
+                    entry["dev"]=pair_stats(genesis_exam(parent,model,dev))
+                    entry["dev_heads"]=binding_metrics(parent,model,dev)
+                trace.append(entry)
+            model.routing=False
+            forced={k:pair_stats(genesis_exam(parent,model,v)) for k,v in test.items()}
+            model.routing=True
+            results={k:genesis_exam(parent,model,v) for k,v in test.items()}
+            heads={k:binding_metrics(parent,model,v) for k,v in test.items()}
+            before,active=genesis_anchor(parent,model,protected)
+            if before!=proxy or tensor_digest(parent)!=digest or eval_loss(parent,protected,24,8,1366)!=historic or {k:exam(parent,v) for k,v in test.items()}!=baseline:
+                raise ValueError("protected parent changed")
+            if tensor_digest(model)==initial: raise ValueError("no trained change")
+            name=f"{seed}-{arm}";dest=out/(name+".pt")
+            torch.save({"state":model.state_dict(),"base":WEIGHTS,"inherited_sha":expected[seed],"routing":True,"promotion":False},dest)
+            quartet={k:sum(all(row["correct"] for row in v[i:i+4]) for i in range(0,len(v),4)) for k,v in results.items()}
+            row={"seed":seed,"arm":arm,"predecessor":predecessor,"cells":{k:pair_stats(v) for k,v in results.items()},
+                 "forced_cells":forced,"heads":heads,"quartets_correct":quartet,
+                 "active_proxy_relative_change":active/proxy-1,"parent_exact":True,
+                 "inherited_sha":expected[seed],"checkpoint_sha256":sha(dest),
+                 "dev80":trace[79],"dev160":trace[159],"dev240":trace[239]}
+            write(out/(name+".json"),{"summary":row,"rows":results,"trace":trace});summary.append(row)
+    comparisons=[]
+    for seed in seeds:
+        c,b=[r for r in summary if r["seed"]==seed]
+        gains={k:b["cells"][k]["correct"]-c["cells"][k]["correct"] for k in test}
+        passed=all(b["cells"][k]["correct"]>=192 and b["cells"][k]["both_correct"]>=96 and gains[k]>=16 and b["heads"][k]["route_on"]>=244 for k in test)
+        passed=passed and b["active_proxy_relative_change"]<=0.0005 and b["parent_exact"]
+        comparisons.append({"seed":seed,"gains":gains,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(parent)!=digest:raise ValueError("parent changed")
+    write(out/"result.json",{"version":"R1.4F","status":"SHADOW_PASS" if all(c["pass"] for c in comparisons) else "SHADOW_FAIL",
+      "baseline_cells":{k:pair_stats(v) for k,v in baseline.items()},"historical_anchor":historic,"next_byte_proxy":proxy,
+      "runs":summary,"comparisons":comparisons,"parent_exact":True,"independent_custody":False,
+      "native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
     group=p.add_mutually_exclusive_group()
@@ -1011,5 +1217,7 @@ if __name__=="__main__":
     group.add_argument("--historical-r14b",action="store_true")
     group.add_argument("--historical-r14c",action="store_true")
     group.add_argument("--historical-r14d",action="store_true")
+    group.add_argument("--binding-archive",type=pathlib.Path)
     args=p.parse_args()
-    (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic if args.historical_r14d else genesis)(args.out)
+    if args.binding_archive is not None: binding_run(args.out,args.binding_archive)
+    else: (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic if args.historical_r14d else genesis)(args.out)
