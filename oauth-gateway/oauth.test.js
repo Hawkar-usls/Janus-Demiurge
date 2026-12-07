@@ -146,3 +146,7 @@ test('dashboard renders unknown for unavailable signals and escapes server data'
  const d=require('./lib/beacon-dashboard');const html=d.render(null);assert.match(html,/UNKNOWN/);assert.match(html,/112269/);assert.match(html,/1488/);assert.match(html,/BINANCE/);
  const x=d.render({events:[{tool:'<script>alert(1)</script>',predicted:.5,after:.5,actual:null}],blocked:[],mode:'OBSERVE'});assert.ok(!x.includes('<script>alert(1)</script>'));
 });
+
+test('beacon dashboard exposes real controls and interval recommendation without polling',()=>{
+ const d=require('./lib/beacon-dashboard'),s=d.render({events:[{tool:'get_symbol_coverage',predicted:.5,actual:0,loss:.25,after:1/3,receipt_sha256:'a'}],mode:'TOOL_LEARNING',blocked:[]});assert.match(s,/J · REPLAY/);assert.match(s,/180 s/);assert.match(s,/min="0"/);assert.match(s,/restorebrightness/);assert.match(s,/без автозапросов/);
+});
