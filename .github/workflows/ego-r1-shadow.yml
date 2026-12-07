@@ -25,7 +25,11 @@ jobs:
           python3 research/ego/journal.py --journal "$RUNNER_TEMP/absent.json" --target "$target" --output "$RUNNER_TEMP/ego.json"
           python3 research/ego/journal.py --journal "$RUNNER_TEMP/ego.json" --target "$target" --output "$RUNNER_TEMP/recheck.json"
           cmp "$RUNNER_TEMP/ego.json" "$RUNNER_TEMP/recheck.json"
+      - name: Living critic real repository observation and repair queue
+        run: python3 research/ego/living.py --journal "$RUNNER_TEMP/ego.json" --output "$RUNNER_TEMP/ego-living.json"
       - uses: actions/upload-artifact@v4
         with:
           name: ego-r11-shadow-journal
-          path: ${{ runner.temp }}/ego.json
+          path: |
+            ${{ runner.temp }}/ego.json
+            ${{ runner.temp }}/ego-living.json
