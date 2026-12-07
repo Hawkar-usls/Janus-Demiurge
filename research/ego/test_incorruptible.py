@@ -19,7 +19,8 @@ class SignedExamTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
     def setUp(self):
-        cfg={"bank_sha256":"b"*64,"compute_profile_sha256":"c"*64,
+        bank=seal([format(i,"064x") for i in range(4)])
+        cfg={"bank_sha256":bank,"compute_profile_sha256":"c"*64,
              "min_tasks":4,"min_correct_bps":7500,"min_gain_bps":2500}
         self.policy={"schema":"janus.ego.exam_policy.v1","custodian":"TEST_ONLY",
                      "key_sha256":hashlib.sha256(self.key).hexdigest(),
@@ -27,7 +28,7 @@ class SignedExamTest(unittest.TestCase):
         self.pin=seal(self.policy)
         self.receipt={"schema":"janus.ego.exam_receipt.v1","baseline":BASELINE,
              "policy_sha256":self.pin,"custodian":"TEST_ONLY","target":"a"*40,
-             "predecessor":"b"*40,"exam":EXAMS[0],"bank_sha256":"b"*64,
+             "predecessor":"b"*40,"exam":EXAMS[0],"bank_sha256":bank,
              "compute_profile_sha256":"c"*64,"external_llm":False,
              "rows":[{"id":format(i,"064x"),"before":i<2,"after":i<3,"control":i<2} for i in range(4)]}
     def sign(self):
@@ -69,6 +70,9 @@ class SignedExamTest(unittest.TestCase):
         self.assertEqual(self.check()["verdict"],"FAIL")
     def test_duplicate_item(self):
         self.receipt["rows"][3]["id"]=self.receipt["rows"][0]["id"]
+        with self.assertRaises(ValueError): self.check()
+    def test_changed_item_membership(self):
+        self.receipt["rows"][3]["id"]="e"*64
         with self.assertRaises(ValueError): self.check()
     def test_external_llm(self):
         self.receipt["external_llm"]=True
