@@ -96,7 +96,7 @@ def advance(current,*,prior=None,published_at=None,bootstrap=()):
     if [observed(r) for r in reports]!=sorted(set(observed(r) for r in reports)):
         raise ValueError("history order")
     h=history(reports);fs=forecasts(reports)
-    ids=seed_ids(json.loads(SEED.read_text()))|set(h)|{"repo:"+row["repository"].lower() for row in current["rows"]}
+    ids=seed_ids(json.loads(SEED.read_text()))|{"repo:"+row["repository"].lower() for r in reports for row in r["rows"]}
     profiles=[]
     for organ in sorted(ids):
         vals=h.get(organ,{})
