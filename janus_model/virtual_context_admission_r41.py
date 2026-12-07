@@ -60,12 +60,17 @@ def chains(edges,by,limit=12):
 def verify_edge(edge,source,doc,proof,pointer_get,target=None):
     if proof["sha256"]!=edge["sourceSha256"] or proof["gitBlobSha"]!=edge["sourceGitBlobSha"]:
         raise ValueError("EDGE_SOURCE_DRIFT")
-    from janus_full_json_relations import extract_references,decode_reference
+    from janus_full_json_relations import extract_references,decode_reference,REF
     value=pointer_get(doc,edge["jsonPointer"])
     if not isinstance(value,str):raise ValueError("EDGE_POINTER_TYPE")
     refs,truncated=extract_references(value)
     if truncated or not any(x["jsonPointer"]=="" and x["authoredUrl"]==edge["authoredUrl"] for x in refs):
         raise ValueError("EDGE_POINTER_DRIFT")
+    # Upstream regex ends at .json\\b and can match the prefix of
+    # a longer invalid URL (e.g. a.json.evil). Preserve punctuation
+    # in prose but reject URL-like continuations instead of accepting a prefix.
+    if not any(m.group(0)==edge["authoredUrl"] and not re.match(r"[/?#%+~_-]|\.[A-Za-z0-9]",value[m.end():]) for m in REF.finditer(value)):
+        raise ValueError("EDGE_URL_BOUNDARY_HOLD")
     if target is None:raise ValueError("EDGE_TARGET_REQUIRED")
     parsed=decode_reference(edge["authoredUrl"])
     if parsed is None:raise ValueError("EDGE_URL_INVALID")
