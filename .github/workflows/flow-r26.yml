@@ -1,0 +1,32 @@
+name: FLOW R2.6 ANARCHY adaptive curiosity
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r26*'
+      - 'tools/anarchy_r1_shadow.py'
+      - 'tests/test_flow_r26*'
+      - '.github/workflows/flow-r26.yml'
+permissions:
+  contents: read
+jobs:
+  coupling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and coupling
+        run: |
+          PYTHONPATH=tools:. python -m tools.anarchy_r1_shadow
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Frozen paired exam
+        run: PYTHONPATH=tools:. python -m tools.flow_r26_exam "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r26-anarchy-exam
+          path: |
+            flow-r26-seal.json
+            flow-r26-exam.json
