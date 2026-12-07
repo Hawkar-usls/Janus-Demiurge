@@ -27,6 +27,7 @@ jobs:
       - run: python tools/key_bttc_crossvenue.py
         env:
           OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+          BTTC_COVERAGE_ONLY: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

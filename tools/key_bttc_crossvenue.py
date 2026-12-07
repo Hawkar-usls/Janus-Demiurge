@@ -35,6 +35,19 @@ def coverage(key):
                         if type(v) in (bool,int,float) or isinstance(v,str) and len(v)<=100 and all(c.isalnum() or c in "-_:./+ Z" for c in v):item[k]=v
                     for k in ("coverage","data_types","datasets","coverage_by_type","gaps"):
                         if k in d:item[k+"_shape"]=type(d[k]).__name__
+                    types=d.get("data_types")
+                    if isinstance(types,dict):
+                        item["data_types"]={}
+                        for kind,v in types.items():
+                            if kind not in ("trades","fills","orderbook","candles","funding","open_interest","liquidations","l2","l3","l4") or not isinstance(v,dict):continue
+                            item["data_types"][kind]={}
+                            for field in ("total_records","historical_coverage","earliest","latest","first_record","last_record","records","count","coverage_pct"):
+                                if field not in v:continue
+                                val=v[field]
+                                if val is None or type(val) in (int,float,bool) or isinstance(val,str) and len(val)<=64 and all(c.isdigit() or c in "-:TZ+. " for c in val):item["data_types"][kind][field]=val
+                        item["data_type_count"]=len(types)
+                    item["response_symbol_present"]=isinstance(d.get("symbol"),str)
+                    item["response_symbol_exact"]=d.get("symbol")==sym
                 item["status"]="STRUCTURED_RESPONSE_NOT_MARKET_DATA"
             except urllib.error.HTTPError as e:
                 raw=e.read(32768);item.update({"http":e.code,"sha256":sha(raw),"status":"HTTP_"+str(e.code)})
@@ -138,6 +151,7 @@ def main():
     report={"schema":"janus.key.alchemy.bttc.crossvenue.v1","day":"2026-12-06","status":"HOLD","admission":"HOLD","native_neural_training":False,"paid_operations":0,"trading_operations":0,"source_identity":{"asset":"new BitTorrent BTT/BTTC","binance_migration":"https://www.binance.com/en-ZA/support/announcement/detail/1fe6400982cd41fcaefe8a88172af0f8","gate_migration":"https://www.gate.com/pt/announcements/article/24361/gate.io-completed-btt-token-swap-and-open-new-btt-markets"}}
     try:
         report["oxarchive"]=coverage(os.environ.get("OXARCHIVE_API_KEY","").strip())
+        if os.environ.get("BTTC_COVERAGE_ONLY")=="1":report["status"]="COVERAGE_ONLY_COMPLETE";return
         a=binance();report["binance"]={"rows":len(a),"archive_sha256":PIN,"trades":sum(x["trades"] for x in a.values()),"quote":sum(x["quote"] for x in a.values())}
         report["attempts"]=[]
         for load in (gate,bybit):
