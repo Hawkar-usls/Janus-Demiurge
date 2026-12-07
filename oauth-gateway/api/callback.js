@@ -10,6 +10,7 @@ module.exports=async(req,res)=>{
  try{token=await c.exchange(code,session.verifier)}catch{return c.page(res,502,'OAuth HOLD','<p>Сервер не подтвердил обмен кода на разрешение чтения. Токены не сохранены.</p><a href="/">На главную</a>')}
  try{
    const p=await c.probe(token.access);
+   console.info(JSON.stringify({event:'JANUS_MCP_PASS',count:p.count,version:p.version}));
    return c.page(res,200,'JANUS · MCP PASS','<p>Авторизация прошла. Сервер принял initialize и tools/list от JANUS.</p><p>Инструментов в первой странице: '+p.count+'. Протокол: '+p.version+'.</p><p>Refresh token: '+(token.refreshPresent?'выдан':'не выдан')+'.</p><p>Это разовый тест. Токены не сохранены, торговых вызовов нет. Постоянное подключение GitHub ещё не настроено.</p><a href="/">Закрыть сеанс</a>');
- }catch{return c.page(res,502,'OAuth PASS · MCP HOLD','<p>Согласие подтверждено, но MCP-сеанс не завершён. Токены не сохранены.</p><a href="/">На главную</a>')}
+ }catch(e){const d=c.diagnostic(e);console.info(JSON.stringify({event:'JANUS_MCP_HOLD',...d}));return c.page(res,502,'OAuth PASS · MCP HOLD','<p>Согласие подтверждено, но MCP-сеанс не завершён. Токены не сохранены.</p><p>Диагностика: '+d.stage+' / '+d.kind+' / HTTP '+d.status+' / RPC '+d.rpcCode+'</p><a href="/">На главную</a>')}
 };

@@ -66,26 +66,40 @@ async function exchange(code,verifier){
   if(typeof data.access_token!=='string'||data.access_token.length<1||data.access_token.length>16000||/\s/.test(data.access_token)||String(data.token_type).toLowerCase()!=='bearer'||(data.scope!==undefined&&data.scope!==SCOPE))throw Error('scope or token');
   return {access:data.access_token,refreshPresent:typeof data.refresh_token==='string'};
 }
-async function probe(access){
+async function probe(access,transport=fetch){
   let session,version;
+  function fault(stage,kind,status=0,rpcCode=0){
+    const e=new Error('MCP diagnostic');e.safe={stage,kind,status,rpcCode};return e;
+  }
   async function post(message){
+    const stage=message.method;
     const headers={'Authorization':'Bearer '+access,'Content-Type':'application/json','Accept':'application/json, text/event-stream'};
     if(session)headers['Mcp-Session-Id']=session;
     if(version)headers['MCP-Protocol-Version']=version;
-    const r=await fetch(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers,body:JSON.stringify(message)});
-    if(!r.ok)throw Error('mcp status');
-    if(message.id===undefined){await r.body?.cancel();return null}
-    const sid=r.headers.get('mcp-session-id');if(sid){if(sid.length>512||/[^\x21-\x7e]/.test(sid))throw Error('session');session=sid}
-    const data=await jsonBounded(r,message.id);
-    if(data.jsonrpc!=='2.0'||data.id!==message.id||data.error||!data.result)throw Error('mcp result');
+    let r;
+    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers,body:JSON.stringify(message)})}
+    catch(e){throw fault(stage,e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':'TRANSPORT')}
+    if(!r.ok){await r.body?.cancel().catch(()=>{});throw fault(stage,'HTTP',r.status)}
+    if(message.id===undefined){await r.body?.cancel().catch(()=>{});return null}
+    const sid=r.headers.get('mcp-session-id');if(sid){if(sid.length>512||/[^\x21-\x7e]/.test(sid))throw fault(stage,'SESSION',r.status);session=sid}
+    let data;
+    try{data=await jsonBounded(r,message.id)}catch{throw fault(stage,'DECODE',r.status)}
+    if(data?.error)throw fault(stage,'RPC',r.status,Number.isInteger(data.error.code)?data.error.code:0);
+    if(data?.jsonrpc!=='2.0'||data.id!==message.id||!data.result)throw fault(stage,'ENVELOPE',r.status);
     return data.result;
   }
-  const init=await post({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'JANUS',version:'1.0.0'}}});
-  if(!['2025-03-26','2025-06-18','2025-11-25'].includes(init.protocolVersion))throw Error('protocol');
+  const init=await post({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'JANUS',version:'1.0.1'}}});
+  if(!['2024-11-05','2025-03-26','2025-06-18','2025-11-25','2026-07-28'].includes(init.protocolVersion))throw fault('initialize','VERSION');
   version=init.protocolVersion;
   await post({jsonrpc:'2.0',method:'notifications/initialized'});
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
-  if(!Array.isArray(list.tools))throw Error('tools');
+  if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   return {count:list.tools.length,version};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe};
+function diagnostic(e){
+  const s=e?.safe;
+  const stage=['initialize','notifications/initialized','tools/list'].includes(s?.stage)?s.stage:'unknown';
+  const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
+  return {stage,kind,status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
+}
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic};
