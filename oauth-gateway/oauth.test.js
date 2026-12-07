@@ -90,3 +90,23 @@ test('deep candidate never authorizes historical data or training',async()=>{
  const r=await c.deepDiscovery([{name:'get_spot_instruments',inputSchema:{type:'object'}}],async()=>({structuredContent:{data:[{symbol:'BTTC'}]}}));
  assert.equal(r.status,'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE');assert.equal(r.market_data_calls,0);assert.equal(r.training_rows,0);
 });
+
+test('direct session is accepted',()=>{const s=c.random(),v=c.random();assert.equal(c.getSession(c.cookie(s+'.'+v+'.'+Date.now()+'.bttcdirect',600).split(';')[0]).task,'bttcdirect')});
+const directTool=(name,properties={},required=[])=>({name,inputSchema:{type:'object',properties,required}});
+const str={type:'string'};
+const directTools=[directTool('get_spot_pairs'),directTool('resolve_market_data',{family:str,symbol:str,dataset:str,start:str,end:str},['family','symbol','dataset']),directTool('get_symbol_coverage',{exchange:{type:'string',enum:['spot']},symbol:str,from:str,to:str},['exchange','symbol']),directTool('get_rh_lighter_instruments')];
+test('direct plan bounded and schema exact',()=>{
+ const r=c.directPlan(directTools);assert.equal(r.plan.length,3);assert.equal(r.plan[0].name,'get_spot_pairs');assert.equal(r.plan[1].args.symbol,'BTT-USDC');assert.equal(r.plan[2].args.exchange,'spot');assert.equal(r.skipped[0].reason,'CALL_BUDGET');
+});
+test('direct plan rejects missing required field and wrong enum',()=>{
+ const r=c.directPlan([directTool('resolve_market_data',{symbol:str},['symbol','unknown']),directTool('get_symbol_coverage',{exchange:{type:'string',enum:['lighter']},symbol:str})]);assert.equal(r.plan.length,0);
+});
+test('resolver echo does not prove a market',async()=>{
+ const r=await c.directDiscovery(directTools.slice(1,2),async()=>({structuredContent:{symbol:'BTT-USDC',status:'ok'}}));assert.equal(r.status,'DIRECT_RESOLUTION_REVIEW_REQUIRED');assert.equal(r.checks[0].matches.length,0);assert.equal(r.training_rows,0);
+});
+test('direct records negative marker and no training',async()=>{
+ const r=await c.directDiscovery(directTools.slice(2,3),async()=>({structuredContent:{code:'invalid_symbol'}}));assert.equal(r.checks[0].status,'NEGATIVE_PROVIDER_MARKER');assert.equal(r.market_data_calls,0);
+});
+test('direct stops on provider quota marker',async()=>{
+ let n=0;const r=await c.directDiscovery(directTools,async()=>{n++;return {structuredContent:{code:'insufficient_credits'}}});assert.equal(n,1);assert.equal(r.checks.length,1);
+});

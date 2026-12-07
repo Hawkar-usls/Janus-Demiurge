@@ -26,7 +26,7 @@ function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
   const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
   return task?{state,verifier,task}:{state,verifier};
 }
@@ -219,7 +219,72 @@ async function deepDiscovery(tools,post){
  return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.matches.length)?'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE':checks.length?'DEEP_DISCOVERY_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_ADDITIONAL_TOOL',inventory,checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
 }
 
+
+const DIRECT_SPECS=[
+ {name:'get_spot_pairs',args:{}},
+ {name:'resolve_market_data',args:{family:'spot',symbol:'BTT-USDC',dataset:'trades',start:'2026-12-06T00:00:00Z',end:'2026-12-07T00:00:00Z'}},
+ {name:'get_symbol_coverage',args:{exchange:'spot',symbol:'BTT-USDC',from:'2026-12-06T00:00:00Z',to:'2026-12-07T00:00:00Z'}},
+ {name:'get_rh_lighter_instruments',args:{}}
+];
+function directPlan(tools){
+ const plan=[],skipped=[];
+ for(const spec of DIRECT_SPECS){
+  const t=tools.find(x=>x?.name===spec.name);
+  if(!t){skipped.push({tool:spec.name,reason:'NOT_ADVERTISED'});continue}
+  if(t.annotations?.readOnlyHint===false||t.annotations?.destructiveHint===true){skipped.push({tool:spec.name,reason:'UNSAFE_ANNOTATION'});continue}
+  const s=t.inputSchema,p=s?.properties||{},args={};
+  if(s?.type!=='object'||(s.required!==undefined&&!Array.isArray(s.required))||s.oneOf||s.anyOf||s.allOf){skipped.push({tool:spec.name,reason:'SCHEMA_UNSUPPORTED'});continue}
+  let ok=true;
+  for(const [k,v] of Object.entries(spec.args)){
+   if(!Object.hasOwn(p,k)){if(['family','symbol','dataset','exchange'].includes(k))ok=false;continue}
+   const f=p[k];
+   if(f?.type!=='string'||(Array.isArray(f.enum)&&!f.enum.includes(v))||(typeof f.const==='string'&&f.const!==v)||f.pattern||f.oneOf||f.anyOf||f.allOf||v.length<(f.minLength??0)||v.length>(f.maxLength??Infinity)){ok=false;break}
+   args[k]=v;
+  }
+  if(!ok||(s.required||[]).some(k=>!Object.hasOwn(args,k))){skipped.push({tool:spec.name,reason:'SCHEMA_MISMATCH'});continue}
+  if(plan.length>=3){skipped.push({tool:spec.name,reason:'CALL_BUDGET'});continue}
+  plan.push({name:spec.name,args});
+ }
+ return {plan,skipped};
+}
+function directShape(r){
+ // Only classify provider response; no raw text or identifiers are exported.
+ const roots=[];
+ if(r?.structuredContent&&typeof r.structuredContent==='object')roots.push(r.structuredContent);
+ else for(const c of Array.isArray(r?.content)?r.content:[])if(c?.type==='text'&&typeof c.text==='string'){try{roots.push(JSON.parse(c.text))}catch{}}
+ const markers=new Set();let visited=0;
+ function walk(x,d){
+  if(!x||typeof x!=='object'||d>12||++visited>50000)return;
+  if(Array.isArray(x)){for(const y of x)walk(y,d+1);return}
+  for(const k of ['status','code','error_code','errorCode','reason']){
+   const v=x[k];
+   if(typeof v==='string'&&/^(?:not_found|unknown_symbol|invalid_symbol|no_data|unsupported_symbol|unsupported_market|unsupported_for_venue|ambiguous|resolved|success|ok|no_match|market_not_found|insufficient_credits|rate_limited|forbidden)$/i.test(v))markers.add(v.toUpperCase());
+  }
+  for(const y of Object.values(x))if(y&&typeof y==='object')walk(y,d+1);
+ }
+ for(const x of roots)walk(x,0);
+ return {parsed:roots.length>0,markers:[...markers].sort()};
+}
+async function directDiscovery(tools,post){
+ const {plan,skipped}=directPlan(tools),checks=[];
+ for(let i=0;i<plan.length;i++){
+  const p=plan[i];
+  try{
+   const r=await post({jsonrpc:'2.0',id:30+i,method:'tools/call',params:{name:p.name,arguments:p.args}});
+   const shape=directShape(r),v=deepRecords(r);
+   const negative=shape.markers.some(m=>['NOT_FOUND','UNKNOWN_SYMBOL','INVALID_SYMBOL','NO_DATA','UNSUPPORTED_SYMBOL','UNSUPPORTED_MARKET','UNSUPPORTED_FOR_VENUE','NO_MATCH','MARKET_NOT_FOUND'].includes(m));
+   // A query echo is not evidence of an actual market. Resolver/coverage outputs require review.
+   const catalog=p.name==='get_spot_pairs'||p.name==='get_rh_lighter_instruments';
+   const status=r?.isError===true?'TOOL_ERROR':negative?'NEGATIVE_PROVIDER_MARKER':catalog&&v.matches.length?'CATALOG_CANDIDATE':catalog&&v.recognized?'NO_MATCH_IN_RETURNED_RECORDS':shape.parsed?'STRUCTURED_RESPONSE_REVIEW_REQUIRED':'UNRECOGNIZED_RESPONSE';
+   checks.push({tool:p.name,arguments:p.args,status,records:v.records,matches:catalog?v.matches:[],partial:v.partial,markers:shape.markers,receipt_sha256:crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex')});
+   if(shape.markers.some(m=>['INSUFFICIENT_CREDITS','RATE_LIMITED','FORBIDDEN'].includes(m)))break;
+  }catch(e){checks.push({tool:p.name,status:'CALL_HOLD',records:0,matches:[],diagnostic:diagnostic(e)});if(e?.safe?.status===429||e?.safe?.status===402||e?.safe?.status===403)break}
+ }
+ return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.status==='CATALOG_CANDIDATE'||x.status==='STRUCTURED_RESPONSE_REVIEW_REQUIRED')?'DIRECT_RESOLUTION_REVIEW_REQUIRED':checks.length?'DIRECT_RESOLUTION_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_DIRECT_TOOL',checks,skipped,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
+}
+
 async function probe(access,transport=fetch,task=false){
+  const deadline=Date.now()+20000;
   let session,version;
   function fault(stage,kind,status=0,rpcCode=0,reason='NONE'){
     const e=new Error('MCP diagnostic');e.safe={stage,kind,status,rpcCode,reason};return e;
@@ -230,7 +295,7 @@ async function probe(access,transport=fetch,task=false){
     if(session)headers['Mcp-Session-Id']=session;
     if(version)headers['MCP-Protocol-Version']=version;
     let r;
-    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers,body:JSON.stringify(message)})}
+    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(task==='bttcdirect'?Math.max(1,Math.min(5000,deadline-Date.now())):8000),headers,body:JSON.stringify(message)})}
     catch(e){throw fault(stage,e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':'TRANSPORT')}
     if(!r.ok){await r.body?.cancel().catch(()=>{});throw fault(stage,'HTTP',r.status)}
     if(message.id===undefined){await r.body?.cancel().catch(()=>{});return null}
@@ -248,7 +313,8 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
+  if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
+  else if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
   else if(task)result.bttc=await bttcCatalog(list.tools,post);
   return result;
 }
@@ -258,4 +324,4 @@ function diagnostic(e){
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery};
