@@ -37,27 +37,60 @@ function authorizeURL(state,verifier){
   u.search=new URLSearchParams({client_id:CLIENT,response_type:'code',redirect_uri:REDIRECT,scope:SCOPE,resource:RESOURCE,state,code_challenge:challenge(verifier),code_challenge_method:'S256'}).toString();
   return u.toString();
 }
-async function jsonBounded(r, wantedId){
-  const rd=r.body?.getReader();if(!rd)throw Error('empty');
-  const decoder=new TextDecoder();let buf='',total=0;
-  const sse=(r.headers.get('content-type')||'').includes('text/event-stream');
+async function jsonBounded(r,wantedId,limit=262144){
+  const rd=r.body?.getReader();
+  function fail(reason){const e=new Error('response decode');e.decodeReason=reason;return e}
+  if(!rd)throw fail('EMPTY');
+  const decoder=new TextDecoder();let buf='',total=0,lines=[],events=0;
+  let mode=(r.headers.get('content-type')||'').toLowerCase().includes('text/event-stream')?'sse':null;
+  function match(obj){return obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.id===wantedId}
+  function parse(raw){try{return JSON.parse(raw)}catch{throw fail('INVALID_JSON')}}
+  function select(obj){if(wantedId===undefined)return obj;return Array.isArray(obj)?obj.find(match):match(obj)?obj:undefined}
+  function event(){
+    if(!lines.length)return undefined;
+    const raw=lines.join('\n');lines=[];events++;
+    if(events>4096)throw fail('EVENT_LIMIT');
+    if(raw==='[DONE]')return undefined;
+    return select(parse(raw));
+  }
+  function feed(final){
+    if(!mode){
+      const first=buf.trimStart();
+      if(!first)return undefined;
+      if(first.startsWith('{')||first.startsWith('['))mode='json';
+      else if(/^(?:data:|event:|id:|retry:|:)/.test(first))mode='sse';
+      else if(final||first.length>12)throw fail('UNSUPPORTED_FORMAT');
+    }
+    if(mode!=='sse')return undefined;
+    while(true){
+      const m=/\r\n|\r|\n/.exec(buf);
+      if(!m)break;
+      if(!final&&m[0]==='\r'&&m.index===buf.length-1)break;
+      const line=buf.slice(0,m.index);buf=buf.slice(m.index+m[0].length);
+      if(line===''){const obj=event();if(obj!==undefined)return obj}
+      else if(line.startsWith('data:'))lines.push(line.slice(5).replace(/^ /,''));
+      else if(line==='data')lines.push('');
+    }
+    if(final){
+      if(buf.startsWith('data:'))lines.push(buf.slice(5).replace(/^ /,''));
+      buf='';return event();
+    }
+  }
   try{
     while(true){
-      const {done,value}=await rd.read();if(done)break;
-      total+=value.byteLength;if(total>262144)throw Error('cap');
-      buf+=decoder.decode(value,{stream:true});
-      if(sse){
-        let m;
-        while((m=/\r?\n\r?\n/.exec(buf))){
-          const event=buf.slice(0,m.index);buf=buf.slice(m.index+m[0].length);
-          const raw=event.split(/\r?\n/).filter(x=>x.startsWith('data:')).map(x=>x.slice(5).trimStart()).join('\n');
-          if(raw){let obj=JSON.parse(raw);if(obj.id===wantedId)return obj}
-        }
-      }
+      let chunk;
+      try{chunk=await rd.read()}catch(e){throw fail(e?.name==='AbortError'||e?.name==='TimeoutError'?'STREAM_TIMEOUT':'STREAM_READ')}
+      if(chunk.done)break;
+      total+=chunk.value.byteLength;if(total>limit)throw fail('BYTE_LIMIT');
+      buf+=decoder.decode(chunk.value,{stream:true});
+      const obj=feed(false);if(obj!==undefined)return obj;
     }
-    if(sse)throw Error('no matching response');
-    return JSON.parse(buf+decoder.decode());
-  }finally{await rd.cancel().catch(()=>{})}
+    buf+=decoder.decode();
+    const obj=feed(true);if(obj!==undefined)return obj;
+    if(mode==='sse')throw fail('NO_MATCH');
+    if(!buf.trim())throw fail('EMPTY');
+    const selected=select(parse(buf));if(selected===undefined)throw fail('NO_MATCH');return selected;
+  }finally{void rd.cancel().catch(()=>{})}
 }
 async function exchange(code,verifier){
   const r=await fetch(TOKEN,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,code,redirect_uri:REDIRECT,code_verifier:verifier,resource:RESOURCE})});
@@ -68,8 +101,8 @@ async function exchange(code,verifier){
 }
 async function probe(access,transport=fetch){
   let session,version;
-  function fault(stage,kind,status=0,rpcCode=0){
-    const e=new Error('MCP diagnostic');e.safe={stage,kind,status,rpcCode};return e;
+  function fault(stage,kind,status=0,rpcCode=0,reason='NONE'){
+    const e=new Error('MCP diagnostic');e.safe={stage,kind,status,rpcCode,reason};return e;
   }
   async function post(message){
     const stage=message.method;
@@ -83,7 +116,7 @@ async function probe(access,transport=fetch){
     if(message.id===undefined){await r.body?.cancel().catch(()=>{});return null}
     const sid=r.headers.get('mcp-session-id');if(sid){if(sid.length>512||/[^\x21-\x7e]/.test(sid))throw fault(stage,'SESSION',r.status);session=sid}
     let data;
-    try{data=await jsonBounded(r,message.id)}catch{throw fault(stage,'DECODE',r.status)}
+    try{data=await jsonBounded(r,message.id,4*1024*1024)}catch(e){throw fault(stage,'DECODE',r.status,0,e?.decodeReason||'INTERNAL')}
     if(data?.error)throw fault(stage,'RPC',r.status,Number.isInteger(data.error.code)?data.error.code:0);
     if(data?.jsonrpc!=='2.0'||data.id!==message.id||!data.result)throw fault(stage,'ENVELOPE',r.status);
     return data.result;
@@ -100,6 +133,6 @@ function diagnostic(e){
   const s=e?.safe;
   const stage=['initialize','notifications/initialized','tools/list'].includes(s?.stage)?s.stage:'unknown';
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
-  return {stage,kind,status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
+  return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
 module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic};

@@ -17,6 +17,37 @@ test('MCP handshake handles negotiated version, session and SSE',async()=>{
  assert.equal(requests[2].h['Mcp-Session-Id'],'fake-session');
 });
 test('safe diagnostics do not reveal server body or token',async()=>{
- await assert.rejects(c.probe('fixture-token',async()=>new Response('secret response',{status:401})),e=>{assert.deepEqual(c.diagnostic(e),{stage:'initialize',kind:'HTTP',status:401,rpcCode:0});assert.ok(!JSON.stringify(c.diagnostic(e)).includes('secret'));return true});
+ await assert.rejects(c.probe('fixture-token',async()=>new Response('secret response',{status:401})),e=>{assert.deepEqual(c.diagnostic(e),{stage:'initialize',kind:'HTTP',reason:'NONE',status:401,rpcCode:0});assert.ok(!JSON.stringify(c.diagnostic(e)).includes('secret'));return true});
 });
-test('diagnostic rejects untrusted text',()=>assert.deepEqual(c.diagnostic({safe:{stage:'<script>',kind:'secret',status:123456,rpcCode:999}}),{stage:'unknown',kind:'INTERNAL',status:0,rpcCode:0}));
+test('diagnostic rejects untrusted text',()=>assert.deepEqual(c.diagnostic({safe:{stage:'<script>',kind:'secret',status:123456,rpcCode:999}}),{stage:'unknown',kind:'INTERNAL',reason:'NONE',status:0,rpcCode:0}));
+
+async function fixtureList(body,contentType){
+  return c.probe('fixture-token',async(url,opt)=>{
+    const m=JSON.parse(opt.body);
+    if(m.method==='initialize')return new Response(JSON.stringify({jsonrpc:'2.0',id:1,result:{protocolVersion:'2025-06-18'}}));
+    if(m.method==='notifications/initialized')return new Response(null,{status:202});
+    return new Response(body,{headers:{'content-type':contentType}});
+  });
+}
+const responseList={jsonrpc:'2.0',id:2,result:{tools:[{name:'test'}]}};
+test('large catalog beyond old 256KiB cap',async()=>{
+ const big={...responseList,result:{tools:[{name:'large',description:'x'.repeat(400000)}]}};
+ assert.equal((await fixtureList(JSON.stringify(big),'application/json')).count,1);
+});
+test('SSE CRLF, comments, unrelated messages and final event without blank line',async()=>{
+ const raw=': keepalive\r\n\r\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\r\n\r\ndata: '+JSON.stringify(responseList);
+ assert.equal((await fixtureList(raw,'text/event-stream')).count,1);
+});
+test('SSE with generic content type and CR separators',async()=>{
+ assert.equal((await fixtureList('event: message\rdata: '+JSON.stringify(responseList)+'\r\r','text/plain')).count,1);
+});
+test('JSON batch with exact matching ID',async()=>{
+ assert.equal((await fixtureList(JSON.stringify([{jsonrpc:'2.0',id:77,result:{}},responseList]),'application/json')).count,1);
+});
+test('reject mismatched id and non JSON safely',async()=>{
+ await assert.rejects(fixtureList(JSON.stringify({...responseList,id:99}),'application/json'),e=>c.diagnostic(e).reason==='NO_MATCH');
+ await assert.rejects(fixtureList('<html>private</html>','text/html'),e=>c.diagnostic(e).reason==='UNSUPPORTED_FORMAT');
+});
+test('bounded catalog rejects oversize without printing content',async()=>{
+ await assert.rejects(fixtureList(JSON.stringify({...responseList,result:{tools:[{name:'large',description:'x'.repeat(4200000)}]}}),'application/json'),e=>c.diagnostic(e).reason==='BYTE_LIMIT');
+});
