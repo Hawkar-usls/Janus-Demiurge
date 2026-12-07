@@ -1,0 +1,42 @@
+name: SWARM KEY R3.6 KONAMI inherited neural evolution
+on:
+  pull_request:
+    types: [opened]
+    branches: ['research/swarm-r35-cognitive-contraction']
+    paths: ['tools/swarm_prime_r36.py', '.github/workflows/swarm-prime-r36.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-0xarchive-free-cloud-sensor
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-r36-konami-inherited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r35-cognitive-contraction-evidence
+          run-id: 47947861210
+          github-token: ${{ github.token }}
+          path: inherited
+      - run: python -m py_compile tools/swarm_prime_r36.py
+      - run: python -c "import sys; sys.path.insert(0,'tools'); from swarm_prime_r36 import test,restore_checkpoint; test(); restore_checkpoint(); print('EXACT RESTORE PASS')"
+      - run: python tools/swarm_prime_r36.py
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r36-konami-evidence
+          path: |
+            r36-report.json
+            r36-ledger.json
+            r36-checkpoint.json
+          retention-days: 14
+          if-no-files-found: warn
