@@ -374,6 +374,7 @@ async function schemaIntelligence(tools,post){
 }
 
 
+const nimb=require('./nimb-tool-memory');
 const BEACON_PRIOR={get_symbol_coverage:{ok:0,fail:0},resolve_market_data:{ok:0,fail:0}};
 function toolErrorClass(r){
  const text=(Array.isArray(r?.content)?r.content:[]).filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text.slice(0,1500)).join(' ').toLowerCase();
@@ -388,7 +389,7 @@ function toolErrorClass(r){
 function toolPredict(state,name){const s=state[name];return (s.ok+1)/(s.ok+s.fail+2)}
 function toolUpdate(state,name,outcome,enabled){if(enabled&&typeof outcome==='number')state[name][outcome===1?'ok':'fail']++;return toolPredict(state,name)}
 async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
- const {plan,schemas}=schemaPlan(tools),state=JSON.parse(JSON.stringify(BEACON_PRIOR)),events=[];
+ const {plan,schemas}=schemaPlan(tools),memory=learning?nimb.restore():{state:JSON.parse(JSON.stringify(BEACON_PRIOR)),seen:new Set(),checkpoint:null},state=memory.state,events=[];
  // Coverage is independent of prior failed resolver; do not replay identical resolver parameters.
  const ordered=plan.filter(p=>p.name==='get_symbol_coverage');
  const resolver=plan.find(p=>p.name==='resolve_market_data');
@@ -411,11 +412,11 @@ async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
    else if(e.classification==='STRUCTURED_REVIEW'||e.classification==='MARKET_UNCONFIRMED')e.actual=1;
   }catch(err){const d=diagnostic(err);e.classification=[401,403].includes(d.status)?'AUTH':d.status===429?'RATE':d.status===402?'QUOTA':'TRANSPORT_UNKNOWN';}
   e.latency_ms=Math.max(0,Date.now()-t);
-  if(e.actual!==null){e.loss=(before-e.actual)**2;e.after=toolUpdate(state,p.name,e.actual,learning)}
+  if(e.actual!==null){e.loss=(before-e.actual)**2;e.admitted=learning&&nimb.admit(memory.seen,e);e.after=toolUpdate(state,p.name,e.actual,e.admitted)}else e.admitted=false;
   events.push(e);emit({event:'JANUS_BEACON_CALL',...e});
   if(['AUTH','RATE','QUOTA','TRANSPORT_UNKNOWN','UNKNOWN_TOOL_ERROR'].includes(e.classification))break;
  }
- return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',learning_policy:learning?'1488_ALWAYS_ACTIVE':'OFFLINE_TEST_ONLY',checkpoint_scope:'SESSION_ONLY',state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
+ return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',learning_policy:learning?'1488_ALWAYS_ACTIVE':'OFFLINE_TEST_ONLY',checkpoint_scope:'GIT_PINNED_PLUS_SESSION_CANDIDATE',checkpoint:memory.checkpoint,state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
 }
 
 async function probe(access,transport=fetch,task=false){

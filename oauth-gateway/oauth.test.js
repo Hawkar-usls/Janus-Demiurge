@@ -122,7 +122,7 @@ test('schema task does not repeat catalogs or train',async()=>{let n=0;const r=a
 
 test('beacon learns a classified tool error only after forecasting',async()=>{
  const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({isError:true,content:[{type:'text',text:'invalid symbol'}]}),true);
- assert.equal(r.events[0].predicted,.5);assert.equal(r.events[0].actual,0);assert.equal(r.events[0].loss,.25);assert.equal(r.events[0].after,1/3);assert.equal(r.market_rows,0);assert.equal(r.native_training,false);
+ assert.equal(r.events[0].predicted,7/8);assert.equal(r.events[0].actual,0);assert.equal(r.events[0].loss,49/64);assert.equal(r.events[0].after,7/9);assert.equal(r.market_rows,0);assert.equal(r.native_training,false);
 });
 test('observe mode never updates predictor',async()=>{
  const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({structuredContent:{status:'ok'}}),false);
@@ -160,5 +160,19 @@ test('quota failure remains unknown, not negative skill label',async()=>{
  assert.equal(r.events[0].actual,null);assert.equal(r.events[0].loss,null);assert.equal(r.state.get_symbol_coverage.fail,0);
 });
 test('dashboard declares always on without claiming background training',()=>{
- const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/автоматический опрос пока не подключены/);
+ const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Новые кандидаты пока не сохраняются автоматически/);
+});
+
+test('NIMB restores six pinned observations deterministically',()=>{
+ const n=require('./lib/nimb-tool-memory'),a=n.restore(),b=n.restore();assert.deepEqual(a.state,b.state);assert.equal(a.checkpoint.count,6);assert.equal(a.state.get_symbol_coverage.ok,6);assert.equal(c.toolPredict(a.state,'get_symbol_coverage'),7/8);assert.equal(a.checkpoint.journal_sha256,b.checkpoint.journal_sha256);
+});
+test('NIMB rejects duplicate and cross-scope replay',()=>{
+ const n=require('./lib/nimb-tool-memory');assert.throws(()=>n.replay({...n.journal,events:[...n.journal.events,n.journal.events[0]]}),/duplicate/);assert.throws(()=>n.replay({...n.journal,scope:'other'}),/invalid journal/);
+});
+test('NIMB unknown and duplicate are never admitted',()=>{
+ const n=require('./lib/nimb-tool-memory'),a=n.restore();assert.equal(n.admit(a.seen,n.journal.events[0]),false);assert.equal(n.admit(a.seen,{actual:null,receipt_sha256:'a'.repeat(64),classification:'STRUCTURED_REVIEW'}),false);
+});
+test('NIMB repeated process start restores 7/8 rather than cold 1/2',async()=>{
+ const tools=[directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])];const post=async()=>({structuredContent:{status:'ok'}});
+ const a=await c.adaptiveBeacon(tools,post,true);const b=await c.adaptiveBeacon(tools,post,true);assert.equal(a.events[0].predicted,7/8);assert.equal(b.events[0].predicted,7/8);assert.equal(a.events[0].after,8/9);assert.equal(a.checkpoint.count,6);
 });
