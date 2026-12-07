@@ -73,3 +73,20 @@ test('unadvertised or unsafe catalog tool is never invoked',async()=>{
  const r=await c.bttcCatalog([{name:'get_instruments',annotations:{destructiveHint:true},inputSchema:{type:'object'}}],async()=>{throw Error('unexpected call')});
  assert.equal(r.status,'NO_COMPATIBLE_CATALOG_TOOL');
 });
+
+test('deep task session accepted',()=>{const s=c.random(),v=c.random();assert.equal(c.getSession(c.cookie(s+'.'+v+'.'+Date.now()+'.bttcdeep',600).split(';')[0]).task,'bttcdeep')});
+test('deep discovery skips previously checked venues and never calls trade methods',()=>{
+ const tools=['get_instruments','get_lighter_instruments','get_spot_instruments','get_symbols','place_order'].map(name=>({name,inputSchema:{type:'object'}}));
+ assert.deepEqual(c.deepPlan(tools),[{name:'get_spot_instruments',args:{}},{name:'get_symbols',args:{}}]);
+});
+test('deep discovery flags aliases without asserting identity',()=>{
+ const r=c.deepRecords({structuredContent:{data:[{symbol:'1000BTT'},{symbol:'BTTUSDT'},{symbol:'xyz:BTT'},{symbol:'BTT-USDG'},{symbol:'BTC'},{symbol:'ABTT'},{name:'BitTorrent New'}]}});
+ assert.deepEqual(r.matches,['1000BTT','BITTORRENT NEW','BTT-USDG','BTTUSDT','XYZ:BTT']);
+});
+test('deep discovery refuses unknown required fields and unsafe tools',()=>{
+ assert.deepEqual(c.deepPlan([{name:'get_spot_instruments',inputSchema:{type:'object',required:['account']}},{name:'get_symbols',annotations:{destructiveHint:true},inputSchema:{type:'object'}}]),[]);
+});
+test('deep candidate never authorizes historical data or training',async()=>{
+ const r=await c.deepDiscovery([{name:'get_spot_instruments',inputSchema:{type:'object'}}],async()=>({structuredContent:{data:[{symbol:'BTTC'}]}}));
+ assert.equal(r.status,'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE');assert.equal(r.market_data_calls,0);assert.equal(r.training_rows,0);
+});

@@ -17,7 +17,7 @@ function common(res){
 function page(res,status,title,body){
   common(res);res.statusCode=status;
   res.setHeader('Content-Type','text/html; charset=utf-8');
-  res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JANUS OAuth</title><style>body{font:17px system-ui;background:#101827;color:#e8eef9;margin:0;padding:32px 20px}main{max-width:600px;margin:auto}a,button{display:inline-block;background:#e8eef9;color:#101827;padding:14px 20px;border:0;border-radius:8px;text-decoration:none;font:inherit}p{line-height:1.5}small{color:#b9c6d8}</style><main><small>JANUS / KEY × MCP CORE</small><h1>'+title+'</h1>'+body+'</main>');
+  res.end('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JANUS OAuth</title><style>body{font:17px system-ui;background:#101827;color:#e8eef9;margin:0;padding:32px 20px}main{max-width:600px;margin:auto}a,button{display:inline-block;background:#e8eef9;color:#101827;padding:14px 20px;border:0;border-radius:8px;text-decoration:none;font:inherit}p,li{line-height:1.5;overflow-wrap:anywhere}small{color:#b9c6d8}</style><main><small>JANUS / KEY × MCP CORE</small><h1>'+title+'</h1>'+body+'</main>');
 }
 function random(){return crypto.randomBytes(32).toString('base64url')}
 function challenge(v){return crypto.createHash('sha256').update(v).digest('base64url')}
@@ -26,7 +26,7 @@ function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
   const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||(task!==undefined&&task!=='bttc')||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
   return task?{state,verifier,task}:{state,verifier};
 }
@@ -164,6 +164,61 @@ async function bttcCatalog(tools,post){
   return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.matches.length)?'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE':checks.length?'CATALOG_CHECK_COMPLETE_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_CATALOG_TOOL',checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
 }
 
+
+const DEEP_NAMES=['get_spot_instruments','get_symbols','list_symbols','search_symbols','search_markets','get_hip3_instruments','get_hip4_instruments','list_instruments','get_market_symbols','get_token_metadata'];
+function deepPlan(tools){
+ const plan=[];
+ for(const name of DEEP_NAMES){
+  const t=tools.find(x=>x?.name===name);
+  if(!t||t.annotations?.readOnlyHint===false||t.annotations?.destructiveHint===true)continue;
+  const s=t.inputSchema;
+  if(s?.type!=='object'||(s.required!==undefined&&!Array.isArray(s.required)))continue;
+  const props=s.properties||{},args={};
+  const query=['query','search','symbol','ticker'].find(k=>props[k]?.type==='string'&&!props[k]?.enum);
+  if(query)args[query]='BTT';
+  if(name.startsWith('search_')&&!query)continue;
+  if(props.limit?.type==='integer'&&(props.limit.minimum??1)<=100&&(props.limit.maximum??100)>=100)args.limit=100;
+  if((s.required||[]).some(k=>!(k in args)))continue;
+  plan.push({name,args});if(plan.length===2)break;
+ }
+ return plan;
+}
+function deepRecords(result){
+ const roots=[];
+ if(result?.structuredContent&&typeof result.structuredContent==='object')roots.push(result.structuredContent);
+ else for(const x of (Array.isArray(result?.content)?result.content:[]))if(x?.type==='text'&&typeof x.text==='string'){try{roots.push(JSON.parse(x.text))}catch{}}
+ let records=0,visited=0,partial=false;const candidates=new Set();
+ function visit(x,d){
+  if(d>16||++visited>150000){partial=true;return}
+  if(!x||typeof x!=='object')return;
+  if(Array.isArray(x)){for(const y of x)visit(y,d+1);return}
+  const values=['symbol','coin','ticker','base','base_symbol','baseAsset','baseToken','name','token','display_name','displayName','asset','market'].map(k=>x[k]).filter(v=>typeof v==='string'&&v.length<=80);
+  if(values.length)records++;
+  for(const v of values){
+   const u=v.toUpperCase().trim();
+   if(/^(?:[A-Z0-9]{1,12}:)?(?:[0-9]{1,9}|K|M)?BTT(?:C)?(?:[-_/]?(?:USDT|USDC|USD|USDG|USDE|USDX))?$/.test(u)||/^BITTORRENT(?:[ -]NEW|[ -]OLD| ?\(BTTC?\))?$/.test(u))candidates.add(u);
+  }
+  if(x.has_more===true||x.hasMore===true||['nextCursor','next_cursor','next_page','nextPage','cursor'].some(k=>typeof x[k]==='string'&&x[k].length>0))partial=true;
+  for(const y of Object.values(x))if(y&&typeof y==='object')visit(y,d+1);
+ }
+ for(const r of roots)visit(r,0);
+ return {records,matches:[...candidates].sort().slice(0,20),partial,recognized:roots.length>0&&records>0};
+}
+async function deepDiscovery(tools,post){
+ const inventory=tools.filter(t=>typeof t?.name==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(t.name)&&/(instrument|symbol|market|token|coverage)/i.test(t.name)).map(t=>t.name).sort().slice(0,100);
+ const plan=deepPlan(tools),checks=[];
+ for(let i=0;i<plan.length;i++){
+  const p=plan[i];
+  try{
+   const r=await post({jsonrpc:'2.0',id:20+i,method:'tools/call',params:{name:p.name,arguments:p.args}});
+   if(r?.isError===true){checks.push({tool:p.name,status:'TOOL_ERROR',records:0,matches:[]});continue}
+   const v=deepRecords(r);
+   checks.push({tool:p.name,status:v.recognized?(v.matches.length?'CANDIDATE_REQUIRES_IDENTITY':v.partial?'PARTIAL_NO_MATCH':'NO_MATCH_IN_RETURNED_RECORDS'):'UNRECOGNIZED_RESPONSE',records:v.records,matches:v.matches,partial:v.partial,receipt_sha256:crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex')});
+  }catch(e){checks.push({tool:p.name,status:'CALL_HOLD',records:0,matches:[],diagnostic:diagnostic(e)})}
+ }
+ return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.matches.length)?'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE':checks.length?'DEEP_DISCOVERY_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_ADDITIONAL_TOOL',inventory,checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
+}
+
 async function probe(access,transport=fetch,task=false){
   let session,version;
   function fault(stage,kind,status=0,rpcCode=0,reason='NONE'){
@@ -193,7 +248,8 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task)result.bttc=await bttcCatalog(list.tools,post);
+  if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
+  else if(task)result.bttc=await bttcCatalog(list.tools,post);
   return result;
 }
 function diagnostic(e){
@@ -202,4 +258,4 @@ function diagnostic(e){
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery};

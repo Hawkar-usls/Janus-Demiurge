@@ -9,12 +9,12 @@ module.exports=async(req,res)=>{
  let token;
  try{token=await c.exchange(code,session.verifier)}catch{return c.page(res,502,'OAuth HOLD','<p>Сервер не подтвердил обмен кода на разрешение чтения. Токены не сохранены.</p><a href="/">На главную</a>')}
  try{
-   const p=await c.probe(token.access,fetch,session.task==='bttc');
+   const p=await c.probe(token.access,fetch,session.task||false);
    console.info(JSON.stringify({event:'JANUS_MCP_PASS',count:p.count,version:p.version}));
    if(p.bttc){
-     console.info(JSON.stringify({event:'JANUS_BTTC_CATALOG',...p.bttc}));
+     console.info(JSON.stringify({event:session.task==='bttcdeep'?'JANUS_BTTC_DEEP':'JANUS_BTTC_CATALOG',...p.bttc}));
      const safe=p.bttc.checks.map(x=>'<li>'+x.tool+' — '+x.status+'; records '+x.records+'; matches '+(x.matches.join(', ')||'0')+'</li>').join('');
-     return c.page(res,200,'JANUS · BTTC CATALOG','<p>MCP PASS. Цель: BitTorrent (BTTC/BTT). '+p.bttc.status+'</p><ul>'+safe+'</ul><p>Выполнено только обнаружение рынка, не исторический запрос. Кредиты: точное списание неизвестно. Токены не сохранены. Обучение TACHYON пока не запущено.</p><a href="/">На главную</a>');
+     return c.page(res,200,session.task==='bttcdeep'?'JANUS · BTTC DEEP DISCOVERY':'JANUS · BTTC CATALOG','<p>MCP PASS. Цель: BitTorrent (BTTC/BTT). '+p.bttc.status+'</p><ul>'+safe+'</ul><p>Дополнительные инструменты каталога: '+(p.bttc.inventory||[]).join(', ')+'</p><p>Выполнено только обнаружение рынка, не исторический запрос. Кредиты: точное списание неизвестно. Токены не сохранены. Обучение TACHYON пока не запущено.</p><a href="/">На главную</a>');
    }
    return c.page(res,200,'JANUS · MCP PASS','<p>Авторизация прошла. Сервер принял initialize и tools/list от JANUS.</p><p>Инструментов в первой странице: '+p.count+'. Протокол: '+p.version+'.</p><p>Refresh token: '+(token.refreshPresent?'выдан':'не выдан')+'.</p><p>Это разовый тест. Токены не сохранены, торговых вызовов нет. Постоянное подключение GitHub ещё не настроено.</p><a href="/">Закрыть сеанс</a>');
  }catch(e){const d=c.diagnostic(e);console.info(JSON.stringify({event:'JANUS_MCP_HOLD',...d}));return c.page(res,502,'OAuth PASS · MCP HOLD','<p>Согласие подтверждено, но MCP-сеанс не завершён. Токены не сохранены.</p><p>Диагностика: '+d.stage+' / '+d.kind+' / HTTP '+d.status+' / '+d.reason+' / RPC '+d.rpcCode+'</p><a href="/">На главную</a>')}
