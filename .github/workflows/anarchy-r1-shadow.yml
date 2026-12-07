@@ -10,6 +10,7 @@ on:
       - tools/anarchy_r13_prospective.py
       - tools/anarchy_r14_acquired.py
       - tools/anarchy_coverage.py
+      - tools/anarchy_r15_homeostasis.py
       - protocol/ANARCHY_COVERAGE_SEED-v1.json
       - .github/workflows/anarchy-r1-shadow.yml
 permissions:
@@ -32,3 +33,5 @@ jobs:
         run: python3 tools/anarchy_r14_acquired.py
       - name: SNAP whole-system inventory coverage exam
         run: python3 tools/anarchy_coverage.py
+      - name: SNAP R1.5 universal homeostasis and autoimmune guard
+        run: python3 tools/anarchy_r15_homeostasis.py
