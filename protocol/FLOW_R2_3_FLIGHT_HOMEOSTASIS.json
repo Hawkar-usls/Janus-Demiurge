@@ -1,0 +1,57 @@
+{
+  "id": "FLOW_R2_3_FLIGHT_HOMEOSTASIS",
+  "parent": {
+    "pr": 964,
+    "head": "2dc30bfba65b711a09857bb6a01e3b680ca21806"
+  },
+  "aifc_reference": {
+    "repo": "Hawkar-usls/AIFC",
+    "pr": 76,
+    "head": "52748a501df4731b4a5a94f54f14e34d43b9a612",
+    "scope": "freeze before randomization, no ratification or verifier integration"
+  },
+  "status": "SHADOW_FROZEN_CANDIDATE",
+  "mechanisms": {
+    "TERMINAL_RELEASE": "last 12 steps, pressure and positive recent verified feedback, bounded by hard ceiling",
+    "WIND_SENSITIVITY": "discounted recent useful work",
+    "COST_INTELLIGENCE": "reprice historical per-unit reward at current unit cost",
+    "POLICY_PLASTICITY": "compare adaptive and linear alternatives using current evidence",
+    "TACHYON": "local utility estimate not native forecast",
+    "NIMB": "retain both policies and actual traces, not native memory",
+    "AUTODIDACT": "online evidence updates, no neural weights"
+  },
+  "exam": {
+    "groups": [
+      "r21",
+      "r22_linear",
+      "r22_adaptive",
+      "r23_no_terminal",
+      "r23"
+    ],
+    "scenarios": [
+      "iid",
+      "early_lift",
+      "late_lift",
+      "switch",
+      "outage",
+      "false_signal",
+      "drought",
+      "cost_shift",
+      "terminal_lift",
+      "terminal_drought"
+    ],
+    "runs": 800,
+    "paired": 160,
+    "budget": 80,
+    "horizon": 56,
+    "primary": "joint utility noninferiority and lower actual cost versus both R2.2 controls; utility margin 0.5 synthetic units per trial; exploratory Bonferroni 98.75% bootstrap intervals; no formal scientific promotion",
+    "seed": "OS entropy after committed code, commitment before scoring; same runner not independent",
+    "home": "HOLD independent test and live authenticated inputs"
+  },
+  "constraints": [
+    "free only",
+    "no live external calls",
+    "no local PC",
+    "no GS"
+  ]
+}
