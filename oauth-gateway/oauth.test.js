@@ -195,3 +195,5 @@ test('refresh uses exact scope resource and rotation, not user visible',async()=
 test('persistent panel submits POST, not OAuth redirect',()=>{const d=require('./lib/beacon-dashboard');assert.match(d.render(null,{status:'READY'}),/method="post" action="\/api\/beacon-run"/);assert.match(d.render(null),/task=beaconremember/);});
 
 test('cloud snapshot is attributed and not presented as BTTC or continuous feed',()=>{const d=require('./lib/beacon-dashboard');const s=d.render(null);assert.match(s,/249699/);assert.match(s,/BTC \/ hyperliquid/);assert.match(s,/Не непрерывный поток/);assert.match(s,/фиксированного дневного лимита/);});
+
+test('R3 panel shows real weights steps, continuity and market scope',()=>{const d=require('./lib/beacon-dashboard');const s=d.render(null);assert.match(s,/204/);assert.match(s,/NEURAL BRAINWAVE/);assert.match(s,/НЕ BTTC/);assert.match(s,/Автопланировщик и непрерывный поток пока HOLD/);});
