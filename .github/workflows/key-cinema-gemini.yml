@@ -37,6 +37,6 @@ jobs:
           export_environment_variables: false
       - env:
           KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.JANUS_GOLEM_GEMINI_TOKEN }}
           GEMINI_BILLING_READ_TOKEN: ${{ (vars.GEMINI_WIF_PROVIDER == '' && vars.GEMINI_BILLING_SERVICE_ACCOUNT == '') && secrets.GEMINI_BILLING_READ_TOKEN || steps.google_billing.outputs.access_token }}
         run: python -m tools.key_cinema_gemini
