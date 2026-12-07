@@ -160,7 +160,7 @@ test('quota failure remains unknown, not negative skill label',async()=>{
  assert.equal(r.events[0].actual,null);assert.equal(r.events[0].loss,null);assert.equal(r.state.get_symbol_coverage.fail,0);
 });
 test('dashboard declares always on without claiming background training',()=>{
- const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Опрос ручной/);
+ const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Опрос панели ручной/);
 });
 
 test('NIMB restores eight pinned observations deterministically',()=>{
@@ -193,3 +193,5 @@ test('refresh uses exact scope resource and rotation, not user visible',async()=
  let input;const r=await c.refreshAccess('fixture-refresh',async(url,opt)=>{input=Object.fromEntries(opt.body);assert.equal(url,'https://auth.0xarchive.io/oauth/token');return new Response(JSON.stringify({access_token:'fixture-access',refresh_token:'rotated',token_type:'Bearer',scope:'mcp:market.read',expires_in:300}));});assert.equal(input.grant_type,'refresh_token');assert.equal(input.resource,'https://mcp.0xarchive.io/mcp');assert.equal(r.refresh,'rotated');assert.ok(r.expiresAt>Date.now());
 });
 test('persistent panel submits POST, not OAuth redirect',()=>{const d=require('./lib/beacon-dashboard');assert.match(d.render(null,{status:'READY'}),/method="post" action="\/api\/beacon-run"/);assert.match(d.render(null),/task=beaconremember/);});
+
+test('cloud snapshot is attributed and not presented as BTTC or continuous feed',()=>{const d=require('./lib/beacon-dashboard');const s=d.render(null);assert.match(s,/249699/);assert.match(s,/BTC \/ hyperliquid/);assert.match(s,/Не непрерывный поток/);assert.match(s,/фиксированного дневного лимита/);});
