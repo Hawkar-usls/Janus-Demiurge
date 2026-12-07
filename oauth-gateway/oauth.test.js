@@ -51,3 +51,25 @@ test('reject mismatched id and non JSON safely',async()=>{
 test('bounded catalog rejects oversize without printing content',async()=>{
  await assert.rejects(fixtureList(JSON.stringify({...responseList,result:{tools:[{name:'large',description:'x'.repeat(4200000)}]}}),'application/json'),e=>c.diagnostic(e).reason==='BYTE_LIMIT');
 });
+
+test('BTTC catalog task bound to browser session',()=>{
+ const s=c.random(),v=c.random(),h=c.cookie(s+'.'+v+'.'+Date.now()+'.bttc',600).split(';')[0];
+ assert.equal(c.getSession(h).task,'bttc');
+});
+test('catalog plan uses only advertised read tools with satisfied schema',()=>{
+ const tools=[{name:'delete_account',inputSchema:{type:'object'}},{name:'get_instruments',inputSchema:{type:'object',properties:{}}},{name:'get_lighter_instruments',annotations:{readOnlyHint:false},inputSchema:{type:'object'}},{name:'get_spot_instruments',inputSchema:{type:'object',required:['unknown']}},{name:'search_symbols',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}}];
+ assert.deepEqual(c.catalogPlan(tools),[{name:'get_instruments',args:{}},{name:'search_symbols',args:{query:'BTT'}}]);
+});
+test('exact symbol only, candidates are not training records',async()=>{
+ const tools=[{name:'get_instruments',inputSchema:{type:'object'}}];
+ const r=await c.bttcCatalog(tools,async m=>({content:[{type:'text',text:JSON.stringify({data:[{symbol:'BTC'},{symbol:'BTT-USDC'},{symbol:'1000BTT'},{symbol:'BTTC'}]})}]}));
+ assert.deepEqual(r.checks[0].matches,['BTT-USDC','BTTC']);assert.equal(r.training_rows,0);assert.equal(r.market_data_calls,0);
+});
+test('no matched records is not proof of global absence',async()=>{
+ const r=await c.bttcCatalog([{name:'get_instruments',inputSchema:{type:'object'}}],async()=>({structuredContent:{data:[{symbol:'BTC'}],has_more:true}}));
+ assert.equal(r.checks[0].status,'PARTIAL_NO_MATCH');assert.equal(r.status,'CATALOG_CHECK_COMPLETE_NO_CONFIRMED_MATCH');
+});
+test('unadvertised or unsafe catalog tool is never invoked',async()=>{
+ const r=await c.bttcCatalog([{name:'get_instruments',annotations:{destructiveHint:true},inputSchema:{type:'object'}}],async()=>{throw Error('unexpected call')});
+ assert.equal(r.status,'NO_COMPATIBLE_CATALOG_TOOL');
+});

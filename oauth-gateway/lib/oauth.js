@@ -25,10 +25,10 @@ function cookie(value,maxAge){return SESSION+'='+value+'; Path=/; Secure; HttpOn
 function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
-  const [state,verifier,issued,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
+  if(extra!==undefined||(task!==undefined&&task!=='bttc')||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
-  return {state,verifier};
+  return task?{state,verifier,task}:{state,verifier};
 }
 function stateMatches(a,b){return typeof b==='string'&&/^[-_A-Za-z0-9]{43}$/.test(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}
 function hostOK(req){return req.headers.host==='janus-0xarchive-oauth.vercel.app'}
@@ -99,7 +99,72 @@ async function exchange(code,verifier){
   if(typeof data.access_token!=='string'||data.access_token.length<1||data.access_token.length>16000||/\s/.test(data.access_token)||String(data.token_type).toLowerCase()!=='bearer'||(data.scope!==undefined&&data.scope!==SCOPE))throw Error('scope or token');
   return {access:data.access_token,refreshPresent:typeof data.refresh_token==='string'};
 }
-async function probe(access,transport=fetch){
+
+const CATALOG_NAMES=['get_instruments','get_lighter_instruments','get_spot_instruments','get_symbols','list_symbols','search_symbols','search_markets'];
+function catalogPlan(tools){
+  const plan=[];
+  for(const name of CATALOG_NAMES){
+    const tool=tools.find(t=>t?.name===name);
+    if(!tool||tool.annotations?.readOnlyHint===false||tool.annotations?.destructiveHint===true)continue;
+    const s=tool.inputSchema;
+    if(!s||s.type!=='object'||(s.required!==undefined&&!Array.isArray(s.required)))continue;
+    const p=s.properties||{},args={};
+    if(name.startsWith('search_')){
+      const field=['query','search','symbol'].find(k=>p[k]?.type==='string'&&!p[k]?.enum);
+      if(!field)continue;
+      args[field]='BTT';
+      if(p.limit?.type==='integer'&&(p.limit.minimum??1)<=100&&(p.limit.maximum??100)>=100)args.limit=100;
+    }else if(!['get_instruments','get_lighter_instruments','get_spot_instruments'].includes(name)){
+      const field=['query','search'].find(k=>p[k]?.type==='string'&&!p[k]?.enum);
+      if(!field)continue;args[field]='BTT';
+    }
+    if((s.required||[]).some(k=>!(k in args)))continue;
+    plan.push({name,args});
+    if(plan.length===2)break;
+  }
+  return plan;
+}
+function catalogRecords(result){
+  const roots=[];
+  if(result?.structuredContent&&typeof result.structuredContent==='object')roots.push(result.structuredContent);
+  for(const item of (Array.isArray(result?.content)?result.content:[])){
+    if(item?.type==='text'&&typeof item.text==='string'){
+      try{roots.push(JSON.parse(item.text))}catch{}
+    }
+  }
+  // JSON text can contain nested JSON wrappers. Only emit bounded symbol strings, not provider text.
+  let count=0,visited=0,partial=false;const found=new Set();
+  function walk(x,depth){
+    if(depth>14||++visited>150000){partial=true;return}
+    if(!x||typeof x!=='object')return;
+    if(Array.isArray(x)){for(const y of x)walk(y,depth+1);return}
+    const vals=['symbol','coin','ticker','base','base_symbol','baseAsset','name'].map(k=>x[k]).filter(v=>typeof v==='string'&&v.length<=80);
+    if(vals.length){count++;
+      for(const v of vals){
+        if(/^(?:BTT|BTTC)(?:[\/_-](?:USDT|USDC|USD))?$/i.test(v)||/^BITTORRENT(?:\s*\(BTT(?:C)?\))?$/i.test(v))found.add(v.toUpperCase());
+      }
+    }
+    if(x.has_more===true||x.hasMore===true||typeof x.nextCursor==='string'||typeof x.next_cursor==='string')partial=true;
+    for(const y of Object.values(x))if(y&&typeof y==='object')walk(y,depth+1);
+  }
+  for(const r of roots)walk(r,0);
+  return {records:count,matches:[...found].sort().slice(0,20),partial,recognized:roots.length>0&&count>0};
+}
+async function bttcCatalog(tools,post){
+  const plan=catalogPlan(tools),checks=[];
+  for(let i=0;i<plan.length;i++){
+    const p=plan[i];
+    try{
+      const r=await post({jsonrpc:'2.0',id:10+i,method:'tools/call',params:{name:p.name,arguments:p.args}});
+      if(r?.isError===true){checks.push({tool:p.name,status:'TOOL_ERROR',records:0,matches:[]});continue}
+      const v=catalogRecords(r);
+      checks.push({tool:p.name,status:v.recognized?(v.matches.length?'CANDIDATE_MATCH':v.partial?'PARTIAL_NO_MATCH':'NO_MATCH_IN_RETURNED_RECORDS'):'UNRECOGNIZED_RESPONSE',records:v.records,matches:v.matches,partial:v.partial,receipt_sha256:crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex')});
+    }catch(e){checks.push({tool:p.name,status:'CALL_HOLD',records:0,matches:[],diagnostic:diagnostic(e)})}
+  }
+  return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.matches.length)?'CANDIDATE_REQUIRES_IDENTITY_AND_COVERAGE':checks.length?'CATALOG_CHECK_COMPLETE_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_CATALOG_TOOL',checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
+}
+
+async function probe(access,transport=fetch,task=false){
   let session,version;
   function fault(stage,kind,status=0,rpcCode=0,reason='NONE'){
     const e=new Error('MCP diagnostic');e.safe={stage,kind,status,rpcCode,reason};return e;
@@ -127,12 +192,14 @@ async function probe(access,transport=fetch){
   await post({jsonrpc:'2.0',method:'notifications/initialized'});
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
-  return {count:list.tools.length,version};
+  const result={count:list.tools.length,version};
+  if(task)result.bttc=await bttcCatalog(list.tools,post);
+  return result;
 }
 function diagnostic(e){
   const s=e?.safe;
-  const stage=['initialize','notifications/initialized','tools/list'].includes(s?.stage)?s.stage:'unknown';
+  const stage=['initialize','notifications/initialized','tools/list','tools/call'].includes(s?.stage)?s.stage:'unknown';
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog};
