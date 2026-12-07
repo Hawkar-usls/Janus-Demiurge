@@ -11,6 +11,7 @@ on:
       - tools/anarchy_r14_acquired.py
       - tools/anarchy_coverage.py
       - tools/anarchy_r15_homeostasis.py
+      - tools/anarchy_r16_public_witness.py
       - protocol/ANARCHY_COVERAGE_SEED-v1.json
       - .github/workflows/anarchy-r1-shadow.yml
 permissions:
@@ -35,3 +36,20 @@ jobs:
         run: python3 tools/anarchy_coverage.py
       - name: SNAP R1.5 universal homeostasis and autoimmune guard
         run: python3 tools/anarchy_r15_homeostasis.py
+      - name: SNAP R1.6 public witness boundaries
+        run: python3 tools/anarchy_r16_public_witness.py
+  public-witness:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read public contour and visible CI receipts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/anarchy_r16_public_witness.py --live --out anarchy-public-witness.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-public-witness
+          path: anarchy-public-witness.json
+          retention-days: 7
