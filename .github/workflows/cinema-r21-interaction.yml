@@ -1,0 +1,22 @@
+name: CINEMA R2.1 provider-free interaction assimilation
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r21_interaction.py','janus_model/algorithmic/cinema_interaction.py','protocol/CINEMA_REVANCHE_INTERACTION_R21.json','.github/workflows/cinema-r21-interaction.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r21_interaction
