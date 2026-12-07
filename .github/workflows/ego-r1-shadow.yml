@@ -1,0 +1,17 @@
+name: EGO R1 shadow contract
+on:
+  pull_request:
+    paths:
+      - 'research/ego/**'
+      - '.github/workflows/ego-r1-shadow.yml'
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s research/ego -p 'test_*.py' -v
