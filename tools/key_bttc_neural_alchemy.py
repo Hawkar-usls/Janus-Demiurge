@@ -1,7 +1,7 @@
 """KEY R5.1: causal multi-day neural source selection for new BTT/BTTC.
 Public Binance/Gate spot data only. No 0xArchive credits or trading.
 2026-12-06 exploratory day excluded from all splits."""
-import json,hashlib,math,statistics
+import json,hashlib,math,statistics,urllib.error,urllib.parse
 from datetime import date,datetime,timezone
 from pathlib import Path
 import numpy as np
@@ -17,14 +17,34 @@ def load(day):
     src.DAY=start;src.END=start+86400
     filename=f"BTTCUSDT-1m-{day}.zip"
     src.BIN="https://data.binance.vision/data/spot/daily/klines/BTTCUSDT/1m/"+filename
-    fields=src.fetch(src.BIN+".CHECKSUM",4096).decode("ascii").strip().split()
-    if len(fields)!=2 or fields[1].lstrip("*")!=filename or len(fields[0])!=64 or any(c not in "0123456789abcdef" for c in fields[0]):raise ValueError("invalid archive checksum")
-    src.PIN=fields[0];a=src.binance();b,info=src.gate()
+    archive_error=None
+    try:
+        fields=src.fetch(src.BIN+".CHECKSUM",4096).decode("ascii").strip().split()
+        if len(fields)!=2 or fields[1].lstrip("*")!=filename or len(fields[0])!=64 or any(c not in "0123456789abcdef" for c in fields[0]):raise ValueError("invalid archive checksum")
+        src.PIN=fields[0];a=src.binance()
+        bin_proof={"method":"ZIP_CHECKSUM","sha256":src.PIN}
+    except urllib.error.HTTPError as e:
+        archive_error={"http":e.code}
+        a={};hs=[]
+        for t0 in (start,start+43200):
+            q=urllib.parse.urlencode({"symbol":"BTTCUSDT","interval":"1m","startTime":t0*1000,"endTime":(t0+43200)*1000-1,"limit":1000})
+            try:rows,h=src.jget("https://data-api.binance.vision/api/v3/klines?"+q)
+            except urllib.error.HTTPError as err:raise ValueError(f"{day}: Binance archive HTTP {e.code}; public API HTTP {err.code}") from None
+            hs.append(h)
+            if not isinstance(rows,list):raise ValueError(f"{day}: Binance public API schema")
+            for r in rows:
+                t=int(r[0])//1000
+                if t in a:raise ValueError("duplicate Binance API")
+                a[t]={"close":float(r[4]),"base":float(r[5]),"quote":float(r[7]),"trades":int(r[8])}
+        if set(a)!=set(range(start,start+86400,60)):raise ValueError(f"{day}: Binance API coverage")
+        bin_proof={"method":"PUBLIC_REST","response_sha256":hs,"archive_error":archive_error}
+    try:b,info=src.gate()
+    except urllib.error.HTTPError as e:raise ValueError(f"{day}: Gate HTTP {e.code}") from None
     common=[t for t in sorted(a.keys()&b.keys()) if src.valid(a[t]) and src.valid(b[t])]
     if len(common)<1300:raise ValueError("inadequate aligned coverage")
     ratio=statistics.median(b[t]["close"]/a[t]["close"] for t in common)
     if not .8<ratio<1.2:raise ValueError("asset unit mismatch")
-    receipt={"day":day,"binance_sha256":src.PIN,"gate":info,"aligned":len(common),"price_ratio_median":ratio,"binance_quote":sum(a[t]["quote"] for t in common),"gate_quote":sum(b[t]["quote"] for t in common)}
+    receipt={"day":day,"binance":bin_proof,"gate":info,"aligned":len(common),"price_ratio_median":ratio,"binance_quote":sum(a[t]["quote"] for t in common),"gate_quote":sum(b[t]["quote"] for t in common)}
     rows=[]
     for t in common:
         past=[t-i*60 for i in range(4)]
@@ -89,7 +109,9 @@ def main():
     try:
         report["controls"]=exam();data={}
         for day in DAYS:
+            report["current_day"]=day
             rows,receipt=load(day);data[day]=rows;report["receipts"].append(receipt)
+            print("R51_DAY "+canonical(receipt),flush=True)
         train=sum((data[d] for d in SPLITS["train"]),[]);val=sum((data[d] for d in SPLITS["validation"]),[]);test=sum((data[d] for d in SPLITS["test"]),[])
         assert max(max(r["target_close_utc"]) for r in train)<=min(r["issued_close_utc"] for r in val)
         assert max(max(r["target_close_utc"]) for r in val)<=min(r["issued_close_utc"] for r in test)
