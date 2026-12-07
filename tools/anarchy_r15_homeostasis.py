@@ -143,6 +143,15 @@ def self_test():
         else: raise AssertionError("stale CAS")
         assert ImmuneMemory([Episode(**e) for e in archive.read()[1]]).recommend(("x",),observation_state="CRITICAL")["action"] is None
         j.db.close()
+    from anarchy_coverage import SEED,seed_ids
+    ids=seed_ids(json.loads(SEED.read_text()))
+    unknown={i:dict(state="UNKNOWN",receipt=None) for i in ids}
+    full=plan(dict(states=unknown,inventory_hash=digest(sorted(ids))),{})
+    assert len(full["rows"])==len(ids)
+    assert {r["id"] for r in full["rows"]}==ids
+    assert all(r["action"] in {"REQUEST_OBSERVATION","INDEPENDENT_REVIEW"} for r in full["rows"])
+    assert full["hypothetical_shortlist"]==[] and full["global_health"]=="HOLD"
+    print(f"ANARCHY R1.5 whole seed: {len(ids)}/{len(ids)} advisory rows; all UNKNOWN without receipts")
     print("ANARCHY R1.5 universal homeostasis synthetic exam PASS")
 
 if __name__=="__main__":
