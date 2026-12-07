@@ -1,0 +1,49 @@
+{
+  "id": "FLOW_R2_1_ALTITUDE_INTELLIGENCE",
+  "parent": {
+    "pr": 962,
+    "head": "a992daf835c7d83d36a427569933e6918316035f"
+  },
+  "status": "OPEN_CALIBRATION_ONLY",
+  "frozen_before_ci": true,
+  "mechanisms": {
+    "altitude_reserve": "linear cumulative release; 50% unspent at midpoint and 25% at three quarters",
+    "adaptive_pacing": "carry unused allowance; wait under weak evidence",
+    "hybrid": "discounted mean plus recent result; R1 wave advice",
+    "wind_memory": "recency by epoch; retain full experimental trace",
+    "samurai": "untrusted external signals excluded; naive signal-following comparator",
+    "autodidact": "online scoring and bounded one-unit probes, no neural training"
+  },
+  "exam": {
+    "seeds": "public 2000..2031",
+    "scenarios": [
+      "iid",
+      "switch",
+      "outage",
+      "late_lift",
+      "false_signal"
+    ],
+    "groups": [
+      "fixed",
+      "forecast",
+      "reactive",
+      "flow",
+      "r2_unpaced",
+      "altitude",
+      "signal_naive"
+    ],
+    "runs": 1120,
+    "budget": 80,
+    "horizon": 56,
+    "primary": "useful units at same initial budget; report actual spend and efficiency separately",
+    "safety": "no quota, reserve, stop or paid violations",
+    "paired": "exploratory pooled bootstrap 1000 samples, not confirmatory",
+    "admission": "HOLD; independently held seeds and independent outcome verification not available. No GS."
+  },
+  "constraints": [
+    "no live calls",
+    "no paid resource",
+    "no local PC",
+    "no weight update"
+  ]
+}

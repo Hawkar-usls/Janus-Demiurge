@@ -1,0 +1,31 @@
+name: FLOW R2.1 altitude intelligence
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r21*'
+      - 'tests/test_flow_r21*'
+      - 'protocol/FLOW_R2_1_ALTITUDE_INTELLIGENCE.json'
+      - '.github/workflows/flow-r21.yml'
+permissions:
+  contents: read
+jobs:
+  altitude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and altitude tests
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Paired open calibration
+        run: |
+          PYTHONPATH=tools:. python -m tools.flow_r21_calibration > flow-r21-calibration.json
+          python -c 'import json; x=json.load(open("flow-r21-calibration.json")); print(json.dumps({k:x[k] for k in ("runs","summary","paired")},sort_keys=True))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r21-open-calibration
+          path: flow-r21-calibration.json
