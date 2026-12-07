@@ -98,7 +98,7 @@ async function exchange(code,verifier,retain=false){
   const data=await jsonBounded(r);
   if(typeof data.access_token!=='string'||data.access_token.length<1||data.access_token.length>16000||/\s/.test(data.access_token)||String(data.token_type).toLowerCase()!=='bearer'||(data.scope!==undefined&&data.scope!==SCOPE))throw Error('scope or token');
   const out={access:data.access_token,refreshPresent:typeof data.refresh_token==='string'};
-  if(retain){out.refresh=validCredential(data.refresh_token)?data.refresh_token:null;out.expiresAt=expiry(data.expires_in)}
+  if(retain){const issuedRefresh=data.refresh_token;out.refresh=null;if(validCredential(issuedRefresh))out.refresh=issuedRefresh;out.expiresAt=expiry(data.expires_in)}
   return out;
 }
 

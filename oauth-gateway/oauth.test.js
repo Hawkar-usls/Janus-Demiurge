@@ -122,7 +122,7 @@ test('schema task does not repeat catalogs or train',async()=>{let n=0;const r=a
 
 test('beacon learns a classified tool error only after forecasting',async()=>{
  const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({isError:true,content:[{type:'text',text:'invalid symbol'}]}),true);
- assert.equal(r.events[0].predicted,7/8);assert.equal(r.events[0].actual,0);assert.equal(r.events[0].loss,49/64);assert.equal(r.events[0].after,7/9);assert.equal(r.market_rows,0);assert.equal(r.native_training,false);
+ assert.equal(r.events[0].predicted,9/10);assert.equal(r.events[0].actual,0);assert.equal(r.events[0].loss,(9/10)**2);assert.equal(r.events[0].after,9/11);assert.equal(r.market_rows,0);assert.equal(r.native_training,false);
 });
 test('observe mode never updates predictor',async()=>{
  const r=await c.adaptiveBeacon([directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async()=>({structuredContent:{status:'ok'}}),false);
@@ -163,8 +163,8 @@ test('dashboard declares always on without claiming background training',()=>{
  const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Опрос ручной/);
 });
 
-test('NIMB restores six pinned observations deterministically',()=>{
- const n=require('./lib/nimb-tool-memory'),a=n.restore(),b=n.restore();assert.deepEqual(a.state,b.state);assert.equal(a.checkpoint.count,6);assert.equal(a.state.get_symbol_coverage.ok,6);assert.equal(c.toolPredict(a.state,'get_symbol_coverage'),7/8);assert.equal(a.checkpoint.journal_sha256,b.checkpoint.journal_sha256);
+test('NIMB restores eight pinned observations deterministically',()=>{
+ const n=require('./lib/nimb-tool-memory'),a=n.restore(),b=n.restore();assert.deepEqual(a.state,b.state);assert.equal(a.checkpoint.count,8);assert.equal(a.state.get_symbol_coverage.ok,8);assert.equal(c.toolPredict(a.state,'get_symbol_coverage'),9/10);assert.equal(a.checkpoint.journal_sha256,b.checkpoint.journal_sha256);
 });
 test('NIMB rejects duplicate and cross-scope replay',()=>{
  const n=require('./lib/nimb-tool-memory');assert.throws(()=>n.replay({...n.journal,events:[...n.journal.events,n.journal.events[0]]}),/duplicate/);assert.throws(()=>n.replay({...n.journal,scope:'other'}),/invalid journal/);
@@ -172,9 +172,9 @@ test('NIMB rejects duplicate and cross-scope replay',()=>{
 test('NIMB unknown and duplicate are never admitted',()=>{
  const n=require('./lib/nimb-tool-memory'),a=n.restore();assert.equal(n.admit(a.seen,n.journal.events[0]),false);assert.equal(n.admit(a.seen,{actual:null,receipt_sha256:'a'.repeat(64),classification:'STRUCTURED_REVIEW'}),false);
 });
-test('NIMB repeated process start restores 7/8 rather than cold 1/2',async()=>{
+test('NIMB repeated process start restores 9/10 rather than cold 1/2',async()=>{
  const tools=[directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])];const post=async()=>({structuredContent:{status:'ok'}});
- const a=await c.adaptiveBeacon(tools,post,true);const b=await c.adaptiveBeacon(tools,post,true);assert.equal(a.events[0].predicted,7/8);assert.equal(b.events[0].predicted,7/8);assert.equal(a.events[0].after,8/9);assert.equal(a.checkpoint.count,6);
+ const a=await c.adaptiveBeacon(tools,post,true);const b=await c.adaptiveBeacon(tools,post,true);assert.equal(a.events[0].predicted,9/10);assert.equal(b.events[0].predicted,9/10);assert.equal(a.events[0].after,10/11);assert.equal(a.checkpoint.count,8);
 });
 
 test('private vault encryption roundtrip and wrong handle rejected',()=>{
@@ -187,7 +187,7 @@ test('session lock and cooldown enforce budget',()=>{
  const v=require('./lib/session-vault'),d=v.initial({access:'a',refresh:'r',expiresAt:0},100000),l=v.lock(d,100000);assert.equal(v.eligible(l,100001),'BUSY');assert.equal(v.eligible({...l,busy:false},100001),'COOLDOWN');assert.equal(v.eligible({...l,busy:false,daily:8},200000),'DAILY_LIMIT');
 });
 test('durable append deduplicates and restores next estimate',()=>{
- const v=require('./lib/session-vault'),n=require('./lib/nimb-tool-memory'),e={tool:'get_symbol_coverage',actual:1,classification:'STRUCTURED_REVIEW',receipt_sha256:'a'.repeat(64),admitted:true,latency_ms:3},a=v.append(n.journal.events,{events:[e,e]});assert.equal(a.length,7);assert.equal(c.toolPredict(n.restore(a).state,'get_symbol_coverage'),8/9);
+ const v=require('./lib/session-vault'),n=require('./lib/nimb-tool-memory'),e={tool:'get_symbol_coverage',actual:1,classification:'STRUCTURED_REVIEW',receipt_sha256:'a'.repeat(64),admitted:true,latency_ms:3},a=v.append(n.journal.events,{events:[e,e]});assert.equal(a.length,9);assert.equal(c.toolPredict(n.restore(a).state,'get_symbol_coverage'),10/11);
 });
 test('refresh uses exact scope resource and rotation, not user visible',async()=>{
  let input;const r=await c.refreshAccess('fixture-refresh',async(url,opt)=>{input=Object.fromEntries(opt.body);assert.equal(url,'https://auth.0xarchive.io/oauth/token');return new Response(JSON.stringify({access_token:'fixture-access',refresh_token:'rotated',token_type:'Bearer',scope:'mcp:market.read',expires_in:300}));});assert.equal(input.grant_type,'refresh_token');assert.equal(input.resource,'https://mcp.0xarchive.io/mcp');assert.equal(r.refresh,'rotated');assert.ok(r.expiresAt>Date.now());

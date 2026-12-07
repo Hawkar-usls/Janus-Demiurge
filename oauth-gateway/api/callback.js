@@ -12,7 +12,7 @@ module.exports=async(req,res)=>{
  try{token=await c.exchange(code,session.verifier,session.task==='beaconremember')}catch{return c.page(res,502,'OAuth HOLD','<p>Сервер не подтвердил обмен кода на разрешение чтения. Токены не сохранены.</p><a href="/">На главную</a>')}
  if(session.task==='beaconremember'){
    if(!token.refresh)return c.page(res,409,'REFRESH HOLD','<p>Провайдер не выдал пригодный refresh token. Долговременная сессия не создана.</p><a href="/beacon">BEACON</a>');
-   try{const handle=await vault.create(token);res.setHeader('Set-Cookie',[c.cookie('',0),vault.cookie(handle)]);res.statusCode=303;res.setHeader('Location','/beacon');return res.end();}catch{return c.page(res,503,'NIMB STORAGE HOLD','<p>Защищённое сохранение сессии не подтверждено. Повторный автоматический доступ не включён.</p><a href="/beacon">BEACON</a>');}
+   try{const handle=await vault.create(token);res.setHeader('Set-Cookie',[c.cookie('',0),vault.cookie(handle)]);return c.page(res,200,'BEACON CONNECTED','<p>Сессия сохранена в зашифрованном хранилище. Следующие наблюдения запускаются без нового согласия, пока разрешение действует.</p><a href="/beacon">Открыть BEACON</a>');}catch{return c.page(res,503,'NIMB STORAGE HOLD','<p>Защищённое сохранение сессии не подтверждено. Повторный автоматический доступ не включён.</p><a href="/beacon">BEACON</a>');}
  }
  try{
    const p=await c.probe(token.access,fetch,session.task||false);
