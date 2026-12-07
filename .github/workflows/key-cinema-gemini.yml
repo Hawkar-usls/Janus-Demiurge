@@ -1,0 +1,28 @@
+name: KEY CINEMA Gemini source study pilot
+on:
+  push:
+    branches: [main]
+    paths: ['tools/key_cinema_gemini.py','.github/workflows/key-cinema-gemini.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: key-cinema-gemini
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest tools.key_cinema_gemini.Tests
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_BILLING_READ_TOKEN: ${{ secrets.GEMINI_BILLING_READ_TOKEN }}
+        run: python -m tools.key_cinema_gemini
