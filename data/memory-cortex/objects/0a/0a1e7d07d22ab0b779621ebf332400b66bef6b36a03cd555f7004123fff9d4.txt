@@ -1,0 +1,422 @@
+{
+  "id": "SWARM_INTELLIGENCE_R2_2",
+  "title": "JANUS · SWARM INTELLIGENCE R2.2 · COLLECTIVE INTELLIGENCE EXAM",
+  "version": "2.2",
+  "date": "2026-12-07",
+  "status": "NATIVE_SHADOW_TRAINING_AND_FUSION_CONFIRMED__INTELLIGENCE_RETENTION_OBJECTIVE_FAIL__PRODUCTION_HOLD",
+  "predecessor": "data/SWARM_INTELLIGENCE_R2_1.json",
+  "implementation": {
+    "pr": "https://github.com/Hawkar-usls/janus-distributed-ai-swarm/pull/42",
+    "code": "tools/swarm_intelligence_r2_2.py",
+    "code_commit": "a3c807dd911a3d4efe4c064ce94730593f329b3c",
+    "workflow_commit": "c501c4fdb4d13f01835e1fd74f488cb1799e41a3",
+    "fix_commit": "45d261a9700195d9aa5b0b84a4f1c992531dcd0d",
+    "second_fix_commit": "78e08eaefd22e16dcc2112d3eb63c913bad7c19d"
+  },
+  "parent": {
+    "repository": "Hawkar-usls/Janus-Demiurge",
+    "commit": "cbc87263d318dc944b91de91c2473cc4fe81197e",
+    "checkpoint": "janus_model/checkpoints/promoted.pt",
+    "sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "parameters": 446208,
+    "context": 128,
+    "current_state_blob": "2263c50674262ade4039f542afdb69d28371837d",
+    "current_state_same_checkpoint": true,
+    "attempts": 2309,
+    "promotions": 62,
+    "rejections": 2247
+  },
+  "protocol": {
+    "training": "128 distinct synthetic JSON tasks, 2 formats per task, two disjoint domain workers, 32 optimizer steps each with batch 4, central 64 steps on interleaved identical batches, AdamW 0.0003",
+    "trainable": "second transformer block and final layer norm; frozen embeddings, first block and tied head",
+    "swarm": "equal-weight average of trained second-block/norm parameters, no extra gradient updates",
+    "isolated": "known-domain fixed routing to individual workers; old historical group routed to parent",
+    "held": "64 new numeric OOD tasks; train values 10–49, held values 50–99",
+    "retention": "existing R71A code at 7d7a95db3e3899307875b1efc5ffb45cc4a717d7; 64 historical synthetic + 8 state diagnostics, all fixed language anchor windows",
+    "objective": "Swarm free exact terminated score strictly exceeds parent, isolated routed, central; forced-choice >= parent; zero previously correct old items lost in either mode; anchor NLL <= parent+0.01",
+    "cost": "equal aggregate steps/examples/supervised tokens, record CPU/wall separately, no paid inference",
+    "evaluation": "separate exam job, same-owner public fixed protocol, no external blind examiner"
+  },
+  "mechanisms": {
+    "DEMIURGE": "existing JanusTinyTransformer and checkpoint preflight, historical R71A exam",
+    "AUTODIDACT": "actual gradient updates in shadow, not native AUTODIDACT runtime",
+    "SWARM": "separate hosted CPU training shards then parameter averaging",
+    "NIMB": "candidate checkpoints and full exam records in artifacts",
+    "SAMURAI": "protected parameter fingerprints and exact parent file hash; behavior retention tested separately",
+    "KEY_ROWAN": "public standard GitHub-hosted CPU and bounded jobs; no live federation or CAS reservation",
+    "SUPREME": "parent, isolated routed and central comparator",
+    "I0": "measured training CPU and wall, step and token counts",
+    "GEAR_SCORE": "no automatic GS; native production admission HOLD",
+    "SNAP": "new functional/retention exam and runtime assertions; no new unit-test count claimed"
+  },
+  "limitations": [
+    "One fixed seed, synthetic OOD tasks, not broad language intelligence.",
+    "Pinned historical source code and same checkpoint as current state, not live production model execution.",
+    "Known group router, not native AURA; averaging is experimental and not full continual learning.",
+    "Public runner same provider; no actual KEY/ROWAN integration, no external API inference or PC.",
+    "Matched optimizer steps and examples, not exact matched total compute.",
+    "No production update or GS award."
+  ],
+  "results": {
+    "anchor_nll": {
+      "base": 1.7600098825850576,
+      "central": 1.9218293720821165,
+      "swarm_average": 1.8712781015432105,
+      "worker0": 1.8914727782303433,
+      "worker1": 1.8705269975482293
+    },
+    "anchor_sha256": "d271d7d585febdc9db3cc773054d626591d2155b3af0c3952b6ec66d60a8a558",
+    "context": 128,
+    "gs_delta": null,
+    "historical_source": "7d7a95db3e3899307875b1efc5ffb45cc4a717d7",
+    "metrics": {
+      "base": {
+        "held": {
+          "forced": 11,
+          "free": 0,
+          "lost_forced": 0,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 14,
+          "free": 0,
+          "lost_forced": 0,
+          "lost_free": 0,
+          "total": 72
+        }
+      },
+      "central": {
+        "held": {
+          "forced": 20,
+          "free": 22,
+          "lost_forced": 11,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 20,
+          "free": 26,
+          "lost_forced": 13,
+          "lost_free": 0,
+          "total": 72
+        }
+      },
+      "isolated_routed": {
+        "held": {
+          "forced": 18,
+          "free": 22,
+          "lost_forced": 11,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 19,
+          "free": 25,
+          "lost_forced": 12,
+          "lost_free": 0,
+          "total": 72
+        }
+      },
+      "swarm_average": {
+        "held": {
+          "forced": 16,
+          "free": 6,
+          "lost_forced": 11,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 19,
+          "free": 8,
+          "lost_forced": 14,
+          "lost_free": 0,
+          "total": 72
+        }
+      },
+      "worker0": {
+        "held": {
+          "forced": 16,
+          "free": 6,
+          "lost_forced": 8,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 18,
+          "free": 10,
+          "lost_forced": 12,
+          "lost_free": 0,
+          "total": 72
+        }
+      },
+      "worker1": {
+        "held": {
+          "forced": 21,
+          "free": 16,
+          "lost_forced": 11,
+          "lost_free": 0,
+          "total": 64
+        },
+        "old": {
+          "forced": 20,
+          "free": 16,
+          "lost_forced": 14,
+          "lost_free": 0,
+          "total": 72
+        }
+      }
+    },
+    "native_admission": "HOLD",
+    "objective": false,
+    "parameter_count": 446208,
+    "parent_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "parent_unchanged": true,
+    "protected_unchanged": true,
+    "provider_calls": 0,
+    "records_sha256": "733d13a4af62993eba1b98f809daf5f28d567119f617448ebe5df42525cb933a",
+    "schema": "janus.swarm.r2.2.native_shadow",
+    "scope": "real native shadow weights, synthetic numeric OOD held tasks, historical retention, known-domain isolated router; one seed, shared GitHub provider, no external blind exam",
+    "source_commit": "cbc87263d318dc944b91de91c2473cc4fe81197e",
+    "swarm_checkpoint_sha256": "a68fd21c333a658f1f92e8a20e3f98fd08fc7ef49bc78065092e3b0fff1aca91",
+    "swarm_tensor_sha256": "0d65002f314096e27a143ee46419b210a4da0ec2d9bee86fb716a202987e0c14",
+    "train": [
+      {
+        "arm": "0",
+        "candidate_sha256": "ab955a0ffcada3372203b79a074de91a7547f43be1224712d9e4ad3890682560",
+        "candidate_tensor_sha256": "1491aa10aa9040d160b406830d9f0748002ab19acea46bfe30ba5e18a1866700",
+        "cpu_seconds": 0.275463381,
+        "examples": 128,
+        "first_loss": 4.414646148681641,
+        "last_loss": 0.8201757073402405,
+        "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+        "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+        "plan_sha256": "fe26295cd0caf29f55ce1d5907f0c2e50cd300b2ddecf2413d35d5e8777100f6",
+        "protected_unchanged": true,
+        "steps": 32,
+        "supervised_tokens": 288,
+        "trainable_parameters": 198528,
+        "wall_seconds": 0.27544802699999593
+      },
+      {
+        "arm": "1",
+        "candidate_sha256": "1d9b606b406601922a3e57ec7e052d004a00af67e5272371ecbefbc0c84d22a8",
+        "candidate_tensor_sha256": "2ec1de39e05df53a8b8c40b6c11afb49dd94dc4ed6cc2013031adc0635157901",
+        "cpu_seconds": 0.276414999,
+        "examples": 128,
+        "first_loss": 6.185670375823975,
+        "last_loss": 1.518457293510437,
+        "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+        "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+        "plan_sha256": "73f635fd2d58351e6c45e4c49d0b9143a97dd63c94793d2fc69646862099cac8",
+        "protected_unchanged": true,
+        "steps": 32,
+        "supervised_tokens": 288,
+        "trainable_parameters": 198528,
+        "wall_seconds": 0.27647416299999605
+      },
+      {
+        "arm": "central",
+        "candidate_sha256": "3e199c443575c8a7046fb17b0cdaffc00ea2374c0c268b760984f5ff53ed554b",
+        "candidate_tensor_sha256": "d321419cb7c7eaeff2615fd216b69bff4c0837d975788bce9dcfa01e4a6386cc",
+        "cpu_seconds": 0.7644538519999999,
+        "examples": 256,
+        "first_loss": 4.414646625518799,
+        "last_loss": 1.2946609258651733,
+        "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+        "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+        "plan_sha256": "fbc8d5e88f938e1cafb873c34baf0769caede80544cc0e91b53a5e3f05181790",
+        "protected_unchanged": true,
+        "steps": 64,
+        "supervised_tokens": 576,
+        "trainable_parameters": 198528,
+        "wall_seconds": 0.7644976949999958
+      }
+    ]
+  },
+  "execution": {
+    "run_id": 47715242412,
+    "status": "failure",
+    "training_jobs": [
+      {
+        "arm": "0",
+        "id": 146289862026
+      },
+      {
+        "arm": "central",
+        "id": 146289862179
+      },
+      {
+        "arm": "1",
+        "id": 146289862203
+      }
+    ],
+    "other_workflow_failure": 47715240803,
+    "paid_provider_calls": 0,
+    "failure": "All three training jobs failed at pip install torch==2.8.0: no matching distribution for runner default Python. Training and exam skipped.",
+    "completed_optimizer_steps": 0,
+    "exam_status": "skipped",
+    "retest": {
+      "run_id": 47715755134,
+      "status": "failure",
+      "jobs": [
+        146291484089,
+        146291484403,
+        146291484492
+      ],
+      "exam_job": 146291875304,
+      "exam_status": "skipped",
+      "failure": "PyTorch CPU 2.8.0 installed on Python 3.11.18; tensor hashing failed before optimizer steps because NumPy unavailable.",
+      "completed_optimizer_steps": 0
+    },
+    "third_attempt": {
+      "status": "success",
+      "change": "Pin numpy==2.2.6 and verify tensor to numpy interoperability before training and exam. Protocol unchanged.",
+      "run_id": 47715895768,
+      "other_workflow_failure": 47715894359,
+      "training_receipts": [
+        {
+          "job_id": 146291925335,
+          "arm": "0",
+          "candidate_sha256": "ab955a0ffcada3372203b79a074de91a7547f43be1224712d9e4ad3890682560",
+          "candidate_tensor_sha256": "1491aa10aa9040d160b406830d9f0748002ab19acea46bfe30ba5e18a1866700",
+          "cpu_seconds": 0.275463381,
+          "examples": 128,
+          "first_loss": 4.414646148681641,
+          "last_loss": 0.8201757073402405,
+          "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+          "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+          "plan_sha256": "fe26295cd0caf29f55ce1d5907f0c2e50cd300b2ddecf2413d35d5e8777100f6",
+          "protected_unchanged": true,
+          "steps": 32,
+          "supervised_tokens": 288,
+          "trainable_parameters": 198528,
+          "wall_seconds": 0.27544802699999593
+        },
+        {
+          "job_id": 146291925640,
+          "arm": "central",
+          "candidate_sha256": "3e199c443575c8a7046fb17b0cdaffc00ea2374c0c268b760984f5ff53ed554b",
+          "candidate_tensor_sha256": "d321419cb7c7eaeff2615fd216b69bff4c0837d975788bce9dcfa01e4a6386cc",
+          "cpu_seconds": 0.7644538519999999,
+          "examples": 256,
+          "first_loss": 4.414646625518799,
+          "last_loss": 1.2946609258651733,
+          "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+          "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+          "plan_sha256": "fbc8d5e88f938e1cafb873c34baf0769caede80544cc0e91b53a5e3f05181790",
+          "protected_unchanged": true,
+          "steps": 64,
+          "supervised_tokens": 576,
+          "trainable_parameters": 198528,
+          "wall_seconds": 0.7644976949999958
+        },
+        {
+          "job_id": 146291925672,
+          "arm": "1",
+          "candidate_sha256": "1d9b606b406601922a3e57ec7e052d004a00af67e5272371ecbefbc0c84d22a8",
+          "candidate_tensor_sha256": "2ec1de39e05df53a8b8c40b6c11afb49dd94dc4ed6cc2013031adc0635157901",
+          "cpu_seconds": 0.276414999,
+          "examples": 128,
+          "first_loss": 6.185670375823975,
+          "last_loss": 1.518457293510437,
+          "parent": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+          "parent_tensor_sha256": "a5c30c146e637272b7ebf2de52d46afab9a39f4f7dc4b3fc31a353fbef7efd20",
+          "plan_sha256": "73f635fd2d58351e6c45e4c49d0b9143a97dd63c94793d2fc69646862099cac8",
+          "protected_unchanged": true,
+          "steps": 32,
+          "supervised_tokens": 288,
+          "trainable_parameters": 198528,
+          "wall_seconds": 0.27647416299999605
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 16015661377,
+          "name": "r22-native-neural-exam",
+          "size_in_bytes": 1662928,
+          "url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015661377",
+          "archive_download_url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015661377/zip",
+          "expired": false,
+          "created_at": "2026-12-06T23:27:06Z",
+          "expires_at": "2027-03-06T23:23:08Z",
+          "updated_at": "2026-12-06T23:27:06Z",
+          "digest": "sha256:969ed78bb6ca573e76fc49684052c7ca455ba2bf26a23b0557132c9b948b36e2",
+          "workflow_run": {
+            "id": 47715895768,
+            "repository_id": 1239815640,
+            "head_repository_id": 1239815640,
+            "head_branch": "research/swarm-intelligence-r1",
+            "head_sha": "78e08eaefd22e16dcc2112d3eb63c913bad7c19d"
+          }
+        },
+        {
+          "id": 16015541304,
+          "name": "worker-central",
+          "size_in_bytes": 1657433,
+          "url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015541304",
+          "archive_download_url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015541304/zip",
+          "expired": false,
+          "created_at": "2026-12-06T23:24:58Z",
+          "expires_at": "2027-03-06T23:23:08Z",
+          "updated_at": "2026-12-06T23:24:58Z",
+          "digest": "sha256:17b2d21da6c4160b4a13e5d680c59a9c048377dbb72bd0e8cd7b175ea7c8f581",
+          "workflow_run": {
+            "id": 47715895768,
+            "repository_id": 1239815640,
+            "head_repository_id": 1239815640,
+            "head_branch": "research/swarm-intelligence-r1",
+            "head_sha": "78e08eaefd22e16dcc2112d3eb63c913bad7c19d"
+          }
+        },
+        {
+          "id": 16015465937,
+          "name": "worker-1",
+          "size_in_bytes": 1657364,
+          "url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015465937",
+          "archive_download_url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16015465937/zip",
+          "expired": false,
+          "created_at": "2026-12-06T23:25:42Z",
+          "expires_at": "2027-03-06T23:23:08Z",
+          "updated_at": "2026-12-06T23:25:42Z",
+          "digest": "sha256:712d5671ae9b659a767f04e05377df2abc80694c8e5c976e61a9605abab5d249",
+          "workflow_run": {
+            "id": 47715895768,
+            "repository_id": 1239815640,
+            "head_repository_id": 1239815640,
+            "head_branch": "research/swarm-intelligence-r1",
+            "head_sha": "78e08eaefd22e16dcc2112d3eb63c913bad7c19d"
+          }
+        },
+        {
+          "id": 16014828989,
+          "name": "worker-0",
+          "size_in_bytes": 1657417,
+          "url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16014828989",
+          "archive_download_url": "https://api.github.com/repos/Hawkar-usls/janus-distributed-ai-swarm/actions/artifacts/16014828989/zip",
+          "expired": false,
+          "created_at": "2026-12-06T23:24:14Z",
+          "expires_at": "2027-03-06T23:23:08Z",
+          "updated_at": "2026-12-06T23:24:14Z",
+          "digest": "sha256:f149fc4f3d26b2e2a85ca33a137d4f4daa8cb31ec3e7ba0f332111466ddb9194",
+          "workflow_run": {
+            "id": 47715895768,
+            "repository_id": 1239815640,
+            "head_repository_id": 1239815640,
+            "head_branch": "research/swarm-intelligence-r1",
+            "head_sha": "78e08eaefd22e16dcc2112d3eb63c913bad7c19d"
+          }
+        }
+      ],
+      "confirmed_optimizer_steps": 128,
+      "pending": null,
+      "exam_job": 146292755606,
+      "exam_status": "success"
+    }
+  },
+  "interpretation": "All three training jobs and exam succeeded. Equal aggregate 64 optimizer steps, 256 format-specific training examples, 576 supervised tokens per collective vs central arm. Swarm averaged weights scored 6/64 free vs 0 base, 22 central and 22 isolated routed; 16/64 forced vs 11 base and 20 central; lost all 14 formerly correct old forced answers, anchor NLL 1.871278 vs 1.760010 base exceeds +0.01 limit. Protected tensor subset and original checkpoint unchanged; functional retention failed. No native admission or GS. Training CPU .55187838 s across workers vs .76445385 central; no equal total compute or provider independence claim.",
+  "next": {
+    "stage": "R2.2A PROTECTED NEURAL SPECIALIZATION",
+    "gate": "Preserve immutable parent path, evaluate separate specialists with no parameter averaging; use independently calibrated routing and retention probes, compare same training budget against central and isolated; no reuse of R2.2 held cases for final exam, no native promotion or GS until confirmed."
+  }
+}
