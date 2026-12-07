@@ -1,0 +1,60 @@
+{
+  "id": "FLOW_R2_4_OPPORTUNITY_INTELLIGENCE",
+  "parent": {
+    "pr": 965,
+    "head": "7669dd5c5f879dbe98a7ccd412e6cedec6537b63"
+  },
+  "status": "FROZEN_SHADOW_CANDIDATE",
+  "objective": {
+    "net": "useful - lambda * spent; equivalent to useful + lambda * remaining up to constant",
+    "primary_lambda": "1/2",
+    "sensitivity": [
+      "1/4",
+      "3/4"
+    ],
+    "note": "lambda chosen by experiment designer, not actual resource price or learned value; unused resource credited only under this explicit hypothetical objective"
+  },
+  "mechanisms": {
+    "MARGINAL_UTILITY": "estimated useful work minus resource shadow price for discrete candidate waves",
+    "OPPORTUNITY_COST": "max of fixed task price and bounded continuation proxy",
+    "WIND_RECOGNITION": "recent realized shift only",
+    "POLICY_SPECIALIZATION": "retain and compare R2.2 and R2.3 candidate actions plus direct waves",
+    "TACHYON": "local continuation proxy, not native forecast",
+    "NIMB": "all candidate decisions and full traces in artifacts",
+    "AUTODIDACT": "online discounted empirical estimates, no neural weights",
+    "I0_KEY": "reuse existing hard envelope and pure free-only reservation transition"
+  },
+  "exam": {
+    "groups": [
+      "r22_adaptive",
+      "r23",
+      "r24_zero_price",
+      "r24"
+    ],
+    "scenarios": [
+      "iid",
+      "early_lift",
+      "late_lift",
+      "switch",
+      "outage",
+      "false_signal",
+      "cost_shift",
+      "terminal_lift",
+      "terminal_drought",
+      "drought"
+    ],
+    "runs": 1440,
+    "paired_instances_per_price": 120,
+    "initial_budget": 80,
+    "primary_gate": "positive lower exploratory 98.33% paired bootstrap interval for net improvement against each of three controls at lambda=1/2; multiplicity approximation; utility and cost reported separately",
+    "seed": "OS entropy after committed code; same runner, not independent AIFC",
+    "home": "HOLD pending independent custody and live inputs"
+  },
+  "constraints": [
+    "no paid API",
+    "no external provider calls",
+    "no native dispatch",
+    "no weights update",
+    "no GS"
+  ]
+}
