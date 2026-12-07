@@ -1,0 +1,44 @@
+{
+  "schema": "janus.key.oauth_bridge.plan.v1",
+  "status": "PROJECT_CREATED_AUTHORIZATION_PENDING",
+  "provider": "0xArchive",
+  "client_name": "JANUS",
+  "mcp_endpoint": "https://mcp.0xarchive.io/mcp",
+  "issuer": "https://auth.0xarchive.io",
+  "authorization_endpoint": "https://auth.0xarchive.io/oauth/authorize",
+  "token_endpoint": "https://auth.0xarchive.io/oauth/token",
+  "registration_endpoint": "https://auth.0xarchive.io/oauth/register",
+  "redirect_uri": "https://janus-0xarchive-oauth.vercel.app/callback",
+  "scope": "mcp:market.read",
+  "pkce": "S256",
+  "vercel": {
+    "project_id": "prj_85NsCXakXOrfyp6JvKYxN6Xi6wzW",
+    "project": "janus-0xarchive-oauth",
+    "domain_verified": true,
+    "team_access": "PASS",
+    "deployment": "NOT_DEPLOYED",
+    "billing_plan": "NOT_EXPOSED_BY_TEAM_API"
+  },
+  "security": {
+    "credentials_in_git": false,
+    "credentials_in_artifacts": false,
+    "credentials_in_chat": false,
+    "authorization_code_and_state": "ephemeral browser session only",
+    "token_storage": "protected secret store; not implemented",
+    "billing_changes": false,
+    "trading": false,
+    "owner_pc": false
+  },
+  "discovery": {
+    "run": 47918197497,
+    "artifact": 16103487422
+  },
+  "next": [
+    "Implement and test isolated PKCE callback and state validation",
+    "Confirm free deployment configuration before enabling provider registration",
+    "Register public OAuth client with exact callback URI",
+    "Owner approves read-only consent",
+    "Secure credential transfer and MCP initialize/tools/list",
+    "TACHYON live observation adapter"
+  ]
+}
