@@ -1407,6 +1407,276 @@ def intent_run(out,archive):
       "runs":summary,"comparisons":comparisons,"parent_exact":True,"independent_custody":False,
       "native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
 
+
+# R1.4H: intervention is diagnostic/training only. Natural inference never
+# receives labels. Compare identical architectures and matched optimizer steps.
+class CausalSpecialist(IntentSpecialist):
+    def __init__(self,width):
+        super().__init__(width)
+        self.causal_bridge=torch.nn.Sequential(torch.nn.Linear(2,96),torch.nn.Tanh(),torch.nn.Linear(96,96))
+        self.route_delta=torch.nn.Sequential(torch.nn.Linear(96,32),torch.nn.GELU(),torch.nn.Linear(32,1))
+        torch.nn.init.zeros_(self.route_delta[-1].weight)
+        torch.nn.init.zeros_(self.route_delta[-1].bias)
+        self.intervention=None
+    def encode(self,embedding,lengths):
+        inherited,*parts=super().encode(embedding,lengths)
+        # A bottleneck by construction for the specialist decoder. Base logits
+        # still depend on the prompt; interventions test actual output effects.
+        probs=self.last_binding.softmax(-1)
+        if self.intervention=="flip":probs=probs.flip(-1)
+        elif self.intervention=="neutral":probs=torch.full_like(probs,0.5)
+        elif isinstance(self.intervention,torch.Tensor):probs=self.intervention
+        route=self.last_route+self.route_delta(inherited[:,:96]).squeeze(-1)
+        self.last_route=route
+        gate=(route>=0).to(probs.dtype) if self.routing else torch.ones_like(route)
+        return torch.cat((self.causal_bridge(probs),gate[:,None]),-1),*parts
+
+def causal_labels(rows):
+    return torch.tensor([int(r["answer"]==" yes") for r in rows])
+
+@torch.no_grad()
+def causal_interventions(parent,model,rows,legacy=False):
+    model.routing=False
+    natural=[];flipped=[];neutral=[];oracle=[]
+    for offset in range(0,len(rows),16):
+        group=rows[offset:offset+16]
+        labels=F.one_hot(causal_labels(group),2).float()
+        natural.extend(genesis_exam(parent,model,group))
+        for name,target in (("flip",flipped),("neutral",neutral),("oracle",oracle)):
+            if legacy:
+                def intervene(m,i,o):
+                    if name=="flip":return o.flip(-1)
+                    if name=="neutral":return torch.zeros_like(o)
+                    return (labels*2-1)*12
+                handle=model.binding.register_forward_hook(intervene)
+                try:target.extend(genesis_exam(parent,model,group))
+                finally:handle.remove()
+            else:
+                model.intervention=labels if name=="oracle" else name
+                try:target.extend(genesis_exam(parent,model,group))
+                finally:model.intervention=None
+    def binary(row):return row["actual"].strip().lower() in ("yes","no") and row["eos"]
+    swaps=sum(binary(a) and binary(b) and a["actual"].strip().lower()!=b["actual"].strip().lower() for a,b in zip(natural,flipped))
+    responsive=sum(a["correct"] and binary(b) and not b["correct"] for a,b in zip(natural,flipped))
+    correct=sum(a["correct"] for a in natural)
+    return {"natural":pair_stats(natural),"flip":pair_stats(flipped),"neutral":pair_stats(neutral),
+            "oracle":pair_stats(oracle),"binary_swaps":swaps,"correct_natural_then_opposite":responsive,
+            "correct_natural":correct,"total":len(rows),
+            "rows":{"natural":natural,"flip":flipped,"neutral":neutral,"oracle":oracle}}
+
+def causal_negative(parent,model,prompts):
+    x,lengths=prompt_batch([{"prompt":s} for s in prompts])
+    with torch.no_grad():emb=parent.token(x)
+    model.encode(emb,lengths)
+    return model.last_route
+
+def causal_run(out,archive):
+    import zipfile,io
+    torch.set_num_threads(2);torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    expected_archive="4d7657c2410459ed42af844971ce32b04d4bebbbaab88f908e74fa245592a199"
+    expected={1723:"452fef6112bf1c08750b717c4a2003246cb42d5f7febb2bf29f566a5cd14e1d0",
+              1759:"bf104ffca1653fcc434189ee9e1cf50cfbc611f1817527bc15edd68b0130d5a8"}
+    if archive is None or sha(archive)!=expected_archive:raise ValueError("exact R1.4G archive required")
+    inherited={}
+    with zipfile.ZipFile(archive) as z:
+        previous=json.loads(z.read("contract.json"))
+        if previous["version"]!="R1.4G" or previous["weights"]!=WEIGHTS:raise ValueError("wrong predecessor")
+        for seed,digest in expected.items():
+            raw=z.read(f"{seed}-intent_abstraction.pt")
+            if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError("predecessor digest mismatch")
+            obj=torch.load(io.BytesIO(raw),map_location="cpu",weights_only=True)
+            if obj["base"]!=WEIGHTS or obj["promotion"] is not False:raise ValueError("predecessor metadata mismatch")
+            inherited[seed]=obj["state"]
+    # Reconstruct historical E/F numeric partitions using their exact sampling
+    # routines. Template wording does not enter the RNG.
+    dummy=(("Q: {a} to {b}. Did it rise?\nJANUS:",1),)
+    dummy_binding=(("Q: {a} to {b}. Did it {word}?\nJANUS:",("fall","rise")),)
+    pools=[[n for n in range(1000,7000) if n%5 in residues] for residues in ((0,1,2),(3,),(4,))]
+    pools.append(list(range(7000,10000)))
+    erows=[]
+    for pool,count,seed in zip(pools,(384,48,64,64),(1701,1703,1705,1707)):
+        erows+=genesis_pairs(pool,dummy,count,seed)
+    ekeys={tuple(row["key"]) for row in erows};evalues={n for k in ekeys for n in k}
+    pool=[n for n in range(1000,7000) if n not in evalues]
+    upper=[n for n in range(7000,10000) if n not in evalues]
+    frows=[];used=ekeys
+    for p,count,seed in (([n for n in pool if n%5<3],384,1801),([n for n in pool if n%5==3],32,1803),
+                         ([n for n in pool if n%5==4],64,1805),(upper,64,1807)):
+        rows,used=binding_rows(p,dummy_binding,count,seed,used);frows+=rows
+    grows=previous["train"]+previous["dev"]+flatten(list(previous["test"].values()))
+    oldvalues={n for row in erows+frows+grows for n in row["key"]}
+    templates=(
+       ("Q: Reading {a} became {b}. Did it {word}?\nJANUS:",("fall","rise")),
+       ("Q: First {a}, then {b}. Is the latter {word}?\nJANUS:",("lower","higher")),
+       ("Q: Change from {a} to {b}. Did it {word}?\nJANUS:",("decrease","increase")),
+       ("Q: Start {a}; end {b}. Is end {word}?\nJANUS:",("smaller","larger")),
+       ("Q: Did the amount {word}, from {a} to {b}?\nJANUS:",("descend","ascend")),
+       ("Q: Is the result {word}? Before {a}, after {b}.\nJANUS:",("reduced","elevated")),
+       ("Q: Did it {word}? Old value {a}, new value {b}.\nJANUS:",("shrink","grow")),
+       ("Q: Reading from {a} to {b}: did it {word}?\nJANUS:",("drop","climb")))
+    held=(
+       ("Q: Previously {a}, currently {b}. Did the reading {word}?\nJANUS:",("fall","rise")),
+       ("Q: Compared with {a}, current value {b}: is it {word}?\nJANUS:",("lower","higher")),
+       ("Q: Formerly {a}; now {b}. Did the value {word}?\nJANUS:",("shrink","grow")),
+       ("Q: Earlier reading {a}; later reading {b}. Did it {word}?\nJANUS:",("drop","climb")))
+    lexical=(
+       ("Q: Previous amount {a}, present amount {b}. Did it {word}?\nJANUS:",("diminish","expand")),
+       ("Q: The amount moved from {a} to {b}. Did it {word}?\nJANUS:",("contract","swell")),
+       ("Q: Before {a}, after {b}. Did the reading {word}?\nJANUS:",("sink","mount")),
+       ("Q: Start {a}, finish {b}. Is the latter {word}?\nJANUS:",("less","greater")))
+    lower=[n for n in range(1000,7000) if n not in oldvalues]
+    upper=[n for n in range(7000,10000) if n not in oldvalues]
+    train,used=binding_rows([n for n in lower if n%5<3],templates,384,2001,set())
+    dev,used=binding_rows([n for n in lower if n%5==3],templates,32,2003,used)
+    t1,used=binding_rows([n for n in lower if n%5==4 and n<4000],held,64,2005,used)
+    t2,used=binding_rows(upper,held,64,2007,used)
+    t3,used=binding_rows([n for n in lower if n%5==4 and n>=4000],lexical,64,2009,used)
+    test={"new_wording":t1,"new_range":t2,"lexical_transfer":t3}
+    sets=[{n for row in rows for n in row["key"]} for rows in (train,dev,t1,t2,t3)]
+    if any(a&b for i,a in enumerate(sets) for b in sets[i+1:]) or any(a&oldvalues for a in sets):raise ValueError("value leakage")
+    def distractors(rows,heldout=False):
+        return [("Q: Record {a} and {b}. What are the two readings?\nJANUS:" if heldout else "Q: Values {a} and {b}. Repeat both numbers.\nJANUS:").format(a=r["key"][0],b=r["key"][1]) for r in rows[::4]]
+    root=pathlib.Path("janus_model");checkpoint=root/"checkpoints/promoted.pt"
+    anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt";receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT:raise ValueError("base mismatch")
+    parent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS);parent.eval()
+    for p in parent.parameters():p.requires_grad_(False)
+    parent_digest=tensor_digest(parent);protected=tokens(anchor);replay=tokens(receipt)
+    historic=eval_loss(parent,protected,24,8,1366);proxy,_=genesis_anchor(parent,None,protected)
+    base={k:exam(parent,v) for k,v in test.items()}
+    arms=("bottleneck_control","causal_transfer");steps=240
+    write(out/"contract.json",{"version":"R1.4H","previous_run":47892977632,"previous_artifact":16091303862,
+        "archive_sha256":expected_archive,"checkpoint_sha256":expected,"weights":WEIGHTS,"train":train,"dev":dev,"test":test,
+        "excluded_historical_values":len(oldvalues),"arms":arms,"steps":steps,
+        "forecast":"dev80 oracle-minus-natural gap indicates residual representational bottleneck; compare final intervention advantage at equal steps",
+        "gate":{"min_correct":192,"min_pairs":96,"min_gain":16,"min_quartets":32,"min_route_on":244,
+                "max_anchor_fp":9,"max_distractor_fp":9,"active_proxy_relative_max":0.0005,
+                "oracle_binding_exact":True,"min_flip_fraction_of_correct":0.9},
+        "scope":"numeric relations only; some lexical tokens historically seen; learned specialist bottleneck imposed in both arms; interventions not native score; independent custody absent"})
+    summary=[]
+    for seed in expected:
+        original=IntentSpecialist(parent.config.d_model);original.load_state_dict(inherited[seed],strict=True)
+        legacy={}
+        for k,v in test.items():
+            original.routing=True
+            routed=pair_stats(genesis_exam(parent,original,v))
+            result=causal_interventions(parent,original,v,legacy=True)
+            rows=result.pop("rows");legacy[k]={"routed":routed,**result}
+            write(out/(f"{seed}-legacy-{k}.json"),rows)
+        write(out/(f"{seed}-legacy.json"),legacy)
+        for arm in arms:
+            torch.manual_seed(seed)
+            model=CausalSpecialist(parent.config.d_model)
+            missing,unexpected=model.load_state_dict(inherited[seed],strict=False)
+            if unexpected or not missing or any(not n.startswith(("causal_bridge.","route_delta.")) for n in missing):raise ValueError("inheritance mismatch")
+            if any(not torch.equal(model.state_dict()[k],v) for k,v in inherited[seed].items()):raise ValueError("inherited tensor mismatch")
+            activeprefix=("intent_encoder.","intent_attention.","intent_delta.","relation_delta.","decoder.","readout.","router.","route_delta.","causal_bridge.")
+            for n,p in model.named_parameters():p.requires_grad_(n.startswith(activeprefix))
+            frozen={n:p.detach().clone() for n,p in model.named_parameters() if not p.requires_grad}
+            active=[p for p in model.parameters() if p.requires_grad]
+            opt=torch.optim.AdamW(active,lr=0.0007,weight_decay=0)
+            rng=random.Random(seed);g=torch.Generator().manual_seed(seed)
+            groups=[train[i:i+4] for i in range(0,len(train),4)]
+            trace=[];initial=tensor_digest(model)
+            for step in range(steps):
+                model.train();model.routing=False;model.intervention=None
+                rows=flatten(rng.sample(groups,4));opt.zero_grad()
+                logits,targets,roles,digits,rel,intent=genesis_batch(parent,model,rows)
+                binding=model.last_binding;route=model.last_route;y=causal_labels(rows)
+                _,r,q=diagnostic_labels(rows)
+                ce=F.cross_entropy(logits.reshape(-1,258),targets.reshape(-1))
+                head=F.cross_entropy(intent,q)+F.cross_entropy(rel,r)+F.cross_entropy(binding,y)
+                # Independent paraphrase of each prompt with same ordered operands
+                # and semantic direction; train invariance of learned probabilities.
+                paraphrase=[]
+                for i,row in enumerate(rows):
+                    a,b=row["key"]
+                    if not row["relation"]:a,b=b,a
+                    tpl,words=templates[(step+i+1)%len(templates)]
+                    paraphrase.append({**row,"prompt":tpl.format(a=a,b=b,word=words[row["direction"]])})
+                px,pl=prompt_batch(paraphrase)
+                _,_,_,pr,pq=model.encode(parent.token(px),pl)
+                invariant=F.mse_loss(pr.softmax(-1),rel.softmax(-1))+F.mse_loss(pq.softmax(-1),intent.softmax(-1))
+                # Intervention training changes labels only in a separate branch;
+                # no oracle inputs to the natural path. Counterfactual targets
+                # are byte sequences, not a hardcoded inference mapping.
+                model.intervention=F.one_hot(y,2).float()
+                ol,ot,*_=genesis_batch(parent,model,rows)
+                oracle_loss=F.cross_entropy(ol.reshape(-1,258),ot.reshape(-1))
+                flipped=[{**row,"answer":" no" if row["answer"]==" yes" else " yes"} for row in rows]
+                model.intervention=F.one_hot(1-y,2).float()
+                fl,ft,*_=genesis_batch(parent,model,flipped)
+                flip_loss=F.cross_entropy(fl.reshape(-1,258),ft.reshape(-1))
+                model.intervention=None
+                rx,ry=batch_from(replay,8,128,g)
+                length=24+step%73;rx=rx[:,:length]
+                with torch.no_grad():emb=parent.token(rx);raw,_=parent(rx)
+                nctx,*_=model.encode(emb,torch.full((len(rx),),length,dtype=torch.long))
+                neg=model.last_route
+                near=causal_negative(parent,model,distractors(rows))
+                route_loss=F.binary_cross_entropy_with_logits(route,torch.ones_like(route))+F.binary_cross_entropy_with_logits(neg,torch.zeros_like(neg))+F.binary_cross_entropy_with_logits(near,torch.zeros_like(near))
+                dx=torch.full((len(rx),1),ByteTokenizer.BOS,dtype=torch.long)
+                residual=model.decode(parent.token(dx),nctx)[:,0]*neg.sigmoid()[:,None]
+                kl=F.kl_div(F.log_softmax(raw[:,-1]+residual,-1),F.softmax(raw[:,-1],-1),reduction="batchmean")
+                total=ce+head+route_loss+kl+0.5*invariant+(0.5*(oracle_loss+flip_loss) if arm=="causal_transfer" else 0.)
+                if not torch.isfinite(total):raise ValueError("nonfinite objective")
+                total.backward();torch.nn.utils.clip_grad_norm_(active,1.);opt.step()
+                entry={"step":step+1,"ce":float(ce.detach()),"head":float(head.detach()),"invariance":float(invariant.detach()),
+                       "oracle_ce":float(oracle_loss.detach()),"flip_ce":float(flip_loss.detach()),"replay_kl":float(kl.detach())}
+                if step+1 in (80,160,240):
+                    model.routing=True
+                    entry["dev"]=pair_stats(genesis_exam(parent,model,dev))
+                    entry["heads"]=binding_metrics(parent,model,dev)
+                    d=causal_interventions(parent,model,dev);d.pop("rows");entry["interventions"]=d
+                    torch.save({"state":model.state_dict(),"base":WEIGHTS,"inherited_sha":expected[seed],"step":step+1},out/(f"{seed}-{arm}-stage{step+1}.pt"))
+                trace.append(entry)
+            if any(not torch.equal(p,frozen[n]) for n,p in model.named_parameters() if n in frozen):raise ValueError("frozen representation changed")
+            if tensor_digest(model)==initial:raise ValueError("no trained change")
+            model.routing=True
+            results={k:genesis_exam(parent,model,v) for k,v in test.items()}
+            heads={k:binding_metrics(parent,model,v) for k,v in test.items()}
+            interventions={}
+            for k,v in test.items():
+                result=causal_interventions(parent,model,v)
+                rows=result.pop("rows");interventions[k]=result
+                write(out/(f"{seed}-{arm}-{k}-interventions.json"),rows)
+            model.routing=True
+            before,after=genesis_anchor(parent,model,protected)
+            if before!=proxy or tensor_digest(parent)!=parent_digest or eval_loss(parent,protected,24,8,1366)!=historic or {k:exam(parent,v) for k,v in test.items()}!=base:raise ValueError("protected parent changed")
+            g2=torch.Generator().manual_seed(1999);fp=0;nneg=0
+            with torch.no_grad():
+                for bi in range(24):
+                    x,_targets=batch_from(protected,8,128,g2)
+                    length=24+(bi*3)%73;x=x[:,:length]
+                    model.encode(parent.token(x),torch.full((len(x),),length,dtype=torch.long))
+                    fp+=int((model.last_route>=0).sum());nneg+=len(x)
+                near_fp={}
+                for k,v in test.items():
+                    prompts=distractors(v,heldout=True);near_fp[k]=int((causal_negative(parent,model,prompts)>=0).sum())
+            name=f"{seed}-{arm}";dest=out/(name+".pt")
+            torch.save({"state":model.state_dict(),"base":WEIGHTS,"inherited_sha":expected[seed],"routing":True,"promotion":False},dest)
+            row={"seed":seed,"arm":arm,"cells":{k:pair_stats(v) for k,v in results.items()},"heads":heads,
+                 "interventions":interventions,"quartets_correct":{k:sum(all(r["correct"] for r in v[i:i+4]) for i in range(0,len(v),4)) for k,v in results.items()},
+                 "active_proxy_relative_change":after/proxy-1,"route_false_positives":fp,"route_negative_total":nneg,
+                 "near_false_positives":near_fp,"near_negative_per_cell":64,
+                 "parent_exact":True,"frozen_binding_exact":True,"trainable_parameters":sum(p.numel() for p in active),
+                 "checkpoint_sha256":sha(dest),"inherited_sha":expected[seed],"dev80":trace[79],"dev160":trace[159],"dev240":trace[239]}
+            write(out/(name+".json"),{"summary":row,"rows":results,"trace":trace});summary.append(row)
+    comparisons=[]
+    for seed in expected:
+        c,a=[r for r in summary if r["seed"]==seed]
+        gains={k:a["cells"][k]["correct"]-c["cells"][k]["correct"] for k in test}
+        causal=all(a["interventions"][k]["correct_natural"]>0 and a["interventions"][k]["correct_natural_then_opposite"]>=0.9*a["interventions"][k]["correct_natural"] for k in test)
+        passed=all(a["cells"][k]["correct"]>=192 and a["cells"][k]["both_correct"]>=96 and gains[k]>=16 and a["quartets_correct"][k]>=32 and a["heads"][k]["route_on"]>=244 and a["heads"][k]["oracle_binding_correct"]==256 and a["near_false_positives"][k]<=9 for k in test)
+        passed=passed and causal and a["active_proxy_relative_change"]<=0.0005 and a["route_false_positives"]<=9
+        comparisons.append({"seed":seed,"gains":gains,"causal_flip_gate":causal,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(parent)!=parent_digest:raise ValueError("parent changed")
+    write(out/"result.json",{"version":"R1.4H","status":"SHADOW_PASS" if all(c["pass"] for c in comparisons) else "SHADOW_FAIL",
+        "baseline_cells":{k:pair_stats(v) for k,v in base.items()},"historical_anchor":historic,"next_byte_proxy":proxy,
+        "runs":summary,"comparisons":comparisons,"parent_exact":True,"independent_custody":False,
+        "native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
     group=p.add_mutually_exclusive_group()
@@ -1416,7 +1686,9 @@ if __name__=="__main__":
     group.add_argument("--historical-r14d",action="store_true")
     group.add_argument("--binding-archive",type=pathlib.Path)
     group.add_argument("--intent-archive",type=pathlib.Path)
+    group.add_argument("--causal-archive",type=pathlib.Path)
     args=p.parse_args()
-    if args.intent_archive is not None: intent_run(args.out,args.intent_archive)
+    if args.causal_archive is not None: causal_run(args.out,args.causal_archive)
+    elif args.intent_archive is not None: intent_run(args.out,args.intent_archive)
     elif args.binding_archive is not None: binding_run(args.out,args.binding_archive)
     else: (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic if args.historical_r14d else genesis)(args.out)
