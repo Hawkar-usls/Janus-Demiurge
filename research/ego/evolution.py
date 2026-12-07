@@ -723,11 +723,293 @@ def diagnostic(out):
          "passing_layers":passing,"parent_exact":True,"independent_custody":False,"native_admission":False,
          "new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
 
+
+# R1.4E: learned positional object slots and a native full-vocabulary
+# residual decoder. The parent remains frozen; labels are training-only.
+def genesis_pairs(pool, templates, count, seed):
+    rng=random.Random(seed)
+    buckets={}
+    for n in pool: buckets.setdefault(n//10,[]).append(n)
+    hard=[v for v in buckets.values() if len(v)>=2]
+    used=set(); result=[]
+    for i in range(count):
+        while True:
+            a,b=sorted(rng.sample(rng.choice(hard) if i%4==0 else pool,2))
+            if (a,b) not in used: break
+        used.add((a,b))
+        template,direction=templates[i%len(templates)]
+        pair=[]
+        for left,right in ((a,b),(b,a)):
+            prompt=template.format(a=left,b=right)
+            # Exact byte positions are supervision only, never decoder inputs.
+            first=prompt.index(str(left)); second=prompt.index(str(right),first+4)
+            pos=[first+1+j for j in range(4)]+[second+1+j for j in range(4)]
+            relation=int(right>left)
+            answer=relation if direction else 1-relation
+            pair.append({"prompt":prompt,"answer":" yes" if answer else " no",
+                         "digits":[int(c) for c in str(left)+str(right)],
+                         "positions":pos,"relation":relation,"direction":direction,"key":[a,b]})
+        result.append(sorted(pair,key=lambda r:r["answer"]!=" yes"))
+    return flatten(result)
+
+class GenesisSpecialist(torch.nn.Module):
+    def __init__(self,width):
+        super().__init__()
+        self.position=torch.nn.Embedding(128,16)
+        self.encoder=torch.nn.GRU(width+16,48,batch_first=True,bidirectional=True)
+        self.roles=torch.nn.Linear(96,8)
+        self.digits=torch.nn.Linear(96,10)
+        self.relation=torch.nn.Sequential(torch.nn.Linear(768,64),torch.nn.GELU(),torch.nn.Linear(64,2))
+        self.direction=torch.nn.Linear(96,2)
+        self.context=torch.nn.Linear(768+96+4,96)
+        self.decoder=torch.nn.GRU(width,96,batch_first=True)
+        self.readout=torch.nn.Linear(96,258)
+        torch.nn.init.zeros_(self.readout.weight)
+        torch.nn.init.zeros_(self.readout.bias)
+    def encode(self,embedding,lengths):
+        p=self.position(torch.arange(embedding.shape[1]))[None,:,:].expand(len(lengths),-1,-1)
+        packed=torch.nn.utils.rnn.pack_padded_sequence(torch.cat((embedding,p),-1),lengths.cpu(),batch_first=True,enforce_sorted=False)
+        packed_h,_=self.encoder(packed)
+        h,_=torch.nn.utils.rnn.pad_packed_sequence(packed_h,batch_first=True,total_length=embedding.shape[1])
+        mask=torch.arange(h.shape[1])[None,:]<lengths[:,None]
+        roles=self.roles(h).transpose(1,2).masked_fill(~mask[:,None,:],-1e4)
+        slots=roles.softmax(-1)@h
+        digits=self.digits(slots)
+        relation=self.relation(slots.flatten(1))
+        pooled=(h*mask[:,:,None]).sum(1)/lengths[:,None]
+        direction=self.direction(pooled)
+        ctx=torch.tanh(self.context(torch.cat((slots.flatten(1),pooled,relation,direction),-1)))
+        return ctx,roles,digits,relation,direction
+    def decode(self,embedding,ctx):
+        h,_=self.decoder(embedding,ctx.unsqueeze(0))
+        return self.readout(h)
+
+def genesis_batch(parent,model,rows):
+    x,lengths=prompt_batch(rows)
+    answers=[ByteTokenizer.encode(r["answer"],eos=True) for r in rows]
+    width=max(map(len,answers))
+    decoder=torch.tensor([[ByteTokenizer.BOS]+a[:-1]+[0]*(width-len(a)) for a in answers])
+    targets=torch.tensor([a+[-100]*(width-len(a)) for a in answers])
+    seq=[ByteTokenizer.encode(r["prompt"],bos=True)+a[:-1] for r,a in zip(rows,answers)]
+    maxlen=max(map(len,seq))
+    if maxlen>128: raise ValueError("context overflow")
+    full=torch.tensor([s+[0]*(maxlen-len(s)) for s in seq])
+    with torch.no_grad():
+        emb=parent.token(x)
+        decemb=parent.token(decoder)
+        raw,_=parent(full)
+        idx=(lengths[:,None]-1+torch.arange(width)[None,:]).clamp(max=maxlen-1)
+        base=raw[torch.arange(len(rows))[:,None],idx]
+    ctx,roles,digits,relation,direction=model.encode(emb,lengths)
+    logits=base+model.decode(decemb,ctx)
+    return logits,targets,roles,digits,relation,direction
+
+def genesis_losses(parent,model,rows):
+    logits,targets,roles,digits,relation,direction=genesis_batch(parent,model,rows)
+    d,r,q=diagnostic_labels(rows)
+    p=torch.tensor([row["positions"] for row in rows])
+    ce=F.cross_entropy(logits.reshape(-1,258),targets.reshape(-1))
+    role=F.cross_entropy(roles.reshape(-1,roles.shape[-1]),p.flatten())
+    digit=F.cross_entropy(digits.reshape(-1,10),d.flatten())
+    rel=F.cross_entropy(relation,r)
+    direct=F.cross_entropy(direction,q)
+    return ce,role,digit,rel,direct
+
+@torch.no_grad()
+def genesis_exam(parent,model,rows):
+    model.eval()
+    result=[]
+    for offset in range(0,len(rows),16):
+        group=rows[offset:offset+16]
+        x,lengths=prompt_batch(group)
+        ctx,*_=model.encode(parent.token(x),lengths)
+        prefixes=[ByteTokenizer.encode(r["prompt"],bos=True) for r in group]
+        generated=[[] for _ in group]
+        done=[False]*len(group)
+        for _ in range(8):
+            full=[p+g for p,g in zip(prefixes,generated)]
+            lens=torch.tensor([len(s) for s in full])
+            width=max(map(len,full))
+            if width>128: raise ValueError("context overflow")
+            fx=torch.tensor([s+[0]*(width-len(s)) for s in full])
+            raw,_=parent(fx)
+            ds=[[ByteTokenizer.BOS]+g for g in generated]
+            dl=torch.tensor([len(s) for s in ds])
+            dw=max(map(len,ds))
+            dx=torch.tensor([s+[0]*(dw-len(s)) for s in ds])
+            residual=model.decode(parent.token(dx),ctx)
+            nxt=(raw[torch.arange(len(group)),lens-1]+residual[torch.arange(len(group)),dl-1]).argmax(-1)
+            for i,t in enumerate(nxt.tolist()):
+                if not done[i]:
+                    generated[i].append(t)
+                    done[i]=t==ByteTokenizer.EOS
+            if all(done): break
+        for r,g,eos in zip(group,generated,done):
+            actual=ByteTokenizer.decode(g)
+            result.append({"prompt":r["prompt"],"expected":r["answer"],"actual":actual,
+                           "eos":eos,"correct":eos and actual.strip().lower()==r["answer"].strip()})
+    return result
+
+@torch.no_grad()
+def genesis_readout(parent,model,rows):
+    model.eval()
+    allscores={"rows":len(rows),"role_correct":0,"digit_correct":0,"all_digits_correct":0,
+               "relation_correct":0,"direction_correct":0}
+    for offset in range(0,len(rows),32):
+        batchrows=rows[offset:offset+32]
+        x,lengths=prompt_batch(batchrows)
+        _,roles,digits,rel,direction=model.encode(parent.token(x),lengths)
+        d,r,q=diagnostic_labels(batchrows)
+        p=torch.tensor([row["positions"] for row in batchrows])
+        good=digits.argmax(-1)==d
+        allscores["role_correct"]+=int((roles.argmax(-1)==p).sum())
+        allscores["digit_correct"]+=int(good.sum())
+        allscores["all_digits_correct"]+=int(good.all(-1).sum())
+        allscores["relation_correct"]+=int((rel.argmax(-1)==r).sum())
+        allscores["direction_correct"]+=int((direction.argmax(-1)==q).sum())
+    return allscores
+
+@torch.no_grad()
+def genesis_anchor(parent,model,stream):
+    # Matched next-byte probe at fixed 128-byte context ends; distinct from
+    # historical full-sequence anchor. No anchor labels enter training.
+    g=torch.Generator().manual_seed(1366)
+    before=[]; after=[]
+    for _ in range(24):
+        x,y=batch_from(stream,8,128,g)
+        logits,_=parent(x)
+        base=logits[:,-1]
+        before.append(float(F.cross_entropy(base,y[:,-1])))
+        if model is not None:
+            ctx,*_=model.encode(parent.token(x),torch.full((len(x),),128,dtype=torch.long))
+            dx=torch.full((len(x),1),ByteTokenizer.BOS,dtype=torch.long)
+            delta=model.decode(parent.token(dx),ctx)[:,0]
+            after.append(float(F.cross_entropy(base+delta,y[:,-1])))
+    return sum(before)/len(before),sum(after)/len(after) if after else None
+
+def genesis(out):
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    root=pathlib.Path("janus_model")
+    checkpoint=root/"checkpoints/promoted.pt"
+    anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt"
+    receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT:
+        raise ValueError("source identity mismatch")
+    train_templates=(
+        ("Q: Value was {a}, now {b}. Did it rise?\nJANUS:",1),
+        ("Q: Error before {a}, after {b}. Did it fall?\nJANUS:",0),
+        ("Q: Start {a}, end {b}. Is the end greater?\nJANUS:",1),
+        ("Q: Initial {a}, final {b}. Is final smaller?\nJANUS:",0))
+    held_templates=(
+        ("Q: Earlier {a}; later {b}. Is later higher?\nJANUS:",1),
+        ("Q: Previously {a}; currently {b}. Has it declined?\nJANUS:",0),
+        ("Q: The amount went from {a} to {b}. Is the latter larger?\nJANUS:",1),
+        ("Q: First {a}; second {b}. Is the second lower?\nJANUS:",0))
+    pools=[[n for n in range(1000,7000) if n%5 in residues] for residues in ((0,1,2),(3,),(4,))]
+    pools.append(list(range(7000,10000)))
+    if any(set(a)&set(b) for i,a in enumerate(pools) for b in pools[i+1:]): raise ValueError("value leakage")
+    train=genesis_pairs(pools[0],train_templates,384,1701)
+    dev=genesis_pairs(pools[1],train_templates,48,1703)
+    test={"new_values_wording":genesis_pairs(pools[2],held_templates,64,1705),
+          "new_range_wording":genesis_pairs(pools[3],held_templates,64,1707)}
+    seeds=(1723,1759)
+    arms=("answer_only","joint_slots","staged_slots")
+    steps=320
+    parent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+    parent.eval()
+    for p in parent.parameters(): p.requires_grad_(False)
+    parent_digest=tensor_digest(parent)
+    protected=tokens(anchor)
+    base={k:exam(parent,v) for k,v in test.items()}
+    historic=eval_loss(parent,protected,24,8,1366)
+    proxy,_=genesis_anchor(parent,None,protected)
+    write(out/"contract.json",{"version":"R1.4E","source":BASE,"weights":WEIGHTS,
+        "previous_run":47886328239,"previous_artifact":16088944964,
+        "previous_artifact_digest":"f6a7ce28e44fc0b6715c33c5f4c2e84349e9c82034f4fe0a635a516ea38976b3",
+        "previous_status":"SHADOW_FAIL","previous_parent_exact":True,
+        "train":train,"dev":dev,"test":test,"seeds":seeds,"arms":arms,"steps_per_arm":steps,
+        "forecast":"staged object roles should improve dev digit/position accuracy by step 80 and final pair accuracy; not calibrated",
+        "gate":{"correct_per_cell":96,"both_correct_per_cell":48,"gain_over_control":8,
+                "disabled_parent_exact":True,"active_next_byte_proxy_relative_max":0.0005},
+        "scope":"synthetic four-digit relations; parent byte tokenizer retained; learned role attention, not a deterministic numeric parser; no independent custody"})
+    write(out/"baseline.json",{"rows":base,"cells":{k:pair_stats(v) for k,v in base.items()},
+                              "historical_anchor":historic,"next_byte_proxy":proxy,"tensor_digest":parent_digest})
+    summary=[]
+    for seed in seeds:
+        for arm in arms:
+            torch.manual_seed(seed)
+            model=GenesisSpecialist(parent.config.d_model)
+            initial=tensor_digest(model)
+            opt=torch.optim.AdamW(model.parameters(),lr=0.001,weight_decay=0)
+            rng=random.Random(seed)
+            trace=[]
+            started=time.monotonic()
+            # Pair sampling remains matched for every arm.
+            pairs=[train[i:i+2] for i in range(0,len(train),2)]
+            for step in range(steps):
+                model.train()
+                rows=flatten(rng.sample(pairs,8))
+                opt.zero_grad()
+                ce,role,digit,rel,direct=genesis_losses(parent,model,rows)
+                if arm=="answer_only": weights=(0.,0.,0.,0.)
+                elif arm=="joint_slots": weights=(0.5,0.5,0.5,0.5)
+                elif step<80: weights=(1.,1.,0.,0.)
+                elif step<160: weights=(0.5,0.5,1.,1.)
+                else: weights=(0.5,0.5,0.5,0.5)
+                loss=ce+sum(w*v for w,v in zip(weights,(role,digit,rel,direct)))
+                if not torch.isfinite(loss): raise ValueError("nonfinite objective")
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
+                opt.step()
+                row={"step":step+1,"ce":float(ce.detach()),"role":float(role.detach()),"digit":float(digit.detach()),
+                     "relation":float(rel.detach()),"direction":float(direct.detach())}
+                if (step+1) in (80,160,320):
+                    row["dev_readout"]=genesis_readout(parent,model,dev)
+                    row["dev_generation"]=pair_stats(genesis_exam(parent,model,dev))
+                    stage=out/(f"{seed}-{arm}-stage{step+1}.pt")
+                    torch.save({"state":model.state_dict(),"base":WEIGHTS,"step":step+1,"arm":arm},stage)
+                    row["stage_sha256"]=sha(stage)
+                trace.append(row)
+            if tensor_digest(model)==initial: raise ValueError("no specialist weight change")
+            result={k:genesis_exam(parent,model,v) for k,v in test.items()}
+            readout={k:genesis_readout(parent,model,v) for k,v in test.items()}
+            before,active=genesis_anchor(parent,model,protected)
+            if before!=proxy or tensor_digest(parent)!=parent_digest or eval_loss(parent,protected,24,8,1366)!=historic:
+                raise ValueError("parent/proxy mismatch")
+            if {k:exam(parent,v) for k,v in test.items()}!=base: raise ValueError("disabled output changed")
+            name=f"{seed}-{arm}"
+            row={"seed":seed,"arm":arm,"cells":{k:pair_stats(v) for k,v in result.items()},
+                 "readout":readout,"dev80":trace[79],"dev160":trace[159],"dev320":trace[319],
+                 "active_next_byte_proxy":active,"active_proxy_relative_change":active/proxy-1,
+                 "parent_exact":True,"specialist_parameters":sum(p.numel() for p in model.parameters()),
+                 "tensor_digest":tensor_digest(model),"seconds":time.monotonic()-started}
+            write(out/(name+".json"),{"summary":row,"rows":result,"trace":trace})
+            summary.append(row)
+    comparisons=[]
+    for seed in seeds:
+        control=next(r for r in summary if r["seed"]==seed and r["arm"]=="answer_only")
+        for arm in arms[1:]:
+            a=next(r for r in summary if r["seed"]==seed and r["arm"]==arm)
+            gains={k:a["cells"][k]["correct"]-control["cells"][k]["correct"] for k in test}
+            passed=all(a["cells"][k]["correct"]>=96 and a["cells"][k]["both_correct"]>=48 and gains[k]>=8 for k in test)
+            passed=passed and a["active_proxy_relative_change"]<=0.0005 and a["parent_exact"]
+            comparisons.append({"seed":seed,"arm":arm,"gains":gains,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(parent)!=parent_digest: raise ValueError("parent changed")
+    passing=[arm for arm in arms[1:] if all(c["pass"] for c in comparisons if c["arm"]==arm)]
+    write(out/"result.json",{"version":"R1.4E","status":"SHADOW_PASS" if passing else "SHADOW_FAIL",
+          "baseline_cells":{k:pair_stats(v) for k,v in base.items()},"historical_anchor":historic,
+          "next_byte_proxy":proxy,"runs":summary,"comparisons":comparisons,"passing_arms":passing,
+          "parent_exact":True,"independent_custody":False,"native_admission":False,
+          "new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
     group=p.add_mutually_exclusive_group()
     group.add_argument("--historical-r14",action="store_true")
     group.add_argument("--historical-r14b",action="store_true")
     group.add_argument("--historical-r14c",action="store_true")
+    group.add_argument("--historical-r14d",action="store_true")
     args=p.parse_args()
-    (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic)(args.out)
+    (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic if args.historical_r14d else genesis)(args.out)
