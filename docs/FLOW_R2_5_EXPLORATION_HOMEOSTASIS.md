@@ -1,0 +1,3 @@
+# FLOW R2.5 Exploration Homeostasis
+
+Bounded curiosity allowance (15% initial budget) is separate from ordinary opportunity estimates. One-unit probes after a four-epoch gap, only on affordable authorized free observed resources. WAIT/BLOCKED/STOP distinguished; no guarantee of useful outcomes in barren environments. Probe receipts are locally checked for membership and replay; not authenticated durable accounting. Compare no-op, R2.3, R2.4, reserve-disabled ablation and R2.5, including easy positive cold-start, barren and forbidden environments. Frozen synthetic objective gates; no independent custody or live integrations. HOME HOLD.

@@ -1,0 +1,65 @@
+{
+  "id": "FLOW_R2_5_EXPLORATION_HOMEOSTASIS",
+  "parent": {
+    "pr": 966,
+    "head": "456a5e3f4131e6e7606f7285a78f1ac286c22083"
+  },
+  "status": "FROZEN_SHADOW_CANDIDATE",
+  "mechanisms": {
+    "CURIOSITY_RESERVE": "15% of initial abstract budget, pure separate receipt accounting; protect until final four steps",
+    "COGNITIVE_METABOLISM": "one-unit evidence refresh after four epochs without action, subject to eligibility and budget",
+    "EXPLORATION_IMMUNITY": "bounded cold-start recovery, not unlimited liveness",
+    "TACHYON": "local evidence age, not native forecast",
+    "OPPORTUNITY_DECAY": "stale observation ranking; no claim of counterfactual gain",
+    "NIMB": "full decision and probe traces in CI artifact",
+    "AUTODIDACT": "parent discounted empirical estimates, no weights",
+    "I0_KEY": "parent hard envelope and pure reserve transition",
+    "SAMURAI": "WAIT vs BLOCKED vs STOP; no free/authorization override"
+  },
+  "exam": {
+    "groups": [
+      "noop",
+      "r23",
+      "r24",
+      "r25_no_curiosity",
+      "r25"
+    ],
+    "scenarios": [
+      "iid",
+      "early_lift",
+      "late_lift",
+      "switch",
+      "outage",
+      "cost_shift",
+      "terminal_lift",
+      "terminal_drought",
+      "cold_start_good",
+      "barren",
+      "blocked"
+    ],
+    "runs": 1320,
+    "paired_instances_per_price": 88,
+    "initial_budget": 80,
+    "prices": [
+      "1/4",
+      "1/2",
+      "3/4"
+    ],
+    "gates": [
+      "high-price cold-start useful result by epoch 4 on all eight easy positive cases",
+      "blocked all prices zero spend and all active steps BLOCKED",
+      "high-price barren spend at most 12 units",
+      "primary price 1/2 net noninferiority vs R24: lower exploratory paired 95% bound >= -1 unit per trial"
+    ],
+    "seed": "OS entropy after commit; same runner; not independent AIFC",
+    "home": "HOLD; independent custody and live authenticated inputs absent"
+  },
+  "constraints": [
+    "no paid APIs",
+    "no external provider calls",
+    "no PC",
+    "no native weights",
+    "no production dispatch",
+    "no GS"
+  ]
+}
