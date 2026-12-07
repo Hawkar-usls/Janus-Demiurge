@@ -18,8 +18,8 @@ def get(path,key=None):
     headers={"Accept":"application/json","0xArchive-Version":"2026-10-01"}
     if key: headers["X-API-Key"]=key
     with OPENER.open(urllib.request.Request(BASE+path,headers=headers),timeout=35) as r:
-        raw=r.read(32*1024*1024+1)
-        if len(raw)>32*1024*1024: raise ValueError("response cap")
+        raw=r.read(128*1024*1024+1)
+        if len(raw)>128*1024*1024: raise ValueError("response cap")
         return json.loads(raw),dict((k.lower(),v) for k,v in r.headers.items()),hashlib.sha256(raw).hexdigest()
 def rows(payload,legacy):
     if isinstance(payload,dict) and payload.get("success") is True:
@@ -109,14 +109,17 @@ def main():
     def save(): p.write_text(json.dumps(report,indent=2)+"\n")
     try:
         key=os.environ.get("OXARCHIVE_API_KEY","").strip()
-        sy,_,sh=get("/v1/symbols"); ca,_,ch=get("/v1/capabilities")
+        report["stage"]="symbols"; sy,_,sh=get("/v1/symbols"); report["catalog_sha256"]=sh
+        report["stage"]="capabilities"; ca,_,ch=get("/v1/capabilities")
+        report["stage"]="catalog_validation"
         report["catalog_sha256"]=sh; report["capabilities_sha256"]=ch
         markets=plan(rows(sy,"symbols"),rows(ca,"capabilities"))
         report["tokens"]={t:{"markets":ms,"status":"CATALOG_MATCH" if ms else "NO_EXACT_CATALOG_MATCH"} for t,ms in markets.items()}
         save()
         if not key or "\n" in key or "\r" in key: report["status"]="SECRET_UNAVAILABLE";return
-        q=quota(key);report["quota_before"]=q
+        report["stage"]="quota"; q=quota(key);report["quota_before"]=q
         if not free(q): report["status"]="FREE_QUOTA_NOT_CONFIRMED";return
+        report["stage"]="replay"
         for token,ms in markets.items():
             selected=next((m for m in sorted(ms,key=lambda m:(m["venue"]!="spot",m["venue"]!="hyperliquid",m["symbol"])) if m["status"]=="ELIGIBLE"),None)
             if not selected: continue
@@ -133,6 +136,8 @@ def main():
             time.sleep(1)
         report["quota_after"]=quota(key)
         report["status"]="PILOT_FINISHED_NOT_FULL_DAY"
-    except Exception as e: report["error_type"]=type(e).__name__
+    except Exception as e:
+        report["error_type"]=type(e).__name__
+        if type(e) is ValueError and str(e) in {"response cap","unknown response shape","invalid catalog shape","catalog missing fields","capability missing fields"}: report["error_detail"]=str(e)
     finally: save()
 if __name__=="__main__": main()
