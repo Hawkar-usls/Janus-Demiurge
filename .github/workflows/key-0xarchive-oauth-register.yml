@@ -1,10 +1,6 @@
 name: JANUS OAuth public client registration
 on:
-  pull_request:
-    types: [synchronize]
-    branches: [main]
-    paths:
-      - '.github/workflows/key-0xarchive-oauth-register.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -12,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   register:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'key/external-agent-genesis-0xarchive-r1'
+    if: false # Registration already succeeded; prevent duplicate clients
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
