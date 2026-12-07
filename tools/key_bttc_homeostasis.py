@@ -86,7 +86,7 @@ def settle(st,now):
             st["count"][j,i]+=1
         if e["p"][4] is not None:
             err=(e["p"][4]-y)/scale[i]
-            st["w"][:,i]=np.clip(st["w"][:,i]-.002*np.clip(err,-1,1)*e["f"],-1,1);st["steps"]+=1
+            st["w"][:,i]=np.clip(st["w"][:,i]-.002*np.clip(err,-1,1)*np.asarray(e["f"],dtype=float),-1,1);st["steps"]+=1
 def route(st,p):
     out=[];choice=[]
     for i in range(6):
