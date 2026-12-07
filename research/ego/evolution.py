@@ -173,7 +173,8 @@ def pair_stats(rows):
 def tensor_digest(model):
     h=hashlib.sha256()
     for name,t in model.named_parameters():
-        h.update(name.encode()); h.update(t.detach().cpu().contiguous().numpy().tobytes())
+        h.update(name.encode()); h.update(str(t.dtype).encode()); h.update(str(tuple(t.shape)).encode())
+        h.update(bytes(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).tolist()))
     return h.hexdigest()
 
 def repair(out):
