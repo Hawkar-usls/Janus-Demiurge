@@ -495,10 +495,239 @@ def crystal(out):
          "runs":summary,"comparisons":comparisons,"passing_arms":passing,
          "independent_custody":False,"native_admission":False,"new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
 
+
+# R1.4D: frozen representation probes and isolated native residual adapters.
+# Probe and adapter labels are never supplied at inference.
+def diagnostic_labels(rows):
+    return (torch.tensor([r["digits"] for r in rows],dtype=torch.long),
+            torch.tensor([r["relation"] for r in rows],dtype=torch.long),
+            torch.tensor([r["direction"] for r in rows],dtype=torch.long))
+
+def diagnostic_loss(logits,labels):
+    digits,rel,direction=labels
+    return (F.cross_entropy(logits[:,:80].reshape(-1,10),digits.reshape(-1))+
+            F.cross_entropy(logits[:,80:82],rel)+F.cross_entropy(logits[:,82:84],direction))
+
+def diagnostic_scores(logits,labels):
+    digits,rel,direction=labels
+    d=logits[:,:80].reshape(-1,8,10).argmax(-1)
+    return {"rows":len(rel),"digit_correct":int((d==digits).sum()),
+            "all_digits_correct":int((d==digits).all(-1).sum()),
+            "relation_correct":int((logits[:,80:82].argmax(-1)==rel).sum()),
+            "direction_correct":int((logits[:,82:84].argmax(-1)==direction).sum())}
+
+def prompt_batch(rows):
+    seq=[ByteTokenizer.encode(r["prompt"],bos=True) for r in rows]
+    lengths=torch.tensor([len(s) for s in seq],dtype=torch.long)
+    width=int(lengths.max())
+    if width>128: raise ValueError("context overflow")
+    return torch.tensor([s+[0]*(width-len(s)) for s in seq]),lengths
+
+def pool_rep(hidden,lengths):
+    ids=torch.arange(len(lengths))
+    mask=torch.arange(hidden.shape[1])[None,:]<lengths[:,None]
+    avg=(hidden*mask[:,:,None]).sum(1)/lengths[:,None]
+    return torch.cat((hidden[ids,lengths-1],avg),dim=-1)
+
+@torch.no_grad()
+def frozen_features(model,rows):
+    model.eval()
+    layers={"embedding":model.token,"block0":model.blocks.layers[0],"block1":model.blocks.layers[1]}
+    chunks={k:[] for k in layers}
+    for offset in range(0,len(rows),32):
+        x,lengths=prompt_batch(rows[offset:offset+32])
+        seen={}
+        hooks=[m.register_forward_hook(lambda m,i,o,k=k:seen.__setitem__(k,o)) for k,m in layers.items()]
+        try: model(x)
+        finally:
+            for h in hooks: h.remove()
+        for k in layers: chunks[k].append(pool_rep(seen[k],lengths))
+    return {k:torch.cat(v) for k,v in chunks.items()}
+
+class SemanticResidual(torch.nn.Module):
+    def __init__(self,width,rank=16):
+        super().__init__()
+        self.down=torch.nn.Linear(width,rank,bias=False)
+        self.up=torch.nn.Linear(rank,width,bias=False)
+        torch.nn.init.zeros_(self.up.weight)
+    def forward(self,x):
+        return self.up(F.gelu(self.down(x)))
+
+def diagnostic(out):
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    out.mkdir(parents=True,exist_ok=True)
+    root=pathlib.Path("janus_model")
+    checkpoint=root/"checkpoints/promoted.pt"
+    anchor=root/"eval/JANUS_ANCHOR_EVAL-v1.txt"
+    receipt=root/"receipts/training-47861785077.json"
+    if sha(checkpoint)!=WEIGHTS or sha(anchor)!=ANCHOR or git("hash-object",str(receipt))!=RECEIPT:
+        raise ValueError("source identity mismatch")
+    train_templates=(
+        ("Q: Value changed from {a} to {b}. Did it rise?\nJANUS:",1),
+        ("Q: Before {a}, after {b}. Did the value fall?\nJANUS:",0),
+        ("Q: Initial {a}, final {b}. Is final greater?\nJANUS:",1),
+        ("Q: Old error {a}, new error {b}. Is new error smaller?\nJANUS:",0))
+    test_templates=(
+        ("Q: Earlier value {a}; later value {b}. Is later higher?\nJANUS:",1),
+        ("Q: Previously {a}; currently {b}. Has the value declined?\nJANUS:",0),
+        ("Q: Error went from {a} to {b}. Is the latter larger?\nJANUS:",1),
+        ("Q: First value {a}; second value {b}. Is second lower?\nJANUS:",0))
+    tr,used=crystal_pairs(range(1000,1500),train_templates,384,1401)
+    dev,devkeys=crystal_pairs(range(1000,1500),train_templates,32,1403,used)
+    familiar,fkeys=crystal_pairs(range(1000,1500),test_templates,64,1405,used+devkeys)
+    novel,nkeys=crystal_pairs(range(1600,1900),test_templates,64,1407)
+    cohorts=[set(used),set(devkeys),set(fkeys),set(nkeys)]
+    if any(a&b for i,a in enumerate(cohorts) for b in cohorts[i+1:]):
+        raise ValueError("pair leakage")
+    train=flatten(tr)
+    development=flatten(dev)
+    test={"new_wording":flatten(familiar),"new_range":flatten(novel)}
+    if {r["prompt"] for r in train}&{r["prompt"] for rows in test.values() for r in rows}:
+        raise ValueError("prompt leakage")
+    seeds=(1423,1451)
+    arms=("early_ce","early_factor","late_ce","late_factor")
+    steps=240
+    parent,_=load_checkpoint(checkpoint,expected_sha256=WEIGHTS)
+    parent.eval()
+    for p in parent.parameters(): p.requires_grad_(False)
+    digest=tensor_digest(parent)
+    replay=tokens(receipt)
+    protected=tokens(anchor)
+    base={k:exam(parent,v) for k,v in test.items()}
+    base_loss=eval_loss(parent,protected,24,8,1366)
+    write(out/"contract.json",{"version":"R1.4D","source":BASE,"weights":WEIGHTS,
+          "previous_run":47884888648,"previous_artifact":16088159430,
+          "previous_artifact_digest":"868ca81c06b0f537fde09db1106b05256f0fa70375af04ee1211f6f1817ac9fc",
+          "previous_status":"SHADOW_FAIL","previous_best_anchor_relative":0.08497259755997999,
+          "train":train,"dev":development,"test":test,"seeds":seeds,"arms":arms,
+          "steps_per_arm":steps,"adapter_rank":16,"probe_steps":120,
+          "forecast":"choose block with higher dev relation readout; compare against final factor arms; ties abstain",
+          "budget":"matched cap, dev checkpoint at 80 before remaining 160; no independent FLOW controller",
+          "gate":{"correct_per_cell":96,"both_correct_per_cell":48,"gain_over_same_layer_ce_per_cell":8,
+                  "active_anchor_max_relative_increase":0.0005,"disabled_anchor_exact":True},
+          "scope":"synthetic four-digit numeric relations; no independent custody or production routing"})
+    write(out/"baseline.json",{"rows":base,"cells":{k:pair_stats(v) for k,v in base.items()},
+                              "anchor_loss":base_loss,"tensor_digest":digest})
+    # Train matched linear probes on frozen prompt features only; shuffled
+    # relation labels are a negative control. Dev chooses forecast, exam does not.
+    feature_train=frozen_features(parent,train)
+    feature_dev=frozen_features(parent,development)
+    feature_test={k:frozen_features(parent,v) for k,v in test.items()}
+    labels=diagnostic_labels(train)
+    devlabels=diagnostic_labels(development)
+    probes=[]
+    for layer in feature_train:
+        for shuffled in (False,True):
+            torch.manual_seed(1511)
+            head=torch.nn.Linear(feature_train[layer].shape[-1],84)
+            opt=torch.optim.AdamW(head.parameters(),lr=0.003)
+            g=torch.Generator().manual_seed(1513)
+            relation=labels[1][torch.randperm(len(train),generator=g)] if shuffled else labels[1]
+            target=(labels[0],relation,labels[2])
+            for _ in range(120):
+                ix=torch.randperm(len(train),generator=g)[:64]
+                opt.zero_grad()
+                loss=diagnostic_loss(head(feature_train[layer][ix]),tuple(t[ix] for t in target))
+                loss.backward(); opt.step()
+            with torch.no_grad():
+                row={"layer":layer,"shuffled_relation":shuffled,
+                     "dev":diagnostic_scores(head(feature_dev[layer]),devlabels),
+                     "exam":{k:diagnostic_scores(head(feature_test[k][layer]),diagnostic_labels(v)) for k,v in test.items()}}
+            name="probe-"+layer+("-shuffled" if shuffled else "")
+            torch.save(head.state_dict(),out/(name+".pt"))
+            probes.append(row)
+    write(out/"probes.json",probes)
+    early=next(r["dev"]["relation_correct"] for r in probes if r["layer"]=="block0" and not r["shuffled_relation"])
+    late=next(r["dev"]["relation_correct"] for r in probes if r["layer"]=="block1" and not r["shuffled_relation"])
+    predicted="early" if early>late else "late" if late>early else "ABSTAIN"
+    write(out/"forecast.json",{"kind":"dev linear-readout heuristic, not calibrated TACHYON",
+                               "early_relation":early,"late_relation":late,"predicted":predicted})
+    summary=[]
+    for seed in seeds:
+        for arm in arms:
+            torch.manual_seed(seed)
+            adapter=SemanticResidual(parent.config.d_model)
+            aux=torch.nn.Linear(parent.config.d_model*2,84)
+            opt=torch.optim.AdamW(list(adapter.parameters())+list(aux.parameters()),lr=0.001,weight_decay=0)
+            layer=0 if arm.startswith("early") else 1
+            apply_handle=parent.blocks.layers[layer].register_forward_hook(lambda m,i,o:o+adapter(o))
+            rng=random.Random(seed)
+            g=torch.Generator().manual_seed(seed)
+            trace=[]
+            started=time.monotonic()
+            initial_adapter=tensor_digest(adapter)
+            try:
+                for step in range(steps):
+                    rows=flatten(rng.sample(tr,4))
+                    x,y=batch(rows,True)
+                    rx,ry=batch_from(replay,8,128,g)
+                    opt.zero_grad()
+                    captured=[]
+                    h=parent.norm.register_forward_hook(lambda m,i,o:captured.append(o))
+                    try: logits,_=parent(x)
+                    finally: h.remove()
+                    lengths=torch.tensor([len(ByteTokenizer.encode(r["prompt"],bos=True)) for r in rows])
+                    factor=diagnostic_loss(aux(pool_rep(captured[0],lengths)),diagnostic_labels(rows))
+                    ce=F.cross_entropy(logits.reshape(-1,258),y.reshape(-1))
+                    margins=logits[torch.arange(len(rows)),lengths,ord("y")]-logits[torch.arange(len(rows)),lengths,ord("n")]
+                    contrast=F.softplus(1.0-(margins[0::2]-margins[1::2])).mean()
+                    _,rloss=parent(rx,ry)
+                    total=ce+0.5*contrast+0.25*rloss+(0.5 if arm.endswith("factor") else 0.0)*factor
+                    if not torch.isfinite(total): raise ValueError("nonfinite objective")
+                    total.backward()
+                    torch.nn.utils.clip_grad_norm_(list(adapter.parameters())+list(aux.parameters()),1.0)
+                    opt.step()
+                    trace.append({"step":step+1,"ce":float(ce.detach()),"factor":float(factor.detach()),
+                                  "contrast":float(contrast.detach()),"replay":float(rloss.detach())})
+                    if (step+1)%80==0:
+                        trace[-1]["dev"]=pair_stats(exam(parent,development))
+                results={k:exam(parent,v) for k,v in test.items()}
+                active_anchor=eval_loss(parent,protected,24,8,1366)
+            finally:
+                apply_handle.remove()
+            disabled_anchor=eval_loss(parent,protected,24,8,1366)
+            disabled_rows={k:exam(parent,v) for k,v in test.items()}
+            if tensor_digest(parent)!=digest or disabled_anchor!=base_loss or disabled_rows!=base:
+                raise ValueError("disabled route changed parent")
+            if tensor_digest(adapter)==initial_adapter:
+                raise ValueError("no adapter weight change")
+            name=f"{seed}-{arm}"
+            dest=out/(name+".pt")
+            torch.save({"adapter":adapter.state_dict(),"aux":aux.state_dict(),"layer":layer,
+                        "base_sha256":WEIGHTS,"rank":16,"promotion":False},dest)
+            row={"seed":seed,"arm":arm,"cells":{k:pair_stats(v) for k,v in results.items()},
+                 "protected_losses":sum(a["correct"] and not b["correct"] for k in test for a,b in zip(base[k],results[k])),
+                 "active_anchor":active_anchor,"active_anchor_relative_change":active_anchor/base_loss-1,
+                 "disabled_anchor":disabled_anchor,"disabled_exact":True,
+                 "adapter_parameters":sum(p.numel() for p in adapter.parameters()),
+                 "adapter_digest":tensor_digest(adapter),"checkpoint_sha256":sha(dest),
+                 "dev80":trace[79]["dev"],"dev160":trace[159]["dev"],"dev240":trace[239]["dev"],
+                 "seconds":time.monotonic()-started}
+            write(out/(name+".json"),{"summary":row,"rows":results,"trace":trace})
+            summary.append(row)
+    comparisons=[]
+    for seed in seeds:
+        for layer in ("early","late"):
+            c=next(r for r in summary if r["seed"]==seed and r["arm"]==layer+"_ce")
+            a=next(r for r in summary if r["seed"]==seed and r["arm"]==layer+"_factor")
+            gains={k:a["cells"][k]["correct"]-c["cells"][k]["correct"] for k in test}
+            passed=all(a["cells"][k]["correct"]>=96 and a["cells"][k]["both_correct"]>=48 and gains[k]>=8 for k in test)
+            passed=passed and a["active_anchor"]<=base_loss*1.0005 and a["protected_losses"]==0 and a["disabled_exact"]
+            comparisons.append({"seed":seed,"layer":layer,"gains":gains,"pass":passed})
+    if sha(checkpoint)!=WEIGHTS or tensor_digest(parent)!=digest: raise ValueError("parent mutated")
+    passing=[layer for layer in ("early","late") if all(c["pass"] for c in comparisons if c["layer"]==layer)]
+    write(out/"result.json",{"version":"R1.4D","status":"SHADOW_PASS" if passing else "SHADOW_FAIL",
+         "baseline_anchor":base_loss,"baseline_cells":{k:pair_stats(v) for k,v in base.items()},
+         "probes":probes,"forecast_layer":predicted,"runs":summary,"comparisons":comparisons,
+         "passing_layers":passing,"parent_exact":True,"independent_custody":False,"native_admission":False,
+         "new_score":None,"ego_tears":"LOCKED","paid_model_calls":0})
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",type=pathlib.Path,required=True)
     group=p.add_mutually_exclusive_group()
     group.add_argument("--historical-r14",action="store_true")
     group.add_argument("--historical-r14b",action="store_true")
+    group.add_argument("--historical-r14c",action="store_true")
     args=p.parse_args()
-    (main if args.historical_r14 else repair if args.historical_r14b else crystal)(args.out)
+    (main if args.historical_r14 else repair if args.historical_r14b else crystal if args.historical_r14c else diagnostic)(args.out)
