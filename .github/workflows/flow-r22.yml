@@ -1,0 +1,33 @@
+name: FLOW R2.2 adaptive altitude
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r22*'
+      - 'tests/test_flow_r22*'
+      - 'protocol/FLOW_R2_2_ADAPTIVE_ALTITUDE.json'
+      - '.github/workflows/flow-r22.yml'
+permissions:
+  contents: read
+jobs:
+  adaptive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and R2.2 tests
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Generate post-freeze seed
+        run: PYTHONPATH=tools:. python -m tools.flow_r22_exam seal flow-r22-seal.json "$(git rev-parse HEAD)"
+      - name: Run frozen paired exam
+        run: PYTHONPATH=tools:. python -m tools.flow_r22_exam evaluate flow-r22-seal.json "$(git rev-parse HEAD)" --output flow-r22-exam.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r22-post-freeze-exam
+          path: |
+            flow-r22-seal.json
+            flow-r22-exam.json

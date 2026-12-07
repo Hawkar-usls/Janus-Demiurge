@@ -1,0 +1,3 @@
+# FLOW R2.2 Adaptive Altitude
+
+Shadow-only. Three reserve profiles use past verified feedback and observed availability; aggressive ceiling is 1.5 times linear cumulative budget, capped at total. It leaves at least 25% at midpoint, not the previous 50%. Compare R2.1 and a linear ablation of the same selector. Record eligible unselected opportunities, not invented utility; all alternatives and full traces saved as artifacts. Fresh random seeds generated after code freeze, commitment logged before scoring; same runner controls generation and evaluation, so independent blind admission remains HOLD. No production, actual quota, provider calls, neural weight updates or GS.
