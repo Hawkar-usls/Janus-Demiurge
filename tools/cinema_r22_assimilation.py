@@ -19,9 +19,11 @@ def tree(repo,ref):
     if d.get("truncated"):raise ValueError("tree truncated")
     return {x["path"]:x["sha"] for x in d["tree"] if x["type"]=="blob"}
 def read(repo,ref,path,expected=None):
-    if not re.fullmatch("[a-f0-9]{40}",ref):raise ValueError("pin")
+    if not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})",ref):raise ValueError("pin")
     x=get(repo,"/contents/"+path+"?ref="+ref);raw=base64.b64decode(x["content"])
-    if hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!=x["sha"] or expected and expected!=x["sha"]:raise ValueError("blob")
+    if not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})",x["sha"]):raise ValueError("blob format")
+    hashfn=hashlib.sha1 if len(x["sha"])==40 else hashlib.sha256
+    if hashfn(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!=x["sha"] or expected and expected!=x["sha"]:raise ValueError("blob")
     d=json.loads(raw);return d,x["sha"]
 def verify(d):
     x=dict(d);h=x.pop("receipt_sha256",None)
