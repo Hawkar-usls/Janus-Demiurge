@@ -39,7 +39,16 @@ def load(day):
         if set(a)!=set(range(start,start+86400,60)):raise ValueError(f"{day}: Binance API coverage")
         bin_proof={"method":"PUBLIC_REST","response_sha256":hs,"archive_error":archive_error}
     try:b,info=src.gate()
-    except urllib.error.HTTPError as e:raise ValueError(f"{day}: Gate HTTP {e.code}") from None
+    except urllib.error.HTTPError as e:
+        label="UNKNOWN";reason="UNKNOWN"
+        try:
+            body=json.loads(e.read(32768));x=body.get("label");msg=str(body.get("message","")).lower()
+            if x in ("INVALID_PARAM_VALUE","INVALID_ARGUMENT","INVALID_CURRENCY","TOO_MANY_REQUESTS"):label=x
+            if "too long ago" in msg or "too old" in msg:reason="HISTORY_TOO_OLD"
+            elif "maximum" in msg and "points" in msg:reason="POINT_LIMIT"
+            elif "time" in msg and ("range" in msg or "invalid" in msg):reason="TIME_RANGE"
+        except Exception:pass
+        raise ValueError(f"{day}: Gate HTTP {e.code} {label} {reason}") from None
     common=[t for t in sorted(a.keys()&b.keys()) if src.valid(a[t]) and src.valid(b[t])]
     if len(common)<1300:raise ValueError("inadequate aligned coverage")
     ratio=statistics.median(b[t]["close"]/a[t]["close"] for t in common)
@@ -107,12 +116,22 @@ def exam():
 def main():
     report={"schema":"janus.key.r5.1.crossvenue.neural.v1","status":"HOLD","admission":"HOLD","sources":["Binance BTTCUSDT","Gate BTT_USDT"],"splits":SPLITS,"excluded_exploratory_day":"2026-12-06","tasks":TASKS,"architecture":"13 inputs (7 masked for single), 12 tanh hidden, 6 outputs; equal parameter count","paid_operations":0,"trading_operations":0,"oxarchive_bttc":"UNCONFIRMED","gs_changed":False,"receipts":[]}
     try:
-        report["controls"]=exam();data={}
+        report["controls"]=exam();data={};report["unavailable_days"]=[]
         for day in DAYS:
             report["current_day"]=day
-            rows,receipt=load(day);data[day]=rows;report["receipts"].append(receipt)
+            try:rows,receipt=load(day)
+            except ValueError as err:
+                if day=="2026-12-01" and "Gate HTTP 400" in str(err):
+                    report["unavailable_days"].append({"day":day,"reason":str(err)})
+                    print("R51_UNAVAILABLE "+canonical(report["unavailable_days"][-1]),flush=True)
+                    continue
+                raise
+            data[day]=rows;report["receipts"].append(receipt)
             print("R51_DAY "+canonical(receipt),flush=True)
-        train=sum((data[d] for d in SPLITS["train"]),[]);val=sum((data[d] for d in SPLITS["validation"]),[]);test=sum((data[d] for d in SPLITS["test"]),[])
+        actual={k:[d for d in days if d in data] for k,days in SPLITS.items()}
+        if not actual["train"] or actual["validation"]!=SPLITS["validation"] or actual["test"]!=SPLITS["test"]:raise ValueError("required split unavailable")
+        report["actual_splits"]=actual
+        train=sum((data[d] for d in actual["train"]),[]);val=sum((data[d] for d in SPLITS["validation"]),[]);test=sum((data[d] for d in SPLITS["test"]),[])
         assert max(max(r["target_close_utc"]) for r in train)<=min(r["issued_close_utc"] for r in val)
         assert max(max(r["target_close_utc"]) for r in val)<=min(r["issued_close_utc"] for r in test)
         report["controls"]["chronological_split"]=True
@@ -126,7 +145,7 @@ def main():
         for i,k in enumerate(TASKS):
             if chosen[i]=="dual" and all(v["dual"]["mae"][i]<min(v["single"]["mae"][i],v["persistence"]["mae"][i]) for v in daily.values()) and tm["dual"]["mae"][i]<min(tm["single"]["mae"][i],tm["persistence"]["mae"][i]):
                 candidates.append(k)
-        cp={"schema":"janus.key.r5.1.checkpoint.v1","models":models,"selection":selection,"identity":"new BTT/BTTC spot USDT, Binance+Gate","splits":SPLITS}
+        cp={"schema":"janus.key.r5.1.checkpoint.v1","models":models,"selection":selection,"identity":"new BTT/BTTC spot USDT, Binance+Gate","splits":actual}
         cp["sha256"]=digest(cp);write("r51-checkpoint.json",cp);write("r51-rows.json",data)
         report.update({"status":"NEURAL_HOLDOUT_COMPLETE","rows":{"train":len(train),"validation":len(val),"test":len(test)},"training_steps":{k:v["steps"] for k,v in models.items()},"weights":{k:{"initial":v["initial_weights_sha256"],"final":v["final_weights_sha256"]} for k,v in models.items()},"checkpoint_sha256":cp["sha256"],"selection":selection,"test":tm,"test_by_day":daily,"dual_candidates":candidates,"dual_candidates_count":len(candidates),"neural_training":True,"native_janus_core_changed":False})
         for k,m in models.items():print("R51_MODEL "+canonical({"name":k,"model":m}),flush=True)
