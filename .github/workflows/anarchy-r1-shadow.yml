@@ -9,6 +9,8 @@ on:
       - tools/anarchy_r12_adaptive.py
       - tools/anarchy_r13_prospective.py
       - tools/anarchy_r14_acquired.py
+      - tools/anarchy_coverage.py
+      - protocol/ANARCHY_COVERAGE_SEED-v1.json
       - .github/workflows/anarchy-r1-shadow.yml
 permissions:
   contents: read
@@ -28,3 +30,5 @@ jobs:
         run: python3 tools/anarchy_r13_prospective.py
       - name: SNAP R1.4 acquired immunity family holdout
         run: python3 tools/anarchy_r14_acquired.py
+      - name: SNAP whole-system inventory coverage exam
+        run: python3 tools/anarchy_coverage.py
