@@ -1,0 +1,33 @@
+name: FLOW R2.3 flight homeostasis
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r23*'
+      - 'tests/test_flow_r23*'
+      - 'protocol/FLOW_R2_3_FLIGHT_HOMEOSTASIS.json'
+      - '.github/workflows/flow-r23.yml'
+permissions:
+  contents: read
+jobs:
+  homeostasis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and R2.3 tests
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Seal post-freeze seed
+        run: PYTHONPATH=tools:. python -m tools.flow_r23_exam seal flow-r23-seal.json "$(git rev-parse HEAD)"
+      - name: Paired frozen exam
+        run: PYTHONPATH=tools:. python -m tools.flow_r23_exam evaluate flow-r23-seal.json "$(git rev-parse HEAD)" --output flow-r23-exam.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r23-post-freeze-exam
+          path: |
+            flow-r23-seal.json
+            flow-r23-exam.json
