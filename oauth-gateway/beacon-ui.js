@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(document.body.dataset.payload),c=>c.charCodeAt(0))));
 let muted=false,brain=false,led=true,audio=null;
-function setMode(){ $('tachyon').classList.add('active');$('tachyon').textContent='1488 · ALWAYS ON';$('tachyon').setAttribute('aria-pressed','true');$('launch').href='/api/start?task=beaconlearn';}
+function setMode(){ $('tachyon').classList.add('active');$('tachyon').textContent='1488 · ALWAYS ON';$('tachyon').setAttribute('aria-pressed','true');}
 function sliders(){ $('volout').textContent=$('volume').value;$('briout').textContent=$('brightness').value;document.body.style.setProperty('--brightness',Number($('brightness').value)/100);$('restorebrightness').hidden=Number($('brightness').value)>10;}
 function sound(){if(muted||!brain||!data.run?.events?.length||Number($('volume').value)===0)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();void audio.resume();const last=data.run.events.at(-1),o=audio.createOscillator(),g=audio.createGain();o.frequency.value=220+440*last.predicted;g.gain.value=Number($('volume').value)/100*.07;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.18)}catch{}}
 $('house').onclick=()=>{document.body.classList.toggle('cool');$('house').classList.toggle('active',!document.body.classList.contains('cool'))};

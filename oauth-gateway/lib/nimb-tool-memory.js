@@ -14,8 +14,8 @@ function replay(j){
  }
  return {schema:'janus.nimb.tool_checkpoint.v1',scope:SCOPE,journal_sha256:digest(j),state,receipts:[...seen],count:seen.size};
 }
-function restore(){
- const c=replay(journal);return {state:c.state,seen:new Set(c.receipts),checkpoint:{count:c.count,journal_sha256:c.journal_sha256,scope:c.scope,mode:'GIT_PINNED_CHECKPOINT'}};
+function restore(savedEvents=null){
+ const c=replay(savedEvents===null?journal:{...journal,events:savedEvents});return {state:c.state,seen:new Set(c.receipts),checkpoint:{count:c.count,journal_sha256:c.journal_sha256,scope:c.scope,mode:'GIT_PINNED_CHECKPOINT'}};
 }
 function admit(seen,e){
  if(!e?.receipt_sha256||!/^[0-9a-f]{64}$/.test(e.receipt_sha256)||seen.has(e.receipt_sha256)||![0,1].includes(e.actual))return false;

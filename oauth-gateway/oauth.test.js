@@ -160,7 +160,7 @@ test('quota failure remains unknown, not negative skill label',async()=>{
  assert.equal(r.events[0].actual,null);assert.equal(r.events[0].loss,null);assert.equal(r.state.get_symbol_coverage.fail,0);
 });
 test('dashboard declares always on without claiming background training',()=>{
- const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Новые кандидаты пока не сохраняются автоматически/);
+ const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/Опрос ручной/);
 });
 
 test('NIMB restores six pinned observations deterministically',()=>{
@@ -176,3 +176,20 @@ test('NIMB repeated process start restores 7/8 rather than cold 1/2',async()=>{
  const tools=[directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])];const post=async()=>({structuredContent:{status:'ok'}});
  const a=await c.adaptiveBeacon(tools,post,true);const b=await c.adaptiveBeacon(tools,post,true);assert.equal(a.events[0].predicted,7/8);assert.equal(b.events[0].predicted,7/8);assert.equal(a.events[0].after,8/9);assert.equal(a.checkpoint.count,6);
 });
+
+test('private vault encryption roundtrip and wrong handle rejected',()=>{
+ const v=require('./lib/session-vault'),h=c.random(),other=c.random(),token={access:'fixture-access',refresh:'fixture-refresh',expiresAt:0},state=v.initial(token);const x=v.seal(h,state);assert.ok(!x.includes('fixture-refresh'));assert.deepEqual(v.unseal(h,x),state);assert.throws(()=>v.unseal(other,x));assert.notEqual(v.path(h),v.path(other));
+});
+test('session cookie opaque, strict, host-bound and duplicate rejected',()=>{
+ const v=require('./lib/session-vault'),h=c.random(),s=v.cookie(h);assert.match(s,/HttpOnly/);assert.match(s,/SameSite=Strict/);assert.equal(v.handle({cookie:s.split(';')[0]}),h);assert.equal(v.handle({cookie:s.split(';')[0]+'; '+s.split(';')[0]}),null);assert.equal(v.postAllowed({method:'POST',headers:{host:'janus-0xarchive-oauth.vercel.app',origin:'https://evil.test'}}),false);
+});
+test('session lock and cooldown enforce budget',()=>{
+ const v=require('./lib/session-vault'),d=v.initial({access:'a',refresh:'r',expiresAt:0},100000),l=v.lock(d,100000);assert.equal(v.eligible(l,100001),'BUSY');assert.equal(v.eligible({...l,busy:false},100001),'COOLDOWN');assert.equal(v.eligible({...l,busy:false,daily:8},200000),'DAILY_LIMIT');
+});
+test('durable append deduplicates and restores next estimate',()=>{
+ const v=require('./lib/session-vault'),n=require('./lib/nimb-tool-memory'),e={tool:'get_symbol_coverage',actual:1,classification:'STRUCTURED_REVIEW',receipt_sha256:'a'.repeat(64),admitted:true,latency_ms:3},a=v.append(n.journal.events,{events:[e,e]});assert.equal(a.length,7);assert.equal(c.toolPredict(n.restore(a).state,'get_symbol_coverage'),8/9);
+});
+test('refresh uses exact scope resource and rotation, not user visible',async()=>{
+ let input;const r=await c.refreshAccess('fixture-refresh',async(url,opt)=>{input=Object.fromEntries(opt.body);assert.equal(url,'https://auth.0xarchive.io/oauth/token');return new Response(JSON.stringify({access_token:'fixture-access',refresh_token:'rotated',token_type:'Bearer',scope:'mcp:market.read',expires_in:300}));});assert.equal(input.grant_type,'refresh_token');assert.equal(input.resource,'https://mcp.0xarchive.io/mcp');assert.equal(r.refresh,'rotated');assert.ok(r.expiresAt>Date.now());
+});
+test('persistent panel submits POST, not OAuth redirect',()=>{const d=require('./lib/beacon-dashboard');assert.match(d.render(null,{status:'READY'}),/method="post" action="\/api\/beacon-run"/);assert.match(d.render(null),/task=beaconremember/);});

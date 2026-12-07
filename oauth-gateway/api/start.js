@@ -6,7 +6,7 @@ module.exports=(req,res)=>{
  const u=new URL(req.url,'https://janus-0xarchive-oauth.vercel.app');
  const raw=u.searchParams.get('task');
  const requested=raw==='beaconobserve'?'beaconlearn':raw;
- const task=['bttc','bttcdeep','bttcdirect','bttcschema','beaconlearn','beaconobserve'].includes(requested)?'.'+requested:'';
+ const task=['bttc','bttcdeep','bttcdirect','bttcschema','beaconlearn','beaconobserve','beaconremember'].includes(requested)?'.'+requested:'';
  res.setHeader('Set-Cookie',c.cookie(state+'.'+verifier+'.'+Date.now()+task,600));
  res.statusCode=303;res.setHeader('Location',c.authorizeURL(state,verifier));res.end();
 };

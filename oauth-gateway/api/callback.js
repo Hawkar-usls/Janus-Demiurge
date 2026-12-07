@@ -1,5 +1,6 @@
 const c=require('../lib/oauth');
 const dashboard=require('../lib/beacon-dashboard');
+const vault=require('../lib/session-vault');
 module.exports=async(req,res)=>{
  c.common(res);res.setHeader('Set-Cookie',c.cookie('',0));
  if(req.method!=='GET'||!c.hostOK(req))return c.page(res,400,'Неверный адрес','<p>Авторизация остановлена.</p>');
@@ -8,7 +9,11 @@ module.exports=async(req,res)=>{
  const state=u.searchParams.get('state'),code=u.searchParams.get('code');
  if(!session||!c.stateMatches(session.state,state)||u.searchParams.getAll('state').length!==1||u.searchParams.getAll('code').length!==1||u.searchParams.has('error')||!code||code.length>2048||/\s/.test(code))return c.page(res,400,'Согласие не подтверждено','<p>Сессия истекла, отменена или не совпала. Начни заново.</p><a href="/">На главную</a>');
  let token;
- try{token=await c.exchange(code,session.verifier)}catch{return c.page(res,502,'OAuth HOLD','<p>Сервер не подтвердил обмен кода на разрешение чтения. Токены не сохранены.</p><a href="/">На главную</a>')}
+ try{token=await c.exchange(code,session.verifier,session.task==='beaconremember')}catch{return c.page(res,502,'OAuth HOLD','<p>Сервер не подтвердил обмен кода на разрешение чтения. Токены не сохранены.</p><a href="/">На главную</a>')}
+ if(session.task==='beaconremember'){
+   if(!token.refresh)return c.page(res,409,'REFRESH HOLD','<p>Провайдер не выдал пригодный refresh token. Долговременная сессия не создана.</p><a href="/beacon">BEACON</a>');
+   try{const handle=await vault.create(token);res.setHeader('Set-Cookie',[c.cookie('',0),vault.cookie(handle)]);res.statusCode=303;res.setHeader('Location','/beacon');return res.end();}catch{return c.page(res,503,'NIMB STORAGE HOLD','<p>Защищённое сохранение сессии не подтверждено. Повторный автоматический доступ не включён.</p><a href="/beacon">BEACON</a>');}
+ }
  try{
    const p=await c.probe(token.access,fetch,session.task||false);
    console.info(JSON.stringify({event:'JANUS_MCP_PASS',count:p.count,version:p.version}));

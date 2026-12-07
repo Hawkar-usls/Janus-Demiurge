@@ -26,7 +26,7 @@ function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
   const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect','bttcschema','beaconlearn','beaconobserve'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect','bttcschema','beaconlearn','beaconobserve','beaconremember'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
   return task?{state,verifier,task}:{state,verifier};
 }
@@ -92,12 +92,26 @@ async function jsonBounded(r,wantedId,limit=262144){
     const selected=select(parse(buf));if(selected===undefined)throw fail('NO_MATCH');return selected;
   }finally{void rd.cancel().catch(()=>{})}
 }
-async function exchange(code,verifier){
+async function exchange(code,verifier,retain=false){
   const r=await fetch(TOKEN,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,code,redirect_uri:REDIRECT,code_verifier:verifier,resource:RESOURCE})});
   if(!r.ok)throw Error('token exchange');
   const data=await jsonBounded(r);
   if(typeof data.access_token!=='string'||data.access_token.length<1||data.access_token.length>16000||/\s/.test(data.access_token)||String(data.token_type).toLowerCase()!=='bearer'||(data.scope!==undefined&&data.scope!==SCOPE))throw Error('scope or token');
-  return {access:data.access_token,refreshPresent:typeof data.refresh_token==='string'};
+  const out={access:data.access_token,refreshPresent:typeof data.refresh_token==='string'};
+  if(retain){out.refresh=validCredential(data.refresh_token)?data.refresh_token:null;out.expiresAt=expiry(data.expires_in)}
+  return out;
+}
+
+
+function validCredential(x){return typeof x==='string'&&x.length>0&&x.length<=16000&&!/\s/.test(x)}
+function expiry(x){return typeof x==='number'&&Number.isFinite(x)&&x>0?Date.now()+Math.min(x,86400)*1000:0}
+async function refreshAccess(refresh,transport=fetch){
+ if(!validCredential(refresh))throw Error('refresh unavailable');
+ const r=await transport(TOKEN,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'refresh_token',client_id:CLIENT,refresh_token:refresh,resource:RESOURCE})});
+ if(!r.ok)throw Error('refresh rejected');
+ const d=await jsonBounded(r);
+ if(!validCredential(d.access_token)||String(d.token_type).toLowerCase()!=='bearer'||(d.scope!==undefined&&d.scope!==SCOPE)||(d.refresh_token!==undefined&&!validCredential(d.refresh_token)))throw Error('refresh response invalid');
+ return {access:d.access_token,refresh:d.refresh_token??refresh,expiresAt:expiry(d.expires_in)};
 }
 
 const CATALOG_NAMES=['get_instruments','get_lighter_instruments','get_spot_instruments','get_symbols','list_symbols','search_symbols','search_markets'];
@@ -388,13 +402,13 @@ function toolErrorClass(r){
 }
 function toolPredict(state,name){const s=state[name];return (s.ok+1)/(s.ok+s.fail+2)}
 function toolUpdate(state,name,outcome,enabled){if(enabled&&typeof outcome==='number')state[name][outcome===1?'ok':'fail']++;return toolPredict(state,name)}
-async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
- const {plan,schemas}=schemaPlan(tools),memory=learning?nimb.restore():{state:JSON.parse(JSON.stringify(BEACON_PRIOR)),seen:new Set(),checkpoint:null},state=memory.state,events=[];
+async function adaptiveBeacon(tools,post,learning,emit=()=>{},savedEvents=null){
+ const {plan,schemas}=schemaPlan(tools),memory=learning?nimb.restore(savedEvents):{state:JSON.parse(JSON.stringify(BEACON_PRIOR)),seen:new Set(),checkpoint:null},state=memory.state,events=[];
  // Coverage is independent of prior failed resolver; do not replay identical resolver parameters.
  const ordered=plan.filter(p=>p.name==='get_symbol_coverage');
  const resolver=plan.find(p=>p.name==='resolve_market_data');
  const schema=tools.find(t=>t?.name==='resolve_market_data')?.inputSchema;
- if(resolver&&schema){
+ if(resolver&&schema&&savedEvents===null){
   const args={...resolver.args,start:'2026-12-06T00:00:00Z',end:'2026-12-07T00:00:00Z'};
   if(validateSchema(schema,args))ordered.push({...resolver,args});
  }
@@ -419,7 +433,7 @@ async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
  return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',learning_policy:learning?'1488_ALWAYS_ACTIVE':'OFFLINE_TEST_ONLY',checkpoint_scope:'GIT_PINNED_PLUS_SESSION_CANDIDATE',checkpoint:memory.checkpoint,state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
 }
 
-async function probe(access,transport=fetch,task=false){
+async function probe(access,transport=fetch,task=false,savedEvents=null){
   const deadline=Date.now()+20000;
   let session,version;
   function fault(stage,kind,status=0,rpcCode=0,reason='NONE'){
@@ -449,7 +463,7 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task==='beaconlearn'||task==='beaconobserve')result.beacon=await adaptiveBeacon(list.tools,post,true,e=>console.info(JSON.stringify(e)));
+  if(task==='beaconlearn'||task==='beaconobserve')result.beacon=await adaptiveBeacon(list.tools,post,true,e=>console.info(JSON.stringify(e)),savedEvents);
   else if(task==='bttcschema')result.bttc=await schemaIntelligence(list.tools,post);
   else if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
   else if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
@@ -462,4 +476,4 @@ function diagnostic(e){
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery,validateSchema,schemaSummary,schemaPlan,schemaIntelligence,toolErrorClass,toolPredict,toolUpdate,adaptiveBeacon};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,refreshAccess,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery,validateSchema,schemaSummary,schemaPlan,schemaIntelligence,toolErrorClass,toolPredict,toolUpdate,adaptiveBeacon};
