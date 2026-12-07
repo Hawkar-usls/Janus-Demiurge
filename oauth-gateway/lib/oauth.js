@@ -26,7 +26,7 @@ function getSession(h){
   const values=(h||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(SESSION+'='));
   if(values.length!==1)return null;
   const [state,verifier,issued,task,extra]=values[0].slice(SESSION.length+1).split('.');
-  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
+  if(extra!==undefined||(task!==undefined&&!['bttc','bttcdeep','bttcdirect','bttcschema'].includes(task))||!/^[-_A-Za-z0-9]{43}$/.test(state)||!/^[-_A-Za-z0-9]{43}$/.test(verifier)||!/^\d{13}$/.test(issued))return null;
   const age=Date.now()-Number(issued);if(age<0||age>600000)return null;
   return task?{state,verifier,task}:{state,verifier};
 }
@@ -283,6 +283,96 @@ async function directDiscovery(tools,post){
  return {target:'BTTC / BitTorrent (BTT)',status:checks.some(x=>x.status==='CATALOG_CANDIDATE'||x.status==='STRUCTURED_RESPONSE_REVIEW_REQUIRED')?'DIRECT_RESOLUTION_REVIEW_REQUIRED':checks.length?'DIRECT_RESOLUTION_NO_CONFIRMED_MATCH':'NO_COMPATIBLE_DIRECT_TOOL',checks,skipped,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
 }
 
+
+const SCHEMA_TOOLS=['resolve_market_data','get_symbol_coverage'];
+const META_KEYS=new Set(['title','description','default','examples','$comment','$schema','deprecated','readOnly','writeOnly']);
+function validateSchema(s,v,depth=0){
+ if(!s||typeof s!=='object'||Array.isArray(s)||depth>12)return false;
+ const allowed=new Set(['type','enum','const','nullable','anyOf','oneOf','allOf','properties','required','additionalProperties','minLength','maxLength','format','minimum','maximum','minItems','maxItems','items']);
+ if(Object.keys(s).some(k=>!allowed.has(k)&&!META_KEYS.has(k)))return false;
+ if(s.nullable===true&&v===null)return true;
+ if(s.type!==undefined){
+  const types=Array.isArray(s.type)?s.type:[s.type];
+  const typeOK=t=>t==='null'?v===null:t==='object'?v!==null&&typeof v==='object'&&!Array.isArray(v):t==='array'?Array.isArray(v):t==='integer'?Number.isSafeInteger(v):t==='number'?typeof v==='number'&&Number.isFinite(v):['string','boolean'].includes(t)&&typeof v===t;
+  if(!types.some(typeOK))return false;
+ }
+ if(s.enum!==undefined&&(!Array.isArray(s.enum)||!s.enum.some(x=>JSON.stringify(x)===JSON.stringify(v))))return false;
+ if(Object.hasOwn(s,'const')&&JSON.stringify(s.const)!==JSON.stringify(v))return false;
+ for(const k of ['anyOf','oneOf','allOf'])if(Object.hasOwn(s,k)){
+  if(!Array.isArray(s[k])||!s[k].length||s[k].length>20)return false;
+  const n=s[k].filter(x=>validateSchema(x,v,depth+1)).length;
+  if(k==='anyOf'&&n===0||k==='oneOf'&&n!==1||k==='allOf'&&n!==s[k].length)return false;
+ }
+ if(typeof v==='string'){
+  if(v.length<(s.minLength??0)||v.length>(s.maxLength??Infinity))return false;
+  if(s.format!==undefined&&(s.format!=='date-time'||!(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v)&&Number.isFinite(Date.parse(v)))))return false;
+ }
+ if(typeof v==='number'&&(v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))return false;
+ if(Array.isArray(v)){
+  if(v.length<(s.minItems??0)||v.length>(s.maxItems??Infinity))return false;
+  if(s.items&&v.some(x=>!validateSchema(s.items,x,depth+1)))return false;
+ }
+ if(v!==null&&typeof v==='object'&&!Array.isArray(v)){
+  if(s.required!==undefined&&(!Array.isArray(s.required)||s.required.some(k=>!Object.hasOwn(v,k))))return false;
+  const p=s.properties||{};
+  for(const [k,x] of Object.entries(v)){
+   if(!Object.hasOwn(p,k))return false;
+   if(!validateSchema(p[k],x,depth+1))return false;
+  }
+ }
+ return true;
+}
+function schemaSummary(s,depth=0){
+ if(!s||typeof s!=='object'||Array.isArray(s)||depth>8)return null;
+ const out={};
+ for(const k of ['type','format','required','enum','const','nullable','minLength','maxLength','minimum','maximum','minItems','maxItems','additionalProperties']){
+  const x=s[k]; const safe=v=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&/^[A-Za-z0-9_:. /-]{1,100}$/.test(v);
+  if(safe(x))out[k]=x;else if(Array.isArray(x)&&x.length<=60&&x.every(safe))out[k]=x;
+ }
+ if(s.properties&&typeof s.properties==='object')out.properties=Object.fromEntries(Object.entries(s.properties).filter(([k])=>/^[A-Za-z0-9_]{1,64}$/.test(k)).slice(0,60).map(([k,v])=>[k,schemaSummary(v,depth+1)]));
+ for(const k of ['anyOf','oneOf','allOf'])if(Array.isArray(s[k]))out[k]=s[k].slice(0,20).map(x=>schemaSummary(x,depth+1));
+ if(s.items)out.items=schemaSummary(s.items,depth+1);
+ out.unsupported_keys=Object.keys(s).filter(k=>!META_KEYS.has(k)&&!['type','format','required','enum','const','nullable','minLength','maxLength','minimum','maximum','minItems','maxItems','additionalProperties','properties','anyOf','oneOf','allOf','items'].includes(k)&&/^[A-Za-z0-9_$]{1,64}$/.test(k)).slice(0,30);
+ return out;
+}
+function schemaPlan(tools){
+ const plan=[],schemas=[];
+ for(const name of SCHEMA_TOOLS){
+  const t=tools.find(x=>x?.name===name);
+  if(!t){schemas.push({tool:name,status:'NOT_ADVERTISED'});continue}
+  const s=t.inputSchema;
+  const entry={tool:name,status:'SCHEMA_HOLD',schema:schemaSummary(s),schema_sha256:crypto.createHash('sha256').update(JSON.stringify(s??null)).digest('hex')};
+  schemas.push(entry);
+  if(t.annotations?.readOnlyHint===false||t.annotations?.destructiveHint===true){entry.status='UNSAFE_ANNOTATION';continue}
+  // Semantic mapping limited to this reviewed pair of read-only metadata tools.
+  // Unknown parameters are never guessed. Optional fields are omitted.
+  const p=s?.properties||{},args={};
+  const values=name==='get_symbol_coverage'?{exchange:'spot',symbol:'BTT-USDC'}:{family:'spot',symbol:'BTT-USDC',dataset:'trades',start:'2026-12-06T00:00:00Z',end:'2026-12-07T00:00:00Z'};
+  const mandatory=name==='get_symbol_coverage'?['exchange','symbol']:['family','symbol','dataset'];
+  if(mandatory.some(k=>!Object.hasOwn(p,k)))continue;
+  for(const k of [...new Set([...mandatory,...(Array.isArray(s.required)?s.required:[])])]){
+   if(Object.hasOwn(values,k))args[k]=values[k];
+  }
+  if(!validateSchema(s,args))continue;
+  entry.status='VALIDATED_ARGUMENTS';plan.push({name,args});
+ }
+ return {plan,schemas};
+}
+async function schemaIntelligence(tools,post){
+ const {plan,schemas}=schemaPlan(tools),checks=[];
+ for(let i=0;i<plan.length;i++){
+  const p=plan[i];
+  try{
+   const r=await post({jsonrpc:'2.0',id:40+i,method:'tools/call',params:{name:p.name,arguments:p.args}});
+   const shape=directShape(r);
+   const negative=shape.markers.some(m=>['NOT_FOUND','UNKNOWN_SYMBOL','INVALID_SYMBOL','NO_DATA','UNSUPPORTED_SYMBOL','UNSUPPORTED_MARKET','UNSUPPORTED_FOR_VENUE','NO_MATCH','MARKET_NOT_FOUND'].includes(m));
+   checks.push({tool:p.name,arguments:p.args,status:r?.isError===true?'TOOL_ERROR':negative?'NEGATIVE_PROVIDER_MARKER':shape.parsed?'STRUCTURED_RESPONSE_REVIEW_REQUIRED':'UNRECOGNIZED_RESPONSE',records:0,matches:[],markers:shape.markers,receipt_sha256:crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex')});
+   if(r?.isError===true||shape.markers.some(m=>['INSUFFICIENT_CREDITS','RATE_LIMITED','FORBIDDEN'].includes(m)))break;
+  }catch(e){checks.push({tool:p.name,status:'CALL_HOLD',records:0,matches:[],diagnostic:diagnostic(e)});break}
+ }
+ return {target:'BTTC / BitTorrent (BTT)',status:checks.length?'SCHEMA_ADAPTED_METADATA_REVIEW':'SCHEMA_CAPTURED_CALL_HOLD',schemas,checks,market_data_calls:0,training_rows:0,credits_spent:'UNKNOWN',credentials_persisted:false};
+}
+
 async function probe(access,transport=fetch,task=false){
   const deadline=Date.now()+20000;
   let session,version;
@@ -295,7 +385,7 @@ async function probe(access,transport=fetch,task=false){
     if(session)headers['Mcp-Session-Id']=session;
     if(version)headers['MCP-Protocol-Version']=version;
     let r;
-    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(task==='bttcdirect'?Math.max(1,Math.min(5000,deadline-Date.now())):8000),headers,body:JSON.stringify(message)})}
+    try{r=await transport(RESOURCE,{method:'POST',redirect:'error',signal:AbortSignal.timeout(['bttcdirect','bttcschema'].includes(task)?Math.max(1,Math.min(5000,deadline-Date.now())):8000),headers,body:JSON.stringify(message)})}
     catch(e){throw fault(stage,e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':'TRANSPORT')}
     if(!r.ok){await r.body?.cancel().catch(()=>{});throw fault(stage,'HTTP',r.status)}
     if(message.id===undefined){await r.body?.cancel().catch(()=>{});return null}
@@ -313,7 +403,8 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
+  if(task==='bttcschema')result.bttc=await schemaIntelligence(list.tools,post);
+  else if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
   else if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);
   else if(task)result.bttc=await bttcCatalog(list.tools,post);
   return result;
@@ -324,4 +415,4 @@ function diagnostic(e){
   const kind=['TIMEOUT','TRANSPORT','HTTP','SESSION','DECODE','RPC','ENVELOPE','VERSION','SCHEMA'].includes(s?.kind)?s.kind:'INTERNAL';
   return {stage,kind,reason:['EMPTY','INVALID_JSON','EVENT_LIMIT','UNSUPPORTED_FORMAT','STREAM_TIMEOUT','STREAM_READ','BYTE_LIMIT','NO_MATCH'].includes(s?.reason)?s.reason:'NONE',status:Number.isInteger(s?.status)&&s.status>=100&&s.status<=599?s.status:0,rpcCode:Number.isInteger(s?.rpcCode)&&s.rpcCode>=-32768&&s.rpcCode<=-32000?s.rpcCode:0};
 }
-module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery};
+module.exports={common,page,random,challenge,cookie,getSession,stateMatches,hostOK,authorizeURL,exchange,probe,diagnostic,catalogPlan,catalogRecords,bttcCatalog,deepPlan,deepRecords,deepDiscovery,directPlan,directShape,directDiscovery,validateSchema,schemaSummary,schemaPlan,schemaIntelligence};

@@ -5,7 +5,7 @@ module.exports=(req,res)=>{
  const state=c.random(),verifier=c.random();
  const u=new URL(req.url,'https://janus-0xarchive-oauth.vercel.app');
  const requested=u.searchParams.get('task');
- const task=['bttc','bttcdeep','bttcdirect'].includes(requested)?'.'+requested:'';
+ const task=['bttc','bttcdeep','bttcdirect','bttcschema'].includes(requested)?'.'+requested:'';
  res.setHeader('Set-Cookie',c.cookie(state+'.'+verifier+'.'+Date.now()+task,600));
  res.statusCode=303;res.setHeader('Location',c.authorizeURL(state,verifier));res.end();
 };

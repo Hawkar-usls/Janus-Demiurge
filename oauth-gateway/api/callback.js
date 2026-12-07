@@ -11,6 +11,11 @@ module.exports=async(req,res)=>{
  try{
    const p=await c.probe(token.access,fetch,session.task||false);
    console.info(JSON.stringify({event:'JANUS_MCP_PASS',count:p.count,version:p.version}));
+   if(p.bttc&&session.task==='bttcschema'){
+     console.info(JSON.stringify({event:'JANUS_BTTC_SCHEMA',...p.bttc}));
+     const escape=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+     return c.page(res,200,'JANUS · SCHEMA INTELLIGENCE','<p>MCP PASS. '+escape(p.bttc.status)+'</p><p>Схемы и результаты:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px">'+escape(JSON.stringify({schemas:p.bttc.schemas,checks:p.bttc.checks},null,2))+'</pre><p>Историческое обучение не запущено. Токены не сохранены. Расход кредитов неизвестен.</p><a href="/">На главную</a>');
+   }
    if(p.bttc){
      console.info(JSON.stringify({event:session.task==='bttcdirect'?'JANUS_BTTC_DIRECT':session.task==='bttcdeep'?'JANUS_BTTC_DEEP':'JANUS_BTTC_CATALOG',...p.bttc}));
      const safe=p.bttc.checks.map(x=>'<li>'+x.tool+' — '+x.status+'; records '+x.records+'; matches '+(x.matches.join(', ')||'0')+'; markers '+(x.markers||[]).join(', ')+'</li>').join('');

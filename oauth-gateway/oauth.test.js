@@ -110,3 +110,12 @@ test('direct records negative marker and no training',async()=>{
 test('direct stops on provider quota marker',async()=>{
  let n=0;const r=await c.directDiscovery(directTools,async()=>{n++;return {structuredContent:{code:'insufficient_credits'}}});assert.equal(n,1);assert.equal(r.checks.length,1);
 });
+
+test('schema task session',()=>{const s=c.random(),v=c.random();assert.equal(c.getSession(c.cookie(s+'.'+v+'.'+Date.now()+'.bttcschema',600).split(';')[0]).task,'bttcschema')});
+test('enum without type and nullable union accepted',()=>{assert.equal(c.validateSchema({enum:['spot','hip3']},'spot'),true);assert.equal(c.validateSchema({anyOf:[{type:'string'},{type:'null'}]},'BTT-USDC'),true)});
+test('unsupported schema fails closed',()=>{assert.equal(c.validateSchema({type:'string',pattern:'^BTC$'},'BTT'),false);assert.equal(c.validateSchema({$ref:'#/$defs/A'},'BTT'),false)});
+test('oneOf must match exactly one branch',()=>{assert.equal(c.validateSchema({oneOf:[{type:'string'},{enum:['BTT']}]},'BTT'),false)});
+test('required unknown fields block requests',()=>{const r=c.schemaPlan([directTool('get_symbol_coverage',{exchange:str,symbol:str,account:str},['exchange','symbol','account'])]);assert.equal(r.plan.length,0)});
+test('coverage schema supports enum and union without guessing',()=>{const r=c.schemaPlan([directTool('get_symbol_coverage',{exchange:{enum:['spot','hip3']},symbol:{anyOf:[str,{type:'null'}]}},['exchange','symbol'])]);assert.deepEqual(r.plan,[{name:'get_symbol_coverage',args:{exchange:'spot',symbol:'BTT-USDC'}}]);assert.equal(r.schemas[1].status,'VALIDATED_ARGUMENTS')});
+test('schema snapshot excludes descriptions and defaults',()=>{const r=c.schemaSummary({type:'object',description:'untrusted',properties:{symbol:{type:'string',default:'private'}}});assert.equal(JSON.stringify(r).includes('private'),false);assert.equal(JSON.stringify(r).includes('untrusted'),false)});
+test('schema task does not repeat catalogs or train',async()=>{let n=0;const r=await c.schemaIntelligence([directTool('get_spot_pairs'),directTool('get_symbol_coverage',{exchange:str,symbol:str},['exchange','symbol'])],async m=>{n++;assert.equal(m.params.name,'get_symbol_coverage');return {structuredContent:{code:'invalid_symbol'}}});assert.equal(n,1);assert.equal(r.checks[0].status,'NEGATIVE_PROVIDER_MARKER');assert.equal(r.training_rows,0)});
