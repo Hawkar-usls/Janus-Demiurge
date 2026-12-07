@@ -1,0 +1,58 @@
+{
+  "id": "FLOW_R2_6_ANARCHY_ADAPTIVE_CURIOSITY",
+  "status": "SHADOW_ONLY",
+  "parent": {
+    "pr": 967,
+    "head": "37046a1cf826a5b41d52069890929fc1f3696670"
+  },
+  "anarchy": {
+    "pr": 961,
+    "head": "2767812bb7021e84a637b27a97721dc4f06a51b4",
+    "path": "tools/anarchy_r1_shadow.py",
+    "blob": "bbc9a7cfec943cf4abbc87c9c60f0810f234e8d9",
+    "registry_blob": "b1887fc5b61020ccd5cc656ebab128d8d90a8284",
+    "integration": "exact R1 evaluator copied; verified fixture state only; current accepted impairment restricts advisory candidates, no production quarantine; negative reward never contributes to ANARCHY debt"
+  },
+  "policy": {
+    "cap": "15% maximum; half available early, remainder progressively after midpoint",
+    "cooldown": "4+2*consecutive unsuccessful probes, max 12",
+    "unknown": "no debt or restriction from missing/unverified/replayed observation",
+    "authority": false
+  },
+  "exam": {
+    "runs": 480,
+    "groups": [
+      "r25",
+      "r26_no_anarchy",
+      "r26"
+    ],
+    "scenarios": [
+      "iid",
+      "cold_start_good",
+      "barren",
+      "late_lift",
+      "terminal_lift",
+      "blocked",
+      "crisis",
+      "false_alarm",
+      "unknown",
+      "replay"
+    ],
+    "prices": [
+      "1/2",
+      "3/4"
+    ],
+    "gates": [
+      "cold start <=4",
+      "barren <=12",
+      "blocked zero",
+      "no advice on verified impaired resource",
+      "no debt or restriction for false alarm/unknown/replay",
+      "primary net lower exploratory paired 95% bound >= -1"
+    ],
+    "independent": false
+  },
+  "home": "HOLD",
+  "paid_calls": 0,
+  "gs_delta": 0
+}
