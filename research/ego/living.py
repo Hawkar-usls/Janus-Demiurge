@@ -68,7 +68,16 @@ def federation(read_head):
 def proposals(journal):
     validate(journal)
     # Baseline receipt precedes journal start; recover it separately from actual Git.
-    sources=[(TRAINING,git_evidence(TRAINING))]+[(r["change_sha"],r["evidence"]) for r in journal["records"]]
+    git("merge-base","--is-ancestor",START,journal["cursor"])
+    expected=git("rev-list","--reverse","--topo-order",START+".."+journal["cursor"]).decode().splitlines()
+    if expected != [r["change_sha"] for r in journal["records"]]:
+        raise ValueError("journal ancestry coverage mismatch")
+    sources=[(TRAINING,git_evidence(TRAINING))]
+    for r in journal["records"]:
+        actual=git_evidence(r["change_sha"])
+        if actual!=r["evidence"]:
+            raise ValueError("journal evidence does not match Git")
+        sources.append((r["change_sha"],actual))
     entries={}
     for sha,items in sources:
         for item in items:
