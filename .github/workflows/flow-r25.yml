@@ -1,0 +1,33 @@
+name: FLOW R2.5 exploration homeostasis
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r25*'
+      - 'tests/test_flow_r25*'
+      - 'protocol/FLOW_R2_5_EXPLORATION_HOMEOSTASIS.json'
+      - '.github/workflows/flow-r25.yml'
+permissions:
+  contents: read
+jobs:
+  exploration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and exploration tests
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Seal post-freeze seed
+        run: PYTHONPATH=tools:. python -m tools.flow_r25_exam seal flow-r25-seal.json "$(git rev-parse HEAD)"
+      - name: Paired liveness and objective exam
+        run: PYTHONPATH=tools:. python -m tools.flow_r25_exam evaluate flow-r25-seal.json "$(git rev-parse HEAD)" --output flow-r25-exam.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r25-post-freeze-exam
+          path: |
+            flow-r25-seal.json
+            flow-r25-exam.json
