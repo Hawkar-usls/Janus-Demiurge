@@ -1,0 +1,48 @@
+{
+  "id": "FLOW_R2_2_ADAPTIVE_ALTITUDE",
+  "parent": {
+    "pr": 963,
+    "head": "d4e2e0f9b6f5b73c3bbacfc3be8a22d752ba1861"
+  },
+  "status": "FROZEN_SHADOW_CANDIDATE",
+  "mechanisms": {
+    "DYNAMIC_RESERVE": "three bounded release profiles driven by finalized feedback and eligible resource count",
+    "WIND_ANTICIPATION": "recent versus prior realized utility; no future knowledge",
+    "OPPORTUNITY_MEMORY": "eligible unselected options recorded; unknown counterfactual utility not inferred",
+    "SELECTIVE_EXPLORATION": "small sample uncertainty bonus; one-unit probes if effective exposure <2",
+    "NIMB": "all five policies and traces retained in artifact, not native storage",
+    "AUTODIDACT": "online adaptation, no weights update"
+  },
+  "exam": {
+    "groups": [
+      "fixed_paced",
+      "forecast_paced",
+      "r21",
+      "r22_linear",
+      "r22_adaptive"
+    ],
+    "scenarios": [
+      "iid",
+      "early_lift",
+      "late_lift",
+      "switch",
+      "outage",
+      "false_signal",
+      "drought",
+      "cost_shift"
+    ],
+    "runs": 800,
+    "paired_instances": 160,
+    "budget": 80,
+    "horizon": 56,
+    "seed": "OS entropy generated on runner after committed code; commitment logged before evaluation; seed disclosed in artifact",
+    "primary": "total useful units at same initial budget; compare R21 and linear ablation separately; report actual cost",
+    "home": "HOLD until independent custodian, authenticated live inputs, durable CAS and effect confirmation; no GS"
+  },
+  "constraints": [
+    "zero paid APIs",
+    "no external provider calls",
+    "no PC",
+    "no production dispatch"
+  ]
+}
