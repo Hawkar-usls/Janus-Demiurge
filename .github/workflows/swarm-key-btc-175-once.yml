@@ -1,0 +1,32 @@
+name: SWARM KEY BTC 175 one-shot live exam
+on:
+  pull_request:
+    types: [opened]
+    branches: ['key/external-agent-genesis-0xarchive-r1']
+    paths: ['tools/swarm_key_btc_175.py', '.github/workflows/swarm-key-btc-175-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: key-0xarchive-free-cloud-sensor
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-key-btc-175-once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python tools/swarm_key_btc_175.py
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swarm-btc-175-evidence
+          path: |
+            swarm-btc-report.json
+            swarm-btc-ledger.json
+          retention-days: 14
+          if-no-files-found: error
