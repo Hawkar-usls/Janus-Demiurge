@@ -24,7 +24,7 @@ def archive(stem,folder):
 def ox_catalog():
     url="https://api.0xarchive.io/v1/symbols"
     try:
-        d=json.loads(fetch(url,5_000_000));rows=d if isinstance(d,list) else next((d[x] for x in ("symbols","data","items") if isinstance(d.get(x),list)),None)
+        d=json.loads(fetch(url,64_000_000));rows=d if isinstance(d,list) else next((d[x] for x in ("symbols","data","items") if isinstance(d.get(x),list)),None)
         if not isinstance(rows,list) or not all(isinstance(x,dict) for x in rows): return {"url":url,"status":"SCHEMA_UNRECOGNIZED"}
         matched=[]
         for r in rows:
