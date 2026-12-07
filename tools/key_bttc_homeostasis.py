@@ -1,7 +1,7 @@
 """R5.3 causal information homeostasis. Research only.
 Development: Dec7 00–20 UTC (R5.2 reused); unseen exam: Dec7 20–22 UTC.
 Minute candles are serially dependent; no trading or paid API."""
-import json,math,urllib.parse,statistics
+import json,math,urllib.parse,statistics,traceback
 from datetime import datetime,timezone
 from collections import deque,Counter
 import numpy as np
@@ -122,10 +122,11 @@ def loadstate(d):
 def main():
     report={"schema":"janus.key.r5.3.homeostasis.v1","status":"HOLD","admission":"HOLD","test":"2026-12-07 20:00–22:00 UTC","development":"2026-12-07 00:00–20:00 UTC reused R5.2","paid_operations":0,"trading_operations":0,"gs_changed":False,"oxarchive_bttc":"UNCONFIRMED"}
     try:
-        cp,g=restore();gate=g["gate"];dh=prev.digest(cp);gh=prev.digest(g)
+        report['stage']='restore';cp,g=restore();gate=g['gate'];dh=prev.digest(cp);gh=prev.digest(g)
+        report['stage']='development'
         dev,dr=r52.partial("2026-12-07");s=initial();replay(dev,cp,gate,s,False);settle(s,max(max(r["target_close_utc"]) for r in dev))
-        before=dump(s);print("R53_PRECOMMIT "+prev.canonical({"state_sha256":prev.digest(before),"policy":"EMA .96 / 5% margin / 30 settlements / primary residual SGD .002"}),flush=True)
-        te,tr=window();assert len(te)>=100 and max(max(r["target_close_utc"]) for r in dev)<=min(r["issued_close_utc"] for r in te)
+        report["stage"]="precommit";before=dump(s);print("R53_PRECOMMIT "+prev.canonical({"state_sha256":prev.digest(before),"policy":"EMA .96 / 5% margin / 30 settlements / primary residual SGD .002"}),flush=True)
+        report["stage"]="test";te,tr=window();assert len(te)>=100 and max(max(r["target_close_utc"]) for r in dev)<=min(r["issued_close_utc"] for r in te)
         online=loadstate(before);result=replay(te,cp,gate,online,record=True);settle(online,max(max(r["target_close_utc"]) for r in te))
         absent=loadstate(before);missing=replay(te,cp,gate,absent,missing=True,record=True)
         assert all(not any(k in r for k in ("dual","selective")) for r in missing["routes"])
@@ -141,7 +142,8 @@ def main():
         report.update({"status":"HOMEOSTASIS_EXAM_COMPLETE","development_receipt":dr,"test_receipt":tr,"restored":{"r51":cp["sha256"],"r52":g["sha256"]},"development_steps":before["steps"],"test_steps":final["steps"]-before["steps"],"weights_changed":prev.digest(before["w"])!=prev.digest(final["w"]),"test":result,"missing_gate":missing,"wins":wins,"drift_flags":final["drift"]-before["drift"],"checkpoint_sha256":checkpoint["sha256"],"controls":{"donors_unchanged":True,"missing_gate_real_inference":True,"unknown_no_learning":True,"first_forecast_future_target_invariance":True,"serialization":True},"native_janus_core_changed":False})
         prev.write("r53-checkpoint.json",checkpoint);print("R53_CHECKPOINT "+prev.canonical(checkpoint),flush=True)
     except Exception as e:
-        report["error_type"]=type(e).__name__;report["reason"]=str(e)[:150] if isinstance(e,ValueError) else None
+        report["error_type"]=type(e).__name__;report["reason"]=str(e)[:150] if isinstance(e,(ValueError,TypeError,AssertionError)) else None
+        report["trace"]=[{"function":f.name,"line":f.lineno} for f in traceback.extract_tb(e.__traceback__)][-8:]
     finally:
         prev.write("r53-report.json",report);print("R53_REPORT "+prev.canonical(report),flush=True)
     if report["status"]!="HOMEOSTASIS_EXAM_COMPLETE":raise SystemExit(2)
