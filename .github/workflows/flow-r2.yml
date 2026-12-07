@@ -1,0 +1,31 @@
+name: FLOW R2 computational flight
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r2*'
+      - 'tests/test_flow_r2*'
+      - 'protocol/FLOW_R2_COMPUTATIONAL_FLIGHT.json'
+      - '.github/workflows/flow-r2.yml'
+permissions:
+  contents: read
+jobs:
+  flight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test R1 and R2
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v
+      - name: Open paired calibration
+        run: |
+          PYTHONPATH=tools:. python -m tools.flow_r2_calibration > flow-r2-calibration.json
+          python -c 'import json; x=json.load(open("flow-r2-calibration.json")); print(json.dumps({"runs":x["runs"],"summary":x["summary"]},sort_keys=True))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-r2-open-calibration
+          path: flow-r2-calibration.json
