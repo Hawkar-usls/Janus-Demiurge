@@ -183,8 +183,8 @@ test('private vault encryption roundtrip and wrong handle rejected',()=>{
 test('session cookie opaque, strict, host-bound and duplicate rejected',()=>{
  const v=require('./lib/session-vault'),h=c.random(),s=v.cookie(h);assert.match(s,/HttpOnly/);assert.match(s,/SameSite=Strict/);assert.equal(v.handle({cookie:s.split(';')[0]}),h);assert.equal(v.handle({cookie:s.split(';')[0]+'; '+s.split(';')[0]}),null);assert.equal(v.postAllowed({method:'POST',headers:{host:'janus-0xarchive-oauth.vercel.app',origin:'https://evil.test'}}),false);
 });
-test('session lock and cooldown enforce budget',()=>{
- const v=require('./lib/session-vault'),d=v.initial({access:'a',refresh:'r',expiresAt:0},100000),l=v.lock(d,100000);assert.equal(v.eligible(l,100001),'BUSY');assert.equal(v.eligible({...l,busy:false},100001),'COOLDOWN');assert.equal(v.eligible({...l,busy:false,daily:8},200000),'DAILY_LIMIT');
+test('no arbitrary daily cap or cooldown; provider and CAS holds remain',()=>{
+ const v=require('./lib/session-vault'),d=v.initial({access:'a',refresh:'r',expiresAt:0},100000),l=v.lock(d,100000);assert.equal(v.eligible(l,100001),'BUSY');assert.equal(v.eligible({...l,busy:false,daily:999},100001),'READY');const b=v.outcomePolicy(l,'RATE',100001);assert.equal(v.eligible({...l,busy:false,...b},100002),'PROVIDER_BACKOFF');assert.equal(v.eligible({...l,busy:false,...b},b.retryAt),'READY');assert.equal(v.eligible({...l,busy:false,...v.outcomePolicy(l,'QUOTA')},200000),'QUOTA_HOLD');
 });
 test('durable append deduplicates and restores next estimate',()=>{
  const v=require('./lib/session-vault'),n=require('./lib/nimb-tool-memory'),e={tool:'get_symbol_coverage',actual:1,classification:'STRUCTURED_REVIEW',receipt_sha256:'a'.repeat(64),admitted:true,latency_ms:3},a=v.append(n.journal.events,{events:[e,e]});assert.equal(a.length,9);assert.equal(c.toolPredict(n.restore(a).state,'get_symbol_coverage'),10/11);
