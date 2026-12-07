@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - tools/anarchy_r1_shadow.py
+      - tools/anarchy_r11_journal.py
       - .github/workflows/anarchy-r1-shadow.yml
 permissions:
   contents: read
@@ -16,3 +17,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: SNAP shadow self-test
         run: python3 tools/anarchy_r1_shadow.py
+      - name: SNAP R1.1 transactional journal exam
+        run: python3 tools/anarchy_r11_journal.py
