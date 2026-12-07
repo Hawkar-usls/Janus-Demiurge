@@ -1,0 +1,25 @@
+name: CINEMA R2.4 organism symbiosis contract audit
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r24_symbiosis.py','janus_model/algorithmic/cinema_organism_router.py','.github/workflows/cinema-r24-symbiosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-r24-symbiosis
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r24_symbiosis
