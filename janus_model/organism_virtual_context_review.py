@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 from urllib.request import urlopen,Request
 
-COVERAGE_KEYS=("legacy_modules","gear_score_slots","federated_members","additional_review_candidates")
+COVERAGE_KEYS=("legacy_modules","gs_slots","federated_members","additional_review_candidates")
 REQUIRED_GS={"AURA","AUTODIDACT","TACHYON","SAMURAI","NIMB","MEMORY_CORTEX","I0","ROWAN","RUBICON","ARMOR_OF_GOD","SNAP","BEACON","CHRONOS","HRAIN","CORTEX_ROUTER","RELATIONAL_CORTEX","LOGICAL_CORTEX","SEMANTIC_FUSION","VERSION_MEMORY","TRINITY"}
 REQUIRED_EXTRA={"KEY","HOME","RENAISSANCE","NIMB_GLOW","iNaiHR","DEMI_HEAD","APMA","AIFC","RUBICON_FORGE","AXLE_CHRONOS"}
 REQUIRED_MEMBERS={"gateway","memory","left_context","right_association","guardian_cortex","orchestrator","measurement_bench","causal_witness","proof_spine","simulation_habitat","hypothesis_metabolism","anomaly_lab"}

@@ -2,7 +2,7 @@ import unittest
 from janus_model.organism_virtual_context_review import plan,validate_evidence
 class Review(unittest.TestCase):
     def fixture(self):
-        cov={"policy":{"paid_budget":0,"cross_repo_write_default":"DENY"},"legacy_modules":[],"gear_score_slots":[],"additional_review_candidates":[],"federation_members":{"gateway":{},"somatosensory_skin":{}},"counts":{"legacy_modules":0,"gear_score_slots":0,"additional_review_candidates":0,"federated_members":2}}
+        cov={"policy":{"paid_budget":0,"cross_repo_write_default":"DENY"},"legacy_modules":[],"gear_score_slots":[],"additional_review_candidates":[],"federation_members":{"gateway":{},"somatosensory_skin":{}},"counts":{"legacy_modules":0,"gs_slots":0,"additional_review_candidates":0,"federated_members":2}}
         canonical={"members":{"gateway":{"role":"ROUTING","class":"CORE","repo":"Hawkar-usls/Janus"},"somatosensory_skin":{"role":"SENSOR","class":"PRIVATE_GATED","repo":None}}}
         return cov,canonical
     def test_private_hold(self):
