@@ -1,0 +1,24 @@
+name: KEY BTTC full historical spot replay
+on:
+  push:
+    branches: [research/key-bttc-historical-replay]
+    paths: ['.github/workflows/key-bttc-historical-replay.yml','tools/key_bttc_historical_replay.py']
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Replay public full-day archive and reconcile against minute bars
+        run: python3 tools/key_bttc_historical_replay.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bttc-historical-replay
+          path: bttc-replay.json
+          retention-days: 30
+          if-no-files-found: error
