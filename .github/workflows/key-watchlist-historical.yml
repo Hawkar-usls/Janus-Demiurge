@@ -1,0 +1,47 @@
+name: KEY 21 watchlist assets historical replay
+on:
+  push:
+    branches: [research/key-watchlist-historical-replay]
+    paths: ['.github/workflows/key-watchlist-historical.yml','tools/key_watchlist_historical.py']
+permissions:
+  contents: read
+jobs:
+  binance:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify full spot trades against 1440 minutes for each asset
+        run: python3 tools/key_watchlist_historical.py binance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watchlist-binance-receipt
+          path: binance.json
+          retention-days: 30
+          if-no-files-found: error
+  oxarchive:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned client without secret
+        run: |
+          python3 -m venv /tmp/ox-client
+          /tmp/ox-client/bin/pip install --disable-pip-version-check --no-deps websocket-client==1.8.0
+          /tmp/ox-client/bin/python -m py_compile tools/key_watchlist_historical.py
+      - name: Test 5 seconds per symbol on free balance
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+        run: /tmp/ox-client/bin/python tools/key_watchlist_historical.py oxarchive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watchlist-oxarchive-receipt
+          path: oxarchive.json
+          retention-days: 30
+          if-no-files-found: error
