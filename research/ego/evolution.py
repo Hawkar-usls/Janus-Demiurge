@@ -1380,9 +1380,9 @@ def intent_run(out,archive):
             # Explicit route false-positive test on held anchor prefixes.
             g2=torch.Generator().manual_seed(1999);fp=0;nneg=0
             with torch.no_grad():
-                for _ in range(24):
-                    x,_=batch_from(protected,8,128,g2)
-                    length=24+(_*3)%73;x=x[:,:length]
+                for batch_index in range(24):
+                    x,_targets=batch_from(protected,8,128,g2)
+                    length=24+(batch_index*3)%73;x=x[:,:length]
                     model.encode(parent.token(x),torch.full((len(x),),length,dtype=torch.long))
                     fp+=int((model.last_route>=0).sum());nneg+=len(x)
             name=f"{seed}-{arm}";dest=out/(name+".pt")
