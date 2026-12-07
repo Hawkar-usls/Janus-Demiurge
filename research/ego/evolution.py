@@ -189,12 +189,12 @@ def repair(out):
     source=json.loads(receipt.read_bytes())
     if source["status"]!="REJECTED":
         raise ValueError("source rejection missing")
-    train_templates=("Q: Loss went from {a} to {b}. Did it increase?\\nJANUS:",
-                     "Q: Error before {a}, after {b}. Is it higher now?\\nJANUS:",
-                     "Q: Initial loss {a}, final loss {b}. Was there an increase?\\nJANUS:",
-                     "Q: Error was {a}; now {b}. Did the error rise?\\nJANUS:")
-    test_templates=("Q: Previous error {a}; current error {b}. Is current error greater?\\nJANUS:",
-                    "Q: The loss moved from {a} to {b}. Has the loss grown?\\nJANUS:")
+    train_templates=("Q: Loss went from {a} to {b}. Did it increase?\nJANUS:",
+                     "Q: Error before {a}, after {b}. Is it higher now?\nJANUS:",
+                     "Q: Initial loss {a}, final loss {b}. Was there an increase?\nJANUS:",
+                     "Q: Error was {a}; now {b}. Did the error rise?\nJANUS:")
+    test_templates=("Q: Previous error {a}; current error {b}. Is current error greater?\nJANUS:",
+                    "Q: The loss moved from {a} to {b}. Has the loss grown?\nJANUS:")
     train, used=paired_rows(range(10,90),train_templates,128,413)
     familiar, familiar_keys=paired_rows(range(10,90),test_templates,32,419,used)
     novel, novel_keys=paired_rows(range(101,190),test_templates,32,421)
