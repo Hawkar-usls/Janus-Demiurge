@@ -406,7 +406,8 @@ async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
    e.classification=toolErrorClass(r);
    e.receipt_sha256=crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex');
    // Endpoint success, not proof of market existence. Ambiguous data never counts as learning label.
-   if(r?.isError===true)e.actual=0;
+   if(['QUOTA','RATE','AUTH','UNKNOWN_TOOL_ERROR','UNRECOGNIZED'].includes(e.classification))e.actual=null;
+   else if(r?.isError===true)e.actual=0;
    else if(e.classification==='STRUCTURED_REVIEW'||e.classification==='MARKET_UNCONFIRMED')e.actual=1;
   }catch(err){const d=diagnostic(err);e.classification=[401,403].includes(d.status)?'AUTH':d.status===429?'RATE':d.status===402?'QUOTA':'TRANSPORT_UNKNOWN';}
   e.latency_ms=Math.max(0,Date.now()-t);
@@ -414,7 +415,7 @@ async function adaptiveBeacon(tools,post,learning,emit=()=>{}){
   events.push(e);emit({event:'JANUS_BEACON_CALL',...e});
   if(['AUTH','RATE','QUOTA','TRANSPORT_UNKNOWN','UNKNOWN_TOOL_ERROR'].includes(e.classification))break;
  }
- return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
+ return {schema:'janus.beacon.adaptive_tool.v1',time:new Date().toISOString(),mode:learning?'TOOL_LEARNING':'OBSERVE',learning_policy:learning?'1488_ALWAYS_ACTIVE':'OFFLINE_TEST_ONLY',checkpoint_scope:'SESSION_ONLY',state,events,blocked,schemas:schemas.map(x=>({tool:x.tool,status:x.status,sha256:x.schema_sha256??null})),credits_spent:null,market_rows:0,native_training:false,gs_changed:false};
 }
 
 async function probe(access,transport=fetch,task=false){
@@ -447,7 +448,7 @@ async function probe(access,transport=fetch,task=false){
   const list=await post({jsonrpc:'2.0',id:2,method:'tools/list',params:{}});
   if(!Array.isArray(list.tools))throw fault('tools/list','SCHEMA');
   const result={count:list.tools.length,version};
-  if(task==='beaconlearn'||task==='beaconobserve')result.beacon=await adaptiveBeacon(list.tools,post,task==='beaconlearn',e=>console.info(JSON.stringify(e)));
+  if(task==='beaconlearn'||task==='beaconobserve')result.beacon=await adaptiveBeacon(list.tools,post,true,e=>console.info(JSON.stringify(e)));
   else if(task==='bttcschema')result.bttc=await schemaIntelligence(list.tools,post);
   else if(task==='bttcdirect')result.bttc=await directDiscovery(list.tools,post);
   else if(task==='bttcdeep')result.bttc=await deepDiscovery(list.tools,post);

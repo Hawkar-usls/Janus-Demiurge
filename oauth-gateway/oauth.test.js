@@ -150,3 +150,15 @@ test('dashboard renders unknown for unavailable signals and escapes server data'
 test('beacon dashboard exposes real controls and interval recommendation without polling',()=>{
  const d=require('./lib/beacon-dashboard'),s=d.render({events:[{tool:'get_symbol_coverage',predicted:.5,actual:0,loss:.25,after:1/3,receipt_sha256:'a'}],mode:'TOOL_LEARNING',blocked:[]});assert.match(s,/J · REPLAY/);assert.match(s,/180 s/);assert.match(s,/min="0"/);assert.match(s,/restorebrightness/);assert.match(s,/без автозапросов/);
 });
+
+test('legacy observe entry starts learning mode',()=>{
+ const start=require('./api/start');const headers={};start({method:'GET',url:'/api/start?task=beaconobserve',headers:{host:'janus-0xarchive-oauth.vercel.app'}},{setHeader:(k,v)=>headers[k]=v,end:()=>{}});
+ assert.equal(c.getSession(headers['Set-Cookie'].split(';')[0]).task,'beaconlearn');
+});
+test('quota failure remains unknown, not negative skill label',async()=>{
+ const r=await c.adaptiveBeacon(directTools,async()=>({isError:true,structuredContent:{code:'insufficient_credits'}}),true);
+ assert.equal(r.events[0].actual,null);assert.equal(r.events[0].loss,null);assert.equal(r.state.get_symbol_coverage.fail,0);
+});
+test('dashboard declares always on without claiming background training',()=>{
+ const d=require('./lib/beacon-dashboard');assert.match(d.render(null),/1488 · ALWAYS ON/);assert.match(d.render(null),/автоматический опрос пока не подключены/);
+});
