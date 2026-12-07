@@ -1,8 +1,10 @@
-name: KEY CINEMA Gemini source study pilot
+name: KEY CINEMA Gemini mass source study
 on:
   push:
     branches: [main]
     paths: ['tools/key_cinema_gemini.py','.github/workflows/key-cinema-gemini.yml']
+  schedule:
+    - cron: '12 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
