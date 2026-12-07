@@ -1,0 +1,37 @@
+name: KEY 0xArchive free historical WebSocket check
+on:
+  push:
+    branches: [research/key-oxarchive-websocket-free]
+    paths: ['.github/workflows/key-oxarchive-ws-free.yml', 'tools/key_oxarchive_ws_free.py']
+permissions:
+  contents: read
+concurrency:
+  group: key-oxarchive-ws-free
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/research/key-oxarchive-websocket-free' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare read-only client before exposing credential
+        run: |
+          python -m pip install --disable-pip-version-check --no-deps websocket-client==1.8.0
+          python -m py_compile tools/key_oxarchive_ws_free.py
+      - name: Verify free quota and replay a single completed-day history window
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+        run: python tools/key_oxarchive_ws_free.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-oxarchive-ws-free-receipt
+          path: oxarchive-ws-receipt.json
+          if-no-files-found: error
+          retention-days: 30
