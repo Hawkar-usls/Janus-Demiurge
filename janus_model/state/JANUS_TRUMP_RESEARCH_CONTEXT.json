@@ -53,7 +53,7 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "d4b275e918aa557856a5a53526b42cc113347ece48e781c3a0d0c557b0e1f8cf",
+  "context_sha256": "01a4ab3a04cd14972d1f28fb6f8de0d115a7d57ce43316018a5ca25ba1951cfd",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
@@ -61,53 +61,59 @@
       "queries": [
         {
           "paper_count": 3,
-          "paper_set_sha256": "79c7a1d2f5464296d8019e8964d7e69c3bc4d5a137f84ac3c581b2fe23d700c8",
+          "paper_set_sha256": "c9e43246a2b6edb3be98914930ab1919b61f564ccf2d5019cbbf23737b803d74",
           "papers": [
             {
               "authors": [
-                "Gerald V. Dunne",
-                "Mustafa Türe",
-                "Mithat Ünsal"
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
               ],
               "categories": [
-                "hep-th"
+                "cs.CR"
               ],
-              "id": "http://arxiv.org/abs/2612.06313v1",
-              "published": "2026-12-03T18:59:25Z",
-              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
-              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
-              "updated": "2026-12-03T18:59:25Z"
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
             },
             {
               "authors": [
-                "Jerry Xiong",
-                "Ying Shen",
-                "Ismini Lourentzou"
+                "Hirotaka Ono"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI"
+                "cs.DS",
+                "cs.CG",
+                "cs.DM"
               ],
-              "id": "http://arxiv.org/abs/2612.06312v1",
-              "published": "2026-12-03T18:59:23Z",
-              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
-              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
-              "updated": "2026-12-03T18:59:23Z"
+              "id": "http://arxiv.org/abs/2612.07528v1",
+              "published": "2026-12-04T14:11:56Z",
+              "summary": "The L(2, 1)-labeling problem is a classical distance-constrained labeling problem motivated by frequency assignment. Although several polynomial-time approximation algorithms are known for unit disk graphs, the computational complexity of the problem on this graph class has remained open. We prove that deciding whether a represented unit disk graph admits a 4-L(2, 1)-labeling is NP-complete. This gives, to the best of our knowledge, the first NP-hardness result for L(2, 1)-labeling on unit disk graphs, even when a unit disk representation is part of the input. In fact, NP-completeness holds even for subcubic grid graphs, and hence for subcubic bipartite penny graphs.",
+              "title": "NP-hardness of the L(2, 1)-labeling problem on unit disk graphs",
+              "updated": "2026-12-04T14:11:56Z"
             },
             {
               "authors": [
-                "Ryo Sakai",
-                "Yu Yamashiro"
+                "Alejandro de la Fuente Cuesta",
+                "Martín García Ortiz",
+                "Alex Casadevall Bover",
+                "Laia Castro Herrero",
+                "Rupert Kiddle",
+                "Paula Szewach",
+                "Itzá Camacho-de Domingo",
+                "Andreu Casas"
               ],
               "categories": [
-                "quant-ph",
-                "cs.LG"
+                "cs.CY",
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2612.06305v1",
-              "published": "2026-12-03T18:59:02Z",
-              "summary": "We present a method for learning a generic, device-wide Markovian noise model end-to-end from the counts of many structurally different circuits at once, since the output of a single circuit leaves such a model underdetermined. Every channel, attached to a qubit or a coupler, is a completely positive and trace-preserving map of a prescribed Kraus rank, and the circuits are simulated by a differentiable matrix product density operator. On Google's Quantum Virtual Machine, whose true noise is known, the model trained on many circuits of 10 qubits predicts held-out counts better than every single-circuit model in every comparison, and its mean total-variation distance to the true distributions is 7--16 times smaller than theirs. The Fisher information shows which circuit families identifiability requires. With families designed from this analysis, the data determine every direction of the model but one, apart from redundancies that change no prediction. A control model trained on circuits whose outputs factorize into one- and two-qubit patches leaves the coherent errors of the $CZ$ gates almost undetermined and predicts wide entangling circuits worse, whereas the full training set, wi",
-              "title": "Multi-circuit learning of a differentiable noise model and its identifiability from Fisher information",
-              "updated": "2026-12-03T18:59:02Z"
+              "id": "http://arxiv.org/abs/2612.07527v1",
+              "published": "2026-12-04T14:11:53Z",
+              "summary": "Recent work asks whether people can tell humans from LLM-based agents on the basis of text alone, as in a Turing test. In one-on-one exchanges these agents increasingly pass undetected, but in the Collective Turing Test, which extends the paradigm to multi-party discussions, participants have generally been able to identify them. Those simulated discussions, however, were formal and stylistically uniform, unlike the informal, adversarial, and often uncivil political talk people routinely encounter on social media. In this paper, we simulate discussions of this second kind. We built hybrid rule-based, LLM-augmented agents with fixed political stances and civility traits. A classifier regulates their level of incivility, and a stochastic humanizer adds informal jargon and variation in spelling. In an experiment, participants aged 18-75 (N = 643) judged simulated and authentic Spanish-language Reddit threads about immigration and climate change, providing 2,572 judgments. Artificial threads were judged human almost as often as authentic ones (65.4% versus 66.2%). Overall accuracy sat at chance, and no reader profile performed reliably better. Participants justified \"human\" judgments b",
+              "title": "Can Humanized Multi-Agent Systems Simulate Online Political Discussion? Evidence from a Collective Turing Test",
+              "updated": "2026-12-04T14:11:53Z"
             }
           ],
           "query": "SAT total polynomial algorithm uniform resolver proof complexity",
@@ -116,70 +122,59 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "c046990b59f8630f62b555cb991fb1740c6e8010ad198432d0725c20ad96e672",
+          "paper_set_sha256": "c9e43246a2b6edb3be98914930ab1919b61f564ccf2d5019cbbf23737b803d74",
           "papers": [
             {
               "authors": [
-                "Seokju Cho",
-                "Chan Hee Song",
-                "Abhishek Badki",
-                "Hang Su",
-                "Bowen Wen",
-                "Ryo Hachiuma",
-                "Byung-Kwan Lee",
-                "Siyi Chen",
-                "Valts Blukis",
-                "Chiao-An Yang",
-                "Sifei Liu",
-                "Stan Birchfield",
-                "Jan Kautz",
-                "Seungryong Kim",
-                "Yu-Chiang Frank Wang",
-                "Min-Hung Chen"
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI"
+                "cs.CR"
               ],
-              "id": "http://arxiv.org/abs/2612.06322v1",
-              "published": "2026-12-03T18:59:57Z",
-              "summary": "AI agents enable a new paradigm of problem solving in which they dynamically compose tools, inspect intermediate results, and adapt their strategies rather than following a fixed procedure. We explore this capability in geometric perception, the recovery of 3D structure and motion from visual observations, where images and videos captured in the wild may require different sources of evidence and reasoning strategies. Existing methods, whether feed-forward, optimization-based, or their combination, follow inference procedures designed in advance, limiting their ability to handle unexpected inputs and to correct errors. We introduce Agentic Geometric Perception, a formulation in which an agent uses test-time computation to search over the inference procedure itself. We instantiate this formulation with an off-the-shelf coding agent that, given images or video, a natural language task description, and existing methods as tools, writes and executes a program tailored to each sample without task-specific training. Across 12 tasks spanning camera and object pose estimation, point tracking, and view synthesis, this minimal instantiation outperforms the strongest existing method in 15 of 1",
-              "title": "Agentic Geometric Perception",
-              "updated": "2026-12-03T18:59:57Z"
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
             },
             {
               "authors": [
-                "Jerry Xiong",
-                "Ying Shen",
-                "Ismini Lourentzou"
+                "Hirotaka Ono"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI"
+                "cs.DS",
+                "cs.CG",
+                "cs.DM"
               ],
-              "id": "http://arxiv.org/abs/2612.06312v1",
-              "published": "2026-12-03T18:59:23Z",
-              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
-              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
-              "updated": "2026-12-03T18:59:23Z"
+              "id": "http://arxiv.org/abs/2612.07528v1",
+              "published": "2026-12-04T14:11:56Z",
+              "summary": "The L(2, 1)-labeling problem is a classical distance-constrained labeling problem motivated by frequency assignment. Although several polynomial-time approximation algorithms are known for unit disk graphs, the computational complexity of the problem on this graph class has remained open. We prove that deciding whether a represented unit disk graph admits a 4-L(2, 1)-labeling is NP-complete. This gives, to the best of our knowledge, the first NP-hardness result for L(2, 1)-labeling on unit disk graphs, even when a unit disk representation is part of the input. In fact, NP-completeness holds even for subcubic grid graphs, and hence for subcubic bipartite penny graphs.",
+              "title": "NP-hardness of the L(2, 1)-labeling problem on unit disk graphs",
+              "updated": "2026-12-04T14:11:56Z"
             },
             {
               "authors": [
-                "Davit Petrosyan",
-                "Hiroki Matsumoto",
-                "Hanchen Wang",
-                "Richard Schlitz",
-                "Pietro Gambardella",
-                "William Legrand"
+                "Alejandro de la Fuente Cuesta",
+                "Martín García Ortiz",
+                "Alex Casadevall Bover",
+                "Laia Castro Herrero",
+                "Rupert Kiddle",
+                "Paula Szewach",
+                "Itzá Camacho-de Domingo",
+                "Andreu Casas"
               ],
               "categories": [
-                "cond-mat.mes-hall"
+                "cs.CY",
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2609.24959v3",
-              "published": "2026-09-21T17:49:13Z",
-              "summary": "The magnon Kerr effect is a nonlinear phenomenon that occurs universally in any ferromagnet with finite magnetic anisotropy. It manifests itself as a magnon population-dependent change in the magnon dispersion relation. Here, we derive the Hamiltonian for the magnon Kerr effect for a thin film with uniaxial anisotropy. We consider the external field, parallel, perpendicular, and at an intermediate angle to the anisotropy axis, and determine the Kerr coefficient in each case. We show how the nonlinearity scales for different magnetic materials as a function of magnon frequency and magnetic sample volume. Moreover, we derive the equations of motion for a hybrid cavity-magnon system with such thin-film magnon Kerr nonlinearity, to obtain populations of photons and magnons, and scattering matrix terms for the microwave transmission of the cavity, relevant for experimental observations.",
-              "title": "Model of the magnon Kerr effect in a highly anisotropic ferromagnet",
-              "updated": "2026-12-03T18:59:15Z"
+              "id": "http://arxiv.org/abs/2612.07527v1",
+              "published": "2026-12-04T14:11:53Z",
+              "summary": "Recent work asks whether people can tell humans from LLM-based agents on the basis of text alone, as in a Turing test. In one-on-one exchanges these agents increasingly pass undetected, but in the Collective Turing Test, which extends the paradigm to multi-party discussions, participants have generally been able to identify them. Those simulated discussions, however, were formal and stylistically uniform, unlike the informal, adversarial, and often uncivil political talk people routinely encounter on social media. In this paper, we simulate discussions of this second kind. We built hybrid rule-based, LLM-augmented agents with fixed political stances and civility traits. A classifier regulates their level of incivility, and a stochastic humanizer adds informal jargon and variation in spelling. In an experiment, participants aged 18-75 (N = 643) judged simulated and authentic Spanish-language Reddit threads about immigration and climate change, providing 2,572 judgments. Artificial threads were judged human almost as often as authentic ones (65.4% versus 66.2%). Overall accuracy sat at chance, and no reader profile performed reliably better. Participants justified \"human\" judgments b",
+              "title": "Can Humanized Multi-Agent Systems Simulate Online Political Discussion? Evidence from a Collective Turing Test",
+              "updated": "2026-12-04T14:11:53Z"
             }
           ],
           "query": "search versus verification NP witness function complexity",
@@ -188,59 +183,58 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "a407518ed7c4abfac650de11828bdbb9fb8542ffbd7eb5f63feb3bf52efdb81b",
+          "paper_set_sha256": "8597c9d675d7bd0aab439b50cceef6b8d09db09a731ddd5827510c29c2d77ca7",
           "papers": [
             {
               "authors": [
-                "Tong Chen",
-                "Teng Xiao",
-                "Mohan Cao",
-                "Chuanyang Jin",
-                "Faeze Brahman",
-                "Akari Asai",
-                "Hannaneh Hajishirzi",
-                "Luke Zettlemoyer"
+                "Tianhui Liu",
+                "Hetian Pang",
+                "Xin Zhang",
+                "Hongyuan Su",
+                "Jie Feng",
+                "Yong Li",
+                "Pan Hui"
               ],
               "categories": [
-                "cs.CL",
-                "cs.LG"
-              ],
-              "id": "http://arxiv.org/abs/2612.06319v1",
-              "published": "2026-12-03T18:59:55Z",
-              "summary": "Language models remain limited at improving across a stream of tasks by learning from experience. We study experiential knowledge accumulation: converting earlier task trajectories into reusable knowledge in free-form text that improves performance on later tasks. Although memory harnesses and workflows are effective, they are insufficient alone: models often fail to abstract rules or procedures that are salient for reuse, and instead record task-specific details that do not generalize to future tasks. We therefore propose to learn the memory update policy from outcomes on later tasks, using a minimal harness that leaves the model free to decide what to retain. Our method, NoteTaker, trains a notebook model that rewrites a persistent notebook after each task, in two stages: SFT on teacher-generated notebook updates, followed by RL on short task streams, where each update receives credit only from the rewards of subsequent tasks it can influence. On 40-task streams from AppWorld, ALFWorld, and MiniGrid, with Qwen3.5-9B solving the tasks, our trained 9B notebook model raises average held-out success from 33.6 to 53.8, outperforming prior memory harnesses paired with the untrained mod",
-              "title": "Learning to Learn Experiential Knowledge",
-              "updated": "2026-12-03T18:59:55Z"
-            },
-            {
-              "authors": [
-                "Gerald V. Dunne",
-                "Mustafa Türe",
-                "Mithat Ünsal"
-              ],
-              "categories": [
-                "hep-th"
-              ],
-              "id": "http://arxiv.org/abs/2612.06313v1",
-              "published": "2026-12-03T18:59:25Z",
-              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
-              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
-              "updated": "2026-12-03T18:59:25Z"
-            },
-            {
-              "authors": [
-                "Jerry Xiong",
-                "Ying Shen",
-                "Ismini Lourentzou"
-              ],
-              "categories": [
-                "cs.CV",
                 "cs.AI"
               ],
-              "id": "http://arxiv.org/abs/2612.06312v1",
-              "published": "2026-12-03T18:59:23Z",
-              "summary": "Autoregressive video diffusion has emerged as a promising approach for training expressive world models which can simulate complex interactions in dynamic environments. However, existing video diffusion models are typically highly expensive to train, which can often limit open-source research to fine-tuning of existing models or inference-time approaches with limited flexibility. In this work, we introduce WDDQ, a computationally efficient training recipe for a world model for Minecraft. In particular, we develop an autoencoder with a highly compressed latent space, a high-fidelity causal diffusion decoder, and a world model architecture combining an efficient masked predictor with a diffusion model that generates latent frames conditional on predictor outputs. Using this recipe, we train a world model that outperforms existing open-source models while training from scratch using less than 50 GPU hours. Unlike prior work, we accomplish this without distilling pretrained visual encoders, overfitting on specific scenes, or leveraging privileged information about 3D positions or geometry",
-              "title": "Training Expressive Video Diffusion World Models from Scratch in Under 50 GPU Hours",
-              "updated": "2026-12-03T18:59:23Z"
+              "id": "http://arxiv.org/abs/2612.07530v1",
+              "published": "2026-12-04T14:13:15Z",
+              "summary": "Cities continuously evolve across space and time, yet existing urban vision-language models mainly focus on static perception, single-time socioeconomic prediction, or isolated change understanding. This leaves dynamic urban sensing, which requires jointly reasoning over locations, temporal evolution, visual perspectives, and socioeconomic signals, largely underexplored. We introduce \\textbf{UrbanAtlas}, an 8B agentic vision-language model for spatio-temporal reasoning in dynamic urban sensing. We first construct a large-scale Spatio-Temporal Sensing Dataset spanning satellite, street-view, and cross-view observations, with five task families covering socioeconomic reasoning, temporal evolution, spatial localization and correspondence, spatial ordering, and auxiliary visual reasoning. We then formulate these heterogeneous tasks as an agentic reasoning process with virtual tools, enabling the model to select and execute task-relevant reasoning operations and produce structured intermediate trajectories before reaching the final answer. To optimize such reasoning behaviors, we propose a Dynamic Process-Aware reward that jointly evaluates tool use, intermediate reasoning, output struc",
+              "title": "UrbanAtlas: An Agentic Vision-Language Model for Spatio-Temporal Reasoning in Dynamic Urban Sensing",
+              "updated": "2026-12-04T14:13:15Z"
+            },
+            {
+              "authors": [
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
+              ],
+              "categories": [
+                "cs.CR"
+              ],
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
+            },
+            {
+              "authors": [
+                "Weihan Li",
+                "Junhao Wu",
+                "Xinlei Chen",
+                "Tianshi Zheng"
+              ],
+              "categories": [
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2611.07913v3",
+              "published": "2026-11-05T12:27:53Z",
+              "summary": "Memory summaries, prompts and steering vectors are used to set a language model's beliefs and are evaluated by the answers they produce. Yet an answer alone does not reveal how firmly a belief is held. We separate a belief's content (its current prediction) from its weight (the number of new observations it is worth, which for an ideal observer equals the amount of supporting evidence). In a coin-flip task with an exact Bayesian reference, we set beliefs in six open-weight models (8 to 32B) and append the same new observations. Beliefs giving the same answer often have different futures. A record of observations and a count summary yielding the same estimate diverge in five of six models, with no fixed direction. Weight depends more on evidence format and question wording than on sample size, and scaling does not align it with the ideal: asked for an expected count, the 8 to 12B models track a summary's count weakly, whereas the 27 to 32B models over-weight it. We propose that models carry forward an answer without an evidence count and reconstruct weight by re-reading the context. Three tests support this account. A steered answer has no supporting text: in both 8B models, sixteen",
+              "title": "Same Answer, Different Future: Dissociating Belief Content and Evidence Weight in Language Models",
+              "updated": "2026-12-04T14:12:47Z"
             }
           ],
           "query": "proof producing SAT algorithms totality worst case complexity",
@@ -249,71 +243,59 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "28972de9f791451eebfe5d03ccacf0733dfa76e792d5a97cb28f90f2eeee371c",
+          "paper_set_sha256": "37d4537a7e817e47ec9283fb2de0db61af1d1ce20d20a1aa50a8a1154db26a9e",
           "papers": [
             {
               "authors": [
-                "Seokju Cho",
-                "Chan Hee Song",
-                "Abhishek Badki",
-                "Hang Su",
-                "Bowen Wen",
-                "Ryo Hachiuma",
-                "Byung-Kwan Lee",
-                "Siyi Chen",
-                "Valts Blukis",
-                "Chiao-An Yang",
-                "Sifei Liu",
-                "Stan Birchfield",
-                "Jan Kautz",
-                "Seungryong Kim",
-                "Yu-Chiang Frank Wang",
-                "Min-Hung Chen"
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI"
+                "cs.CR"
               ],
-              "id": "http://arxiv.org/abs/2612.06322v1",
-              "published": "2026-12-03T18:59:57Z",
-              "summary": "AI agents enable a new paradigm of problem solving in which they dynamically compose tools, inspect intermediate results, and adapt their strategies rather than following a fixed procedure. We explore this capability in geometric perception, the recovery of 3D structure and motion from visual observations, where images and videos captured in the wild may require different sources of evidence and reasoning strategies. Existing methods, whether feed-forward, optimization-based, or their combination, follow inference procedures designed in advance, limiting their ability to handle unexpected inputs and to correct errors. We introduce Agentic Geometric Perception, a formulation in which an agent uses test-time computation to search over the inference procedure itself. We instantiate this formulation with an off-the-shelf coding agent that, given images or video, a natural language task description, and existing methods as tools, writes and executes a program tailored to each sample without task-specific training. Across 12 tasks spanning camera and object pose estimation, point tracking, and view synthesis, this minimal instantiation outperforms the strongest existing method in 15 of 1",
-              "title": "Agentic Geometric Perception",
-              "updated": "2026-12-03T18:59:57Z"
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
             },
             {
               "authors": [
-                "Wataru Ikeda",
-                "Ryosuke Hori",
-                "Mariko Isogawa",
-                "Vladislav Golyanik"
+                "Hirotaka Ono"
+              ],
+              "categories": [
+                "cs.DS",
+                "cs.CG",
+                "cs.DM"
+              ],
+              "id": "http://arxiv.org/abs/2612.07528v1",
+              "published": "2026-12-04T14:11:56Z",
+              "summary": "The L(2, 1)-labeling problem is a classical distance-constrained labeling problem motivated by frequency assignment. Although several polynomial-time approximation algorithms are known for unit disk graphs, the computational complexity of the problem on this graph class has remained open. We prove that deciding whether a represented unit disk graph admits a 4-L(2, 1)-labeling is NP-complete. This gives, to the best of our knowledge, the first NP-hardness result for L(2, 1)-labeling on unit disk graphs, even when a unit disk representation is part of the input. In fact, NP-completeness holds even for subcubic grid graphs, and hence for subcubic bipartite penny graphs.",
+              "title": "NP-hardness of the L(2, 1)-labeling problem on unit disk graphs",
+              "updated": "2026-12-04T14:11:56Z"
+            },
+            {
+              "authors": [
+                "Nuo Chen",
+                "Bangya Liu",
+                "Jian Zhang",
+                "Guandao Yang",
+                "Wuyang Chen",
+                "Atlas Wang",
+                "Leonidas Guibas",
+                "Gordon Wetzstein",
+                "Zhiwen Fan"
               ],
               "categories": [
                 "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.06320v1",
-              "published": "2026-12-03T18:59:56Z",
-              "summary": "Egocentric 3D human motion capture is a fundamental and challenging problem. While RGB-based methods achieve high accuracy under favorable conditions, they degrade during fast movements, low-light conditions and severe occlusions. Alternative visual sensors like event cameras offer high temporal resolution and illumination robustness; however, visual-only modalities remain inherently vulnerable to occluded or out-of-frame body parts. Conversely, inertial measurement units (IMUs) provide motion cues independent of visibility but lack spatial visual context. To address these limitations, we propose EvEgoIMU for a sensing setting that combines a body-facing monocular event camera with sparse body-worn IMUs for egocentric 3D full-body pose estimation. To the best of our knowledge, this is the first human motion capture setting to combine event and IMU sensing for this task. Our fusion architecture processes event streams and IMU measurements through dedicated encoders, converting heterogeneous data into spatiotemporal tokens. Joint queries with temporal cross-attention then aggregate these complementary cues using joint and time-dependent weights. For evaluation, we construct two real-",
-              "title": "EvEgoIMU: Event-based Egocentric-Inertial 3D Human Motion Capture",
-              "updated": "2026-12-03T18:59:56Z"
-            },
-            {
-              "authors": [
-                "Mian-Heng Shan",
-                "Cheng-De Fan",
-                "Cheng-Yu Yang",
-                "Cheng-Kuan Lin",
-                "Yu-Chee Tseng",
-                "Yu-Lun Liu"
-              ],
-              "categories": [
-                "cs.CV",
-                "cs.AI"
-              ],
-              "id": "http://arxiv.org/abs/2612.06318v1",
-              "published": "2026-12-03T18:59:52Z",
-              "summary": "Feature caching accelerates Diffusion Transformers (DiTs) by reusing intermediate features across timesteps. Recently, forecasting-based methods have shown that module features evolve predictably across timesteps, enabling temporal extrapolation for feature forecasting. However, storing module-level features and their historical states introduces substantial cache memory overhead. To solve this problem, we propose LiteCa, a training-free and plug-and-play memory-efficient feature caching framework. We observe that the Adaptive Layer Normalization (AdaLN) modulation parameters exhibit a low-rank structure, enabling LiteCa to build a more compact cache representation with an adjustable rank for different memory budgets. We further introduce Test-Time Correction to improve generation quality without changing the original forecasting method. Experiments on recent DiT models show that LiteCa reduces feature-cache memory by 90-99% compared with module-level caching, while improving both inference speed and generation quality and achieving state-of-the-art performance. Project page: https://samynhn.github.io/LiteCa/",
-              "title": "LiteCa: Memory-Efficient Feature Caching for Diffusion Acceleration",
-              "updated": "2026-12-03T18:59:52Z"
+              "id": "http://arxiv.org/abs/2612.06280v2",
+              "published": "2026-12-03T18:53:52Z",
+              "summary": "We present IPE (Inverse Physics Engine), a feed-forward network that recovers pixel-aligned dense maps of motion-governing physical properties directly from real videos without fitting a simulator to each scene. While static visual cues merely bound an attribute within a plausible interval, pinpointing its exact value requires analyzing how that attribute shapes object dynamics across frames. Accordingly, IPE formulates estimation via Bayesian fusion in a shared latent space, computing the per-cell product of an appearance prior and a kinematic likelihood to yield a dense posterior. To ensure the kinematic likelihood extracts physical properties exclusively from motion, we introduce counterfactual mid-training, which adapts a pretrained video generator on counterfactual groups of simulated clips sharing an identical initial frame while varying a single attribute. Because both the appearance prior and the kinematic likelihood predict their own variance, the resulting posterior naturally weights each cue by its precision and handles scenes both with and without physical interaction. IPE outperforms the strongest closed-source baseline GPT-6 Astra across most real-world video benchmar",
+              "title": "IPE: Inverse Physics Engine for Video",
+              "updated": "2026-12-04T14:04:09Z"
             }
           ],
           "query": "q-Horn recognition satisfiability polynomial algorithm",
@@ -322,66 +304,54 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "dbe92930e974ead86a2ade15bac4a150dd11d88596052c3873870748cf4ad2eb",
+          "paper_set_sha256": "e44d91212c25d7a3f1575c3f3c7a9198f3a0c30d46c13a7ac02cda7e81157017",
           "papers": [
             {
               "authors": [
-                "Wataru Ikeda",
-                "Ryosuke Hori",
-                "Mariko Isogawa",
-                "Vladislav Golyanik"
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
               ],
               "categories": [
-                "cs.CV"
+                "cs.CR"
               ],
-              "id": "http://arxiv.org/abs/2612.06320v1",
-              "published": "2026-12-03T18:59:56Z",
-              "summary": "Egocentric 3D human motion capture is a fundamental and challenging problem. While RGB-based methods achieve high accuracy under favorable conditions, they degrade during fast movements, low-light conditions and severe occlusions. Alternative visual sensors like event cameras offer high temporal resolution and illumination robustness; however, visual-only modalities remain inherently vulnerable to occluded or out-of-frame body parts. Conversely, inertial measurement units (IMUs) provide motion cues independent of visibility but lack spatial visual context. To address these limitations, we propose EvEgoIMU for a sensing setting that combines a body-facing monocular event camera with sparse body-worn IMUs for egocentric 3D full-body pose estimation. To the best of our knowledge, this is the first human motion capture setting to combine event and IMU sensing for this task. Our fusion architecture processes event streams and IMU measurements through dedicated encoders, converting heterogeneous data into spatiotemporal tokens. Joint queries with temporal cross-attention then aggregate these complementary cues using joint and time-dependent weights. For evaluation, we construct two real-",
-              "title": "EvEgoIMU: Event-based Egocentric-Inertial 3D Human Motion Capture",
-              "updated": "2026-12-03T18:59:56Z"
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
             },
             {
               "authors": [
-                "Tong Chen",
-                "Teng Xiao",
-                "Mohan Cao",
-                "Chuanyang Jin",
-                "Faeze Brahman",
-                "Akari Asai",
-                "Hannaneh Hajishirzi",
-                "Luke Zettlemoyer"
+                "Weihan Li",
+                "Junhao Wu",
+                "Xinlei Chen",
+                "Tianshi Zheng"
               ],
               "categories": [
-                "cs.CL",
                 "cs.LG"
               ],
-              "id": "http://arxiv.org/abs/2612.06319v1",
-              "published": "2026-12-03T18:59:55Z",
-              "summary": "Language models remain limited at improving across a stream of tasks by learning from experience. We study experiential knowledge accumulation: converting earlier task trajectories into reusable knowledge in free-form text that improves performance on later tasks. Although memory harnesses and workflows are effective, they are insufficient alone: models often fail to abstract rules or procedures that are salient for reuse, and instead record task-specific details that do not generalize to future tasks. We therefore propose to learn the memory update policy from outcomes on later tasks, using a minimal harness that leaves the model free to decide what to retain. Our method, NoteTaker, trains a notebook model that rewrites a persistent notebook after each task, in two stages: SFT on teacher-generated notebook updates, followed by RL on short task streams, where each update receives credit only from the rewards of subsequent tasks it can influence. On 40-task streams from AppWorld, ALFWorld, and MiniGrid, with Qwen3.5-9B solving the tasks, our trained 9B notebook model raises average held-out success from 33.6 to 53.8, outperforming prior memory harnesses paired with the untrained mod",
-              "title": "Learning to Learn Experiential Knowledge",
-              "updated": "2026-12-03T18:59:55Z"
+              "id": "http://arxiv.org/abs/2611.07913v3",
+              "published": "2026-11-05T12:27:53Z",
+              "summary": "Memory summaries, prompts and steering vectors are used to set a language model's beliefs and are evaluated by the answers they produce. Yet an answer alone does not reveal how firmly a belief is held. We separate a belief's content (its current prediction) from its weight (the number of new observations it is worth, which for an ideal observer equals the amount of supporting evidence). In a coin-flip task with an exact Bayesian reference, we set beliefs in six open-weight models (8 to 32B) and append the same new observations. Beliefs giving the same answer often have different futures. A record of observations and a count summary yielding the same estimate diverge in five of six models, with no fixed direction. Weight depends more on evidence format and question wording than on sample size, and scaling does not align it with the ideal: asked for an expected count, the 8 to 12B models track a summary's count weakly, whereas the 27 to 32B models over-weight it. We propose that models carry forward an answer without an evidence count and reconstruct weight by re-reading the context. Three tests support this account. A steered answer has no supporting text: in both 8B models, sixteen",
+              "title": "Same Answer, Different Future: Dissociating Belief Content and Evidence Weight in Language Models",
+              "updated": "2026-12-04T14:12:47Z"
             },
             {
               "authors": [
-                "Haodi Weng",
-                "Bohan Li",
-                "Tong Zhao",
-                "Dongcheng Luo",
-                "Zhenxin Diao",
-                "Xiwu Chen",
-                "Feiyang Tan",
-                "Hangning Zhou",
-                "Hao Zhao"
+                "Hirotaka Ono"
               ],
               "categories": [
-                "cs.CV",
-                "cs.RO"
+                "cs.DS",
+                "cs.CG",
+                "cs.DM"
               ],
-              "id": "http://arxiv.org/abs/2612.06316v1",
-              "published": "2026-12-03T18:59:47Z",
-              "summary": "End-to-end autonomous driving increasingly relies on Transformer architectures, yet their growing parameter count and inference cost remain major obstacles to real-time deployment. We investigate whether looped Transformers, which reuse a small set of blocks across computation steps, can reduce model size and inference cost without sacrificing driving performance. Taking a strong Transformer-based driving architecture as our testbed, we systematically introduce looping into its perception, trajectory generation, and trajectory scoring modules. We find that looping is effective for perception and trajectory generation, reducing model size and computation while retaining competitive driving performance. Surprisingly, the same strategy does not help the trajectory scorer and slightly lowers driving performance. This asymmetry may reflect the nature of the underlying computation: perception and trajectory generation iteratively refine representations, whereas scoring involves several different judgments that a single shared block may not serve equally well. We further find that directly adapting a pretrained vision backbone to a looped architecture yields worse driving performance than",
-              "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
-              "updated": "2026-12-03T18:59:47Z"
+              "id": "http://arxiv.org/abs/2612.07528v1",
+              "published": "2026-12-04T14:11:56Z",
+              "summary": "The L(2, 1)-labeling problem is a classical distance-constrained labeling problem motivated by frequency assignment. Although several polynomial-time approximation algorithms are known for unit disk graphs, the computational complexity of the problem on this graph class has remained open. We prove that deciding whether a represented unit disk graph admits a 4-L(2, 1)-labeling is NP-complete. This gives, to the best of our knowledge, the first NP-hardness result for L(2, 1)-labeling on unit disk graphs, even when a unit disk representation is part of the input. In fact, NP-completeness holds even for subcubic grid graphs, and hence for subcubic bipartite penny graphs.",
+              "title": "NP-hardness of the L(2, 1)-labeling problem on unit disk graphs",
+              "updated": "2026-12-04T14:11:56Z"
             }
           ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
@@ -390,59 +360,53 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "48657bbf1d42440ff83c39608433075674a28a162c31008d7edd1b696ad8215f",
+          "paper_set_sha256": "e76ed680049c9576e723b71afba929bfeb6022d6dbb04b9c18cd0a8dacba567b",
           "papers": [
             {
               "authors": [
-                "Haodi Weng",
-                "Bohan Li",
-                "Tong Zhao",
-                "Dongcheng Luo",
-                "Zhenxin Diao",
-                "Xiwu Chen",
-                "Feiyang Tan",
-                "Hangning Zhou",
-                "Hao Zhao"
+                "Nikolay Avramov",
+                "Hidde Lycklama",
+                "Alexander Viand",
+                "Anwar Hithnawi"
               ],
               "categories": [
-                "cs.CV",
-                "cs.RO"
+                "cs.CR"
               ],
-              "id": "http://arxiv.org/abs/2612.06316v1",
-              "published": "2026-12-03T18:59:47Z",
-              "summary": "End-to-end autonomous driving increasingly relies on Transformer architectures, yet their growing parameter count and inference cost remain major obstacles to real-time deployment. We investigate whether looped Transformers, which reuse a small set of blocks across computation steps, can reduce model size and inference cost without sacrificing driving performance. Taking a strong Transformer-based driving architecture as our testbed, we systematically introduce looping into its perception, trajectory generation, and trajectory scoring modules. We find that looping is effective for perception and trajectory generation, reducing model size and computation while retaining competitive driving performance. Surprisingly, the same strategy does not help the trajectory scorer and slightly lowers driving performance. This asymmetry may reflect the nature of the underlying computation: perception and trajectory generation iteratively refine representations, whereas scoring involves several different judgments that a single shared block may not serve equally well. We further find that directly adapting a pretrained vision backbone to a looped architecture yields worse driving performance than",
-              "title": "LoopDrive: Compact End-to-End Autonomous Driving with Selectively Looped Transformers",
-              "updated": "2026-12-03T18:59:47Z"
+              "id": "http://arxiv.org/abs/2609.11841v2",
+              "published": "2026-09-10T17:30:39Z",
+              "summary": "Semantic search is a core primitive of modern applications, powering recommender systems, web search, and retrieval-augmented generation for language models. However, since the client only sees the final result and never the full database, a provider may truncate search to cut cost, bias results, or otherwise deviate from the specified execution without detection. By cryptographically proving that results follow the algorithm over a committed index, we can avoid these issues. Realizing this efficiently is hard, as retrieval at scale relies on HNSW, a graph-based algorithm whose data-dependent traversal maps poorly onto the fixed constraint systems of zero-knowledge proofs. Prior verifiable systems therefore target regular, cluster-based indices that are easier to encode, sacrificing the recall of graph-based search. We present Atlas, a system that lets a provider prove a query was answered correctly against its committed index without revealing the index. At its core is a new zero-knowledge proof for HNSW search, built on three techniques: preprocessing that shifts all database-dependent cost offline, so per-query proving scales with the traversal rather than the database; a restru",
+              "title": "Atlas: Efficient Verifiable Semantic Search",
+              "updated": "2026-12-04T14:12:52Z"
             },
             {
               "authors": [
-                "Yuanyuan Li",
-                "Xianduo Wang",
-                "Xu-jia Wang"
+                "Hirotaka Ono"
               ],
               "categories": [
-                "math.AP"
+                "cs.DS",
+                "cs.CG",
+                "cs.DM"
               ],
-              "id": "http://arxiv.org/abs/2611.26571v2",
-              "published": "2026-11-19T18:37:21Z",
-              "summary": "We prove global regularity estimates for optimal transportation under A3w on bounded mutually $c$-convex domains. For nondegenerate continuous densities, we prove global $W^{2,p}$ regularity of the potentials up to the boundary. If in addition the boundary is $C^{1,β}$ and the densities are $C^α$, we improve this to $C^{2,γ}$, where $γ=\\min\\{α,β\\}$.",
-              "title": "Global regularity in optimal transportation under the A3w condition",
-              "updated": "2026-12-03T18:59:28Z"
+              "id": "http://arxiv.org/abs/2612.07528v1",
+              "published": "2026-12-04T14:11:56Z",
+              "summary": "The L(2, 1)-labeling problem is a classical distance-constrained labeling problem motivated by frequency assignment. Although several polynomial-time approximation algorithms are known for unit disk graphs, the computational complexity of the problem on this graph class has remained open. We prove that deciding whether a represented unit disk graph admits a 4-L(2, 1)-labeling is NP-complete. This gives, to the best of our knowledge, the first NP-hardness result for L(2, 1)-labeling on unit disk graphs, even when a unit disk representation is part of the input. In fact, NP-completeness holds even for subcubic grid graphs, and hence for subcubic bipartite penny graphs.",
+              "title": "NP-hardness of the L(2, 1)-labeling problem on unit disk graphs",
+              "updated": "2026-12-04T14:11:56Z"
             },
             {
               "authors": [
-                "Gerald V. Dunne",
-                "Mustafa Türe",
-                "Mithat Ünsal"
+                "Zikang Dong",
+                "Shengbo Zhao",
+                "Guang-Liang Zhou"
               ],
               "categories": [
-                "hep-th"
+                "math.NT"
               ],
-              "id": "http://arxiv.org/abs/2612.06313v1",
-              "published": "2026-12-03T18:59:25Z",
-              "summary": "We show that for a multiwell quantum potential with $N$ different harmonic vacua, all nonperturbative effects can be decoded from perturbation theory by a simple and constructive algebraic procedure. Pairing $\\hbar$ with the energy and the moduli parameters associated with the locations of the vacua gives $N-1$ quantum Riemann bilinear identities. These identities imply that even though the actions of wells and barriers are quantum corrected at each perturbative order, their symplectic form is not. This fact enables an algebraic algorithm to generate all nonperturbative data.",
-              "title": "Constructive Resurgence in Multi-well Systems: All Nonperturbative Physics from Perturbation Theory",
-              "updated": "2026-12-03T18:59:25Z"
+              "id": "http://arxiv.org/abs/2612.07525v1",
+              "published": "2026-12-04T14:08:37Z",
+              "summary": "We give lower bounds for ordinary Dirichlet character sums at prescribed endpoints. For every large prime modulus we enlarge the smoothness cutoff in Munsch's short-sum bound. When \\(\\log t=(\\log q)^σ\\), \\(0<σ<1/2\\), the coefficient \\(1/(2σ)\\) can be replaced by any fixed \\(b/σ\\) with \\(0<b<1\\). We obtain the corresponding long-sum bound at \\(q/N\\) for almost all primes and a weaker cutoff for every prime. At \\(N=(\\log q)^B>2\\), averaging the full Fourier kernel gives Bujold's Dickman main term for every prime, with an \\(O(\\sqrt q)\\) error uniform for \\(N\\le q\\). Almost all primes also give an explicit positive secondary term for fixed \\(B>0\\). Finally, for longer dual lengths a Gál-sum argument gives a lower bound with \\(\\log_3 x\\) in the exponent. Its exceptional set comes from congruences in the odd-character second moments.",
+              "title": "Large values of short and long character sums at prescribed endpoints",
+              "updated": "2026-12-04T14:08:37Z"
             }
           ],
           "query": "proof complexity lower bounds algorithmic totality",
@@ -460,8 +424,8 @@
           "pages": [
             {
               "canonical_url": "https://en.wikipedia.org/wiki/P_versus_NP_problem",
-              "extract": "The P versus NP problem is a major unsolved problem in theoretical computer science. Informally, it asks whether every decision problem for which a proposed positive answer can be quickly verified can also be quickly solved.\nHere, \"quickly\" means an algorithm exists that solves the task and runs in polynomial time (as opposed to, say, exponential time), meaning the task completion time is bounded above by a polynomial function on the size of the input to the algorithm. The general class of questions that some algorithm can answer in polynomial time is \"P\" or \"class P\". For some questions, there is no known way to find an answer quickly, but if provided with an answer, it can be verified quickly. The class of questions where an answer can be verified in polynomial time is \"NP\", standing for \"nondeterministic polynomial time\".\nAn answer to the P versus NP question would determine whether problems that can be verified in polynomial time can also be solved in polynomial time. If P ≠ NP, as is widely believed, it would mean that there are problems in NP that are harder to compute than to verify: they could not be solved in polynomial time, but the answer could be verified in polynomial time.\nThe problem has been called the most important open problem in computer science. Aside from being an important problem in computational theory, a proof either way would have profound implications for mathematics, cryptography, algorithm research, artificial intelligence, game theory, multimedia processing, philosophy, economics and many other fields.  It is one of the seven Millennium Prize Problems selected by the Clay Mathematics Institute, each of which carries a US$1,000,000 prize for the first correct solution.\n\n",
-              "extract_sha256": "7016765b4d5a94683dd99f76afaf4eb3218c871590739b4538a442b02748d30c",
+              "extract": "The P versus NP problem is a major unsolved problem in theoretical computer science. Informally, it asks whether every decision problem for which a proposed positive answer can be quickly verified can also be quickly solved.\nHere, \"quickly\" means an algorithm exists that solves the task and runs in polynomial time (as opposed to, say, exponential time), meaning the task completion time is bounded above by a polynomial function on the size of the input to the algorithm. The general class of questions that some algorithm can answer in polynomial time is \"P\" or \"class P\". For some questions, there is no known way to find an answer quickly, but if provided with an answer, it can be verified quickly. The class of questions where an answer can be verified in polynomial time is \"NP\", standing for \"nondeterministic polynomial time\".\nAn answer to the P versus NP question would determine whether problems that can be verified in polynomial time can also be solved in polynomial time. If P ≠ NP, as is widely believed, it would mean that there are problems in NP that are harder to compute than to verify: they could not be solved in polynomial time, but the answer could be verified in polynomial time.\nThe problem has been called the most important open problem in computer science. Aside from being an important problem in computational theory, a proof either way would have profound implications for mathematics, cryptography, algorithm research, artificial intelligence, game theory, multimedia processing, philosophy, economics and many other fields.  It is one of the seven Millennium Prize Problems selected by the Clay Mathematics Institute, each of which carries a US$1,000,000 prize for the first correct solution.",
+              "extract_sha256": "7018de18b82676119937508412d7394f6955c072117d376c5c22b2525dcbf90b",
               "lastrevid": 1389737574,
               "pageid": 6115,
               "parent_revision_id": 1389737310,
@@ -500,8 +464,8 @@
             },
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Cook%E2%80%93Levin_theorem",
-              "extract": "In computational complexity theory, the Cook–Levin theorem, also known as Cook's theorem, states that the Boolean satisfiability problem is NP-complete. That is, it is in NP, and any problem in NP can be reduced in polynomial time by a deterministic Turing machine to the Boolean satisfiability problem.\nThe theorem is named after Stephen Cook and Leonid Levin. The proof is due to Richard Karp, based on an earlier proof (using a different notion of reducibility) by Cook.\nAn important consequence of this theorem is that if there exists a deterministic polynomial-time algorithm for solving Boolean satisfiability, then every NP problem can be solved by a deterministic polynomial-time algorithm. The question of whether such an algorithm for Boolean satisfiability exists is thus equivalent to the P versus NP problem, which is still widely considered the most important unsolved problem in theoretical computer science.\n\n",
-              "extract_sha256": "c328c40797a7bae64a8309275625a4446d5f3bbb8ea11135ae659dee72b5cd5a",
+              "extract": "In computational complexity theory, the Cook–Levin theorem, also known as Cook's theorem, states that the Boolean satisfiability problem is NP-complete. That is, it is in NP, and any problem in NP can be reduced in polynomial time by a deterministic Turing machine to the Boolean satisfiability problem.\nThe theorem is named after Stephen Cook and Leonid Levin. The proof is due to Richard Karp, based on an earlier proof (using a different notion of reducibility) by Cook.\nAn important consequence of this theorem is that if there exists a deterministic polynomial-time algorithm for solving Boolean satisfiability, then every NP problem can be solved by a deterministic polynomial-time algorithm. The question of whether such an algorithm for Boolean satisfiability exists is thus equivalent to the P versus NP problem, which is still widely considered the most important unsolved problem in theoretical computer science.",
+              "extract_sha256": "5e632280d0768d204c2fcaf50877e3373282e783340538e71bc5e769bc3dc68d",
               "lastrevid": 1387800586,
               "pageid": 663047,
               "parent_revision_id": 1371091414,
@@ -518,8 +482,8 @@
           "pages": [
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Search_problem",
-              "extract": "In computational complexity theory and computability theory, a search problem is a computational problem of finding\nan admissible answer for a given input value, provided that such an answer exists. In fact, a search problem is specified by a binary relation R where xRy if and only if \"y is an admissible answer given x\". Search problems frequently occur in graph theory and combinatorial optimization, e.g. searching for matchings, optional cliques, and stable sets in a given undirected graph.\nAn algorithm is said to solve a search problem if, for every input value x, \nit returns an admissible answer y for x when such an answer exists; otherwise, it returns any appropriate output, e.g. \"not found\" for x with no such answer.\n\n",
-              "extract_sha256": "9cfd2dee3bf5d78f181c3c080d0b13d49a6cb921f4a8c62347b101c81ee52b98",
+              "extract": "In computational complexity theory and computability theory, a search problem is a computational problem of finding\nan admissible answer for a given input value, provided that such an answer exists. In fact, a search problem is specified by a binary relation R where xRy if and only if \"y is an admissible answer given x\". Search problems frequently occur in graph theory and combinatorial optimization, e.g. searching for matchings, optional cliques, and stable sets in a given undirected graph.\nAn algorithm is said to solve a search problem if, for every input value x, \nit returns an admissible answer y for x when such an answer exists; otherwise, it returns any appropriate output, e.g. \"not found\" for x with no such answer.",
+              "extract_sha256": "ac4aaa77ea2420430f42e82fd0227ea3e95304d28ee286a1d4ec3d1a578698af",
               "lastrevid": 1338226318,
               "pageid": 1471816,
               "parent_revision_id": 1338153504,
@@ -529,8 +493,8 @@
             },
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Nearest_neighbor_search",
-              "extract": "Nearest neighbor search (NNS), as a form of proximity search, is the optimization problem of finding the point in a given set that is closest (or most similar) to a given point. Closeness is typically expressed in terms of a dissimilarity function: the less similar the objects, the larger the function values.\nFormally, the nearest neighbor (NN) search problem is defined as follows: given a set S of points in a space M and a query point q∈M, find the closest point in S to q. Donald Knuth in volume 3 of The Art of Computer Programming (1973) called it the post-office problem, referring to an application of assigning to a residence the nearest post office. A direct generalization of this problem is a k-NN search, where we need to find the k closest points.\nMost commonly M is a metric space and dissimilarity is expressed as a distance metric, which is symmetric and satisfies the triangle inequality. Even more common, M is taken to be the d-dimensional vector space where dissimilarity is measured using the Euclidean distance, Manhattan distance or other distance metric. However, the dissimilarity function can be arbitrary. One example is asymmetric Bregman divergence, for which the triangle inequality does not hold.\n\n",
-              "extract_sha256": "787542fee0552a5cebd1e819ecfe9e9d32dc20501bbd10f8a63d70cc33f004d5",
+              "extract": "Nearest neighbor search (NNS), as a form of proximity search, is the optimization problem of finding the point in a given set that is closest (or most similar) to a given point. Closeness is typically expressed in terms of a dissimilarity function: the less similar the objects, the larger the function values.\nFormally, the nearest neighbor (NN) search problem is defined as follows: given a set S of points in a space M and a query point q∈M, find the closest point in S to q. Donald Knuth in volume 3 of The Art of Computer Programming (1973) called it the post-office problem, referring to an application of assigning to a residence the nearest post office. A direct generalization of this problem is a k-NN search, where we need to find the k closest points.\nMost commonly M is a metric space and dissimilarity is expressed as a distance metric, which is symmetric and satisfies the triangle inequality. Even more common, M is taken to be the d-dimensional vector space where dissimilarity is measured using the Euclidean distance, Manhattan distance or other distance metric. However, the dissimilarity function can be arbitrary. One example is asymmetric Bregman divergence, for which the triangle inequality does not hold.",
+              "extract_sha256": "752fd5815bf6c0e4c1b905598ecab0c62b2774aef2ca8cade42df47af0585961",
               "lastrevid": 1388498073,
               "pageid": 7309022,
               "parent_revision_id": 1381028372,
@@ -558,8 +522,8 @@
             },
             {
               "canonical_url": "https://en.wikipedia.org/wiki/Polynomial_hierarchy",
-              "extract": "In computational complexity theory, the polynomial hierarchy (sometimes called the polynomial-time hierarchy) is a hierarchy of complexity classes that generalize the classes NP and co-NP. Each class in the hierarchy is contained within PSPACE. The hierarchy can be defined using oracle machines or alternating Turing machines. It is a resource-bounded counterpart to the arithmetical hierarchy and analytical hierarchy from mathematical logic. The union of the classes in the hierarchy is denoted PH.\nClasses within the hierarchy have complete problems (with respect to polynomial-time reductions) that ask if quantified Boolean formulae hold, for formulae with restrictions on the quantifier order. It is known that equality between classes on the same level or consecutive levels in the hierarchy would imply a \"collapse\" of the hierarchy to that level.\n\n",
-              "extract_sha256": "e46c8ef88ed5361b8ab9ece5f33fdcc0283afe1bc91b51ab27c25bfe7e2640a4",
+              "extract": "In computational complexity theory, the polynomial hierarchy (sometimes called the polynomial-time hierarchy) is a hierarchy of complexity classes that generalize the classes NP and co-NP. Each class in the hierarchy is contained within PSPACE. The hierarchy can be defined using oracle machines or alternating Turing machines. It is a resource-bounded counterpart to the arithmetical hierarchy and analytical hierarchy from mathematical logic. The union of the classes in the hierarchy is denoted PH.\nClasses within the hierarchy have complete problems (with respect to polynomial-time reductions) that ask if quantified Boolean formulae hold, for formulae with restrictions on the quantifier order. It is known that equality between classes on the same level or consecutive levels in the hierarchy would imply a \"collapse\" of the hierarchy to that level.",
+              "extract_sha256": "9d8f7b48784dff9eefc72796dadae47267737854dc6c4410256f20613193e314",
               "lastrevid": 1387639995,
               "pageid": 658651,
               "parent_revision_id": 1356064152,
