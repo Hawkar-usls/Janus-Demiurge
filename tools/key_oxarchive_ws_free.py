@@ -16,7 +16,7 @@ def execute():
     t=datetime.now(timezone.utc).replace(hour=12,minute=0,second=0,microsecond=0)-timedelta(days=1)
     start=int(t.timestamp()*1000)
     out={"schema":"janus.key.oxarchive.websocket.free.v1","window_start":t.isoformat(),
-         "window_seconds":8,"symbol":"BTC","venue":"hyperliquid","channel":"trades","wire_frame_cap":CAP,
+         "window_seconds":1,"symbol":"BTC","venue":"hyperliquid","channel":"trades","wire_frame_cap":CAP,
          "authenticated_rest_reads":0,"websocket_attempts":0,"replay_started":False,
          "replay_completed":False,"data_messages":0,"trade_or_billing_operations":0}
     def quota():
@@ -37,7 +37,7 @@ def execute():
         ws=websocket.create_connection(WS,timeout=10,header={"Authorization":"Bearer "+key},redirect_limit=0)
         try:
             out["socket_connected"]=True
-            ws.send(json.dumps({"op":"replay","channel":"trades","symbol":"BTC","start":start,"end":start+8000,"speed":10}))
+            ws.send(json.dumps({"op":"replay","channel":"trades","symbol":"BTC","start":start,"end":start+1000,"speed":10}))
             deadline=time.monotonic()+20
             for _ in range(CAP):
                 if time.monotonic()>=deadline: break
