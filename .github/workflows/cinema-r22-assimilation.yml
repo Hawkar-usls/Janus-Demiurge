@@ -1,0 +1,28 @@
+name: CINEMA R2.2 restricted autonomous assimilation
+on:
+  push:
+    branches: [main]
+    paths: ['tools/cinema_r22_assimilation.py','janus_model/algorithmic/cinema_narrative_levels.py','.github/workflows/cinema-r22-assimilation.yml']
+  schedule:
+    - cron: '51 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cinema-r22-assimilation
+  cancel-in-progress: false
+jobs:
+  assimilation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -c "from janus_model.algorithmic.cinema_narrative_levels import exam; r=exam(); assert r['learned']['correct']==400; print(r)"
+      - env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.cinema_r22_assimilation
