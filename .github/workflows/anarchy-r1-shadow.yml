@@ -12,6 +12,7 @@ on:
       - tools/anarchy_coverage.py
       - tools/anarchy_r15_homeostasis.py
       - tools/anarchy_r16_public_witness.py
+      - tools/anarchy_r17_distributed.py
       - protocol/ANARCHY_COVERAGE_SEED-v1.json
       - .github/workflows/anarchy-r1-shadow.yml
 permissions:
@@ -39,6 +40,8 @@ jobs:
         run: python3 tools/anarchy_r15_homeostasis.py
       - name: SNAP R1.6 public witness boundaries
         run: python3 tools/anarchy_r16_public_witness.py
+      - name: SNAP R1.7 distributed immune transport
+        run: python3 tools/anarchy_r17_distributed.py
   public-witness:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -53,4 +56,45 @@ jobs:
         with:
           name: anarchy-public-witness
           path: anarchy-public-witness.json
+          retention-days: 7
+  immune-cells:
+    needs: [public-witness]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix:
+        cell: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anarchy-public-witness
+      - name: Partition source-bound witness packet
+        run: python3 tools/anarchy_r17_distributed.py --report anarchy-public-witness.json --cell ${{ matrix.cell }} --out cell-${{ matrix.cell }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-immune-cell-${{ matrix.cell }}
+          path: cell-${{ matrix.cell }}.json
+          retention-days: 7
+  immune-union:
+    needs: [immune-cells, shadow-exam]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anarchy-public-witness
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: anarchy-immune-cell-*
+          merge-multiple: true
+      - name: Merge witness packets and build full advisory inventory
+        run: python3 tools/anarchy_r17_distributed.py --report anarchy-public-witness.json --packets cell-0.json cell-1.json --out anarchy-immune-union.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-immune-union
+          path: anarchy-immune-union.json
           retention-days: 7
