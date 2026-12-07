@@ -12,72 +12,54 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def execute():
     import websocket
     key=os.environ.get("OXARCHIVE_API_KEY","").strip()
-    before=after=None
-    t=datetime.now(timezone.utc).replace(hour=12,minute=0,second=0,microsecond=0)-timedelta(days=1)
-    start=int(t.timestamp()*1000)
-    out={"schema":"janus.key.oxarchive.websocket.free.v1","window_start":t.isoformat(),
-         "window_seconds":1,"symbol":"BTC","venue":"hyperliquid","channel":"trades","wire_frame_cap":CAP,
-         "authenticated_rest_reads":0,"websocket_attempts":0,"replay_started":False,
-         "replay_completed":False,"data_messages":0,"trade_or_billing_operations":0}
+    out={"schema":"janus.key.oxarchive.bttc.replay.probe.v1","status":"HOLD","utc_day":"2026-12-06","window_seconds":1,"attempts":[],"trade_or_billing_operations":0}
+    if not key or "\n" in key or "\r" in key: return out
+    start=1796558400000
+    assert datetime.fromtimestamp(start/1000,timezone.utc).isoformat()=="2026-12-06T12:00:00+00:00"
     def quota():
         q=urllib.parse.urlencode({"interval":"1h","start":start,"end":start+3599999,"limit":1})
         req=urllib.request.Request(REST+"?"+q,headers={"X-API-Key":key,"Accept":"application/json"})
-        out["authenticated_rest_reads"]+=1
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as resp:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=10) as resp:
             return {k:int(resp.headers[k]) for k in ("x-credits-limit","x-credits-remaining","x-credits-used","x-ratelimit-limit") if (resp.headers.get(k) or "").isdecimal()}
-    def free(q):
-        return q.get("x-ratelimit-limit")==15 and q.get("x-credits-limit",0) in (50000,100000,150000,200000,250000,300000) and q.get("x-credits-remaining",-1)>=100
+    def safe(q):
+        return q.get("x-ratelimit-limit")==15 and q.get("x-credits-limit",0) in (50000,100000,150000,200000,250000,300000) and q.get("x-credits-remaining",-1)>=500
     try:
-        if not key or "\n" in key or "\r" in key: raise ValueError("credential unavailable")
-        before=quota()
-        if not free(before):
-            out["status"]="FREE_QUOTA_NOT_CONFIRMED"
-            return out
-        out["websocket_attempts"]=1
-        ws=websocket.create_connection(WS,timeout=10,header={"Authorization":"Bearer "+key},redirect_limit=0)
-        try:
-            out["socket_connected"]=True
-            ws.send(json.dumps({"op":"replay","channel":"trades","symbol":"BTC","start":start,"end":start+1000,"speed":10}))
-            deadline=time.monotonic()+20
-            for _ in range(CAP):
-                if time.monotonic()>=deadline: break
-                ws.settimeout(min(4,max(.1,deadline-time.monotonic())))
-                frame=ws.recv()
-                if not frame: break
-                msg=json.loads(frame)
-                if not isinstance(msg,dict): continue
-                k=msg.get("type")
-                if k=="historical_data": out["data_messages"]+=1
-                elif k=="replay_started": out["replay_started"]=True
-                elif k=="replay_completed":
-                    out["replay_completed"]=True; break
-                elif k in {"error","gap_detected","replay_stopped"}:
-                    code=msg.get("error_code")
-                    out["end_reason"]=code if code in {"insufficient_credits","rate_limited","forbidden","unsupported_for_venue","invalid_request"} else k
-                    break
-        finally:
-            ws.close(timeout=1)
-        out["status"]="REPLAY_COMPLETE" if out["replay_completed"] and out["data_messages"] else "REPLAY_INCOMPLETE"
-    except urllib.error.HTTPError as e:
-        out["status"]="HTTP_HOLD"; out["http_status"]=e.code
-    except websocket.WebSocketBadStatusException as e:
-        out["status"]="WS_HANDSHAKE_HOLD"; out["http_status"]=e.status_code
-    except Exception as e:
-        out["status"]="HOLD"; out["error_type"]=type(e).__name__
-    finally:
-        if out.get("socket_connected"):
+        out["quota_before"]=quota()
+        if not safe(out["quota_before"]): out["status"]="FREE_QUOTA_NOT_CONFIRMED";return out
+        pairs=[("spot_trades","BTTC-USDT"),("spot_trades","BTT-USDC"),("trades","BTTC"),
+               ("trades","BTT"),("trades","1000BTT"),("lighter_trades","BTT"),("rh_lighter_trades","BTT")]
+        for channel,symbol in pairs:
+            a={"channel":channel,"symbol":symbol,"data_messages":0,"started":False,"completed":False}
+            out["attempts"].append(a)
+            ws=None
             try:
-                time.sleep(12)
-                after=quota()
-                if free(after) and after["x-credits-remaining"]-before["x-credits-remaining"]<49000:
-                    time.sleep(24)
-                    after=quota()
-            except Exception as e: out["post_quota_error_type"]=type(e).__name__
-        out["quota_before"]=before; out["quota_after"]=after
-        if isinstance(before,dict) and isinstance(after,dict):
-            out["allowance_delta"]=after.get("x-credits-limit",0)-before.get("x-credits-limit",0)
-            out["remaining_delta"]=after.get("x-credits-remaining",0)-before.get("x-credits-remaining",0)
-            out["bonus_50k_consistent"]=out["allowance_delta"]==50000 and 49000<=out["remaining_delta"]<=50000
+                ws=websocket.create_connection(WS,timeout=7,header={"Authorization":"Bearer "+key},redirect_limit=0)
+                ws.send(json.dumps({"op":"replay","channel":channel,"symbol":symbol,"start":start,"end":start+1000,"speed":10}))
+                for _ in range(30):
+                    frame=ws.recv()
+                    if not frame: break
+                    msg=json.loads(frame)
+                    if not isinstance(msg,dict): continue
+                    k=msg.get("type")
+                    if k=="historical_data": a["data_messages"]+=1
+                    elif k=="replay_started": a["started"]=True
+                    elif k=="replay_completed": a["completed"]=True; break
+                    elif k in {"error","gap_detected","replay_stopped"}:
+                        c=str(msg.get("error_code") or msg.get("code") or "")
+                        a["terminal_type"]=k
+                        if c in {"invalid_symbol","symbol_not_found","not_found","unknown_symbol","insufficient_credits","rate_limited","unsupported_for_venue","invalid_request","forbidden","no_data","unknown_channel","invalid_channel"}: a["code"]=c
+                        m=str(msg.get("message") or msg.get("error") or "").lower()
+                        if "symbol" in m and any(x in m for x in ("invalid","unknown","not found","not supported","unrecognized")): a["meaning"]="SYMBOL_NOT_RECOGNIZED"
+                        elif any(x in m for x in ("no data","no historical","no records","no trades")): a["meaning"]="NO_DATA_IN_PILOT_WINDOW"
+                        break
+            except Exception as e: a["error_type"]=type(e).__name__
+            finally:
+                if ws is not None: ws.close(timeout=1)
+            if a["data_messages"]: break
+            if a.get("code") in {"insufficient_credits","rate_limited","forbidden"}: break
+        out["quota_after"]=quota()
+        out["status"]="BTTC_DATA_RECEIVED" if any(x["data_messages"] for x in out["attempts"]) else "NO_BTTC_DATA_DELIVERED"
+    except Exception as e: out["error_type"]=type(e).__name__
     return out
 
 if __name__=="__main__":
