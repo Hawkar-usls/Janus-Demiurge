@@ -1,0 +1,68 @@
+name: BEACON R3 live neural continuity
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/beacon_r3_live.py'
+      - '.github/workflows/beacon-r3-live.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beacon-r3-live-free
+  cancel-in-progress: false
+jobs:
+  first:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/beacon_r3_live.py test
+      - run: python -m pip install websocket-client==1.8.0
+      - run: python tools/beacon_r3_live.py first
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-first
+          path: |
+            r3-state.json
+            r3-report.json
+            r3-observations.json
+          retention-days: 14
+      - run: python -c "import json; r=json.load(open('r3-report.json')); assert r['status']=='LIVE_BATCH_PASS' and r['new_steps']>0 and r['weights_changed']"
+  resume:
+    needs: first
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r3-first
+          path: prior
+      - run: cp prior/r3-state.json r3-input.json
+      - run: python -m pip install websocket-client==1.8.0
+      - run: python tools/beacon_r3_live.py resume
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-resumed
+          path: |
+            r3-state.json
+            r3-report.json
+            r3-observations.json
+          retention-days: 14
+      - run: python -c "import json; a=json.load(open('prior/r3-report.json')); b=json.load(open('r3-report.json')); assert a['weights_sha256']==b['restored_weights_sha256'] and a['steps_after']==b['steps_before'] and b['status']=='LIVE_BATCH_PASS' and b['new_steps']>0 and b['weights_changed']"
