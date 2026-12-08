@@ -1,0 +1,72 @@
+name: SWARM R3.9.3A persistence teacher
+on:
+  pull_request:
+    types: [opened]
+    branches: ['research/swarm-r392-full-score']
+    paths: ['tools/swarm_persistence_r393.py', '.github/workflows/swarm-persistence-r393.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ego-preexam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-r393-persistence-teacher'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r391-resource-sync-evidence
+          run-id: 47952474597
+          github-token: ${{ github.token }}
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          name: r392-full-score-evidence
+          run-id: 47959324662
+          github-token: ${{ github.token }}
+          path: previous
+      - run: python -m py_compile tools/swarm_persistence_r393.py
+      - run: python tools/swarm_persistence_r393.py preaudit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-r393-preexam
+          path: ego-r393-pre.json
+  teacher-exam:
+    needs: ego-preexam
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r39-live-predictive-evidence
+          run-id: 47951424309
+          github-token: ${{ github.token }}
+          path: inherited
+      - uses: actions/download-artifact@v4
+        with:
+          name: r391-resource-sync-evidence
+          run-id: 47952474597
+          github-token: ${{ github.token }}
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          name: ego-r393-preexam
+          path: preaudit
+      - run: python tools/swarm_persistence_r393.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r393-persistence-evidence
+          path: |
+            r393-report.json
+            r393-checkpoint.json
+            r393-events.json
+            r393-ego-windows.json
+          retention-days: 14
+          if-no-files-found: warn
