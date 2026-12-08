@@ -1,0 +1,51 @@
+name: EGO R1D evidence gate
+on:
+  pull_request:
+    paths:
+      - 'research/ego/unity_r1d_evidence_gate.py'
+      - '.github/workflows/ego-unity-r1d-evidence-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: ego-original
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b66b4ea08c078fabd3da50f0036017f0e0c9d6f
+          path: r1d-target
+          sparse-checkout: tools/unity_causal_fixture.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Original EGO regression suite
+        run: |
+          cd ego-original/research/ego
+          python -m unittest test_critic test_incorruptible
+      - name: Audit exact R1D run and enforce HOLD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile research/ego/unity_r1d_evidence_gate.py
+          python research/ego/unity_r1d_evidence_gate.py --ego ego-original --target r1d-target --out ego-r1d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ego-r1d-evidence-gate
+          path: ego-r1d/
+          retention-days: 90
+          if-no-files-found: warn
