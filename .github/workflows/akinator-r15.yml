@@ -1,0 +1,58 @@
+name: AKINATOR R1.5 semantic inquiry
+on:
+  pull_request:
+    paths:
+      - 'tools/akinator_semantic_inquiry.py'
+      - '.github/workflows/akinator-r15.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  learned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r14-candidate
+          run-id: 48108141811
+          github-token: ${{ github.token }}
+          path: r14
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Train inherited R14 semantic question and answer candidate
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '4'
+        run: |
+          python -m py_compile tools/akinator_semantic_inquiry.py
+          python tools/akinator_semantic_inquiry.py --brain brain --model original-model --r14 r14 --out results-r15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-r15-candidate
+          path: results-r15/
+          if-no-files-found: warn
+          retention-days: 30
