@@ -1,0 +1,50 @@
+name: FLOW R2.7A pinned immune compatibility
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r27*'
+      - 'tests/test_flow_r27*'
+      - 'protocol/FLOW_R2_7*'
+      - '.github/workflows/flow-r27.yml'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: pinned-anarchy
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned ANARCHY identity
+        run: test "$(git -C pinned-anarchy rev-parse HEAD)" = 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+      - name: Prior FLOW regression
+        run: |
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
+          for n in 20 21 22 23 24 25 26; do
+            PYTHONPATH=pinned-anarchy/tools:tools:. python -m unittest discover -s tests -p "test_flow_r${n}*.py" -v 2>&1 | tee "flow-r${n}-regression.log"
+          done
+        shell: bash
+      - name: Exact upstream compatibility and boundary tests
+        run: |
+          export PYTHONPATH=pinned-anarchy/tools:tools:.
+          python pinned-anarchy/tools/anarchy_r19_predictive.py
+          python pinned-anarchy/tools/anarchy_r18_adaptation.py
+          python -m unittest discover -s tests -p 'test_flow_r27_immune.py' -v 2>&1 | tee flow-r27-compatibility.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flow-r27a-shadow-compatibility
+          path: |
+            flow-r*-regression.log
+            flow-r27-compatibility.log
+            protocol/FLOW_R2_7_IMMUNE_FLIGHT.json
