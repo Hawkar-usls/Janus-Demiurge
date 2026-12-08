@@ -1,0 +1,56 @@
+name: AUTONOMOUS GENESIS R1.1A.2 schema and transport
+on:
+  pull_request:
+    paths:
+      - 'research/autonomous_genesis/schema_transport.py'
+      - '.github/workflows/autonomous-genesis-r11a2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check jsonschema==4.23.0 rfc8785==0.1.4
+      - name: Read pinned public registry contract
+        run: python research/autonomous_genesis/source_audit.py --bindings research/autonomous_genesis/organ_bindings.json --out source-audit
+      - name: Generate schema-valid HOLD fixture and reject malformed records
+        run: python research/autonomous_genesis/schema_transport.py producer --input source-audit/protocol.json --out fixture-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genesis-r11a2-inert-fixture
+          path: fixture-out/
+          if-no-files-found: error
+          retention-days: 7
+  consumer:
+    needs: producer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check jsonschema==4.23.0 rfc8785==0.1.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: genesis-r11a2-inert-fixture
+          path: fixture-in
+      - name: Verify exact fixture bytes, schema and successor in separate job
+        run: python research/autonomous_genesis/schema_transport.py consumer --input fixture-in --out fixture-consumed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genesis-r11a2-transport-report
+          path: fixture-consumed/
+          if-no-files-found: error
+          retention-days: 30
