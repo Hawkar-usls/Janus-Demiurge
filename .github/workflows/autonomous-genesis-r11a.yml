@@ -1,0 +1,39 @@
+name: AUTONOMOUS GENESIS R1.1A control-plane dry run
+on:
+  pull_request:
+    paths:
+      - 'research/autonomous_genesis/**'
+      - '.github/workflows/autonomous-genesis-r11a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: genesis-r11a-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  dry-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Source-only provenance audit
+        run: python research/autonomous_genesis/source_audit.py --bindings research/autonomous_genesis/organ_bindings.json --out results-genesis-r11a
+      - name: Verify contract and hold live execution
+        run: python research/autonomous_genesis/autonomous_genesis_loop.py --spec results-genesis-r11a/protocol.json --source-audit results-genesis-r11a/source-audit.json --out results-genesis-r11a
+      - name: Negative and positive fixture controls
+        run: |
+          set -o pipefail
+          cd research/autonomous_genesis
+          python -m unittest -v test_control_plane 2>&1 | tee ../../results-genesis-r11a/test-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: autonomous-genesis-r11a-control-plane
+          path: results-genesis-r11a/
+          if-no-files-found: error
+          retention-days: 30
