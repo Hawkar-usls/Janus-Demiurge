@@ -94,6 +94,7 @@ def trial(rows,mode):
     brain,parent=restore_brain();source_brain=digest(vars(brain))
     bit=MusicPredictor(learn=mode!="frozen");tach=MusicPredictor(learn=mode!="frozen")
     queue=[];counts={};history=[];chain="0"*64;previous=None;seen=[];total=0;previous_feedback=0.
+    system={k:Tachyon() for k in ('activity','failure','diversity','bitmaker_error','tachyon_error')}
     # Replay batches of three arrivals, two drain steps then one extra every third.
     # No actual remote workflow is triggered: only local verified evidence processing.
     for i in range(0,len(rows),3):
@@ -106,16 +107,17 @@ def trial(rows,mode):
             e=12*len(organs)/max(1,len(past));activity=min(1,len(queue)/12)
             dt=0 if previous is None else max(0,epoch(batch[-1]["observed_at"])-previous)
             previous=epoch(batch[-1]["observed_at"])
-            bp=bit.issue();tp=tach.issue()
+            bp=bit.issue();tp=tach.issue();sp={k:m.issue() for k,m in system.items()}
             # Both predictions are issued before the next note. Feedback uses only
             # previous settled prediction errors and already available forecasts.
             pred_tension=0. if not bp["pitch"] else abs(bp["pitch"]["2"]["entropy"]-tp["pitch"]["2"]["entropy"])/12
-            fb=clip((bit.mae+tach.mae)/12+pred_tension/3) if mode=="closed" else 0.
+            system_forecast=sp['activity']['2']['entropy']/12 if sp['activity'] else activity
+            fb=clip((bit.mae+tach.mae)/12+pred_tension/3+abs(system_forecast-activity)/3) if mode=="closed" else 0.
             frame={"clock":"historical_completed_workflow_replay","arrival_time_proxy":batch[-1]["observed_at"],"observed_workflow_counts":organs,"failure_fraction":failure,"backlog":len(queue),"arrival_gap_seconds":dt,"processed_counts":copy.deepcopy(counts),"bitmaker":{"settled_mae_ema":bit.mae,"settled_count":bit.count,"weight_sha256":digest({k:m.w for k,m in bit.models.items()})},"tachyon":{"settled_mae_ema":tach.mae,"settled_count":tach.count,"weight_sha256":digest({k:m.w for k,m in tach.models.items()})},"feedback_applied":fb,"previous_action_feedback":previous_feedback}
             # Causal pulse: own forecast error and prior local action change original
             # BrainWave's state. Pitch in turn chooses actual local processing order.
             brain.state(entropy=e,loss=min(5,5*failure+fb),fit=1-failure,sync=1-failure,activity=activity,attention=clip(.5*activity+.5*previous_feedback),drift=fb)
-            pre={"bitmaker":bp,"tachyon":tp}
+            pre={"bitmaker":bp,"tachyon":tp,"tachyon_system":sp}
             note=brain.note()
             selected=select(queue,note,counts,mode=="closed")
             queue.remove(selected);key=organ_key(selected);counts[key]=counts.get(key,0)+1;total+=1
@@ -124,11 +126,12 @@ def trial(rows,mode):
             brain.remember(note["semi"],clip(.5*(1-failure)+.5*previous_feedback))
             row=pack(note,frame,pre,receipt,step,chain);chain=row["receipt_sha256"];history.append(row)
             bit.observe(note,bp);tach.observe(note,tp)
+            for k,v in zip(system,(12*activity,12*failure,e,bit.mae,tach.mae)):system[k].observe(v,learn=mode!='frozen')
     assert total==len(rows) and not queue
     for i,row in enumerate(history):
         x=dict(row);h=x.pop("receipt_sha256");assert digest(x)==h and x["seq"]==i
         assert x["previous_sha256"]==("0"*64 if i==0 else history[i-1]["receipt_sha256"])
-    return history,{"events":len(history),"source_parent":parent,"brain_before":source_brain,"brain_after":digest(vars(brain)),"bitmaker":bit.report(len(history)//2),"tachyon":tach.report(len(history)//2),"processed":total,"final_receipt":chain},{"brain":vars(brain),"bitmaker":bit.snapshot(),"tachyon":tach.snapshot()}
+    return history,{"events":len(history),"source_parent":parent,"brain_before":source_brain,"brain_after":digest(vars(brain)),"bitmaker":bit.report(len(history)//2),"tachyon":tach.report(len(history)//2),"system_forecasts":{k:{str(h):{"updates":m.updates[h],"mae":statistics.mean(x["error"] for x in m.errors[h]) if m.errors[h] else None} for h in (1,2,3)} for k,m in system.items()},"processed":total,"final_receipt":chain},{"brain":vars(brain),"bitmaker":bit.snapshot(),"tachyon":tach.snapshot(),"system":{k:{"weights":m.w,"updates":m.updates,"history":m.history,"pending":m.pending,"lr":m.lr,"confidence":m.confidence,"tick":m.tick} for k,m in system.items()}}
 def main():
     rows,coverage=gather();report={"schema":"janus.organism.musical.pulse.r1","status":"PILOT_ONLY","source_coverage":coverage,"source_events":len(rows),"source_sha256":digest(rows),"native_admission":"HOLD","gs_changed":False,"remote_actions_triggered":0,"paid_provider_calls":0,"arms":{}}
     states={}
@@ -137,7 +140,7 @@ def main():
         with Path("pulse-"+mode+".jsonl").open("w",encoding="utf-8") as f:
             for r in history:f.write(json.dumps(r,ensure_ascii=False,allow_nan=False)+"\n")
         print("PULSE_ARM",json.dumps({"mode":mode,**summary},separators=(",",":")),flush=True)
-    report["limitations"]=["GitHub historical run activity proxy, not complete real-time all-organ pulse","completed-run updated_at is retrospective timestamp proxy","original BrainWave phrase memory restored; ephemeral state reset as in prior experiments","music forecasts new separate original Tachyon heads, no overwrite of inherited weights","both predictors have same input and initialization; independent roles but identical predictions until differentiated inputs or policies","closed-loop affects local read-only processing order and feedback, not remote organ activation","open/frozen comparison has different note stream when feedback disabled; no causal accuracy superiority claim","musical duration and tick numeric encodings, not audio recording"]
+    report["limitations"]=["GitHub historical run activity proxy, not complete real-time all-organ pulse","completed-run updated_at is retrospective timestamp proxy","original BrainWave phrase memory restored; ephemeral state reset as in prior experiments","music forecasts new separate original Tachyon heads, no overwrite of inherited weights","both musical predictors have same input and initialization; their musical forecasts may match; TACHYON additionally forecasts system activity and both predictors' errors","closed-loop affects local read-only processing order and feedback, not remote organ activation","open/frozen comparison has different note stream when feedback disabled; no causal accuracy superiority claim","musical duration and tick numeric encodings, not audio recording"]
     for name,obj in (("pulse-source",rows),("pulse-report",report),("pulse-checkpoint",states)):
         Path(name+".json").write_text(json.dumps(obj,ensure_ascii=False,allow_nan=False)+"\n")
     print("PULSE_COMPLETE_NATIVE_HOLD",flush=True)
