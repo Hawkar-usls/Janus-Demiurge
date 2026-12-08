@@ -1,0 +1,52 @@
+name: AKINATOR R1.3 question genesis
+on:
+  pull_request:
+    paths:
+      - 'tools/akinator_question_genesis.py'
+      - '.github/workflows/akinator-r13.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dialogue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Generate real questions and answers in separate processes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '2'
+        run: |
+          python -m py_compile tools/akinator_question_genesis.py
+          python tools/akinator_question_genesis.py --brain brain --model original-model --out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-r13-dialogue
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
