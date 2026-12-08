@@ -1,0 +1,48 @@
+name: SWARM R3.9 live predictive orchestration
+on:
+  pull_request:
+    types: [opened]
+    branches: ['research/swarm-r38-tachyon-conductor']
+    paths: ['tools/swarm_live_r39.py', '.github/workflows/swarm-live-r39.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-0xarchive-free-cloud-sensor
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-r39-live-predictive-orchestration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36-konami-evidence
+          run-id: 47949505187
+          github-token: ${{ github.token }}
+          path: konami
+      - uses: actions/download-artifact@v4
+        with:
+          name: r38-tachyon-conductor-evidence
+          run-id: 47950847199
+          github-token: ${{ github.token }}
+          path: tachyon
+      - run: python -m py_compile tools/swarm_live_r39.py
+      - run: python -c "import sys; sys.path.insert(0,'tools'); from swarm_live_r39 import test; test()"
+      - run: python tools/swarm_live_r39.py
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r39-live-predictive-evidence
+          path: |
+            r39-report.json
+            r39-ledger.json
+            r39-checkpoint.json
+          retention-days: 14
+          if-no-files-found: warn
