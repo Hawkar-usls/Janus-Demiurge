@@ -23,6 +23,17 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: KEY R1.0.1 - pin NumPy and verify tensor byte contract
+        run: |
+          python -m pip install --disable-pip-version-check numpy==1.26.4
+          python - <<'PY'
+          import hashlib, numpy, torch
+          assert numpy.__version__ == "1.26.4"
+          x = torch.tensor([1., -2., 3.], dtype=torch.float32)
+          raw = x.contiguous().numpy().tobytes()
+          assert raw == numpy.array([1., -2., 3.], dtype="<f4").tobytes()
+          print("NUMERICAL_PREFLIGHT_PASS", torch.__version__, numpy.__version__, hashlib.sha256(raw).hexdigest())
+          PY
       - name: NIMB retrieve pinned CRAFT and UNITY archives
         env:
           GH_TOKEN: ${{ github.token }}
