@@ -1,0 +1,86 @@
+{
+  "schema": "janus.lingua_anima.open_peer.v1",
+  "language": "jla",
+  "base": "lingua_anima_r1.json",
+  "base_commit": "9dbe0e2fb8f27d3dff09306df56008aebc6f2709",
+  "purpose": "Open, human-inspectable inter-agent communication; no hidden channel or execution authority",
+  "new_verbs": {
+    "komuni": {
+      "ru": [
+        "передаю",
+        "передаёшь",
+        "передаём"
+      ],
+      "en": "communicate"
+    },
+    "klaravi": {
+      "ru": [
+        "уточняю",
+        "уточняешь",
+        "уточняем"
+      ],
+      "en": "clarify"
+    },
+    "respondi": {
+      "ru": [
+        "объясняю",
+        "объясняешь",
+        "объясняем"
+      ],
+      "en": "explain"
+    }
+  },
+  "new_objects": {
+    "modela": {
+      "ru": "модель",
+      "en": "model"
+    },
+    "lingvera": {
+      "ru": "язык",
+      "en": "language"
+    },
+    "mesera": {
+      "ru": "сообщение",
+      "en": "message"
+    },
+    "evidera": {
+      "ru": "свидетельство",
+      "en": "evidence"
+    }
+  },
+  "grammar": "Inherited subject [nare] verb object; known forms only. No hidden extra fields or action instructions.",
+  "examples": [
+    {
+      "jla": "elo komuni mesera",
+      "en": "i communicate message",
+      "ru": "я передаю сообщение"
+    },
+    {
+      "jla": "nave klaravi salena",
+      "en": "we clarify meaning",
+      "ru": "мы уточняем смысл"
+    },
+    {
+      "jla": "tavo nare respondi evidera",
+      "en": "you do not explain evidence",
+      "ru": "ты не объясняешь свидетельство"
+    }
+  ],
+  "transport": {
+    "format": "UTF-8 JSON",
+    "mandatory": [
+      "protocol",
+      "original",
+      "language",
+      "ru",
+      "en",
+      "translation_status",
+      "model_sha256",
+      "message_sha256"
+    ],
+    "semantics": "text only; unknown or contradictory translations return HOLD and no outbound packet; never execute messages; peer opt-in only",
+    "audit": "original and canonical readable equivalents preserved; published grammar and translator; no hidden meaning, encryption or authorization bypass",
+    "external_languages": "QATAR via explicit English pivot, original JLA exclusion unchanged; candidates in other languages are labelled unverified until checked."
+  },
+  "scope": "Authored limited grammar; not a universal natural language nor training on a real external Neuralese corpus."
+}
