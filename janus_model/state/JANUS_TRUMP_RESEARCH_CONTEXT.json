@@ -53,7 +53,7 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "ad368cc6cf7241dc95ad946c31b367e07734194a9afbb7c3092e16aff2e596e2",
+  "context_sha256": "9ced2d4a6faca1a1719cf6c7ae13022f8731e75a74153902b9027eff0ef37231",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
@@ -61,56 +61,63 @@
       "queries": [
         {
           "paper_count": 3,
-          "paper_set_sha256": "54d63bae99761131347d361f5be9fb2764b7107b1362f1e558d2be61e539dd89",
+          "paper_set_sha256": "62f58e16fdeea0fef74e8c3fdd74e12b93513ba135dda6601b526d28f532d0ba",
           "papers": [
             {
               "authors": [
-                "Bo Dai",
-                "Na Li",
-                "Dale Schuurmans"
+                "Shantanu Jaiswal",
+                "Mihir Prabhudesai",
+                "Nikash Bhardwaj",
+                "Zheyang Qin",
+                "Amir Zadeh",
+                "Chuan Li",
+                "Katerina Fragkiadaki",
+                "Deepak Pathak"
               ],
               "categories": [
-                "cs.LG"
+                "cs.CV",
+                "cs.AI",
+                "cs.LG",
+                "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2601.20154v6",
-              "published": "2026-01-28T01:08:24Z",
-              "summary": "Self-supervised learning has produced a large and growing family of objectives--from contrastive and non-contrastive losses to masked, denoising, and autoregressive prediction--yet it remains unclear what representation these methods should learn and why such different procedures all work. We answer both questions with one object. We show that a representation is sufficient for arbitrary downstream prediction with a linear head if it spans the spectral decomposition of the pointwise mutual information (PMI) between paired variables, which is determined by unlabeled data alone. Representation learning then reduces to two choices: how to parametrize this decomposition (linear, energy-based, denoising, nonlinear, latent-variable, or multi-modal) and which objective fits it. Modern methods (SimCLR, MoCo, BYOL, Barlow-Twins, VICReg, DINO, MAE, JEPA, BERT, GPT, CLIP) and classic ones (PCA, CCA, Laplacian eigenmaps, LLE, SNE) are particular combinations of these choices. This framework also explains empirical behavior: parametrization determines the downstream readout, while batch-size sensitivity follows from whether an objective is unbiased, a consistent surrogate, or biased--not whethe",
-              "title": "Spectral Ghost in Representation Learning: A Unified View from Component Analysis to Self-Supervised Learning",
-              "updated": "2026-12-07T05:42:26Z"
+              "id": "http://arxiv.org/abs/2612.11710v1",
+              "published": "2026-12-07T18:59:22Z",
+              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
+              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
+              "updated": "2026-12-07T18:59:22Z"
             },
             {
               "authors": [
-                "Chulun Zhou",
-                "Chunkang Zhang",
-                "Xingjie Zhuang",
-                "Jialong Tang",
-                "Baosong Yang",
-                "Wai Lam"
+                "Athanasios Glentis",
+                "Dawei Li",
+                "Mingyi Hong"
               ],
               "categories": [
-                "cs.CV"
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
               ],
-              "id": "http://arxiv.org/abs/2612.10379v1",
-              "published": "2026-12-07T05:42:08Z",
-              "summary": "Long video comprehension has emerged as a vital frontier in multimodal intelligence, yet existing Large Multimodal Models (LMMs) face severe scalability bottlenecks in high-throughput scenarios with massive concurrent queries. Conventional paradigms redundantly re-encode lengthy visual-audio streams for every incoming request or rely on fragile, fragmented pipelines across disparate models. In this paper, we propose the Reflective Memory-Augmented Video Agent (ReMAVA), an end-to-end framework enabling synergistic visual-audio reasoning within a unified model architecture. ReMAVA introduces a decoupled dual-level memory: an asynchronous recorder pre-builds a query-agnostic persistent memory as a reusable chronological index across queries, while the unified agent maintains a query-specific working memory online to track dynamic reasoning traces and cross-step evidence. By seamlessly toggling between structured memory retrieval and selective fine-grained inspection over raw multimodal streams, ReMAVA effectively resolves the trade-off between perception efficiency and fine-grained localization. To train the agent over extensive temporal horizons, we introduce a Proximity-aware Locali",
-              "title": "Reflective Dual-level Memory-augmented Agent for Long Video Comprehension",
-              "updated": "2026-12-07T05:42:08Z"
+              "id": "http://arxiv.org/abs/2610.37647v2",
+              "published": "2026-10-27T17:56:40Z",
+              "summary": "Weight decay and explicit weight-norm constraints improve optimizer performance in language model pretraining, yet a unified understanding of why such control helps and how much is needed remains incomplete. We analyze norm control in Muon over the entire training trajectory using the accumulated effective learning rate, $C_T=\\sum_{t<T}η_t/\\|W_t\\|_F$, where $η_t$ is the nominal learning rate and $η_t/\\|W_t\\|_F$ is the effective learning rate relative to the weight norm. For bounded update directions, accumulation over any training interval bounds relative weight displacement. We show that vanilla Muon can accumulate only logarithmically, potentially limiting exploration and helping explain its slower empirical progress, whereas MuonW and MuonH guarantee at least linear accumulation under the stated conditions. Going beyond bounded-norm control, we show that sufficiently slow norm growth guarantees faster accumulation than the logarithmic worst case, opening up less restrictive optimizer designs. Based on this insight, we propose MuonGS, which uses Gram--Schmidt (GS) projection to remove the radial component of each Muon update without fixing the weight norm. With bounded update dir",
+              "title": "MuonGS: Pretraining LLMs with Relaxed Weight-Norm Control",
+              "updated": "2026-12-07T18:58:40Z"
             },
             {
               "authors": [
-                "He Zhaoqing",
-                "Hang Li",
-                "Xian Pu",
-                "Li Wang"
+                "Lifang Liang",
+                "Leiyao Cui",
+                "Lecheng Ruan",
+                "Zihang Zhao"
               ],
               "categories": [
                 "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2610.39708v2",
-              "published": "2026-10-29T09:44:11Z",
-              "summary": "Localization is an essential capability of intelligent robots. However, in real-world constrained environments, robots often cannot rely on external localization systems. Therefore, this paper proposes an online particle-filter localization method based on Monte Carlo sampling. The method is applied to the localization of a mobile robot in a maze environment and requires only four range sensors mounted on the front, rear, left, and right sides of the vehicle, without the need for any heading information. Simulation experiments demonstrate that even in a maze where local regions are highly similar, the vehicle can still achieve relatively accurate localization, thereby providing a fast and effective approach for robot localization in complex environments.",
-              "title": "A Fast Robot Localization Method Based on Monte Carlo Sampling",
-              "updated": "2026-12-07T05:42:02Z"
+              "id": "http://arxiv.org/abs/2612.11705v1",
+              "published": "2026-12-07T18:58:35Z",
+              "summary": "Learning from human demonstrations is a promising approach to acquiring dexterous robotic skills. However, conventional model-free approaches implicitly encode physical interaction knowledge within policy parameters, limiting its reuse for subsequent skill acquisition. Our key insight is that diverse demonstrations share underlying hand-object contact dynamics that can be leveraged to amortize skill learning. Motivated by this insight, we propose ContactForge, a framework that enables knowledge sharing across demonstration-specific policies through a shared contact-centric differentiable world model. By explicitly forecasting contact evolution, the world model captures reusable hand-object dynamics from interactions collected across policies. Each policy, in turn, is independently optimized by backpropagating through imagined trajectories in the shared model, thereby benefiting from experience acquired by other policies. This design decouples reusable physical knowledge from demonstration-specific control strategies, facilitating subsequent skill acquisition. Experiments on 100 pick-and-place and 60 in-hand rotation trajectories demonstrate that ContactForge reduces the computation",
+              "title": "ContactForge: Amortizing Dexterous Skill Learning via a Shared Contact-Centric World Model",
+              "updated": "2026-12-07T18:58:35Z"
             }
           ],
           "query": "SAT total polynomial algorithm uniform resolver proof complexity",
@@ -119,54 +126,64 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "33014714eae40b0a052d73fa64e9e8501d2ff653fa9e9d901e1193a6119b24b2",
+          "paper_set_sha256": "9902e64dd5de439445ec79194b76d685594b9cee5370008fb0abdd1b67830c45",
           "papers": [
             {
               "authors": [
-                "Gugyum Ha",
-                "Junkee Jeon"
+                "Zijian Liang",
+                "Guangqi Zhao",
+                "Yiqiu Han",
+                "Xiaotong Ni",
+                "Yu-An Chen"
               ],
               "categories": [
-                "math.OC"
+                "quant-ph"
               ],
-              "id": "http://arxiv.org/abs/2612.10380v1",
-              "published": "2026-12-07T05:43:27Z",
-              "summary": "We study the free boundaries of a finite horizon pairs trading problem in which opening and closing long and short positions carry four independently specified fixed fees and any open position is liquidated at maturity. The spread follows a positive mean reverting diffusion with state dependent volatility, which includes proportional volatility. For arbitrary positive fees, we prove that the value functions have locally Lipschitz continuous spatial derivatives, that smooth fit holds at every contact, and that the contact sets are bounded by four thresholds. Every finite interior threshold is locally Lipschitz, the entry boundaries are infinitely differentiable, and so are the exit boundaries away from the points where they meet an entry boundary. At such a junction, a closing trade is followed at once by the opposite entry, and the source of the exit equation jumps. We show that a boundary coordinate weighted by this source has a Hölder continuous derivative, which determines both one-sided exit velocities. Thus a junction is either tangent or a transverse crossing at which the exit boundary has a corner. Using explicit barriers and differentiation with respect to the closing fee, ",
-              "title": "Corners of Free Boundaries in Pairs Trading with Asymmetric Fees",
-              "updated": "2026-12-07T05:43:27Z"
+              "id": "http://arxiv.org/abs/2612.11714v1",
+              "published": "2026-12-07T18:59:47Z",
+              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
+              "title": "Low-overhead quantum memories with higher-weight stabilizers",
+              "updated": "2026-12-07T18:59:47Z"
             },
             {
               "authors": [
-                "Xiantong Chen",
-                "Xuanting Ji",
-                "Wen-Peng Li",
-                "Ya-Wen Sun"
+                "Shantanu Jaiswal",
+                "Mihir Prabhudesai",
+                "Nikash Bhardwaj",
+                "Zheyang Qin",
+                "Amir Zadeh",
+                "Chuan Li",
+                "Katerina Fragkiadaki",
+                "Deepak Pathak"
               ],
               "categories": [
-                "hep-th",
-                "cond-mat.str-el"
-              ],
-              "id": "http://arxiv.org/abs/2606.05757v2",
-              "published": "2026-06-04T06:34:59Z",
-              "summary": "We study multipartite entanglement structures in the zero-temperature holographic Weyl semimetal, focusing on tripartite and four-partite structures. For strip regions, we compute the conditional mutual information, the entanglement wedge cross section, tripartite measures $κ$ and the Markov gap, multi-EWCS, and two multi-EWCS based four-partite signals $Δ$ and $g$. These quantities are studied as functions of the strip width $l$ and the tuning parameter across the topological transition. At large $l$, their $l$ dependence takes a power-law form governed by the IR scaling of the system. At fixed large $l$, all these entanglement quantities develop clear features near the critical point, revealing a reorganization of tripartite and four-partite correlation structures across the transition. As the critical point is approached, the critical-like behavior persists over a wider range of subsystem sizes. We further study strips aligned along different directions to probe the anisotropy of the system. The directional dependence distinguishes the two noncritical phases, whose angular coefficients differ clearly despite identical leading large $l$ scaling powers. These results show that mul",
-              "title": "Detecting Topological Transitions and Anisotropy through Multipartite Entanglement in Holographic Weyl Semimetals",
-              "updated": "2026-12-07T05:42:52Z"
-            },
-            {
-              "authors": [
-                "He Zhaoqing",
-                "Hang Li",
-                "Xian Pu",
-                "Li Wang"
-              ],
-              "categories": [
+                "cs.CV",
+                "cs.AI",
+                "cs.LG",
                 "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2610.39708v2",
-              "published": "2026-10-29T09:44:11Z",
-              "summary": "Localization is an essential capability of intelligent robots. However, in real-world constrained environments, robots often cannot rely on external localization systems. Therefore, this paper proposes an online particle-filter localization method based on Monte Carlo sampling. The method is applied to the localization of a mobile robot in a maze environment and requires only four range sensors mounted on the front, rear, left, and right sides of the vehicle, without the need for any heading information. Simulation experiments demonstrate that even in a maze where local regions are highly similar, the vehicle can still achieve relatively accurate localization, thereby providing a fast and effective approach for robot localization in complex environments.",
-              "title": "A Fast Robot Localization Method Based on Monte Carlo Sampling",
-              "updated": "2026-12-07T05:42:02Z"
+              "id": "http://arxiv.org/abs/2612.11710v1",
+              "published": "2026-12-07T18:59:22Z",
+              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
+              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
+              "updated": "2026-12-07T18:59:22Z"
+            },
+            {
+              "authors": [
+                "Zixiang Zhao",
+                "Yanfei Gong",
+                "Hyojun Go",
+                "Ping Liu",
+                "Konrad Schindler"
+              ],
+              "categories": [
+                "cs.CV"
+              ],
+              "id": "http://arxiv.org/abs/2612.11706v1",
+              "published": "2026-12-07T18:58:55Z",
+              "summary": "Generating visually appealing videos with plausible physical dynamics requires aligning distinct objectives under a limited inference budget. For conventional Best-of-N selection, one must fully generate every candidate, while reward guidance on decoded videos incurs repeated reconstruction and differentiation costs. We propose PALA (Physics-first, Aesthetics-Later Alignment), a framework that reallocates inference compute across denoising stages to efficiently align physical plausibility and visual quality. Motivated by the observation that, during denoising, structure and motion emerge before detailed appearance, PALA separates physics-based selection from aesthetic refinement. Many independent trajectories are explored but ranked and pruned early with the help of a learned surrogate function for a physics reward, derived from a latent world model. Pruning avoids completing implausible candidates, thus enabling a larger initial candidate pool under the same inference budget. PALA then applies late denoising steps with aesthetic gradients only to the best candidate trajectory, limiting interference with structure and motion. Both stages adapt reward stitching to score noisy video ",
+              "title": "Physics First, Aesthetics Later: Efficient Inference-Time Reward Alignment for Video Generation",
+              "updated": "2026-12-07T18:58:55Z"
             }
           ],
           "query": "search versus verification NP witness function complexity",
@@ -175,64 +192,63 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "d6558e6238c798b6f6b193d4271ad4f4fe7b51d5ce4d41820d7e845b049c5694",
+          "paper_set_sha256": "62f58e16fdeea0fef74e8c3fdd74e12b93513ba135dda6601b526d28f532d0ba",
           "papers": [
             {
               "authors": [
-                "Bo Dai",
-                "Na Li",
-                "Dale Schuurmans"
+                "Shantanu Jaiswal",
+                "Mihir Prabhudesai",
+                "Nikash Bhardwaj",
+                "Zheyang Qin",
+                "Amir Zadeh",
+                "Chuan Li",
+                "Katerina Fragkiadaki",
+                "Deepak Pathak"
               ],
               "categories": [
-                "cs.LG"
+                "cs.CV",
+                "cs.AI",
+                "cs.LG",
+                "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2601.20154v6",
-              "published": "2026-01-28T01:08:24Z",
-              "summary": "Self-supervised learning has produced a large and growing family of objectives--from contrastive and non-contrastive losses to masked, denoising, and autoregressive prediction--yet it remains unclear what representation these methods should learn and why such different procedures all work. We answer both questions with one object. We show that a representation is sufficient for arbitrary downstream prediction with a linear head if it spans the spectral decomposition of the pointwise mutual information (PMI) between paired variables, which is determined by unlabeled data alone. Representation learning then reduces to two choices: how to parametrize this decomposition (linear, energy-based, denoising, nonlinear, latent-variable, or multi-modal) and which objective fits it. Modern methods (SimCLR, MoCo, BYOL, Barlow-Twins, VICReg, DINO, MAE, JEPA, BERT, GPT, CLIP) and classic ones (PCA, CCA, Laplacian eigenmaps, LLE, SNE) are particular combinations of these choices. This framework also explains empirical behavior: parametrization determines the downstream readout, while batch-size sensitivity follows from whether an objective is unbiased, a consistent surrogate, or biased--not whethe",
-              "title": "Spectral Ghost in Representation Learning: A Unified View from Component Analysis to Self-Supervised Learning",
-              "updated": "2026-12-07T05:42:26Z"
+              "id": "http://arxiv.org/abs/2612.11710v1",
+              "published": "2026-12-07T18:59:22Z",
+              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
+              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
+              "updated": "2026-12-07T18:59:22Z"
             },
             {
               "authors": [
-                "He Zhaoqing",
-                "Hang Li",
-                "Xian Pu",
-                "Li Wang"
+                "Athanasios Glentis",
+                "Dawei Li",
+                "Mingyi Hong"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI",
+                "math.OC"
+              ],
+              "id": "http://arxiv.org/abs/2610.37647v2",
+              "published": "2026-10-27T17:56:40Z",
+              "summary": "Weight decay and explicit weight-norm constraints improve optimizer performance in language model pretraining, yet a unified understanding of why such control helps and how much is needed remains incomplete. We analyze norm control in Muon over the entire training trajectory using the accumulated effective learning rate, $C_T=\\sum_{t<T}η_t/\\|W_t\\|_F$, where $η_t$ is the nominal learning rate and $η_t/\\|W_t\\|_F$ is the effective learning rate relative to the weight norm. For bounded update directions, accumulation over any training interval bounds relative weight displacement. We show that vanilla Muon can accumulate only logarithmically, potentially limiting exploration and helping explain its slower empirical progress, whereas MuonW and MuonH guarantee at least linear accumulation under the stated conditions. Going beyond bounded-norm control, we show that sufficiently slow norm growth guarantees faster accumulation than the logarithmic worst case, opening up less restrictive optimizer designs. Based on this insight, we propose MuonGS, which uses Gram--Schmidt (GS) projection to remove the radial component of each Muon update without fixing the weight norm. With bounded update dir",
+              "title": "MuonGS: Pretraining LLMs with Relaxed Weight-Norm Control",
+              "updated": "2026-12-07T18:58:40Z"
+            },
+            {
+              "authors": [
+                "Lifang Liang",
+                "Leiyao Cui",
+                "Lecheng Ruan",
+                "Zihang Zhao"
               ],
               "categories": [
                 "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2610.39708v2",
-              "published": "2026-10-29T09:44:11Z",
-              "summary": "Localization is an essential capability of intelligent robots. However, in real-world constrained environments, robots often cannot rely on external localization systems. Therefore, this paper proposes an online particle-filter localization method based on Monte Carlo sampling. The method is applied to the localization of a mobile robot in a maze environment and requires only four range sensors mounted on the front, rear, left, and right sides of the vehicle, without the need for any heading information. Simulation experiments demonstrate that even in a maze where local regions are highly similar, the vehicle can still achieve relatively accurate localization, thereby providing a fast and effective approach for robot localization in complex environments.",
-              "title": "A Fast Robot Localization Method Based on Monte Carlo Sampling",
-              "updated": "2026-12-07T05:42:02Z"
-            },
-            {
-              "authors": [
-                "Xiangyi Li",
-                "Bingran You",
-                "Bo Liu",
-                "Wenjun Ke",
-                "Shuyi Wang",
-                "Felix Schwarzfischer",
-                "Ria Rosenauer",
-                "Min Chen",
-                "Carrie Chen",
-                "Patrick Butler",
-                "Binxu Li",
-                "Wenbo Chen",
-                "Hanchung Lee"
-              ],
-              "categories": [
-                "cs.LG",
-                "cs.AI"
-              ],
-              "id": "http://arxiv.org/abs/2612.07814v2",
-              "published": "2026-12-04T17:00:55Z",
-              "summary": "Reinforcement learning (RL) is widely used to train coding and terminal agents. In science, however, published RL work mostly trains on single-turn questions, or trains agents on one task domain and tests them on that domain alone. Whether gains from agentic RL on research tasks in one science transfer to other sciences and beyond remains unknown. We introduce Feynman-0 Flash, an agentic model for science trained with RL from GLM-5.3-Flash on physicist-written physics research tasks, rewarded only by programmatic tests. Trained on physics alone, it scores above GLM-5.3-Flash on all five benchmarks we ran, including coding on Terminal-Bench 4.0. On Terminal-Bench-Science, it scores 10.0% pass@1 against 4.8%, Artificial Analysis's published score for GLM-5.3-Flash, and over all its trials, five of the six tasks it solves that our run of GLM-5.3-Flash did not lie outside physics. A case analysis of these tasks points to general research behaviors, such as checking outputs against the task's criteria and sustained long-horizon effort. Agentic RL on a single, well-specified science is a practical path to improving models across domains. The blog post and model are at https://www.benchfl",
-              "title": "Feynman-0 Flash: First Steps Toward Scalable RL on Science Tasks",
-              "updated": "2026-12-07T05:38:07Z"
+              "id": "http://arxiv.org/abs/2612.11705v1",
+              "published": "2026-12-07T18:58:35Z",
+              "summary": "Learning from human demonstrations is a promising approach to acquiring dexterous robotic skills. However, conventional model-free approaches implicitly encode physical interaction knowledge within policy parameters, limiting its reuse for subsequent skill acquisition. Our key insight is that diverse demonstrations share underlying hand-object contact dynamics that can be leveraged to amortize skill learning. Motivated by this insight, we propose ContactForge, a framework that enables knowledge sharing across demonstration-specific policies through a shared contact-centric differentiable world model. By explicitly forecasting contact evolution, the world model captures reusable hand-object dynamics from interactions collected across policies. Each policy, in turn, is independently optimized by backpropagating through imagined trajectories in the shared model, thereby benefiting from experience acquired by other policies. This design decouples reusable physical knowledge from demonstration-specific control strategies, facilitating subsequent skill acquisition. Experiments on 100 pick-and-place and 60 in-hand rotation trajectories demonstrate that ContactForge reduces the computation",
+              "title": "ContactForge: Amortizing Dexterous Skill Learning via a Shared Contact-Centric World Model",
+              "updated": "2026-12-07T18:58:35Z"
             }
           ],
           "query": "proof producing SAT algorithms totality worst case complexity",
@@ -241,55 +257,63 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "25ea53134a35d18dfedda223f8a00e5906d5664e44ca9b64f59da2b31aa1cdaa",
+          "paper_set_sha256": "93bd11328fcf68e594591c213a04a15b2920029a87fd2fcc9cb46566aac6bc9f",
           "papers": [
             {
               "authors": [
-                "Bo Dai",
-                "Na Li",
-                "Dale Schuurmans"
+                "Ananta R. Bhattarai",
+                "Helge Rhodin",
+                "Vladislav Golyanik",
+                "Kaede Shiohara"
               ],
               "categories": [
+                "cs.CV",
+                "cs.AI",
                 "cs.LG"
               ],
-              "id": "http://arxiv.org/abs/2601.20154v6",
-              "published": "2026-01-28T01:08:24Z",
-              "summary": "Self-supervised learning has produced a large and growing family of objectives--from contrastive and non-contrastive losses to masked, denoising, and autoregressive prediction--yet it remains unclear what representation these methods should learn and why such different procedures all work. We answer both questions with one object. We show that a representation is sufficient for arbitrary downstream prediction with a linear head if it spans the spectral decomposition of the pointwise mutual information (PMI) between paired variables, which is determined by unlabeled data alone. Representation learning then reduces to two choices: how to parametrize this decomposition (linear, energy-based, denoising, nonlinear, latent-variable, or multi-modal) and which objective fits it. Modern methods (SimCLR, MoCo, BYOL, Barlow-Twins, VICReg, DINO, MAE, JEPA, BERT, GPT, CLIP) and classic ones (PCA, CCA, Laplacian eigenmaps, LLE, SNE) are particular combinations of these choices. This framework also explains empirical behavior: parametrization determines the downstream readout, while batch-size sensitivity follows from whether an objective is unbiased, a consistent surrogate, or biased--not whethe",
-              "title": "Spectral Ghost in Representation Learning: A Unified View from Component Analysis to Self-Supervised Learning",
-              "updated": "2026-12-07T05:42:26Z"
+              "id": "http://arxiv.org/abs/2612.11716v1",
+              "published": "2026-12-07T18:59:56Z",
+              "summary": "Speech-driven 3D facial animation is a one-to-many problem. Speech largely determines the lip motion, whereas upper-face expressions and head pose vary freely. Deterministic methods cannot model this one-to-many mapping. Generative methods can, but they trade lip accuracy against sample diversity, and latency against animation quality. We propose EVATalk, which builds on the Empirical Variational Autoencoder (EVA) and samples continuous motion latents autoregressively from a learned, audio-conditioned prior. We find that a subset of our latents is largely specific to head, upper-face, or lip motion. Sampling these groups at their own temperatures, which we call latent-informed sampling, increases diversity without compromising lip accuracy. Experiments show that EVATalk reduces lip vertex error by 20% over DiffPoseTalk at similar diversity, and by 4% over ARTalk while generating 1.8$\\times$ the expression diversity and 2.7$\\times$ the head-pose diversity. Our streaming variant, EVATalk-RT, reduces latency 12$\\times$ relative to ARTalk at the cost of 5% higher lip vertex error.",
+              "title": "EVATalk: Accurate and Diverse Speech-driven 3D Facial Animation Synthesis with Empirical Variational Autoencoders",
+              "updated": "2026-12-07T18:59:56Z"
             },
             {
               "authors": [
-                "Chulun Zhou",
-                "Chunkang Zhang",
-                "Xingjie Zhuang",
-                "Jialong Tang",
-                "Baosong Yang",
-                "Wai Lam"
+                "Yujie Guo",
+                "Lingteng Qiu",
+                "Yihui Yang",
+                "Yudong Jin",
+                "Rui Peng",
+                "Zilong Dong",
+                "Xiaowei Zhou"
+              ],
+              "categories": [
+                "cs.CV",
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.11717v1",
+              "published": "2026-12-07T18:59:56Z",
+              "summary": "On-the-fly dynamic reconstruction is crucial for real-time spatial computing and immersive applications, requiring 4D representations that render stably from free viewpoints. Existing feed-forward methods rapidly reconstruct scenes by predicting Gaussian representations aligned with individual input observations, such as views or timesteps. This observation-wise discrete prediction prevents them from directly consolidating multi-view and temporal observations into a shared continuous, compact 4D representation, resulting in temporal flickering and redundant Gaussian primitives. Conversely, optimization-based methods achieve spatiotemporal consistency and compactness, but their costly per-scene optimization limits low-latency applications. To bridge this gap, we introduce PointSplatV2, a query-based feed-forward framework for reconstructing 4D Gaussians. Given multi-view temporal observations, PointSplatV2 first uses a multi-view image encoder to construct a latent field from the input frames. It then builds key-spatiotemporal queries that sparsely yet completely cover the spatial projection of the 4D scene at a key timestep. Each query then aggregates features from this latent fiel",
+              "title": "PointSplatV2: Query-Based Feed-Forward 4D Gaussian Reconstruction",
+              "updated": "2026-12-07T18:59:56Z"
+            },
+            {
+              "authors": [
+                "Xingyu Chen",
+                "Yue Chen",
+                "Huachen Gao",
+                "Baorui Ma",
+                "Andreas Geiger",
+                "Anpei Chen"
               ],
               "categories": [
                 "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.10379v1",
-              "published": "2026-12-07T05:42:08Z",
-              "summary": "Long video comprehension has emerged as a vital frontier in multimodal intelligence, yet existing Large Multimodal Models (LMMs) face severe scalability bottlenecks in high-throughput scenarios with massive concurrent queries. Conventional paradigms redundantly re-encode lengthy visual-audio streams for every incoming request or rely on fragile, fragmented pipelines across disparate models. In this paper, we propose the Reflective Memory-Augmented Video Agent (ReMAVA), an end-to-end framework enabling synergistic visual-audio reasoning within a unified model architecture. ReMAVA introduces a decoupled dual-level memory: an asynchronous recorder pre-builds a query-agnostic persistent memory as a reusable chronological index across queries, while the unified agent maintains a query-specific working memory online to track dynamic reasoning traces and cross-step evidence. By seamlessly toggling between structured memory retrieval and selective fine-grained inspection over raw multimodal streams, ReMAVA effectively resolves the trade-off between perception efficiency and fine-grained localization. To train the agent over extensive temporal horizons, we introduce a Proximity-aware Locali",
-              "title": "Reflective Dual-level Memory-augmented Agent for Long Video Comprehension",
-              "updated": "2026-12-07T05:42:08Z"
-            },
-            {
-              "authors": [
-                "Jaein Lee",
-                "Hancheol Cho",
-                "Tiago Roux Oliveira"
-              ],
-              "categories": [
-                "eess.SY"
-              ],
-              "id": "http://arxiv.org/abs/2607.27524v2",
-              "published": "2026-07-29T23:28:06Z",
-              "summary": "This paper develops an integrated framework for analytical minimum-energy spacecraft formation reconfiguration and robust sampled-data tracking. Under Clohessy-Wiltshire (CW) dynamics, a spacecraft is transferred from an arbitrary initial relative state to a prescribed projected circular orbit (PCO) with a free terminal insertion phase. The phase-dependent energy minimization reduces to a quartic polynomial, enabling global selection from admissible stationary candidates without numerical phase sweeping. Modal analysis identifies oscillatory and secular contributions to the nominal optimal maneuver and their energy requirements. For robust execution, a sliding-mode disturbance observer (SMDO) and adaptive sliding-mode controller (ASMC) are coupled through a shared-input auxiliary-state architecture that separates observation and reference-tracking errors. A model-assisted filter implements the second-order SMDO surface; its estimation residual is explicitly retained in the stability analysis. The continuous-time results establish boundedness, repeated finite-time boundary-layer recovery, and ultimate physical tracking-error bounds without prescribed numerical uncertainty bounds for",
-              "title": "Analytic Minimun-Energy Spacecraft Formation Reconfiguration with Filter-Aware Sampled-Data Control",
-              "updated": "2026-12-07T05:40:46Z"
+              "id": "http://arxiv.org/abs/2612.11715v1",
+              "published": "2026-12-07T18:59:47Z",
+              "summary": "Looped transformers reuse parameters for iterative reasoning, but full attention incurs costs linear in recurrent depth and quadratic in input token count. We introduce LoopViM, a looped visual memory transformer that supports recurrent visual reasoning through a compact working memory while retaining dense features for fine-grained prediction. Initialized from sampled input features, the memory persists across recurrent iterations and is updated jointly with the dense features. At each iteration, it gathers evidence from the dense context and redistributes the resulting information to guide subsequent feature updates. Training a single model across memory capacities and recurrent depths enables both quantities to be adjusted at inference time. Experiments on multi-view 3D reconstruction show comparable quality to the full-attention recurrent baseline (DVLT) with 4.7x less computation, or a 37.8% higher mean task score at comparable compute. Runtime profiling at 1,000 views across five presets shows approximately 3x-12x speedups. These results position compact working memory as a practical interface for efficient iterative spatial reasoning.",
+              "title": "LoopViM: Looped Visual Memory Transformer",
+              "updated": "2026-12-07T18:59:47Z"
             }
           ],
           "query": "q-Horn recognition satisfiability polynomial algorithm",
@@ -298,58 +322,68 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "ee8a4d2b09f9d1c382099a522274254186ad802cafe5fc32f5489d424e82de42",
+          "paper_set_sha256": "c81058837c0746a811b5b7196b56c05dad8b13ba0556178e7e621055498a9d98",
           "papers": [
             {
               "authors": [
-                "Gugyum Ha",
-                "Junkee Jeon"
+                "Zijian Liang",
+                "Guangqi Zhao",
+                "Yiqiu Han",
+                "Xiaotong Ni",
+                "Yu-An Chen"
               ],
               "categories": [
-                "math.OC"
+                "quant-ph"
               ],
-              "id": "http://arxiv.org/abs/2612.10380v1",
-              "published": "2026-12-07T05:43:27Z",
-              "summary": "We study the free boundaries of a finite horizon pairs trading problem in which opening and closing long and short positions carry four independently specified fixed fees and any open position is liquidated at maturity. The spread follows a positive mean reverting diffusion with state dependent volatility, which includes proportional volatility. For arbitrary positive fees, we prove that the value functions have locally Lipschitz continuous spatial derivatives, that smooth fit holds at every contact, and that the contact sets are bounded by four thresholds. Every finite interior threshold is locally Lipschitz, the entry boundaries are infinitely differentiable, and so are the exit boundaries away from the points where they meet an entry boundary. At such a junction, a closing trade is followed at once by the opposite entry, and the source of the exit equation jumps. We show that a boundary coordinate weighted by this source has a Hölder continuous derivative, which determines both one-sided exit velocities. Thus a junction is either tangent or a transverse crossing at which the exit boundary has a corner. Using explicit barriers and differentiation with respect to the closing fee, ",
-              "title": "Corners of Free Boundaries in Pairs Trading with Asymmetric Fees",
-              "updated": "2026-12-07T05:43:27Z"
+              "id": "http://arxiv.org/abs/2612.11714v1",
+              "published": "2026-12-07T18:59:47Z",
+              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
+              "title": "Low-overhead quantum memories with higher-weight stabilizers",
+              "updated": "2026-12-07T18:59:47Z"
             },
             {
               "authors": [
-                "Bo Dai",
-                "Na Li",
-                "Dale Schuurmans"
+                "Zehan Zheng",
+                "Wei Cao",
+                "Chenlong Wang",
+                "Xingrui Wang",
+                "Esther Xu Fei",
+                "Jianwen Xie",
+                "Yaoyao Liu",
+                "Jieneng Chen",
+                "Alan Yuille"
               ],
               "categories": [
-                "cs.LG"
+                "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2601.20154v6",
-              "published": "2026-01-28T01:08:24Z",
-              "summary": "Self-supervised learning has produced a large and growing family of objectives--from contrastive and non-contrastive losses to masked, denoising, and autoregressive prediction--yet it remains unclear what representation these methods should learn and why such different procedures all work. We answer both questions with one object. We show that a representation is sufficient for arbitrary downstream prediction with a linear head if it spans the spectral decomposition of the pointwise mutual information (PMI) between paired variables, which is determined by unlabeled data alone. Representation learning then reduces to two choices: how to parametrize this decomposition (linear, energy-based, denoising, nonlinear, latent-variable, or multi-modal) and which objective fits it. Modern methods (SimCLR, MoCo, BYOL, Barlow-Twins, VICReg, DINO, MAE, JEPA, BERT, GPT, CLIP) and classic ones (PCA, CCA, Laplacian eigenmaps, LLE, SNE) are particular combinations of these choices. This framework also explains empirical behavior: parametrization determines the downstream readout, while batch-size sensitivity follows from whether an objective is unbiased, a consistent surrogate, or biased--not whethe",
-              "title": "Spectral Ghost in Representation Learning: A Unified View from Component Analysis to Self-Supervised Learning",
-              "updated": "2026-12-07T05:42:26Z"
+              "id": "http://arxiv.org/abs/2612.11712v1",
+              "published": "2026-12-07T18:59:32Z",
+              "summary": "Most 3D shapes are represented as meshes or other dense formats, which are unstructured and difficult to edit. Code offers a compelling alternative: programs express shapes as structured, editable compositions of parametric operations and can be generated autoregressively by leveraging the priors of large language models. However, existing image-to-program methods are either restricted to mechanical CAD models or rely on iterative render-and-compare agents that incur high inference costs. To bridge this gap, we present Code-Any-Shape, a vision-language model that generates image-aligned 3D programs in a single forward pass. Specifically, we introduce GeoFunc, a unified general-purpose geometry language, and construct CAS-600K, a large-scale corpus of 617K image-3D-code triplets spanning 19.8K categories across five domains, alongside the CAS-Bench evaluation benchmark. Trained on this data via supervised fine-tuning and reinforcement learning with hierarchical execution-grounded rewards, Code-Any-Shape demonstrates strong visual-geometric alignment. Extensive experiments show that it surpasses frontier proprietary models in geometric accuracy, matches agent-based methods at roughly",
+              "title": "Code Any Shape: Feedforward 3D Program Generation from a Single Image",
+              "updated": "2026-12-07T18:59:32Z"
             },
             {
               "authors": [
-                "Tingting Gao",
-                "Yuhan He",
-                "Hao Ding",
-                "Qifei Liu",
-                "Jiye Li",
-                "Rui Qiao",
-                "Siheng Lei",
-                "Xiantong Qiu",
-                "Li-Rong Zheng",
-                "Zhuo Zou"
+                "Shantanu Jaiswal",
+                "Mihir Prabhudesai",
+                "Nikash Bhardwaj",
+                "Zheyang Qin",
+                "Amir Zadeh",
+                "Chuan Li",
+                "Katerina Fragkiadaki",
+                "Deepak Pathak"
               ],
               "categories": [
-                "cs.AR"
+                "cs.CV",
+                "cs.AI",
+                "cs.LG",
+                "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2612.10378v1",
-              "published": "2026-12-07T05:41:30Z",
-              "summary": "Existing hyperdimensional computing (HDC) accelerators do not fully exploit the redundancy inherent in HDC operations. To address this limitation, we present SHARE, a stage-aware hybrid content-addressable memory (CAM) accelerator for HDC. SHARE combines six-transistor (6T) CAM for flexible processing with indium-zinc-oxide (IZO) thin-film-transistor (TFT)-based four-transistor zero-capacitor (4T0C) CAM for compact, high-density storage. We propose two strategies that exploit redundancy in HDC encoding and querying to reduce computational overhead. Flip-bit-based binding pruning (FBP) tracks transitions across level hypervectors (HVs) with a flip HV and precomputes each basis HV fused with a reference level HV. It then derives encoded HVs by inverting only the changed bits, avoiding redundant encoding operations. Majority-bit pruning (MBP) derives a shared majority reference HV and evaluates only class-specific deviations, reusing common Hamming distance (HD) contributions to reduce operations. Both methods are lossless and preserve exact results. Evaluation using 22-nm CMOS logic and hybrid CAM macros shows that FBP reduces the average encoding binding operation count by 38.7% and",
-              "title": "SHARE: A Stage-Aware Hybrid CAM Accelerator with Redundancy Exploitation for Hyperdimensional Computing",
-              "updated": "2026-12-07T05:41:30Z"
+              "id": "http://arxiv.org/abs/2612.11710v1",
+              "published": "2026-12-07T18:59:22Z",
+              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
+              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
+              "updated": "2026-12-07T18:59:22Z"
             }
           ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
@@ -358,52 +392,68 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "223526761add42d4713e1cd949341a7db81bb961f08d12c17848562c40b69edc",
+          "paper_set_sha256": "c81058837c0746a811b5b7196b56c05dad8b13ba0556178e7e621055498a9d98",
           "papers": [
             {
               "authors": [
-                "Gugyum Ha",
-                "Junkee Jeon"
+                "Zijian Liang",
+                "Guangqi Zhao",
+                "Yiqiu Han",
+                "Xiaotong Ni",
+                "Yu-An Chen"
               ],
               "categories": [
-                "math.OC"
+                "quant-ph"
               ],
-              "id": "http://arxiv.org/abs/2612.10380v1",
-              "published": "2026-12-07T05:43:27Z",
-              "summary": "We study the free boundaries of a finite horizon pairs trading problem in which opening and closing long and short positions carry four independently specified fixed fees and any open position is liquidated at maturity. The spread follows a positive mean reverting diffusion with state dependent volatility, which includes proportional volatility. For arbitrary positive fees, we prove that the value functions have locally Lipschitz continuous spatial derivatives, that smooth fit holds at every contact, and that the contact sets are bounded by four thresholds. Every finite interior threshold is locally Lipschitz, the entry boundaries are infinitely differentiable, and so are the exit boundaries away from the points where they meet an entry boundary. At such a junction, a closing trade is followed at once by the opposite entry, and the source of the exit equation jumps. We show that a boundary coordinate weighted by this source has a Hölder continuous derivative, which determines both one-sided exit velocities. Thus a junction is either tangent or a transverse crossing at which the exit boundary has a corner. Using explicit barriers and differentiation with respect to the closing fee, ",
-              "title": "Corners of Free Boundaries in Pairs Trading with Asymmetric Fees",
-              "updated": "2026-12-07T05:43:27Z"
+              "id": "http://arxiv.org/abs/2612.11714v1",
+              "published": "2026-12-07T18:59:47Z",
+              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
+              "title": "Low-overhead quantum memories with higher-weight stabilizers",
+              "updated": "2026-12-07T18:59:47Z"
             },
             {
               "authors": [
-                "Bo Dai",
-                "Na Li",
-                "Dale Schuurmans"
+                "Zehan Zheng",
+                "Wei Cao",
+                "Chenlong Wang",
+                "Xingrui Wang",
+                "Esther Xu Fei",
+                "Jianwen Xie",
+                "Yaoyao Liu",
+                "Jieneng Chen",
+                "Alan Yuille"
               ],
               "categories": [
-                "cs.LG"
+                "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2601.20154v6",
-              "published": "2026-01-28T01:08:24Z",
-              "summary": "Self-supervised learning has produced a large and growing family of objectives--from contrastive and non-contrastive losses to masked, denoising, and autoregressive prediction--yet it remains unclear what representation these methods should learn and why such different procedures all work. We answer both questions with one object. We show that a representation is sufficient for arbitrary downstream prediction with a linear head if it spans the spectral decomposition of the pointwise mutual information (PMI) between paired variables, which is determined by unlabeled data alone. Representation learning then reduces to two choices: how to parametrize this decomposition (linear, energy-based, denoising, nonlinear, latent-variable, or multi-modal) and which objective fits it. Modern methods (SimCLR, MoCo, BYOL, Barlow-Twins, VICReg, DINO, MAE, JEPA, BERT, GPT, CLIP) and classic ones (PCA, CCA, Laplacian eigenmaps, LLE, SNE) are particular combinations of these choices. This framework also explains empirical behavior: parametrization determines the downstream readout, while batch-size sensitivity follows from whether an objective is unbiased, a consistent surrogate, or biased--not whethe",
-              "title": "Spectral Ghost in Representation Learning: A Unified View from Component Analysis to Self-Supervised Learning",
-              "updated": "2026-12-07T05:42:26Z"
+              "id": "http://arxiv.org/abs/2612.11712v1",
+              "published": "2026-12-07T18:59:32Z",
+              "summary": "Most 3D shapes are represented as meshes or other dense formats, which are unstructured and difficult to edit. Code offers a compelling alternative: programs express shapes as structured, editable compositions of parametric operations and can be generated autoregressively by leveraging the priors of large language models. However, existing image-to-program methods are either restricted to mechanical CAD models or rely on iterative render-and-compare agents that incur high inference costs. To bridge this gap, we present Code-Any-Shape, a vision-language model that generates image-aligned 3D programs in a single forward pass. Specifically, we introduce GeoFunc, a unified general-purpose geometry language, and construct CAS-600K, a large-scale corpus of 617K image-3D-code triplets spanning 19.8K categories across five domains, alongside the CAS-Bench evaluation benchmark. Trained on this data via supervised fine-tuning and reinforcement learning with hierarchical execution-grounded rewards, Code-Any-Shape demonstrates strong visual-geometric alignment. Extensive experiments show that it surpasses frontier proprietary models in geometric accuracy, matches agent-based methods at roughly",
+              "title": "Code Any Shape: Feedforward 3D Program Generation from a Single Image",
+              "updated": "2026-12-07T18:59:32Z"
             },
             {
               "authors": [
-                "He Zhaoqing",
-                "Hang Li",
-                "Xian Pu",
-                "Li Wang"
+                "Shantanu Jaiswal",
+                "Mihir Prabhudesai",
+                "Nikash Bhardwaj",
+                "Zheyang Qin",
+                "Amir Zadeh",
+                "Chuan Li",
+                "Katerina Fragkiadaki",
+                "Deepak Pathak"
               ],
               "categories": [
+                "cs.CV",
+                "cs.AI",
+                "cs.LG",
                 "cs.RO"
               ],
-              "id": "http://arxiv.org/abs/2610.39708v2",
-              "published": "2026-10-29T09:44:11Z",
-              "summary": "Localization is an essential capability of intelligent robots. However, in real-world constrained environments, robots often cannot rely on external localization systems. Therefore, this paper proposes an online particle-filter localization method based on Monte Carlo sampling. The method is applied to the localization of a mobile robot in a maze environment and requires only four range sensors mounted on the front, rear, left, and right sides of the vehicle, without the need for any heading information. Simulation experiments demonstrate that even in a maze where local regions are highly similar, the vehicle can still achieve relatively accurate localization, thereby providing a fast and effective approach for robot localization in complex environments.",
-              "title": "A Fast Robot Localization Method Based on Monte Carlo Sampling",
-              "updated": "2026-12-07T05:42:02Z"
+              "id": "http://arxiv.org/abs/2612.11710v1",
+              "published": "2026-12-07T18:59:22Z",
+              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
+              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
+              "updated": "2026-12-07T18:59:22Z"
             }
           ],
           "query": "proof complexity lower bounds algorithmic totality",
