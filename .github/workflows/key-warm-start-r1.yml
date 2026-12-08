@@ -1,0 +1,155 @@
+name: KEY R1 warm start cold versus restored
+on:
+  push:
+    branches: [research/key-warm-start-r1]
+    paths:
+      - 'research/key/warm_start_smoke.py'
+      - '.github/workflows/key-warm-start-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-warm-start-r1
+  cancel-in-progress: false
+env:
+  HF_HOME: ${{ github.workspace }}/.key-hf
+  HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+  HF_HUB_DISABLE_TELEMETRY: '1'
+  TOKENIZERS_PARALLELISM: 'false'
+  OMP_NUM_THREADS: '2'
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+jobs:
+  seed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.profile.outputs.key }}
+      fingerprint: ${{ steps.measure.outputs.fingerprint }}
+      preparation: ${{ steps.measure.outputs.preparation }}
+      cold: ${{ steps.measure.outputs.cold }}
+      python: ${{ steps.py.outputs.python-version }}
+      save_seconds: ${{ steps.savecost.outputs.seconds }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/key/warm_start_smoke.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Identify exact environment profile
+        id: profile
+        run: |
+          echo "key=janus-key-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('research/key/warm_start_smoke.py') }}" >> "$GITHUB_OUTPUT"
+          date +%s > /tmp/key-start
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: |
+            .key-venv
+            .key-hf/hub
+          key: ${{ steps.profile.outputs.key }}
+      - name: Cold install only on cache miss
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: |
+          python -m venv .key-venv
+          .key-venv/bin/python -m pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          .key-venv/bin/python -m pip install --no-cache-dir transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Smoke test and measure
+        id: measure
+        env:
+          HIT: ${{ steps.restore.outputs.cache-hit }}
+        run: |
+          .key-venv/bin/python -m pip check
+          if [ "$HIT" = true ]; then export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1; fi
+          .key-venv/bin/python research/key/warm_start_smoke.py seed.json
+          elapsed=$(( $(date +%s) - $(cat /tmp/key-start) ))
+          echo "preparation=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$(python -c 'import json;print(json.load(open("seed.json"))["sha256"])')" >> "$GITHUB_OUTPUT"
+          if [ "$HIT" = true ]; then echo "cold=false" >> "$GITHUB_OUTPUT"; else echo "cold=true" >> "$GITHUB_OUTPUT"; fi
+          echo "KEY_SEED_SECONDS $elapsed CACHE_HIT=$HIT"
+      - name: Enforce no overage before cache write
+        if: steps.restore.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .key-venv .key-hf/hub | awk '{s+=$1} END {print s}')
+          echo "KEY_CACHE_BYTES existing=$usage new_uncompressed=$size"
+          test "$usage" -ge 0
+          test "$size" -lt 4000000000
+          test "$((usage+size))" -le 9000000000
+          date +%s > /tmp/key-save-start
+      - uses: actions/cache/save@v4
+        if: steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: |
+            .key-venv
+            .key-hf/hub
+          key: ${{ steps.profile.outputs.key }}
+      - name: Record cache write time
+        id: savecost
+        run: |
+          if [ -f /tmp/key-save-start ]; then s=$(( $(date +%s) - $(cat /tmp/key-save-start) )); else s=0; fi
+          echo "seconds=$s" >> "$GITHUB_OUTPUT"
+          echo "KEY_SAVE_SECONDS $s"
+  restored:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/key/warm_start_smoke.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.seed.outputs.python }}
+      - name: Start restored measurement
+        run: date +%s > /tmp/key-start
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: |
+            .key-venv
+            .key-hf/hub
+          key: ${{ needs.seed.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Verify cache without installation or model download
+        env:
+          HIT: ${{ steps.restore.outputs.cache-hit }}
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          BEFORE: ${{ needs.seed.outputs.fingerprint }}
+          SEED_SECONDS: ${{ needs.seed.outputs.preparation }}
+          SEED_COLD: ${{ needs.seed.outputs.cold }}
+          SAVE_SECONDS: ${{ needs.seed.outputs.save_seconds }}
+        run: |
+          test "$HIT" = true
+          .key-venv/bin/python -m pip check
+          .key-venv/bin/python research/key/warm_start_smoke.py warm.json
+          export WARM_SECONDS=$(( $(date +%s) - $(cat /tmp/key-start) ))
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          w=json.loads(Path("warm.json").read_text())
+          assert w["offline"] and w["sha256"]==os.environ["BEFORE"]
+          c=int(os.environ["SEED_SECONDS"]); t=int(os.environ["WARM_SECONDS"]); s=int(os.environ["SAVE_SECONDS"])
+          cold=os.environ["SEED_COLD"]=="true"
+          r=dict(status="PASS",cache_hit=True,offline=True,identical_fingerprint=True,seed_cold=cold,seed_seconds=c,warm_seconds=t,save_seconds=s,saved_seconds=c-t if cold else None,speedup=c/max(1,t) if cold else None,first_cycle_overhead_seconds=s,scope="single repo/branch, preparation plus model smoke, excludes checkout and setup-python; package metadata not full binary attestation",paid_api_calls=0,gs_delta=0)
+          Path("key-report.json").write_text(json.dumps(r,indent=2))
+          print("KEY_WARM_RESULT",json.dumps(r))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-warm-start-r1-receipt
+          path: |
+            warm.json
+            key-report.json
+          retention-days: 7
+          if-no-files-found: warn
