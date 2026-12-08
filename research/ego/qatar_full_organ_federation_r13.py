@@ -24,8 +24,21 @@ def main(a):
     assert blob(sam_path)=="081b031c57c649201277b8aea6012a7b58609e89"
     sam=load("original_samurai",sam_path)
     tests=sam.checks()
+    write(o/"samurai-selftest.json",{"original_blob":blob(sam_path),"checks":tests,"status":"PASS","scope":"original reference self-test only"})
+    print("SAMURAI_ORIGINAL_SELFTEST "+str(tests),flush=True)
     pulse=a.tachyon/"tools/organism_living_pulse_r11.py";s=pulse.read_text()
-    slots=re.search(r'CATALOG="""(.*?)"""\.split\(\)',s,re.S)[1].split()+re.search(r'EXTRA="""(.*?)"""\.split\(\)',s,re.S)[1].split()
+    # Parse literal assignments structurally, not quote style; never execute catalog source.
+    import ast
+    tree=ast.parse(s)
+    catalog={}
+    for node in tree.body:
+        if not isinstance(node,ast.Assign):continue
+        for target in node.targets:
+            if not isinstance(target,ast.Name) or target.id not in ("CATALOG","EXTRA"):continue
+            expr=node.value
+            if not isinstance(expr,ast.Call) or not isinstance(expr.func,ast.Attribute) or expr.func.attr!="split" or expr.args or expr.keywords:raise ValueError("unexpected catalog expression")
+            catalog[target.id]=ast.literal_eval(expr.func.value).split()
+    slots=catalog["CATALOG"]+catalog["EXTRA"]
     assert len(slots)==73 and len(set(slots))==73
     slots+=EXTRA;assert len(slots)==83 and len(set(slots))==83
     prev=a.parent;report=read(prev/"result.json");rows=read(prev/"exam.json");assert len(rows)==64 and report["status"]=="SHADOW_FAIL"
@@ -53,6 +66,7 @@ def main(a):
         assert not (neg[:2]==["TRUE","TRUE"])
         checks.append({"source":r["source"],"lang":r["lang"],"scan":expected,"adaptive":actual,"proposed":proposed,"selected":selected,"contradiction":neg,"score":r["scores"]["always_context" if selected else "direct"]})
     write(o/"samurai-replay.json",checks)
+    print("SAMURAI_REPLAY "+json.dumps({"cases":len(checks),"conflict_rejections":len(checks),"counts":dict(counts)},ensure_ascii=True),flush=True)
     # Real repository discovery with immutable tree SHAs. Never execute arbitrary discovered modules.
     inventory=[];candidates={k:[] for k in slots}
     for repo in REPOS:
