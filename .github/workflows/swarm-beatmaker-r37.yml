@@ -1,0 +1,34 @@
+name: SWARM R3.7 BrainWave controller zero-credit replay
+on:
+  pull_request:
+    types: [opened]
+    branches: ['research/swarm-r36-konami-inherited']
+    paths: ['tools/swarm_beatmaker_r37.py', 'tools/swarm_beatmaker_replay_r37.py', '.github/workflows/swarm-beatmaker-r37.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-r37-brainwave-beatmaker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r35-cognitive-contraction-evidence
+          run-id: 47947861210
+          github-token: ${{ github.token }}
+          path: inherited
+      - run: python tools/swarm_beatmaker_replay_r37.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r37-beatmaker-replay-evidence
+          path: |
+            r37-replay.json
+            r37-events.json
+          retention-days: 14
+          if-no-files-found: warn
