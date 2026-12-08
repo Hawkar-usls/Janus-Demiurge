@@ -1,0 +1,42 @@
+name: SWARM R3.9.1 resource synchronization
+on:
+  pull_request:
+    types: [opened]
+    branches: ['research/swarm-r39-live-predictive-orchestration']
+    paths: ['tools/swarm_live_r391.py', '.github/workflows/swarm-live-r391.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-0xarchive-free-cloud-sensor
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/swarm-r391-resource-synchronization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r39-live-predictive-evidence
+          run-id: 47951424309
+          github-token: ${{ github.token }}
+          path: inherited
+      - run: python -m py_compile tools/swarm_live_r391.py
+      - run: python -c "import sys; sys.path.insert(0,'tools'); from swarm_live_r391 import test; test()"
+      - run: python tools/swarm_live_r391.py
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r391-resource-sync-evidence
+          path: |
+            r391-report.json
+            r391-ledger.json
+            r391-checkpoint.json
+          retention-days: 14
+          if-no-files-found: warn
