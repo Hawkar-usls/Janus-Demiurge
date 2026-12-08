@@ -1,0 +1,40 @@
+name: TACHYON ADAPTIVE TRIFORCE R1.2
+on:
+  push:
+    branches: [research/tachyon-adaptive-triforce-r12-20261208]
+    paths:
+      - 'tools/tachyon_adaptive_triforce_r12.py'
+      - '.github/workflows/tachyon-adaptive-triforce-r12.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tachyon-self-triforce-r11
+          run-id: 48085594478
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/parent
+      - uses: actions/download-artifact@v4
+        with:
+          name: organism-living-pulse-r11-evidence
+          run-id: 47958886483
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/living
+      - run: python tools/tachyon_adaptive_triforce_r12.py --parent "$RUNNER_TEMP/parent" --living "$RUNNER_TEMP/living" --out "$RUNNER_TEMP/adaptive-triforce"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tachyon-adaptive-triforce-r12
+          path: ${{ runner.temp }}/adaptive-triforce
+          retention-days: 90
