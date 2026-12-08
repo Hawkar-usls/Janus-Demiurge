@@ -1,0 +1,40 @@
+name: TACHYON SELF TRIFORCE R1.1
+on:
+  push:
+    branches: [research/tachyon-self-triforce-r11-20261208]
+    paths:
+      - 'tools/tachyon_self_triforce_r11.py'
+      - '.github/workflows/tachyon-self-triforce-r11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: organism-living-pulse-r11-evidence
+          run-id: 47958886483
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/living
+      - uses: actions/download-artifact@v4
+        with:
+          name: three-voices-unison-r1
+          run-id: 48082686425
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/voices
+      - run: python tools/tachyon_self_triforce_r11.py --music "$RUNNER_TEMP/living" --voices "$RUNNER_TEMP/voices" --out "$RUNNER_TEMP/self-triforce"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tachyon-self-triforce-r11
+          path: ${{ runner.temp }}/self-triforce
+          retention-days: 90
