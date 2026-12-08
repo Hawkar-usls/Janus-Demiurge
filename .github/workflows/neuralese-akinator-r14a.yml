@@ -1,0 +1,26 @@
+name: NEURALESE AKINATOR R1.4A causal fixture audit
+on:
+  pull_request:
+    paths:
+      - 'research/ego/causal_inquiry_fixture.py'
+      - '.github/workflows/neuralese-akinator-r14a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/ego/causal_inquiry_fixture.py --out causal-fixtures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: causal-inquiry-r14a-fixtures
+          path: causal-fixtures/
+          retention-days: 90
