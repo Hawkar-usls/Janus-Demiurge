@@ -1,0 +1,90 @@
+name: JANUS RECURSIVE R1 cross-domain intelligence
+on:
+  pull_request:
+    paths:
+      - 'research/crafting/recursive_*.py'
+      - '.github/workflows/recursive-intelligence-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recursive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '3'
+      HF_HUB_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: KEY R1.0.1 - pin NumPy and verify tensor byte contract
+        run: |
+          python -m pip install --disable-pip-version-check numpy==1.26.4
+          python - <<'PY'
+          import hashlib, numpy, torch
+          assert numpy.__version__ == "1.26.4"
+          x = torch.tensor([1., -2., 3.], dtype=torch.float32)
+          raw = x.contiguous().numpy().tobytes()
+          assert raw == numpy.array([1., -2., 3.], dtype="<f4").tobytes()
+          print("NUMERICAL_PREFLIGHT_PASS", torch.__version__, numpy.__version__, hashlib.sha256(raw).hexdigest())
+          PY
+      - name: NIMB retrieve pinned CRAFT and UNITY archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 16214684331 16214563975; do
+            curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/$id/zip" -o "$RUNNER_TEMP/$id.zip"
+          done
+          echo "3f1a585298e6fb22594f9241b5200ac1a80cabc75fca4300776998e3ecf41439  $RUNNER_TEMP/16214684331.zip" | sha256sum -c -
+          echo "b39fe3a85cd13a494233839d156c339a055505c3d700187b13b32dd2798c0a0d  $RUNNER_TEMP/16214563975.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/16214684331.zip" -d craft-parent
+          unzip -q "$RUNNER_TEMP/16214563975.zip" -d unity-parent
+      - name: Train and test shared recurrent controller
+        run: |
+          python -m py_compile research/crafting/recursive_*.py
+          python -u research/crafting/recursive_exam.py --craft craft-parent --unity unity-parent --catalog research/crafting/catalog.json --out results-recursive
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recursive-r1-evidence
+          path: results-recursive/
+          if-no-files-found: warn
+          retention-days: 30
+  audit:
+    needs: recursive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: recursive-r1-evidence
+          path: evidence
+      - name: Separate runner integrity and exact score verification
+        run: |
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path("evidence")
+          r=json.loads((p/"report.json").read_text())
+          f=json.loads((p/"frozen-protocol.json").read_text())
+          assert r["scientific_claim"]=="HOLD" and not r["production_admission"]
+          assert hashlib.sha256((p/"curriculum.json").read_bytes()).hexdigest()==f["curriculum_sha256"]
+          for tag,a in r["arms"].items():
+              assert hashlib.sha256((p/(tag+".pt")).read_bytes()).hexdigest()==a["sha256"]
+              for suffix,metrics in [("",a["metrics"])]+([("-reset",a["reset_metrics"])] if "reset_metrics" in a else []):
+                  rows=json.loads((p/(tag+suffix+".json")).read_text())
+                  assert len(rows)==r["held_cases"]
+                  for x in rows:
+                      exact=(not x["failed"] and x["actual"]==x["target"]) if x["domain"]=="craft" else (not x["failed"] and x["remaining"]==[x["target"]] and x["guess"]==x["target"])
+                      assert x["exact"]==exact
+                  for key,m in metrics.items():
+                      rr=[x for x in rows if x["domain"]==key or x["level"]==key]
+                      assert len(rr)==m["total"] and sum(x["exact"] for x in rr)==m["exact"]
+          print("RECURSIVE_AUDIT_PASS",len(r["arms"]),"checkpoint hashes and exact score counts")
+          PY
