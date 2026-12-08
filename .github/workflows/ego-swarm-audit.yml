@@ -1,0 +1,32 @@
+name: EGO SWARM independent shadow audit
+on:
+  pull_request:
+    types: [opened]
+    branches: ['ego/r1-adversarial-critic']
+    paths: ['research/ego/swarm_audit.py', '.github/workflows/ego-swarm-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ego/swarm-r391-independent-audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r39-live-predictive-evidence
+          run-id: 47951424309
+          github-token: ${{ github.token }}
+          path: r39
+      - run: python -m unittest discover -s research/ego -p 'test_*.py' -v
+      - run: python research/ego/swarm_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-swarm-r391-shadow-audit
+          path: ego-swarm-audit.json
+          retention-days: 14
