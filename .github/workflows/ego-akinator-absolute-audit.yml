@@ -1,0 +1,47 @@
+name: EGO absolute critical audit AKINATOR
+on:
+  pull_request:
+    paths:
+      - 'research/ego/akinator_absolute_audit.py'
+      - 'research/ego/akinator_absolute_audit_manifest.json'
+      - '.github/workflows/ego-akinator-absolute-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: ego-original
+          persist-credentials: false
+          sparse-checkout: research/ego
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 0a258552048add7eb261d1ee8a0583495fa9f80f
+          path: registry-snapshot
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify original artifact ZIP hashes, registry defects and EGO shadow verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile research/ego/akinator_absolute_audit.py
+          python research/ego/akinator_absolute_audit.py --manifest research/ego/akinator_absolute_audit_manifest.json --ego ego-original --registry registry-snapshot --out ego-audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ego-akinator-absolute-audit
+          path: ego-audit/
+          retention-days: 90
+          if-no-files-found: warn
