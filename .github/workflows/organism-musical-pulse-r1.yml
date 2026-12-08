@@ -1,0 +1,37 @@
+name: JANUS organism musical pulse R1
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: ['research/genome0001-micro-self-tachyon-r12']
+    paths: ['tools/organism_musical_pulse_r1.py', '.github/workflows/organism-musical-pulse-r1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/tachyon-bitmaker-organism-pulse-r1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: genome0001-r12-micro-tachyon-evidence
+          run-id: 47957180247
+          github-token: ${{ github.token }}
+          path: inherited
+      - run: python -m py_compile tools/organism_musical_pulse_r1.py
+      - run: python tools/organism_musical_pulse_r1.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-musical-pulse-r1-evidence
+          path: |
+            pulse-*.json
+            pulse-*.jsonl
+          if-no-files-found: warn
+          retention-days: 30
