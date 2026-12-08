@@ -43,7 +43,7 @@ jobs:
       - name: Identify exact environment profile
         id: profile
         run: |
-          echo "key=janus-key-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('research/key/warm_start_smoke.py') }}" >> "$GITHUB_OUTPUT"
+          echo "key=janus-key-v1b-${{ runner.os }}-${{ runner.arch }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('research/key/warm_start_smoke.py') }}" >> "$GITHUB_OUTPUT"
           date +%s > /tmp/key-start
       - uses: actions/cache/restore@v4
         id: restore
@@ -57,7 +57,9 @@ jobs:
         run: |
           python -m venv .key-venv
           .key-venv/bin/python -m pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          .key-venv/bin/python -m pip install --no-cache-dir transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+          printf 'torch==2.5.1+cpu\n' > /tmp/key-cpu-constraints.txt
+          .key-venv/bin/python -m pip install --no-cache-dir -c /tmp/key-cpu-constraints.txt transformers==4.48.3 peft==0.13.2 safetensors==0.5.3 accelerate==1.2.1
+          .key-venv/bin/python -c 'import torch; assert torch.__version__ == "2.5.1+cpu" and torch.version.cuda is None; print("KEY_CPU_PIN",torch.__version__)'
       - name: Smoke test and measure
         id: measure
         env:
