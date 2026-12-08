@@ -1,0 +1,97 @@
+name: QATAR LIVING ORGAN FEDERATION R1.4
+on:
+  push:
+    branches: [research/research/qatar-living-organ-federation-r14-20261208]
+    paths:
+      - 'research/ego/qatar_living_organ_federation_r14.py'
+      - '.github/workflows/qatar-living-organ-federation-r14.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 32a44f39ed7ee2684d2155574cf6ba4ca9b9f6d9
+          path: tachyon-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: anarchy-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1398095c760926e16fbfab4874a94e5675c5baba
+          path: flow-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3eaa7824c015cc82f51af07b5b39cfa328faed9
+          path: ego-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-contextual-generation-r12
+          run-id: 48096113907
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qatar
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-tachyon-predictive-r1
+          run-id: 48096726511
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-tachyon-semantic-symbiosis-r11
+          run-id: 48098829157
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/symbiosis
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: demi-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 76ff5665da94631c12e737f539c469c2090ec7c4
+          path: mcp-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-tachyon-organic-r12
+          run-id: 48105719471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/organic
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-full-organ-federation-r13
+          run-id: 48107452097
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/federation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.52.4 sentencepiece==0.2.0 sacremoses==0.1.1
+      - run: python research/ego/qatar_living_organ_federation_r14.py --qatar "$RUNNER_TEMP/qatar" --previous "$RUNNER_TEMP/previous" --symbiosis "$RUNNER_TEMP/symbiosis" --tachyon-tools "$GITHUB_WORKSPACE/tachyon-source/tools" --anarchy "$GITHUB_WORKSPACE/anarchy-source" --flow "$GITHUB_WORKSPACE/flow-source" --ego "$GITHUB_WORKSPACE/ego-source" --organic "$RUNNER_TEMP/organic" --federation "$RUNNER_TEMP/federation" --demi "$GITHUB_WORKSPACE/demi-source" --mcp "$GITHUB_WORKSPACE/mcp-source" --out "$RUNNER_TEMP/qatar-living"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qatar-living-organ-federation-r14
+          path: ${{ runner.temp }}/qatar-living
+          retention-days: 90
