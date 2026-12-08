@@ -90,13 +90,16 @@ def main(a):
     def focused(table,remaining,hist,failed):
         return ak.qp(table,remaining,hist)+" Previously rejected or redundant questions (do not repeat): "+json.dumps(failed)+". Ask about a listed property which still divides the remaining candidates."
     # Test uses pairs at offsets 5, training at offsets 1/2: no test property pair.
+    previous_rows=json.loads((Path(a.neuralese)/"rows.json").read_text())
+    failures=sorted({t["q"] for row in previous_rows if row["arm"]=="jla" for t in row["turns"] if not t["valid"]})
+    assert failures
     qtrain=[]
     for i in range(12):
         for offset in (1,2):
             g=("train",[f"learn{i}x{j}" for j in range(4)],[PROPS[i][0],PROPS[(i+offset)%12][0]])
             table=ak.facts(g,1800+i*2+offset)
             for secret in table:
-                remaining=list(table);hist=[];failed=["What is the purpose of this item?"]
+                remaining=list(table);hist=[];failed=[failures[(i+offset)%len(failures)]]
                 for attr in g[2]:
                     q=ak.qtext(attr);qtrain.append((ak.SYSTEM,focused(table,remaining,hist,failed),q))
                     y=table[secret][attr];hist.append({"question":q,"verified_answer":"YES" if y else "NO"})
@@ -141,7 +144,7 @@ def main(a):
     try:
         ready=json.loads(peer.stdout.readline());assert ready["pid"]!=os.getpid();record({"kind":"PEER_READY","data":ready})
         for i,g in enumerate(groups):
-            table=ak.facts(g,1710+i);secret=random.Random(1720+i).choice(list(table));attrs=g[2]
+            table=ak.facts(g,1850+i);secret=random.Random(1860+i).choice(list(table));attrs=g[2]
             for arm in ("frozen_jla","learned_jla","heuristic_jla"):
                 remaining=list(table);hist=[];failed=[];turns=[];cpu=0;tokens=0;wire=0;translation_cpu=0;start=time.perf_counter_ns()
                 def gen(prompt,role,limit=32):
@@ -175,6 +178,7 @@ def main(a):
                     expected="YES" if table[secret][attr] else "NO";valid=observed==expected
                     trow.update(answer=observed,expected=expected,verified=valid,forecast=f,forecast_correct=f==observed if f in ("YES","NO") and observed in ("YES","NO") else None,
                                 tachyon_prediction=tp,tachyon_correct=tp==int(observed=="YES") if tp in (0,1) and valid else None,
+                                matched_partition_correct=(prob>=.5)==(observed=="YES") if tp in (0,1) and valid else None,
                                 partition_brier=(prob-int(expected=="YES"))**2)
                     # Observe only verified responses after precommit; historical 64-state
                     # predictor can abstain or emit out-of-domain IDs, counted separately.
@@ -193,11 +197,18 @@ def main(a):
     summary={}
     for arm in ("frozen_jla","learned_jla","heuristic_jla"):
         rr=[r for r in rows if r["arm"]==arm];tt=[x for r in rr for x in r["turns"]]
-        summary[arm]={"n":len(rr),"verified_solutions":sum(r["verified_solution"] for r in rr),"gain_bits":sum(r["gain"] for r in rr),"valid_questions":sum(x["valid"] for x in tt),"verified_answers":sum(x.get("verified",False) for x in tt),"forecast_correct":sum(x.get("forecast_correct") is True for x in tt),"forecast_n":sum(x.get("forecast_correct") is not None for x in tt),"tachyon_scored":sum(x.get("tachyon_correct") is not None for x in tt),"tachyon_correct":sum(x.get("tachyon_correct") is True for x in tt),"tachyon_attempts":sum("tachyon_prediction" in x for x in tt),"holds":sum("hold" in x or ("answer_packet" in x and x["answer_packet"]["status"]!="VERIFIED_BOUNDED") for x in tt),"model_cpu_ns":sum(r["model_cpu_ns"] for r in rr),"translation_cpu_ns":sum(r["translation_cpu_ns"] for r in rr),"application_payload_bytes":sum(r["application_payload_bytes"] for r in rr),"wall_ns":sum(r["wall_ns"] for r in rr),"tokens":sum(r["tokens"] for r in rr)}
+        summary[arm]={"n":len(rr),"verified_solutions":sum(r["verified_solution"] for r in rr),"gain_bits":sum(r["gain"] for r in rr),"valid_questions":sum(x["valid"] for x in tt),"verified_answers":sum(x.get("verified",False) for x in tt),"forecast_correct":sum(x.get("forecast_correct") is True for x in tt),"forecast_n":sum(x.get("forecast_correct") is not None for x in tt),"tachyon_scored":sum(x.get("tachyon_correct") is not None for x in tt),"tachyon_correct":sum(x.get("tachyon_correct") is True for x in tt),"tachyon_attempts":sum("tachyon_prediction" in x for x in tt),"tachyon_matched_partition_correct":sum(x.get("matched_partition_correct") is True for x in tt),"holds":sum("hold" in x or ("answer_packet" in x and x["answer_packet"]["status"]!="VERIFIED_BOUNDED") for x in tt),"model_cpu_ns":sum(r["model_cpu_ns"] for r in rr),"translation_cpu_ns":sum(r["translation_cpu_ns"] for r in rr),"application_payload_bytes":sum(r["application_payload_bytes"] for r in rr),"wall_ns":sum(r["wall_ns"] for r in rr),"tokens":sum(r["tokens"] for r in rr)}
+    assert question_sha()==candidate_ak
+    from akinator_learned_inquiry import TEST as old_tests,question_prompt,parse_question
+    from akinator_learned_inquiry import SYSTEM as old_system
+    retention_q={}
+    for adapter in ("r15_parent","candidate"):
+        retention_q[adapter]=sum(parse_question(ak.generate(tk,agent,old_system,question_prompt(items,[]),"RETENTION",adapter,32)["raw"],items) is not None for items in old_tests)
     checks={"old_grammar_retention":retained>=695,"known_property_forms":known==len(extension),"nontrivial_jla_exchange":summary["learned_jla"]["verified_answers"]>0,"jla_no_regression":summary["learned_jla"]["verified_solutions"]>=summary["frozen_jla"]["verified_solutions"] and summary["learned_jla"]["gain_bits"]>=summary["frozen_jla"]["gain_bits"],"jla_no_holds":summary["learned_jla"]["holds"]==0,"parent_unchanged":sha(parent)==PARENT}
+    checks["question_retention"]=retention_q["candidate"]>=retention_q["r15_parent"]
     checks["question_learning_gain"]=summary["learned_jla"]["verified_solutions"]>summary["frozen_jla"]["verified_solutions"]
     checks["matches_heuristic"]=summary["learned_jla"]["verified_solutions"]>=summary["heuristic_jla"]["verified_solutions"]
-    report={"status":"BOUNDED_BRIDGE_PASS" if all(checks.values()) else "SHADOW_FAIL","checks":checks,"summary":summary,"retention":{"correct":retained,"total":len(test)},"known_forms":{"correct":known,"total":len(extension)},"candidate_sha256":sha(ck),"parent_sha256":PARENT,"akinator_digest":AK,"question_candidate_digest":candidate_ak,"question_steps":128,"question_training_rows":len(qtrain),"question_train_ns":qtrain_ns,"tachyon_original_blob":"07d70520718044199694670605484ca417d93649","tachyon_prefix_checks":24,"steps":240,"train_ns":train_ns,"ledger_events":len(ledger),"ledger_final":ledger[-1]["sha256"],"scope":"R12 translator inheritance and R15 questioner fine-tuning; separate frozen R15 responder; fixed known property forms and new pairs; historical TACHYON 64-state predictor applied experimentally to binary verified stream, may abstain; no independent peers or runtime QATAR/TRIFORCE; no external dispatch; application payload not network traffic; no native production admission","home":"HOLD","gs_delta":0,"paid_calls":0,"pc_used":False}
+    report={"status":"BOUNDED_BRIDGE_PASS" if all(checks.values()) else "SHADOW_FAIL","checks":checks,"summary":summary,"retention":{"correct":retained,"total":len(test)},"known_forms":{"correct":known,"total":len(extension)},"candidate_sha256":sha(ck),"parent_sha256":PARENT,"akinator_digest":AK,"question_candidate_digest":candidate_ak,"question_steps":128,"r12_invalid_question_examples":failures,"question_retention":retention_q,"tachyon_admission":"HOLD_UNTIL_SEPARATE_FORECAST_GAIN","question_training_rows":len(qtrain),"question_train_ns":qtrain_ns,"tachyon_original_blob":"07d70520718044199694670605484ca417d93649","tachyon_prefix_checks":24,"steps":240,"train_ns":train_ns,"ledger_events":len(ledger),"ledger_final":ledger[-1]["sha256"],"scope":"R12 translator inheritance and R15 questioner fine-tuning; separate frozen R15 responder; fixed known property forms and new pairs; historical TACHYON 64-state predictor applied experimentally to binary verified stream, may abstain; no independent peers or runtime QATAR/TRIFORCE; no external dispatch; application payload not network traffic; no native production admission","home":"HOLD","gs_delta":0,"paid_calls":0,"pc_used":False}
     write(out/"rows.json",rows);write(out/"report.json",report);print("SEMANTIC_SYMBIOSIS_RESULT "+json.dumps(report),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
