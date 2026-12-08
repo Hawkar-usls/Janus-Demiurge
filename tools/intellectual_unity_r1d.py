@@ -52,8 +52,10 @@ def make_bank(fixtures):
             assert rem==[secret]
             bank["question"].append(row(n.gp(rem,hist),secret))
     return bank
-def item_map(tk,m,rows):
-    return {x["role"]+":"+x["prompt_sha"]:x["correct"] for x in b.evaluate(tk,m,rows)}
+def item_map(tk,m,rows,meter=None):
+    rr=b.evaluate(tk,m,rows)
+    if meter is not None:meter.append(sum(x["tokens"] for x in rr))
+    return {x["role"]+":"+x["prompt_sha"]:x["correct"] for x in rr}
 def main(args):
     out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
     diagnosis=verify_r1c(Path(args.r1c));write(out/"r1c-diagnosis.json",diagnosis)
@@ -81,7 +83,7 @@ def main(args):
     protocol={"train_seeds":[x["seed"] for x in train],"test_seeds":[x["seed"] for x in test],
         "train_sha":f.digest(train),"test_sha":f.digest(test),"steps_per_role":STEPS,"arms":ARMS,
         "parent_hash":{r:b.tensor_hash(parents[r]) for r in ROLES},"protected_items":{r:sorted(x) for r,x in protected.items()},
-        "criteria":{"paired_min":58,"paired_total":64,"native_dialogue_min":15,"native_dialogue_total":16,"zero_repeats":True,"retention_itemwise":True,"cost_ratio_max":1.10,"independent_ego_required":True},
+        "criteria":{"paired_min":58,"paired_total":64,"native_dialogue_min":15,"native_dialogue_total":16,"zero_repeats":True,"retention_itemwise":True,"cost_ratio_max":1.10,"per_arm_cpu_ns_cap":7200000000000,"per_arm_token_cap":500000,"independent_ego_required":True},
         "scope":"same-owner synthetic fixture family, original R1C models; relation-count features are deterministic; not original TRIFORCE, VOICE or TACHYON runtime"}
     write(out/"protocol.json",protocol)
     results={};ledger=[];candidate=None
@@ -153,10 +155,11 @@ def main(args):
                 if len(rem)==1:break
             guess=gen("question",n.gp(rem,hist),24)
             dialogs.append({"seed":fixture["seed"],"secret":secret,"remaining":rem,"guess":guess,"native_exact":rem==[secret] and guess==secret,"turns":turns})
-        retained={}
+        retained={};meter=[]
         for r in ROLES:
-            m=item_map(tk,models[r],retain);m.update({"historical:"+k:v for k,v in item_map(tk,models[r],historical).items()})
+            m=item_map(tk,models[r],retain,meter);m.update({"historical:"+k:v for k,v in item_map(tk,models[r],historical,meter).items()})
             retained[r]={"protected":len(protected[r]),"lost":sorted(k for k in protected[r] if not m.get(k,False))}
+        tokens+=sum(meter)
         assert all(b.tensor_hash(b.model_state(params[r]))==finals[r] for r in ROLES)
         results[arm]={"paired":sum(x["both_correct"] for x in pairs),"native_exact":sum(x["native_exact"] for x in dialogs),"repeats":repeats,
            "uninformative":uninformative,"retention":retained,"cpu_ns":train_cpu+time.process_time_ns()-t0,"tokens":tokens,"verified_cross_replay":exchange,"hashes":finals,"pairs":pairs,"dialogues":dialogs}
@@ -167,7 +170,7 @@ def main(args):
     gates={"causal_90pct":j["paired"]>=58,"zero_repeats":j["repeats"]==0,"zero_uninformative":j["uninformative"]==0,
         "retention_itemwise":all(not x["lost"] for x in j["retention"].values()),
         "native_exact_90pct":j["native_exact"]>=15,"joint_beats_isolated_and_frozen":j["paired"]>max(i["paired"],z["paired"]) and j["native_exact"]>max(i["native_exact"],z["native_exact"]),
-        "cost_comparable":j["cpu_ns"]<=1.10*i["cpu_ns"] and j["tokens"]<=1.10*i["tokens"],
+        "cost_comparable":j["cpu_ns"]<=1.10*i["cpu_ns"] and j["tokens"]<=1.10*i["tokens"] and all(v["cpu_ns"]<=protocol["criteria"]["per_arm_cpu_ns_cap"] and v["tokens"]<=protocol["criteria"]["per_arm_token_cap"] for v in (j,i)),
         "real_verified_exchange":j["verified_cross_replay"]>0,"both_weights_changed":all(j["hashes"][r]!=protocol["parent_hash"][r] for r in ROLES)}
     local_pass=all(gates.values())
     # Independent EGO attestation is not provided by this same-author experiment.
@@ -178,7 +181,7 @@ def main(args):
     report={"version":"R1D","status":"LOCAL_PASS_EGO_HOLD" if local_pass else "SHADOW_FAIL","gates":gates,"independent_ego":False,
         "production_admission":False,"scientific_claim":"HOLD","home":"HOLD","gs_delta":0,"candidate_saved_quarantine":local_pass,
         "parent_restored":True,"arms":results,"protocol":protocol,"paid_api_calls":0,
-        "limits":["original TRIFORCE, VOICE, TACHYON, EGO not integrated; relation counts and exact native identifier are narrow proxies","same-owner fixture generation, same-process two LoRA models","cost is measured CPU and counted core tokens, retention generation tokens not included; no strict FLOP equality","training uses verified cross-role replay rather than free dialogue; root question supplied in complete dialogue"]}
+        "limits":["original TRIFORCE, VOICE, TACHYON, EGO not integrated; relation counts and exact native identifier are narrow proxies","same-owner fixture generation, same-process two LoRA models","cost is measured per-arm CPU and counted model tokens including retention; shared caps and 10% one-sided overhead gate; not exact FLOP equality or entire runner setup cost","training uses verified cross-role replay rather than free dialogue; root question supplied in complete dialogue"]}
     write(out/"report.json",report);write(out/"ledger.json",ledger)
     print("R1D_RESULT",json.dumps({"status":report["status"],"gates":gates,"candidate_saved":local_pass}),flush=True)
 if __name__=="__main__":
