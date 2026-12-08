@@ -1,0 +1,67 @@
+name: JANUS CRAFT R1 learned planning
+on:
+  pull_request:
+    paths:
+      - 'research/crafting/**'
+      - '.github/workflows/intellectual-crafting-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  craft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '3'
+      HF_HUB_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Oracle and learned planner
+        run: |
+          python -m py_compile research/crafting/*.py
+          python -u research/crafting/exam.py --catalog research/crafting/catalog.json --out results-craft
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crafting-r1-evidence
+          path: results-craft/
+          if-no-files-found: warn
+          retention-days: 30
+  audit:
+    needs: craft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crafting-r1-evidence
+          path: evidence
+      - name: Independent runner file and score integrity (not independent scientific custody)
+        run: |
+          python - <<'PY'
+          import json,pathlib,hashlib
+          p=pathlib.Path("evidence")
+          r=json.loads((p/"report.json").read_text())
+          f=json.loads((p/"frozen-protocol.json").read_text())
+          assert r["scientific_claim"]=="HOLD" and not r["production_admission"]
+          assert hashlib.sha256((p/"train.json").read_bytes()).hexdigest()==f["train_sha256"]
+          for k,v in r["arms"].items():
+              assert hashlib.sha256((p/(k+".pt")).read_bytes()).hexdigest()==v["sha256"]
+              rows=json.loads((p/(k+".json")).read_text())
+              for l,m in v["metrics"].items():
+                  rr=[x for x in rows if x["level"]==l]
+                  assert len(rr)==m["total"]
+                  exact=0
+                  for x in rr:
+                      e=x["prediction"]==x["target"]
+                      assert e==x["exact"]
+                      exact+=e
+                  assert exact==m["exact"]
+          print("CRAFT_AUDIT_PASS",len(r["arms"]), "checkpoints and exact scores")
+          PY
