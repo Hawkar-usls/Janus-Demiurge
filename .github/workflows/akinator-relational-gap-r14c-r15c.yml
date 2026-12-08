@@ -1,0 +1,106 @@
+name: AKINATOR R1.4C RELATIONAL AND R1.5C KNOWLEDGE GAP
+on:
+  push:
+    branches: [research/akinator-relational-knowledge-gap-r14c-r15c-20261208]
+    paths:
+      - 'research/ego/causal_relational_r14c.py'
+      - 'research/ego/knowledge_gap_r15c.py'
+      - '.github/workflows/akinator-relational-gap-r14c-r15c.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  relational:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 2c3513f996a37ccf61c698697849411f2b4c0e43
+          path: registry-spec
+          persist-credentials: false
+          sparse-checkout: data/JANUS-TRIFORCE-STRUCTURAL-INVARIANCE-v1.0.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 31e030394b50455740e6c34a4a63a26331a286e5
+          path: original-triforce
+          persist-credentials: false
+          sparse-checkout: |
+            experiments/triforce/r1d_generative.py
+            data/JANUS-TRIFORCE-R1C-SEMANTIC-RECEIPT-2026-12-08.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: causal-inquiry-r14a-fixtures
+          run-id: 48117298384
+          github-token: ${{ github.token }}
+          path: fixtures
+      - uses: actions/download-artifact@v4
+        with:
+          name: neuralese-akinator-r13-predictive
+          run-id: 48116240422
+          github-token: ${{ github.token }}
+          path: r13
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train matched relational heads and verify frozen neural language
+        run: |
+          python -m py_compile research/ego/causal_relational_r14c.py
+          python research/ego/causal_relational_r14c.py --fixtures fixtures --r13 r13 --registry registry-spec --original original-triforce --out "$RUNNER_TEMP/relational"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-causal-relational-r14c
+          path: ${{ runner.temp }}/relational
+          retention-days: 90
+  knowledge-gap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 0a258552048add7eb261d1ee8a0583495fa9f80f
+          path: registry-source
+          persist-credentials: false
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: samurai-source
+          persist-credentials: false
+          sparse-checkout: tools/samurai_r52_selective_intelligence.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: meta-registry-full-exam-r15
+          run-id: 48121414677
+          github-token: ${{ github.token }}
+          path: registry-audit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Learn masked recorded relations with disjoint file families
+        run: |
+          python -m py_compile research/ego/knowledge_gap_r15c.py
+          python research/ego/knowledge_gap_r15c.py --registry registry-source --parent registry-audit --samurai samurai-source --out "$RUNNER_TEMP/gap"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-knowledge-gap-r15c
+          path: ${{ runner.temp }}/gap
+          retention-days: 90
