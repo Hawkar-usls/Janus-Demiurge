@@ -117,8 +117,8 @@ def main(out):
     # Explicit independent executable control uses evidence counts, not original labels.
     counts=structured(exam)
     symbolic=[]
-    for a,n,b,m,v in counts.tolist():
-        symbolic.append(3 if (a>0 and (n>0 or b>0)) or (b>0 and m>0) else 0 if a>0 else 1 if b>0 else 2)
+    for ap,an,bp,bn,noise in counts.tolist():
+        symbolic.append(3 if (ap>0 and (an>0 or bp>0)) or (bp>0 and bn>0) else 0 if ap>0 else 1 if bp>0 else 2)
     results["symbolic"]=assess(F.one_hot(torch.tensor(symbolic),4).float(),exam)
     for name,r in results.items():
         journal.record(b,name,"SUCCESS" if r["correct"]==r["n"] else "FAILURE",{k:v for k,v in r.items() if k!="predictions"})
