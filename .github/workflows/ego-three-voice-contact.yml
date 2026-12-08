@@ -1,0 +1,29 @@
+name: EGO three voice first contact
+on:
+  push:
+    branches: [research/ego-three-voice-dialogue-20261208]
+    paths:
+      - 'research/ego/three_voice_contact.py'
+      - '.github/workflows/ego-three-voice-contact.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: PYTHONPATH=. python research/ego/three_voice_contact.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-three-voice-contact
+          path: ${{ runner.temp }}/ego-three-voice
+          retention-days: 90
