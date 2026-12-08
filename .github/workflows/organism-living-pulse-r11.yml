@@ -1,0 +1,38 @@
+name: JANUS living musical pulse R1.1
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: ['research/tachyon-bitmaker-organism-pulse-r1']
+    paths: ['tools/organism_living_pulse_r11.py', '.github/workflows/organism-living-pulse-r11.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    if: github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/tachyon-bitmaker-living-pulse-r11'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: organism-musical-pulse-r1-evidence
+          run-id: 47957836123
+          github-token: ${{ github.token }}
+          path: inherited
+      - run: python -m py_compile tools/organism_living_pulse_r11.py
+      - run: python tools/organism_living_pulse_r11.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-living-pulse-r11-evidence
+          path: |
+            living-*.json
+            living-*.jsonl
+          if-no-files-found: warn
+          retention-days: 30
