@@ -46,7 +46,7 @@ def status_class(v):
     return "OTHER_DECLARATION"
 def exam_file(x,blob,sam):
     counts=collections.Counter();classes=collections.Counter();evidence=collections.Counter();gaps=collections.Counter()
-    selected=[];first=None;stack=[((),x)];maxdepth=0;nonfinite=0
+    selected=[];gap_pointers=[];first=None;stack=[((),x)];maxdepth=0;nonfinite=0
     while stack:
         p,v=stack.pop();maxdepth=max(maxdepth,len(p));counts["nodes"]+=1
         if isinstance(v,dict):
@@ -63,7 +63,9 @@ def exam_file(x,blob,sam):
             if k in STATUS:
                 classes[status_class(v)]+=1
                 if len(selected)<4:selected.append((p,v,"DECLARATION"))
-                if status_class(v)=="DECLARED_UNRESOLVED":gaps["declared_unresolved"]+=1
+                if status_class(v)=="DECLARED_UNRESOLVED":
+                    gaps["declared_unresolved"]+=1
+                    if len(gap_pointers)<16:gap_pointers.append({"pointer":"/"+"/".join(escape(z) for z in p),"kind":"DECLARED_UNRESOLVED","question_ru":"Какое проверяемое свидетельство необходимо для устранения этого HOLD/UNKNOWN?"})
                 if k in ("independent_exam","independent_custody","production_admission") and v is False:gaps[k+"_false"]+=1
             if k in EVIDENCE:
                 evidence["fields"]+=1
@@ -82,7 +84,7 @@ def exam_file(x,blob,sam):
         missing=(blob,i,"external_truth")
         unknown,_=sam.session(((missing,True,"external"),),((missing,),),"adaptive")
         rows.append({"pointer":"/"+"/".join(escape(k) for k in p) if p else "","kind":kind,"question_ru":"Какое значение записано по указанному JSON Pointer?","value_sha256":sha(v),"recovered_sha256":sha(val),"source_exact":ok,"samurai_verdict":verdict,"contradiction_rejected":conflict==["UNKNOWN"],"external_truth_unknown":unknown==["UNKNOWN"]})
-    return {"counts":dict(counts),"max_depth":maxdepth,"nonfinite_numbers":nonfinite,"declarations":dict(classes),"evidence_fields":dict(evidence),"knowledge_gaps":dict(gaps),"questions":rows}
+    return {"counts":dict(counts),"max_depth":maxdepth,"nonfinite_numbers":nonfinite,"declarations":dict(classes),"evidence_fields":dict(evidence),"knowledge_gaps":dict(gaps),"gap_examples":gap_pointers,"questions":rows}
 def main(a):
     start=time.monotonic();root=a.registry.resolve();out=a.out;out.mkdir(parents=True,exist_ok=True)
     head=git(root,"rev-parse","HEAD").decode().strip();assert head==PIN
@@ -139,7 +141,7 @@ def main(a):
             assert row["sequence"]==seen and row["previous"]==prev and row["path"]==entries[seen][0] and row["git_blob"]==entries[seen][3] and sha(row)==h
             seen+=1;prev=h
     assert seen==len(entries) and prev==last
-    report={"status":"REGISTRY_SOURCE_AUDIT_PASS" if not issues else "REGISTRY_SOURCE_AUDIT_HOLD","snapshot":head,"tracked_json":len(entries),"totals":dict(totals),"status_declarations":dict(classes),"knowledge_gap_declarations":dict(gaps),"evidence_field_shapes":dict(evidence),"directories":dict(dirs),"duplicate_content_groups":sum(v>1 for v in duplicates.values()),"extra_duplicate_content_files":sum(v-1 for v in duplicates.values() if v>1),"issues":issues,"receipt_count":seen,"receipt_root":last,"samurai_original_checks":checks,"wall_seconds":time.monotonic()-start,"independent_truth_verified":False,"native_akinator_exam":False,"scope":"Full tracked JSON traversal, syntax, integrity, nested scalar scan, per-file source-value recovery and original Samurai local consistency controls. Declaration counts are field occurrences, not verified current organ capabilities. No external verification of references, semantic comprehension or training. Missing/oversize/ambiguous files remain HOLD.","gs_delta":0,"home":"HOLD"}
+    report={"status":"REGISTRY_SOURCE_AUDIT_PASS" if not issues else "REGISTRY_SOURCE_AUDIT_HOLD","snapshot":head,"tracked_json":len(entries),"totals":dict(totals),"status_declarations":dict(classes),"knowledge_gap_declarations":dict(gaps),"gap_examples_per_file_limit":16,"evidence_field_shapes":dict(evidence),"directories":dict(dirs),"duplicate_content_groups":sum(v>1 for v in duplicates.values()),"extra_duplicate_content_files":sum(v-1 for v in duplicates.values() if v>1),"issues":issues,"receipt_count":seen,"receipt_root":last,"samurai_original_checks":checks,"wall_seconds":time.monotonic()-start,"independent_truth_verified":False,"native_akinator_exam":False,"scope":"Full tracked JSON traversal, syntax, integrity, nested scalar scan, per-file source-value recovery and original Samurai local consistency controls. Declaration counts are field occurrences, not verified current organ capabilities. No external verification of references, semantic comprehension or training. Missing/oversize/ambiguous files remain HOLD.","gs_delta":0,"home":"HOLD"}
     write(out/"report.json",report);print("REGISTRY_EXAM_RESULT "+json.dumps({k:v for k,v in report.items() if k!="issues"},ensure_ascii=True),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
