@@ -1,0 +1,83 @@
+name: VOICE R1C.2 semantic completion
+on:
+  push:
+    branches: [research/voice-r1c2-semantic-completion]
+    paths:
+      - 'research/ego/voice_r1c2*.py'
+      - '.github/workflows/voice-r1c2-semantic-completion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f88ea4356a2d6f5ca92c473990d0d3b8029a14d4
+          path: akinator-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 50162ea6461bf76f24316d6d7f1a6269fd1f56a5
+          path: qatar-source
+          sparse-checkout: lexicons/qatar_characterbert_mlm_en_v1.materialized.manifest.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: neuralese-akinator-r13-predictive
+          run-id: 48116240422
+          github-token: ${{ github.token }}
+          path: r13
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r14-candidate
+          run-id: 48108141811
+          github-token: ${{ github.token }}
+          path: r14
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r15-candidate
+          run-id: 48110710332
+          github-token: ${{ github.token }}
+          path: r15
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Train responder and evaluate protected paired exams
+        run: |
+          python -m py_compile research/ego/voice_r1c2_semantic_completion.py
+          python research/ego/voice_r1c2_semantic_completion.py --r13 r13 --akinator akinator-source --brain brain --model original-model --r14 r14 --r15 r15 --qatar qatar-source --out results-voice-r1c2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-r1c2-semantic-completion
+          path: results-voice-r1c2/
+          if-no-files-found: warn
+          retention-days: 90
