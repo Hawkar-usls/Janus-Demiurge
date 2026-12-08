@@ -33,8 +33,8 @@ FRAMES={
 HELD={
 "en":[("{a} has greater height than {b}.","Name the taller person.","Name the shorter person."," {x} is taller."," {x} is shorter."),
       ("Compared to {a}, {b} is younger.","Name the older person.","Name the younger person."," {x} is older."," {x} is younger.")],
-"ru":[("{a} ростом выше, чем {b}.","Назови того, кто выше.","Назови того, кто ниже."," {x} выше."," {x} ниже."),
-      ("По возрасту {b} младше, чем {a}.","Назови того, кто старше.","Назови того, кто младше."," {x} старше."," {x} младше.")]}
+"ru":[("Рост: {a} выше, чем {b}.","Назови, кто выше.","Назови, кто ниже."," {x} выше."," {x} ниже."),
+      ("Возраст: {b} младше, чем {a}.","Назови, кто старше.","Назови, кто младше."," {x} старше."," {x} младше.")]}
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 def digest(m):
     h=hashlib.sha256()
