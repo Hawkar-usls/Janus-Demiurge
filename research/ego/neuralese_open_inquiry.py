@@ -28,6 +28,8 @@ def make_rows(spec):
                     if dst is test:cases.append({"statement":st,"question":q})
     # Public response tokens are fixed protocol values, not hidden codes.
     return train,test,cases
+def gate(expected,jla,ru,en):
+    return all(isinstance(x,str) and bool(x) for x in (jla,ru,en)) and (jla,ru,en)==(expected["jla"],expected["ru"],expected["en"])
 def main(args):
     torch.set_num_threads(2);torch.manual_seed(161);torch.use_deterministic_algorithms(True)
     t=time.monotonic();out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
@@ -79,14 +81,14 @@ def main(args):
         j=decode(m,"<jla> "+src,vocab,ix)
         ru=decode(m,"<ru> "+j,vocab,ix) if j else None
         en=decode(m,"<en> "+j,vocab,ix) if j else None
-        ok=(j==expected["jla"] and ru==src and en==expected["en"])
+        ok=gate(expected,j,ru,en)
         packet={"protocol":"janus.lingua_anima.open_peer.v1","message_id":hashlib.sha256(src.encode()).hexdigest(),"sender":"AKINATOR_RESEARCH","language":"jla","original":j,"readable_translation":{"ru":ru,"en":en},"translation_status":"VERIFIED_BOUNDED" if ok else "HOLD_UNKNOWN","grammar_version":"jla-open-inquiry-1.1","source_receipt":PARENT,"message_type":"text_only"}
         packets.append({"packet":packet if ok else None,"status":packet["translation_status"],"source_ru":src,"candidate_jla":j,"candidate_ru":ru,"candidate_en":en})
         rejected+=not ok
         # Flip negation in a public packet: reference checker must reject it.
         corrupt=expected["jla"].replace(" nare "," ") if " nare " in expected["jla"] else expected["jla"].replace(" "+expected["jla"].split()[2]+" "," nare "+expected["jla"].split()[2]+" ",1)
         assert corrupt!=expected["jla"]
-        counterfactual_rejected+=corrupt!=expected["jla"]
+        counterfactual_rejected+=not gate(expected,corrupt,expected["ru"],expected["en"])
     ck=out/"candidate.pt";torch.save({"state":m.state_dict(),"vocab":vocab,"parent_sha256":PARENT,"spec_sha256":sha(specpath)},ck)
     reload=Translator(len(vocab));reload.load_state_dict(torch.load(ck,weights_only=True)["state"])
     assert exam(reload,vocab,ix,test)==after
