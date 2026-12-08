@@ -1,0 +1,95 @@
+name: JANUS R1.2 exact numerical intelligence
+on:
+  pull_request:
+    paths:
+      - 'research/crafting/digit_*.py'
+      - '.github/workflows/exact-numerical-r12.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  numerical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '3'
+      HF_HUB_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: KEY numerical preflight
+        run: |
+          python -m pip install --disable-pip-version-check numpy==1.26.4
+          python -c 'import torch,numpy; assert numpy.__version__=="1.26.4"; assert torch.tensor([1.]).numpy().tobytes()==numpy.array([1.],dtype="<f4").tobytes()'
+      - name: NIMB exact R1.1 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16223957778/zip" -o "$RUNNER_TEMP/parent.zip"
+          echo "35600b9bf5b5bc3a2b44b0adc2875718035072419e45f852bb5caf9b55c88ca7  $RUNNER_TEMP/parent.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/parent.zip" -d factor-parent
+      - name: Train and test decimal transition intelligence
+        run: |
+          python -m py_compile research/crafting/digit_*.py
+          python -u research/crafting/digit_exam.py --parent factor-parent --catalog research/crafting/catalog.json --out results-digit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-numerical-r12-evidence
+          path: results-digit/
+          if-no-files-found: warn
+          retention-days: 30
+  audit:
+    needs: numerical
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-numerical-r12-evidence
+          path: evidence
+      - name: Separate runner numerical evidence and score audit
+        run: |
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path("evidence")
+          r=json.loads((p/"report.json").read_text())
+          f=json.loads((p/"frozen-protocol.json").read_text())
+          assert r["scientific_claim"]=="HOLD" and not r["production_admission"]
+          assert hashlib.sha256((p/"elementary-train.json").read_bytes()).hexdigest()==f["training_sha256"]
+          for tag,v in r["arms"].items():
+              assert hashlib.sha256((p/(tag+".pt")).read_bytes()).hexdigest()==v["sha256"]
+          for tag,v in r["reports"].items():
+              for label,m in v.items():
+                  rows=json.loads((p/(tag+"-"+label+".json")).read_text())
+                  if label=="arithmetic":
+                      assert len(rows)==2048
+                      for x in rows:
+                          d,s,y=x["demand"],x["stock"],x["yield"]
+                          assert x["target"]==(max(0,d-s)+y-1)//y
+                          assert x["exact"]==(x["prediction"]==x["target"])
+                      for k,a in m.items():
+                          rr=[x for x in rows if k=="all" or x["range"]==k]
+                          assert len(rr)==a["total"] and sum(x["exact"] for x in rr)==a["exact"]
+                  else:
+                      assert len(rows)==138
+                      for x in rows:
+                          assert x["exact"]==(not x["failed"] and x["actual"]==x["target"])
+                      for k,a in m.items():
+                          rr=[x for x in rows if k=="all" or x["level"]==k]
+                          assert len(rr)==a["total"] and sum(x["exact"] for x in rr)==a["exact"]
+          for seed,v in r["retention"].items():
+              for label in ("historical","fresh"):
+                  rows=json.loads((p/(seed+"-inquiry-"+label+".json")).read_text())
+                  assert len(rows)==96 and sum(x["exact"] for x in rows)==v[label]["exact"]
+                  for x in rows:
+                      assert x["exact"]==(not x["failed"] and x["remaining"]==[x["target"]] and x["guess"]==x["target"])
+          print("DIGIT_AUDIT_PASS",len(r["arms"]),"checkpoint hashes and",len(r["reports"]),"arm score sets")
+          PY
