@@ -1,0 +1,53 @@
+name: QATAR TACHYON PREDICTIVE SEMANTIC SYMBIOSIS R1.1
+on:
+  push:
+    branches: [research/qatar-tachyon-semantic-symbiosis-r11-20261208]
+    paths:
+      - 'research/ego/qatar_tachyon_semantic_symbiosis_r11.py'
+      - '.github/workflows/qatar-tachyon-semantic-symbiosis-r11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 32a44f39ed7ee2684d2155574cf6ba4ca9b9f6d9
+          path: tachyon-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-contextual-generation-r12
+          run-id: 48096113907
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qatar
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-tachyon-predictive-r1
+          run-id: 48096726511
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.52.4 sentencepiece==0.2.0 sacremoses==0.1.1
+      - run: python research/ego/qatar_tachyon_semantic_symbiosis_r11.py --qatar "$RUNNER_TEMP/qatar" --previous "$RUNNER_TEMP/previous" --tachyon-tools "$GITHUB_WORKSPACE/tachyon-source/tools" --out "$RUNNER_TEMP/qatar-symbiosis"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qatar-tachyon-semantic-symbiosis-r11
+          path: ${{ runner.temp }}/qatar-symbiosis
+          retention-days: 90
