@@ -1,0 +1,75 @@
+name: AKINATOR R1.5B ADAPTIVE CURIOSITY AND FULL REGISTRY EXAM
+on:
+  push:
+    branches: [research/akinator-adaptive-curiosity-r15b-registry-20261208]
+    paths:
+      - 'research/ego/adaptive_curiosity_r15b.py'
+      - 'research/ego/meta_registry_full_exam_r15.py'
+      - '.github/workflows/akinator-r15b-registry.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  adaptive-curiosity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-intellectual-curiosity-r15a
+          run-id: 48120128355
+          github-token: ${{ github.token }}
+          path: parent-r15a
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Learn four separate predictive heads and compare heldout policies
+        run: |
+          python -m py_compile research/ego/adaptive_curiosity_r15b.py
+          python research/ego/adaptive_curiosity_r15b.py --parent parent-r15a --out "$RUNNER_TEMP/adaptive"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-adaptive-curiosity-r15b
+          path: ${{ runner.temp }}/adaptive
+          retention-days: 90
+  registry-full-exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 0a258552048add7eb261d1ee8a0583495fa9f80f
+          path: registry-source
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: samurai-source
+          persist-credentials: false
+          sparse-checkout: |
+            tools/samurai_r52_selective_intelligence.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Examine every tracked JSON with source integrity and consistency controls
+        run: |
+          python -m py_compile research/ego/meta_registry_full_exam_r15.py
+          python research/ego/meta_registry_full_exam_r15.py --registry registry-source --samurai samurai-source --out "$RUNNER_TEMP/registry-exam"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meta-registry-full-exam-r15
+          path: ${{ runner.temp }}/registry-exam
+          retention-days: 90
