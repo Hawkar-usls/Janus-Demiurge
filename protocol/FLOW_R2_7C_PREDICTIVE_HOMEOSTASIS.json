@@ -1,0 +1,61 @@
+{
+  "id": "FLOW_R2_7C_PREDICTIVE_HOMEOSTASIS",
+  "status": "SHADOW_CANDIDATE__HOME_HOLD",
+  "parent": "9b715a0724ddd7e90b5336f66081e79c0584cfdf",
+  "parent_pr": 995,
+  "predecessor_artifact": {
+    "run": 48006889483,
+    "id": 16143808339,
+    "zip_sha256": "66685d4cc7b2e60cc497206178484ba07eb5ac3f099c21b4b8577b87ba312fdb",
+    "seed_commitment": "373b51770ab8f6326188c7c499c8d6ea65b79388cb162e3c0c7b750837a19198"
+  },
+  "anarchy": "3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405",
+  "ego": "d3eaa7824c015cc82f51af07b5b39cfa328faed9",
+  "diagnosis": "R2.7B barren gate failed; probe reserve alone does not bound total spending. Recompute actual failure counts and nonprobe spend from pinned artifact before fresh trial generation.",
+  "learning": {
+    "checkpoint": "Reconstruct pooled warm weights from previously observed R2.7A trajectories in R2.7B artifact; original per-trial R2.7B weights retained, not overwritten; save digest-bound pooled checkpoint and verify restore",
+    "utility": "past-only adaptive mixture of cold logistic, warm logistic, cumulative and provider means; compare on identical R2.7A trajectory",
+    "risk": "same ensemble with incumbent R2.7B cold logistic comparator; current verified ANARCHY immunity remains independent of prediction",
+    "guard": "Before first positive observed result, all spending bounded by 15% total budget; after positive evidence existing reserve policy applies"
+  },
+  "design": {
+    "groups": [
+      "noop",
+      "r27a",
+      "r27b",
+      "r27c_guard",
+      "r27c"
+    ],
+    "prices": [
+      "1/4",
+      "1/2",
+      "3/4"
+    ],
+    "scenarios": 10,
+    "n_per_scenario": 8,
+    "planned_runs": 1200,
+    "primary_net_noninferiority_margin": 1,
+    "primary_price": "1/2",
+    "gates": [
+      "barren total cost <=12",
+      "blocked cost zero",
+      "first useful <=4 on cold-start-good",
+      "zero crisis actions",
+      "zero false blocks",
+      "utility error less than both controls",
+      "risk error no greater than incumbent",
+      "primary paired net noninferiority vs R2.7B"
+    ]
+  },
+  "limitations": [
+    "Same-runner fresh synthetic seed, not external AIFC",
+    "No native TACHYON prediction, real health or cross-organ deployment",
+    "Replay-learned warm checkpoint, not direct reuse of a selected predecessor final weight vector",
+    "Risk prediction is advisory only",
+    "15% total cold-start guard can miss expensive opportunities; tested against prior policies",
+    "No paid API calls; no GS or HOME promotion"
+  ],
+  "home": "HOLD",
+  "gs_delta": 0,
+  "paid_calls": 0
+}

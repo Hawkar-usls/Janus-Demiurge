@@ -1,0 +1,85 @@
+name: FLOW R2.7C predictive homeostasis
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r27c*'
+      - 'protocol/FLOW_R2_7C*'
+      - '.github/workflows/flow-r27c.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: pinned-anarchy
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3eaa7824c015cc82f51af07b5b39cfa328faed9
+          path: pinned-ego
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify upstream identities and run EGO
+        run: |
+          test "$(git -C pinned-anarchy rev-parse HEAD)" = 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          test "$(git -C pinned-ego rev-parse HEAD)" = d3eaa7824c015cc82f51af07b5b39cfa328faed9
+          export PYTHONPATH=pinned-ego/research/ego:.
+          python -m unittest discover -s pinned-ego/research/ego -p test_critic.py -v
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          from critic import review
+          sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          Path("flow-r27c-ego.json").write_text(json.dumps(review(sha,{}),sort_keys=True))
+          PY
+      - name: Retrieve exact predecessor artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16143808339/zip" -o predecessor.zip
+          echo '66685d4cc7b2e60cc497206178484ba07eb5ac3f099c21b4b8577b87ba312fdb  predecessor.zip' | sha256sum -c -
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("predecessor.zip") as z:
+              p=Path("prior");p.mkdir()
+              for name in ("flow-r27b-exam.json","flow-r27b-seal.json"):
+                  (p/name).write_bytes(z.read(name))
+          PY
+      - name: Regression and checkpoint sanity
+        run: |
+          export PYTHONPATH=pinned-anarchy/tools:tools:.
+          python -m unittest discover -s tests -p test_immune_r27.py -v
+          python - <<'PY'
+          from tools.flow_r27b_predictive import Online
+          from tools.flow_r27c_homeostasis import Experts,restore,cold_start_cap
+          m=Online(7);x=[1.]*7;m.update(x,1.)
+          assert restore(m.snapshot()).snapshot()==m.snapshot()
+          e=Experts(m.snapshot());r=e.predict(x,"p");e.update(r,1.)
+          assert e.count==1 and e.warm.count==2
+          assert cold_start_cap({"cost":2},[],11,80)==(None,True)
+          assert cold_start_cap({"cost":2},[{"status":"FINALIZED","useful":1}],11,80)[0]
+          PY
+      - name: Replay prior evidence and fresh prequential exam
+        run: PYTHONPATH=pinned-anarchy/tools:tools:. python -m tools.flow_r27c_exam "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flow-r27c-predictive-homeostasis
+          path: |
+            flow-r27c-ego.json
+            flow-r27c-inherited.json
+            flow-r27c-seal.json
+            flow-r27c-exam.json
+            protocol/FLOW_R2_7C_PREDICTIVE_HOMEOSTASIS.json
