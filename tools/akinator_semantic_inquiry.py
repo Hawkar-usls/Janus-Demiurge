@@ -17,15 +17,18 @@ def qtext(attr):
     return "Does the hidden item "+{"uses":"use","conducts":"conduct","needs":"need"}.get(v,v)+" "+rest+"?"
 def norm(s):return re.sub(r"[^a-z0-9 ]","",s.casefold()).strip()
 def parse(q,attrs):
-    # Conservative evaluator: explicitly recognized single positive property;
-    # other phrasings remain UNKNOWN rather than guessed semantic truth.
+    # Accept a small explicit semantic paraphrase family; reject ambiguous claims.
+    if q.count("?")!=1 or not q.strip().endswith("?"):return None
     n=norm(q)
-    if q.count("?")!=1 or not q.strip().endswith("?") or re.search(r"\b(not|never|or|and|except|neither|without)\b",n):return None
     hits=[]
     for a in attrs:
-        _,tail=a.split(" ",1)
-        if re.search(r"\b"+re.escape(tail)+r"\b",n):hits.append(a)
-    return hits[0] if len(hits)==1 and re.match(r"^(is|does|has|can|do|are)\b",n) else None
+        v,tail=a.split(" ",1)
+        subject=r"(?:the hidden item|the item|the hidden object|the object|it|the hidden candidate|the candidate)"
+        if v=="is":pattern=r"is "+subject+r" "+re.escape(tail)
+        elif v=="has":pattern=r"does "+subject+r" have "+re.escape(tail)
+        else:pattern=r"does "+subject+r" "+re.escape({"uses":"use","conducts":"conduct","needs":"need"}.get(v,v)+" "+tail)
+        if re.fullmatch(pattern,n):hits.append(a)
+    return hits[0] if len(hits)==1 else None
 def facts(group,seed):
     _,names,attrs=group;r=random.Random(seed);pairs=[(False,False),(False,True),(True,False),(True,True)];r.shuffle(pairs)
     return {n:dict(zip(attrs,p)) for n,p in zip(names,pairs)}
@@ -49,7 +52,6 @@ def examples():
                 q=qtext(a);y=table[secret][a]
                 rows.append((SYSTEM,qp(table,remaining,hist),q))
                 rows.append((SYSTEM,ap(table[secret],q),"YES" if y else "NO"))
-                # Predict from a public candidate set only. Train only deterministic forecasts.
                 hist=hist+[{"question":q,"verified_answer":"YES" if y else "NO"}]
                 remaining=[n for n in remaining if table[n][a]==y]
             rows.append((SYSTEM,gp(remaining,hist),secret))
