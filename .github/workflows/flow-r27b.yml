@@ -1,0 +1,73 @@
+name: FLOW R2.7B predictive immune flight
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_r27b*'
+      - 'protocol/FLOW_R2_7B*'
+      - '.github/workflows/flow-r27b.yml'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: pinned-anarchy
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3eaa7824c015cc82f51af07b5b39cfa328faed9
+          path: pinned-ego
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable upstream identities
+        run: |
+          test "$(git -C pinned-anarchy rev-parse HEAD)" = 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          test "$(git -C pinned-ego rev-parse HEAD)" = d3eaa7824c015cc82f51af07b5b39cfa328faed9
+      - name: EGO pre-exam and TACHYON proxy forecast
+        run: |
+          export PYTHONPATH=pinned-ego/research/ego:.
+          python -m unittest discover -s pinned-ego/research/ego -p test_critic.py -v
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          from critic import review
+          sha=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          Path("flow-r27b-ego.json").write_text(json.dumps(review(sha,{}),sort_keys=True))
+          p=json.loads(Path("protocol/FLOW_R2_7B_PREDICTIVE_IMMUNE_FLIGHT.json").read_text())
+          forecast=dict(revision=sha,scope="DESIGNER_PREREGISTERED_HYPOTHESES_NOT_NATIVE_TACHYON",hypotheses=p["forecast"])
+          Path("flow-r27b-forecast.json").write_text(json.dumps(forecast,sort_keys=True))
+          print(json.dumps(forecast))
+          PY
+      - name: R2.7A compatibility gate and learner sanity
+        run: |
+          export PYTHONPATH=pinned-anarchy/tools:tools:.
+          python -m unittest discover -s tests -p test_immune_r27.py -v
+          python - <<'PY'
+          from tools.flow_r27b_predictive import Online
+          m=Online(2); x=[1.,0.5]
+          p=m.predict(x); assert p==0.5 and m.count==0
+          m.update(x,1.); assert m.predict(x)>p and m.count==1
+          assert m.snapshot()["weights"]!=[0.,0.]
+          PY
+      - name: Fresh paired prequential synthetic exam
+        run: PYTHONPATH=pinned-anarchy/tools:tools:. python -m tools.flow_r27b_exam "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flow-r27b-predictive-immune-exam
+          path: |
+            flow-r27b-ego.json
+            flow-r27b-forecast.json
+            flow-r27b-seal.json
+            flow-r27b-exam.json
+            protocol/FLOW_R2_7B_PREDICTIVE_IMMUNE_FLIGHT.json
