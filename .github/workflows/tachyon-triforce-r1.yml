@@ -1,0 +1,32 @@
+name: TACHYON TRIFORCE R1
+on:
+  push:
+    branches: [research/tachyon-triforce-r1-20261208]
+    paths:
+      - 'tools/tachyon_triforce_r1.py'
+      - '.github/workflows/tachyon-triforce-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: organism-living-pulse-r11-evidence
+          run-id: 47958886483
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/living-parent
+      - run: python tools/tachyon_triforce_r1.py --source "$RUNNER_TEMP/living-parent" --out "$RUNNER_TEMP/tachyon-triforce"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tachyon-triforce-r1
+          path: ${{ runner.temp }}/tachyon-triforce
+          retention-days: 90
