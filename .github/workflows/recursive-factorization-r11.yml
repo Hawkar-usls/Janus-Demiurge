@@ -1,0 +1,81 @@
+name: JANUS RECURSIVE R1.1 factorization
+on:
+  pull_request:
+    paths:
+      - 'research/crafting/factor_*.py'
+      - '.github/workflows/recursive-factorization-r11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  factor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '3'
+      HF_HUB_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: KEY numerical preflight
+        run: |
+          python -m pip install --disable-pip-version-check numpy==1.26.4
+          python -c 'import torch,numpy; assert numpy.__version__=="1.26.4"; assert torch.tensor([1.]).numpy().tobytes()==numpy.array([1.],dtype="<f4").tobytes()'
+      - name: NIMB exact recursive R1 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16222456296/zip" -o "$RUNNER_TEMP/parent.zip"
+          echo "87db33a4275a2b1aa06f82fb017d4cd8cdbd40753931fccccd1fa3885b37e100  $RUNNER_TEMP/parent.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/parent.zip" -d recursive-parent
+      - name: Train factorized specialists and shared relation layer
+        run: |
+          python -m py_compile research/crafting/factor_*.py
+          python -u research/crafting/factor_exam.py --parent recursive-parent --catalog research/crafting/catalog.json --out results-factor
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recursive-factor-r11-evidence
+          path: results-factor/
+          if-no-files-found: warn
+          retention-days: 30
+  audit:
+    needs: factor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: recursive-factor-r11-evidence
+          path: evidence
+      - name: Separate runner evidence integrity and exact scores
+        run: |
+          python - <<'PY'
+          import pathlib,json,hashlib
+          p=pathlib.Path("evidence")
+          r=json.loads((p/"report.json").read_text())
+          f=json.loads((p/"frozen-protocol.json").read_text())
+          assert r["scientific_claim"]=="HOLD" and not r["production_admission"]
+          assert hashlib.sha256((p/"curriculum.json").read_bytes()).hexdigest()==f["curriculum_sha256"]
+          for seed,v in r["numeric"].items():
+              assert hashlib.sha256((p/(seed+"-numeric.pt")).read_bytes()).hexdigest()==v["sha256"]
+          for tag,v in r["arms"].items():
+              assert hashlib.sha256((p/(tag+".pt")).read_bytes()).hexdigest()==v["sha256"]
+              for suffix,metrics in [("historical",v["historical"]),("fresh",v["fresh"])]+([("reset",v["ablation"])] if "ablation" in v else []):
+                  rows=json.loads((p/(tag+"-"+suffix+".json")).read_text())
+                  assert len(rows)==234
+                  for x in rows:
+                      exact=(not x["failed"] and x["actual"]==x["target"]) if x["domain"]=="craft" else (not x["failed"] and x["remaining"]==[x["target"]] and x["guess"]==x["target"])
+                      assert x["exact"]==exact
+                  for k,m in metrics.items():
+                      rr=[x for x in rows if x["domain"]==k or x["level"]==k]
+                      assert len(rr)==m["total"] and sum(x["exact"] for x in rr)==m["exact"]
+          print("FACTOR_AUDIT_PASS",len(r["arms"]),"factorized and",len(r["numeric"]),"numeric checkpoints")
+          PY
