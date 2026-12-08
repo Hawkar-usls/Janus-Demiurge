@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'tools/flow_r27*'
-      - 'tests/test_flow_r27*'
+      - 'tests/test_immune_r27*'
       - 'protocol/FLOW_R2_7*'
       - '.github/workflows/flow-r27.yml'
 permissions:
@@ -29,16 +29,14 @@ jobs:
       - name: Prior FLOW regression
         run: |
           PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
-          for n in 20 21 22 23 24 25 26; do
-            PYTHONPATH=pinned-anarchy/tools:tools:. python -m unittest discover -s tests -p "test_flow_r${n}*.py" -v 2>&1 | tee "flow-r${n}-regression.log"
-          done
+          PYTHONPATH=tools:. python -m unittest discover -s tests -p 'test_flow_r2*.py' -v 2>&1 | tee flow-r2-regression.log
         shell: bash
       - name: Exact upstream compatibility and boundary tests
         run: |
           export PYTHONPATH=pinned-anarchy/tools:tools:.
           python pinned-anarchy/tools/anarchy_r19_predictive.py
           python pinned-anarchy/tools/anarchy_r18_adaptation.py
-          python -m unittest discover -s tests -p 'test_flow_r27_immune.py' -v 2>&1 | tee flow-r27-compatibility.log
+          python -m unittest discover -s tests -p 'test_immune_r27.py' -v 2>&1 | tee flow-r27-compatibility.log
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()
