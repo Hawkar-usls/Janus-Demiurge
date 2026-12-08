@@ -1,0 +1,55 @@
+{
+  "id": "MEMORY_CORTEX_R1D_PROTECTED_LANGUAGE_ACQUISITION",
+  "status": "PREREGISTERED__SYNTHETIC_ONLY__NO_PROMOTION",
+  "parent": {
+    "checkpoint": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "r1c_run": 46528862364,
+    "r1c_code_blob": "29db2579fd611e4c15b156e98d2a0e8b6af96f4e",
+    "r1c_receipt_blob": "491de7e1302a7e1524648338fb63a72a13b31bf1",
+    "registry_commit": "bbbac33b39eff686c1e9fbd2c7cf9fa99cb466d6",
+    "manifest_blob": "4eb9655c7e32b526336b4e5b1be667947d205e85",
+    "autodidact_reference_prs": [
+      790,
+      792,
+      795
+    ]
+  },
+  "replay": {
+    "source": "Historical manifest train-only, verify raw SHA; scrub and envelope with original corpus format; no G12 raw training or anchor exposure",
+    "train": [
+      ".janus/essence/README.md",
+      "EYE/README.md",
+      ".janus/essence/manifest.json",
+      "EYE/EYE-ROOT-CONSTITUTION-v1.0.json"
+    ],
+    "guard": [
+      "EYE/bindings/EYE-SLIME-BINDING-v1.0.json",
+      "EYE/bindings/EYE-TRUMP-BINDING-v1.0.json"
+    ],
+    "limits": "six historical documents only; not full corpus; guard source disjoint from replay; original anchor used only at final evaluation"
+  },
+  "design": {
+    "seeds": [
+      12611,
+      12612
+    ],
+    "data_seed": 12610,
+    "steps": 360,
+    "batch": 16,
+    "lr": 0.0003,
+    "arms": [
+      "full_copy",
+      "full_replay_kl",
+      "selective_replay_kl",
+      "selective_protected"
+    ],
+    "selective": "last block + final norm + tied token embeddings/output; first block and positional weights frozen",
+    "curriculum": "384 synthetic training rows length 1, 2-3, 4-5 (128 each); cumulative stages of 120 trials; EOS target weight 2, all arms; same per-seed data schedules",
+    "replay_loss": "copy CE + 0.5 native replay CE + 1.0 teacher KL (T=1), 4 sequences per step; teacher immutable parent",
+    "protection": "On selective_protected only, compute guard loss gradient at current weights in eval mode; project actual post-AdamW displacement onto dot(grad, delta)<=0, backtrack scales 1, .5, .25, .125; accept only if fixed guard batch loss <=1% above parent. Otherwise restore exact weights and AdamW state. No use of final anchor, no claim equivalent to native AUTODIDACT workflow; report trials accepted/projected/rejected, overhead. No best-test selection.",
+    "exam": "R1C fixed exam replay plus newly generated 48 pairs, disjoint old and new multi-byte values and keys, same four groups, unseen alphabet and templates 2/3 never trained. Native free greedy decode <=16 with EOS; no target-length oracle. Each pair both values + absent. All arms final original anchor eval with same seed1366. Count exact+EOS, pairs requiring both exact+EOS, prefix and absent match; absent not refusal training.",
+    "gates": "Fresh familiar 24/24 exact+EOS and 12/12 paired; fresh combinations >=20/24 and >=10/12; anchor relative delta <=1%, both seeds. Historical R1C familiar and combination gates reported separately. Novel template/unseen chars diagnostic, no production admission. No training on historical exam or final anchor."
+  },
+  "limits": "All arms same copy examples/trials but not compute matched; replay and protection overhead measured. No external blind QA, no production checkpoint export, no inference wrapper copying values.",
+  "authority_delta": 0
+}
