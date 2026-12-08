@@ -186,7 +186,7 @@ def main():
     result={"schema":"janus.genome0001.r11.recursive_tachyon.v1","parent":digest(cp),"source_blob":GENOME_BLOB,"status":"PILOT_ONLY","native_admission":"HOLD","gs_changed":False,"external_provider_calls":0,"meta_targets":["preupdate loss","same-example loss improvement","own loss forecast absolute error","own error forecast absolute error"],"arms":{}}
     states={};parent_hash=digest(cp)
     for arm in ARMS:
-        s=newstate(cp,arm);before=snap(s);protected=digest([s[0],s[1]])
+        s=newstate(cp,arm);before=copy.deepcopy(snap(s));protected=digest([s[0],s[1]])
         pre=run(copy.deepcopy(s),test_rows,arm,False,SEED)
         training=run(s,train_rows,arm,True,SEED+1)
         post=run(copy.deepcopy(s),test_rows,arm,False,SEED)
