@@ -1,0 +1,133 @@
+name: INTELLECTUAL UNITY R1B two-network learning
+on:
+  pull_request:
+    paths:
+      - 'tools/intellectual_unity_r1b.py'
+      - '.github/workflows/intellectual-unity-r1b.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-unity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_OFFLINE: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r14-candidate
+          run-id: 48108141811
+          github-token: ${{ github.token }}
+          path: r14
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: KEY R1B - cache exact public base revision
+        env:
+          HF_HUB_OFFLINE: '0'
+          HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+        run: |
+          mkdir -p results-r1b
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+          model = "Qwen/Qwen2.5-0.5B-Instruct"
+          revision = "7ae557604adf67be50417f59c2c2f167def9a775"
+          receipt = {"version": "R1B", "failed_run": 48131751610,
+                     "failure_class": "OFFLINE_CACHE_MISS_BEFORE_TRAINING",
+                     "provider": "Hugging Face public model repository",
+                     "model": model, "revision": revision,
+                     "paid_model_calls": 0, "download_auth": False,
+                     "runner": "standard GitHub hosted Linux CPU",
+                     "status": "PENDING", "scientific_claim": "HOLD", "gs_delta": 0}
+          out = Path("results-r1b/key-loader-receipt.json")
+          try:
+              p = Path(snapshot_download(repo_id=model, revision=revision, token=False,
+                  allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"]))
+              if p.name != revision or not (p / "config.json").is_file() or not list(p.glob("*.safetensors")):
+                  raise RuntimeError("incomplete or unpinned model snapshot")
+              receipt.update(status="PASS", cached_bytes=sum(f.stat().st_size for f in p.rglob("*") if f.is_file()))
+          except Exception as exc:
+              receipt.update(status="FAIL", error_type=type(exc).__name__)
+              raise
+          finally:
+              out.write_text(json.dumps(receipt, indent=2))
+          PY
+      - name: Retrieve exact R1A.1 evidence archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16203490452/zip \
+            -o "$RUNNER_TEMP/r1a.zip"
+          echo "f8c6021629b48eb7e0f13c138132c03d34ee0322dd201779470415bd9175ab6f  $RUNNER_TEMP/r1a.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/r1a.zip" -d r1a
+      - name: Verify inherited checkpoints and train two independent model instances
+        run: |
+          python -m py_compile tools/intellectual_unity_r1b.py
+          python -u tools/intellectual_unity_r1b.py --brain brain --model original-model --r14 r14 --r1a r1a --out results-r1b
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intellectual-unity-r1b-evidence
+          path: results-r1b/
+          if-no-files-found: warn
+          retention-days: 30
+  artifact-audit:
+    needs: native-unity
+    if: needs.native-unity.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: intellectual-unity-r1b-evidence
+          path: evidence
+      - name: Separate runner integrity audit (not independent scientific custody)
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib
+          p=pathlib.Path("evidence")
+          r=json.loads((p/"report.json").read_text())
+          assert r["scientific_claim"]=="HOLD" and not r["production_admission"]
+          events=json.loads((p/"ledger.json").read_text())
+          prev=None
+          for e in events:
+              d=dict(e); h=d.pop("sha256")
+              assert d["previous"]==prev
+              assert hashlib.sha256(json.dumps(d,sort_keys=True,allow_nan=False).encode()).hexdigest()==h
+              prev=h
+          for arm,v in r["arms"].items():
+              for c in v["cycles"]:
+                  path=p/f"{arm}-cycle-{c['cycle']}.pt"
+                  assert hashlib.sha256(path.read_bytes()).hexdigest()==c["checkpoint_sha256"]
+          print("AUDIT_PASS",len(events), "events, 15 checkpoint file hashes; scientific HOLD")
+          PY
