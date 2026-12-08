@@ -1,7 +1,7 @@
 """R1.5 local universal organ contract: fixed typed calls, actual reference
 implementations, honest HOLD for unavailable interfaces. No provider dispatch,
 automatic merges, arbitrary command execution or native admission."""
-import argparse,collections,copy,hashlib,importlib.util,json,os,pathlib,re,sys,time,traceback,uuid
+import argparse,collections,copy,hashlib,importlib.util,json,os,pathlib,re,sys,time,subprocess
 from datetime import datetime,timezone
 
 def canonical(x):return json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
@@ -29,13 +29,13 @@ def load(name,root,path,expected=None):
 
 class Federation:
     def __init__(self,slots,out,root):
-        self.slots=slots;self.out=out;self.handlers={};self.errors={};self.receipts=[];self.root=root;self.last=root;self.seen=set()
+        self.slots=slots;self.out=out;self.handlers={};self.errors={};self.guard=None;self.receipts=[];self.root=root;self.last=root;self.seen=set()
         self.run=int(os.environ["GITHUB_RUN_ID"]);self.attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]);self.commit=os.environ["GITHUB_SHA"]
     def register(self,organ,operation,root,path,expected,fn,scope):
         assert organ in self.slots and organ not in self.handlers
         p=root/path
         if expected and blob(p)!=expected:raise ValueError("source pin")
-        self.handlers[organ]=(operation,fn,{"checkout":root.name,"path":path,"blob":blob(p),"sha256":filehash(p),"scope":scope})
+        self.handlers[organ]=(operation,fn,{"checkout":root.name,"source_commit":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),"path":path,"blob":blob(p),"sha256":filehash(p),"scope":scope})
     def call(self,request):
         # Only fixed operations; callers cannot pass executable code, file paths,
         # provider identifiers or arbitrary keyword arguments.
@@ -44,10 +44,19 @@ class Federation:
         if not all(isinstance(x,str) for x in (org,op,rid)) or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,100}",rid):raise ValueError("request id")
         if rid in self.seen:raise ValueError("replayed request")
         self.seen.add(rid);h=self.handlers.get(org)
-        result=None;source=None;duration=0
+        result=None;source=None;duration=0;guard_receipt=None
+        if self.guard is not None:
+            eligible=h is not None and org in self.slots and op==h[0]
+            atom=(rid,"operation","allowlisted");policy=(rid,"authority","local_only")
+            facts=((atom,eligible,"synthetic"),(policy,True,"synthetic"))
+            verdict,_=self.guard.session(facts,((atom,policy),),"adaptive")
+            conflict,_=self.guard.session(facts+((atom,not eligible,"synthetic"),),((atom,policy),),"adaptive")
+            assert conflict[0]=="UNKNOWN"
+            guard_receipt={"verdict":verdict,"conflict":conflict,"permit":verdict==["TRUE","TRUE"]}
         if org not in self.slots:status="HOLD_UNKNOWN_ORGAN"
         elif h is None:status="HOLD_NO_ADAPTER"
         elif op!=h[0]:status="HOLD_OPERATION_NOT_ALLOWED"
+        elif guard_receipt is None or not guard_receipt["permit"]:status="HOLD_SAMURAI"
         else:
             source=h[2];t=time.monotonic_ns()
             try:
@@ -55,7 +64,7 @@ class Federation:
             except Exception as e:
                 status="HOLD_ADAPTER_ERROR";result={"error":type(e).__name__,"detail":str(e)[:240]}
             duration=(time.monotonic_ns()-t)//1000000
-        rec={"schema":"janus.organ.call.r15","sequence":len(self.receipts),"previous":self.last,"run_id":self.run,"attempt":self.attempt,"change_sha":self.commit,"request":request,"request_sha256":digest(request),"status":status,"source":source,"output":result,"output_sha256":digest(result),"duration_ms":duration,"time_utc":datetime.now(timezone.utc).isoformat(),"native_admission":False,"external_effects":False}
+        rec={"schema":"janus.organ.call.r15","sequence":len(self.receipts),"previous":self.last,"run_id":self.run,"attempt":self.attempt,"change_sha":self.commit,"request":request,"request_sha256":digest(request),"status":status,"samurai_gate":guard_receipt,"source":source,"output":result,"output_sha256":digest(result),"duration_ms":duration,"time_utc":datetime.now(timezone.utc).isoformat(),"native_admission":False,"external_effects":False}
         rec["receipt_sha256"]=digest(rec)
         with (self.out/"organ-calls.jsonl").open("a",encoding="utf8") as f:
             f.write(json.dumps(rec,ensure_ascii=False,allow_nan=False)+"\n");f.flush();os.fsync(f.fileno())
@@ -76,6 +85,7 @@ def main(a):
     assert prior["status"]=="SHADOW_FAIL" and len(exam)==32 and prior["ledger_final"]=="fa0c99147ce594e3a1c5915a6fb2a14d26bb2a3b4072c911ddd45fe6168011ba"
     assert filehash(a.prior/"qatar-sense-candidate.pt")==prior["qatar_candidate_sha256"]
     fed=Federation(slots,o,prior["ledger_final"])
+    fed.guard=load("r15_samurai_gate",a.demi,"tools/samurai_r52_selective_intelligence.py","081b031c57c649201277b8aea6012a7b58609e89")
     def attach(org,op,root,path,expected,make,scope):
         try:
             m=load("r15_"+org.lower(),root,path,expected);fn=make(m)
@@ -147,7 +157,7 @@ def main(a):
         return run
     attach("ANARCHY","observe",a.anarchy,"tools/anarchy_r1_shadow.py","bbc9a7cfec943cf4abbc87c9c60f0810f234e8d9",make_anarchy,"original evaluator over verified prior artifact, not live health")
     attach("EGO","review",a.ego,"research/ego/critic.py",None,
-        lambda m:lambda:m.review(fed.commit,{"SEMANTIC_UNDERSTANDING":{"verdict":"FAIL","receipt_sha256":filehash(a.prior/"result.json"),"change_sha":fed.commit}}),"original critic, reports unverified prior FAIL, no score authority")
+        lambda m:lambda:{"review":m.review(fed.commit,{}),"prior_result_sha256":filehash(a.prior/"result.json"),"prior_status":prior["status"]},"original critic; current independent evidence absent; prior result kept separate")
     # A prior result may be used as research evidence, not as a fresh cognitive call.
     def make_tachyon(m,own=False):
         def run():
@@ -186,6 +196,7 @@ def main(a):
         r=fed.call({"organ":k,"operation":op,"request_id":"catalog:"+k})
         print("ORGAN_INTERFACE_CALL "+json.dumps({"organ":k,"status":r["status"],"receipt":r["receipt_sha256"],"error":r["output"] if r["status"]=="HOLD_ADAPTER_ERROR" else None},ensure_ascii=True),flush=True)
     catalog_rows=list(fed.receipts);checks={}
+    checks["samurai_all_calls"]=all(r["samurai_gate"] is not None and r["samurai_gate"]["conflict"][0]=="UNKNOWN" for r in catalog_rows)
     checks["catalog_coverage"]=len(catalog_rows)==83 and {r["request"]["organ"] for r in catalog_rows}==set(slots)
     checks["wrong_operation"]=fed.call({"organ":"SAMURAI","operation":"execute_shell","request_id":"negative:op"})["status"]=="HOLD_OPERATION_NOT_ALLOWED"
     checks["unknown_organ"]=fed.call({"organ":"NOT_REGISTERED","operation":"inspect","request_id":"negative:organ"})["status"]=="HOLD_UNKNOWN_ORGAN"
