@@ -1,0 +1,38 @@
+name: GENOME 0001 R1.2 micro self Tachyon
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: ['research/genome0001-semantic-musical-plasticity-r11']
+    paths: ['tools/genome0001_micro_self_tachyon_r12.py', '.github/workflows/genome0001-micro-r12.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/genome0001-micro-self-tachyon-r12'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: genome0001-r11-recursive-tachyon-evidence
+          run-id: 47956812371
+          github-token: ${{ github.token }}
+          path: inherited
+      - name: Fetch pinned GENOME 0001
+        run: curl --fail --silent --show-error --location 'https://raw.githubusercontent.com/Hawkar-usls/janus-meta-registry/fea4efd989ae5b4600d35bb31d1461c8aa3a165d/registry/JANUS-JSON-COGNITIVE-METABOLISM-CHATGPT-EXPLANATION-2026-12-08-v1.0.json' --output genome0001.json
+      - run: python -m py_compile tools/genome0001_micro_self_tachyon_r12.py
+      - run: python tools/genome0001_micro_self_tachyon_r12.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: genome0001-r12-micro-tachyon-evidence
+          path: |
+            r12-report.json
+            r12-candidates.json
+            r12-micro-ledger.json
+          retention-days: 30
+          if-no-files-found: warn
