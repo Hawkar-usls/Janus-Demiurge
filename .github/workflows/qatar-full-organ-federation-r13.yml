@@ -1,0 +1,53 @@
+name: QATAR FULL ORGAN FEDERATION R1.3
+on:
+  push:
+    branches: [research/qatar-full-organ-federation-r13-20261208]
+    paths:
+      - 'research/ego/qatar_full_organ_federation_r13.py'
+      - '.github/workflows/qatar-full-organ-federation-r13.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: samurai-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/samurai_r52_selective_intelligence.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 32a44f39ed7ee2684d2155574cf6ba4ca9b9f6d9
+          path: tachyon-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: tools/organism_living_pulse_r11.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-tachyon-organic-r12
+          run-id: 48105719471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/parent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Execute original SAMURAI and audit organ sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/ego/qatar_full_organ_federation_r13.py --samurai "$GITHUB_WORKSPACE/samurai-source" --tachyon "$GITHUB_WORKSPACE/tachyon-source" --parent "$RUNNER_TEMP/parent" --out "$RUNNER_TEMP/full-organ"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qatar-full-organ-federation-r13
+          path: ${{ runner.temp }}/full-organ
+          retention-days: 90
