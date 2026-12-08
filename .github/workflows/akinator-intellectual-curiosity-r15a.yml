@@ -1,0 +1,31 @@
+name: AKINATOR INTELLECTUAL CURIOSITY R1.5A
+on:
+  push:
+    branches: [research/akinator-intellectual-curiosity-r15a-20261208]
+    paths:
+      - 'research/ego/intellectual_curiosity_r15a.py'
+      - '.github/workflows/akinator-intellectual-curiosity-r15a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  matched-curiosity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run matched synthetic skill acquisition and prediction controls
+        run: |
+          python -m py_compile research/ego/intellectual_curiosity_r15a.py
+          python research/ego/intellectual_curiosity_r15a.py --out "$RUNNER_TEMP/curiosity"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: akinator-intellectual-curiosity-r15a
+          path: ${{ runner.temp }}/curiosity
+          retention-days: 90
