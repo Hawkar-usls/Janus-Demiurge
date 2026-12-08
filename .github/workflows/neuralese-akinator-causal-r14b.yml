@@ -1,0 +1,97 @@
+name: NEURALESE AKINATOR CAUSAL NEURAL PLASTICITY R1.4B
+on:
+  push:
+    branches: [research/neuralese-akinator-causal-neural-r14b-20261208]
+    paths:
+      - 'research/ego/causal_neural_plasticity_r14b.py'
+      - '.github/workflows/neuralese-akinator-causal-r14b.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f88ea4356a2d6f5ca92c473990d0d3b8029a14d4
+          path: akinator-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: samurai-source
+          persist-credentials: false
+          sparse-checkout: |
+            tools/samurai_r52_selective_intelligence.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 4ec27dd529b2be16dec245da26d16c0c627f78ef
+          path: tachyon-source
+          persist-credentials: false
+          sparse-checkout: research/tachyon/chronos_native_r20.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: neuralese-akinator-r13-predictive
+          run-id: 48116240422
+          github-token: ${{ github.token }}
+          path: r13
+      - uses: actions/download-artifact@v4
+        with:
+          name: causal-inquiry-r14a-fixtures
+          run-id: 48117298384
+          github-token: ${{ github.token }}
+          path: fixtures
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r14-candidate
+          run-id: 48108141811
+          github-token: ${{ github.token }}
+          path: r14
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r15-candidate
+          run-id: 48110710332
+          github-token: ${{ github.token }}
+          path: r15
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Train causal questioner and run paired counterfactual exam
+        run: |
+          python -m py_compile research/ego/causal_neural_plasticity_r14b.py
+          python research/ego/causal_neural_plasticity_r14b.py --fixtures fixtures --r13 r13 --akinator akinator-source --brain brain --model original-model --r14 r14 --r15 r15 --samurai samurai-source --tachyon tachyon-source --out results-causal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neuralese-akinator-causal-r14b
+          path: results-causal/
+          if-no-files-found: warn
+          retention-days: 90
