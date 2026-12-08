@@ -1,0 +1,96 @@
+name: JANUS UNIVERSAL ORGAN INTERFACE R1.5
+on:
+  push:
+    branches: [research/universal-organ-interface-r15-20261208]
+    paths:
+      - 'research/ego/universal_organ_interface_r15.py'
+      - '.github/workflows/universal-organ-interface-r15.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 2093ef66d6f4b77c0a72aee4bd6ced0420cb8759
+          path: demi-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-mcp-core
+          ref: 154fc896310c1fbc8fc1795e9eb2dcaa23a64f41
+          path: mcp-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 8d16b7af29d384f5ced19f3448ed6937a5352af6
+          path: key-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: a992daf835c7d83d36a427569933e6918316035f
+          path: flow-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 663066655c150301a150c715c428e2d912051438
+          path: aura-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: cb248a74f966f5f3abc8b2520a8d2c96be2a7451
+          path: beacon-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: anarchy-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: d3eaa7824c015cc82f51af07b5b39cfa328faed9
+          path: ego-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 32a44f39ed7ee2684d2155574cf6ba4ca9b9f6d9
+          path: tachyon-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-full-organ-federation-r13
+          run-id: 48107452097
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/inventory
+      - uses: actions/download-artifact@v4
+        with:
+          name: qatar-living-organ-federation-r14
+          run-id: 48108586556
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Execute fixed typed organ calls with original SAMURAI gate
+        run: python research/ego/universal_organ_interface_r15.py --inventory "$RUNNER_TEMP/inventory" --prior "$RUNNER_TEMP/prior" --demi "$GITHUB_WORKSPACE/demi-source" --mcp "$GITHUB_WORKSPACE/mcp-source" --key "$GITHUB_WORKSPACE/key-source" --flow "$GITHUB_WORKSPACE/flow-source" --aura "$GITHUB_WORKSPACE/aura-source" --beacon "$GITHUB_WORKSPACE/beacon-source" --anarchy "$GITHUB_WORKSPACE/anarchy-source" --ego "$GITHUB_WORKSPACE/ego-source" --tachyon "$GITHUB_WORKSPACE/tachyon-source" --out "$RUNNER_TEMP/universal-organ"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-organ-interface-r15
+          path: ${{ runner.temp }}/universal-organ
+          retention-days: 90
