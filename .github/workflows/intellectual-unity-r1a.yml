@@ -1,0 +1,65 @@
+name: INTELLECTUAL UNITY R1A bounded native experiment
+on:
+  pull_request:
+    paths:
+      - 'tools/intellectual_unity_r1a.py'
+      - '.github/workflows/intellectual-unity-r1a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-unity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_OFFLINE: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: |
+            models/gen0002
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r14-candidate
+          run-id: 48108141811
+          github-token: ${{ github.token }}
+          path: r14
+      - uses: actions/download-artifact@v4
+        with:
+          name: akinator-r15-candidate
+          run-id: 48110710332
+          github-token: ${{ github.token }}
+          path: r15
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Run five matched shadow arms with inherited native adapter
+        run: |
+          python -m py_compile tools/intellectual_unity_r1a.py
+          python tools/intellectual_unity_r1a.py --brain brain --model original-model --r14 r14 --r15 r15 --out results-unity
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intellectual-unity-r1a-evidence
+          path: results-unity/
+          if-no-files-found: warn
+          retention-days: 30
