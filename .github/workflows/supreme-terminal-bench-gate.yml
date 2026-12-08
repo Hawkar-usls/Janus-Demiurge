@@ -1,0 +1,19 @@
+name: SUPREME Terminal-Bench 4.1 evidence gate
+on:
+  push:
+    branches: [research/supreme-terminal-bench-41-20261208]
+    paths: ['tools/supreme_terminal_bench_gate.py', '.github/workflows/supreme-terminal-bench-gate.yml']
+  pull_request:
+    paths: ['tools/supreme_terminal_bench_gate.py', '.github/workflows/supreme-terminal-bench-gate.yml']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run synthetic receipt controls only
+        run: python3 tools/supreme_terminal_bench_gate.py --self-test
