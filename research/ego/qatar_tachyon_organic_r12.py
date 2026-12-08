@@ -187,7 +187,8 @@ def main(a):
             safe=not (immune_reports[l] and immune_reports[l]["critical"])
             common=bool(f and ac>=.7 and safe)
             # Matched guard uses identical threshold and immune state.
-            c["stat_guarded"]=bool(common and p["stat"]>p["margin"])
+            stat_decision,_=cold_start_cap({"cost":1} if common and p["stat"]>p["margin"] else None,flow_history[l],spent[l],len(FRESH))
+            c["stat_guarded"]=stat_decision is not None
             eligible=bool(common and p["fusion"]>p["margin"])
             decision,blocked=cold_start_cap({"cost":1} if eligible else None,flow_history[l],spent[l],len(FRESH))
             c["guarded_route"]=decision is not None
