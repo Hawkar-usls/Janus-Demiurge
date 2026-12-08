@@ -141,9 +141,9 @@ def main(parent,oldparent,out):
             src=row["text"];cands={"m2m_direct":translate(src,"m2m"),"marian_direct":translate(src,"marian")}
             for seed in (101,102):
                 for arm in ("aligned","shuffled"):
-                    route=item["routes"][f"{seed}-{arm}"]["text"]
-                    if arm=="aligned":cands[f"m2m_context_{seed}"]=translate(route,"m2m")
-                    cands[f"marian_{'context' if arm=='aligned' else 'shuffled'}_{seed}"]=translate(route,"marian")
+                    rewritten=item["routes"][f"{seed}-{arm}"]["text"]
+                    if arm=="aligned":cands[f"m2m_context_{seed}"]=translate(rewritten,"m2m")
+                    cands[f"marian_{'context' if arm=='aligned' else 'shuffled'}_{seed}"]=translate(rewritten,"marian")
             record={"source":src,"target_lang":lang,"family":row["family"],"routes":item["routes"],"candidates":cands}
             record["sha256"]=sha(json.dumps(record,sort_keys=True,ensure_ascii=False).encode())
             with (out/"translations-pre.jsonl").open("a",encoding="utf8") as fp:fp.write(json.dumps(record,ensure_ascii=False)+"\n")
