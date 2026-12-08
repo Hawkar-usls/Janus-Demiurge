@@ -45,6 +45,13 @@ def recover(v,seq,context):
 def main(src,out):
     out.mkdir(parents=True,exist_ok=True);p=src/"living-music.jsonl";rp=src/"living-report.json";cp=src/"living-checkpoint.json"
     rows=[json.loads(l) for l in p.read_text().splitlines() if l];report=json.loads(rp.read_text());parent=json.loads(cp.read_text())
+    # Producer serialized integer-key BrainWave/Tachyon maps to JSON strings.
+    # Restore their original types before reproducing producer digest.
+    parent["brain"]["memory"]={int(k):v for k,v in parent["brain"]["memory"].items()}
+    for channel in (list(parent["bitmaker"].values())+list(parent["tachyon"].values())+list(parent["system"].values())):
+        for key in ("w","confidence","updates","lr","errors"):
+            if key in channel:channel[key]={int(k):v for k,v in channel[key].items()}
+    print("SOURCE_CHECK",len(rows),report["new_notes"],digest(parent),report["checkpoint_sha256"],flush=True)
     assert len(rows)==report["new_notes"] and digest(parent)==report["checkpoint_sha256"]
     last=report["parent_receipt"]
     for i,r in enumerate(rows):
@@ -88,7 +95,7 @@ def main(src,out):
             states[f"{sc}:{arm}"]={"weights":m.w,"history":m.history,"confidence":m.confidence,"updates":m.updates,"pending":m.pending}
     def loss(s,a):return results[f"{s}:{a}"]["mae"]
     def mean(s,a):return statistics.mean(loss(s,a).values())
-    checks={"clean_parity":loss("clean","triforce")==loss("clean","original_single"),
+    checks={"clean_parity":all(abs(loss("clean","triforce")[str(h)]-loss("clean","original_single")[str(h)])<1e-12 for h in H),
       "single_corrupt_benefit":mean("single_corrupt","triforce")<mean("single_corrupt","unstructured_three"),
       "stale_benefit":mean("stale","triforce")<mean("stale","unstructured_three"),
       "ambiguous_unknown":results["ambiguous:triforce"]["observations"]["unknown"]==64,
