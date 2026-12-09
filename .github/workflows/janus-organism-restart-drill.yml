@@ -101,6 +101,12 @@ jobs:
           sha256sum -c topa.before
           test -s cycle/SWARM.json
           test -s cycle/GENESIS.json
+      - name: Record resumed agents in the original NIMB reference journal
+        run: |
+          mkdir -p "$RUNNER_TEMP/nimb-source"
+          curl -fsS --max-time 25 https://raw.githubusercontent.com/Hawkar-usls/Demi_Head/402f42826e01e7f56347cea2cac1b7afd2d53be5/tools/nimb_r2.py -o "$RUNNER_TEMP/nimb-source/nimb_r2.py"
+          test "$(git hash-object "$RUNNER_TEMP/nimb-source/nimb_r2.py")" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          sudo -n unshare --net --setuid "$UID" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$HOME" PYTHONPATH="$RUNNER_TEMP/nimb-source" "$(command -v python)" research/organism/nimb_record_cycle.py cycle source/continued
       - uses: actions/upload-artifact@v4
         with:
           name: resumed-organism-cursor
