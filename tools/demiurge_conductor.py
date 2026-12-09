@@ -55,7 +55,7 @@ def validate_policy(policy: dict[str, Any]) -> None:
     startup = policy.get("startup_sequence")
     pins = policy.get("workflow_blob_pins")
     if startup is not None or pins is not None:
-        if not isinstance(startup, list) or not startup or len(startup) != len(set(startup)) or not isinstance(pins, dict) or set(startup) != set(pins) or not all(re.fullmatch(r"[A-Za-z0-9_.-]+\\.yml", x) and re.fullmatch(r"[0-9a-f]{40}", pins[x]) for x in startup):
+        if not isinstance(startup, list) or not startup or len(startup) != len(set(startup)) or not isinstance(pins, dict) or set(startup) != set(pins) or not all(re.fullmatch(r"[A-Za-z0-9_.-]+\.yml", x) and re.fullmatch(r"[0-9a-f]{40}", pins[x]) for x in startup):
             raise RuntimeError("CONDUCTOR_STARTUP_POLICY_INVALID")
         if len(startup) >= int(policy.get("max_steps_per_cycle", 0)):
             raise RuntimeError("CONDUCTOR_STARTUP_BUDGET_INVALID")
@@ -99,7 +99,7 @@ def admitted_buttons(
         pins = policy.get("workflow_blob_pins")
         if pins is not None:
             raw = (workflow_dir / filename).read_bytes()
-            blob = hashlib.sha1(("blob %d" % len(raw)).encode() + b"\\0" + raw).hexdigest()
+            blob = hashlib.sha1(("blob %d" % len(raw)).encode() + b"\0" + raw).hexdigest()
             if pins.get(filename) != blob:
                 continue
         if filename in excluded or row.get("is_self"):
