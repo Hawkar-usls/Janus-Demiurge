@@ -4,7 +4,8 @@ No deletion, no paid storage, finite explicit byte budget; receipt-only on exhau
 import argparse,json,re,shutil,tempfile
 from pathlib import Path
 from janus_model.extensions import living_timeline as l,native_continuity as c,temporal_address as t
-BUDGET=512*1024*1024
+# Emergency bounded headroom: 32 MiB, no deletion or paid storage.
+BUDGET=544*1024*1024
 FILES=("latest.json","latest-receipt.json")
 MAX_FILE=16_000_000
 def check_path(ledger,dest):
