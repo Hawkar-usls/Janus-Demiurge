@@ -53,7 +53,7 @@
   "keymaster_adaptive_holdout_inclusion": false,
   "keymaster_attribution_enabled": true,
   "keymaster_contribution_grants_authority": false,
-  "keymaster_contribution_sha256": "da359e65c1e35913dedc792c731f5307244ac9112d30d9c6cd4cd15b33a8deb1",
+  "keymaster_contribution_sha256": "7154dd4d44663c882783ec289e1e28dc045182e4448939633f97064f2b88a40d",
   "keymaster_contributor_count": 8,
   "keymaster_contributors": [
     {
@@ -81,13 +81,13 @@
     {
       "cohort": "CORE_5",
       "contributed_bytes": 120000,
-      "contribution_sha256": "642e54bfeb3d502c67251d7ac1ef71a99121d92b5a403e18467dfee97785ad35",
-      "head_sha": "a993884a1518baf10caf7ce5770a3abf20076578",
+      "contribution_sha256": "17b767fcd39debbeb803b73101a5fb0fbeab5c558ad05f1c90f2767f137e6496",
+      "head_sha": "34b13e0ee25b954549feee0e7d9849806d033e90",
       "id": "LAPIS",
       "provenance": "JANUS_SYMBOLIC_MECHANISM_LIBRARY",
       "ref": "main",
       "repository": "Hawkar-usls/janus-lapis",
-      "training_pack_sha256": "75efab4b0ea7b22bcbec299fd16fd14dcba75e16dbcf8ece3f7fe75f3135803a"
+      "training_pack_sha256": "f2827b71e6d81769db3444052a704e8fc63f1d1b81eccc8b9d9fc1f3670f0324"
     },
     {
       "cohort": "CORE_5",
@@ -148,53 +148,63 @@
   "keymaster_frozen_anchor_inclusion": false,
   "keymaster_training_bytes": 960000,
   "keymaster_training_only": true,
-  "keymaster_training_pack_sha256": "8fd73646114c0d8dd7cae5bbb5d92f04b135747c4b8fa859733368e9ed5fa2e6",
+  "keymaster_training_pack_sha256": "08001da31a967d15d7ab4acdd2d25680fc54c4063b106c10b10088666b111c60",
   "memory_v2_admission": {
     "adaptive_holdout_inclusion": false,
-    "admitted": [],
+    "admitted": [
+      {
+        "evaluation_split": "TRAIN_ONLY_NOT_HASH_HOLDOUT",
+        "path": "data/JANUS-NEURAL-LINK/events/comment-5530859728-f777503f8652107d.json",
+        "sha256": "6cf511c10319c74f1128a50bdc0ea22d7e9a6dd9ca3703a918cbe40122b12df2",
+        "source_git_commit": "0c301a63243adfb31890cb5a641a002d0977dfa8",
+        "training_bytes": 2305
+      },
+      {
+        "evaluation_split": "TRAIN_ONLY_NOT_HASH_HOLDOUT",
+        "path": "data/JANUS-HRAIN-META-REGISTRY-BRIDGE-v1.0.json",
+        "sha256": "485029b00371b82adc29cc36c4a889ffb712643b45a990d80db08ea852eaf14e",
+        "source_git_commit": "0c301a63243adfb31890cb5a641a002d0977dfa8",
+        "training_bytes": 2282
+      },
+      {
+        "evaluation_split": "TRAIN_ONLY_NOT_HASH_HOLDOUT",
+        "path": "data/JANUS-SCREENSHOT-RECONCILIATION-HRAIN-AUTONOMY-MAXWELL-2026-08-25-v1.0.json",
+        "sha256": "0f66f9cbab9f74ed20fcca91cc866e5ce9ef2c4dcd04b212457c055cc77dae83",
+        "source_git_commit": "0c301a63243adfb31890cb5a641a002d0977dfa8",
+        "training_bytes": 2315
+      }
+    ],
     "frozen_anchor_inclusion": false,
     "refused": [
       {
-        "path": "EYE/generated/EYE-SLIME-ASSOCIATIVE-MEMORY.json",
+        "path": "data/JANUS-FULL-ORGANISM-AUDIT-2026-12-09/Hrain.json",
+        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
+      },
+      {
+        "path": "EYE/generated/native_model_reflections/INDEX.json",
         "reason": "EYE_GENERATED_SOURCE_EXCLUDED"
       },
       {
-        "path": "data/JANUS-TRIUMVIRATE-SOVEREIGN-SOURCE-INDEX-v1.0.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
+        "path": "EYE/integration/EYE-HRAIN-INAIHR-INTERHEMISPHERE-CONTRACT-v1.0.json",
+        "reason": "ALREADY_IN_TRAINING_CORPUS"
       },
       {
-        "path": "data/JANUS-P-N-JUNCTION-PROOF-ROUTE-REPOSITORY-AUDIT-CAPSULE-v1.0/52-proof-artifacts-03.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
+        "path": "EYE/integration/EYE-HRAIN-INAIHR-FIRST-LINK-RECEIPT-2026-09-01-v1.0.json",
+        "reason": "ALREADY_IN_TRAINING_CORPUS"
       },
       {
-        "path": "data/JANUS-OSIRIS-FULL-META-REGISTRY-REAUDIT-2026-09-18-v1.0.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
-      },
-      {
-        "path": "reports/2026-12-09/JANUS-NIMB-DISTRIBUTED-CACHE-R2-RESULT.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
-      },
-      {
-        "path": "agent-observatory/JANUS_CONTOUR_MANIFEST.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
-      },
-      {
-        "path": "EYE/r2/generated/EYE-R2-NOVEL-BRIDGE-CANDIDATES.json",
-        "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
-      },
-      {
-        "path": "assets/site-feed.json",
+        "path": "data/JANUS-TERMINAL-HRAIN-HOME-TRUMP-CURRENT-ARCHITECTURE-2026-08-30-v1.0.json",
         "reason": "SOURCE_SIZE_OR_MISSING_HOLD"
       }
     ],
     "schema": "janus.native.memory_v2_admission.v1",
-    "source_commit": "f73137c982c58cbf27eba418116c96ae2dfbc8ef",
-    "source_context_sha256": "b378940166d73e6272cd84b39729fb6068bc62a92c7ffb729d96d5828a83b8db",
-    "source_manifest_sha256": "d0fc6aeb5ed009b9039d8524b5efd4c1f1bdc2d8011cac9bfe6468bce1e96bb5",
-    "source_packet_sha256": "8b310bd7f858cd153c0392aac2627a22ddf34963ea63c6926bc1e4f19456b763",
+    "source_commit": "0c301a63243adfb31890cb5a641a002d0977dfa8",
+    "source_context_sha256": "443bbcaa36d3fc1bc8ce15a92cf493a03e32999331190a0dc4e6e51f8bda4b5b",
+    "source_manifest_sha256": "7dc10d2c406a124bde3303beb50bbdb324c8ef55c8f501d674af7676a932a241",
+    "source_packet_sha256": "b61d402baad0d414e19bb872b6217568dcd786bb61fb46b75de18acc25ddd168",
     "source_text_grants_execution": false,
     "source_text_grants_truth": false,
-    "source_training_sha256": null,
+    "source_training_sha256": "407399a252fd7c589070039eeddbd11c388e1b38cbadad3c17aa6b0442f6b734",
     "training_only": true
   },
   "record_count": 441,
@@ -2846,17 +2856,17 @@
       "split": "holdout"
     }
   ],
-  "registry_source_digest": "e9de5e8a6603f88c4f44675c6c6df3d906cf699e38bd72a76caff3c2518ff531",
+  "registry_source_digest": "faf907c943a5ca22468fa5030b770b265bd17da5ad6faa033ae8b267355d0d11",
   "registry_source_digest_scope": "ALL_ELIGIBLE_SOURCE_BEARING_FILES_BEFORE_CORPUS_BYTE_CAPS",
   "registry_train_bytes": 2000000,
   "schema": "janus.model.registry_corpus.v5.keymaster8_frontier_memory",
   "selected_record_count": 441,
-  "source_commit": "f73137c982c58cbf27eba418116c96ae2dfbc8ef",
-  "source_digest": "85f8419c273135b84dab8050ef3908e786dad22fc9f8d8d0484b229bb48e0a50",
-  "source_digest_scope": "REGISTRY_MEMORY_PLUS_KEYMASTER_8_REPOS_PLUS_OPTIONAL_READ_ONLY_FRONTIER_MEMORY_PLUS_EVALUATION_CONTRACT_V4",
-  "source_file_count": 7433,
+  "source_commit": "0c301a63243adfb31890cb5a641a002d0977dfa8",
+  "source_digest": "c1fd956f84f7f2a8797804d88f880968370b12f3aa625a5466b020953f7562d0",
+  "source_digest_scope": "ORIGINAL_VERIFIED_REGISTRY_CORPUS_PLUS_BOUNDED_UNCAPPED_SOURCE_TRAIN_SUPPLEMENT",
+  "source_file_count": 7434,
   "source_repository": "Hawkar-usls/janus-meta-registry",
-  "source_total_bytes": 148911857,
+  "source_total_bytes": 148938016,
   "split": "REGISTRY_HASH_HOLDOUT_PLUS_KEYMASTER8_TRAIN_ONLY_PLUS_OPTIONAL_FRONTIER_TRAIN_ONLY",
-  "train_bytes": 3046698
+  "train_bytes": 3051033
 }
