@@ -36,7 +36,7 @@ jobs:
           assert meta["private"] is False and meta["archived"] is False
           source=read(f"repos/{repo}/commits/{meta['default_branch']}")["sha"]
           manifest_sha=read(f"repos/{root}/commits/main")["sha"]
-          assert all(re.fullmatch(r"[a-f0-9]{40}",s) for s in (source,manifest_sha))
+          assert all(re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})",s) for s in (source,manifest_sha))
           raw=file(root,"organism/JANUS_ORGANISM_v1.json",manifest_sha)
           manifest=json.loads(raw)
           link_raw=file(repo,".janus/JANUS_ORGANISM_LINK.json",source)
