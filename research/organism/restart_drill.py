@@ -1,0 +1,79 @@
+"""Bounded restart gate for a three-organ research cycle; no scheduler or production authority."""
+import argparse, hashlib, json, os, pathlib, subprocess, sys
+from pathlib import Path
+ORGANS=("TOPA","SWARM","GENESIS")
+SOURCE={"TOPA":"e76dc66da86804744596b32e333460fbffc4c97f9aba9a8da993d2ac5fd40d6e",
+"SWARM":"7d014cda87f24a97ef01c409ffe2c1912af84fa3b9a0dec7dfa94a6c1a0c44e9",
+"GENESIS":"7a984cc9b2c35f5a1f6b74db04faa48210a09121a2b04ab33cd887ff4213474c"}
+REFS={"TOPA":"9c0d8adae171ec91317e33b6a95e3d0de3db9a96","SWARM":"566f09ee78f935a71d2fbf59d2626182fe46ad1a","GENESIS":"566f09ee78f935a71d2fbf59d2626182fe46ad1a"}
+def digest(data):return hashlib.sha256(data).hexdigest()
+def read(p):return json.loads(p.read_bytes())
+def sealed(p,a):
+    tmp=p.with_suffix(".tmp")
+    tmp.write_bytes((json.dumps(a,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode())
+    tmp.replace(p)
+def require(cond,why):
+    if not cond: raise RuntimeError(why)
+def process(organ,prev_file,native,out,run):
+    previous=read(prev_file)
+    require(previous["schema"]=="janus.organ.resume.r1" and previous["organ"]==organ,"wrong source receipt")
+    require(previous["cycle_id"]=="48303628384" and previous["source_snapshot"]==SOURCE[organ],"unexpected source cycle")
+    require(previous["same_identity"] is True and previous["constructor_calls"]==0,"invalid source wake")
+    sys.path.insert(0,str(native/"research/ancestral"))
+    from native_agent_continuity_r11 import JanusAgent,wake,capture,canonical,sha,next_actions
+    from universal_agent_genome_r2 import verify,genome
+    g=previous["child"];verify(g)
+    require(g["agent_id"]==previous["agent_id"] and g["generation"]==previous["child_generation"],"invalid source identity")
+    old=JanusAgent.__init__
+    def deny(*args,**kw): raise RuntimeError("constructor called")
+    JanusAgent.__init__=deny
+    try:
+        actor=wake(g["native"])
+        require(canonical(capture(actor))==canonical(g["native"]),"bad wake")
+        actions=next_actions(actor); next_state=capture(actor)
+        require(canonical(next_state)!=canonical(g["native"]),"no new state")
+        child=genome(next_state,g["generation"]+1,sha(canonical(g)))
+        verify(child)
+        require(child["agent_id"]==g["agent_id"],"identity changed")
+    finally: JanusAgent.__init__=old
+    sealed(out,{"organ":organ,"cycle":run,"parent_receipt_sha256":digest(prev_file.read_bytes()),
+        "agent_id":child["agent_id"],"generation":child["generation"],
+        "parent_genome_sha256":child["parent_sha256"],"actions_sha256":sha(canonical(actions)),"child":child})
+def drive(a):
+    run=os.environ["GITHUB_RUN_ID"]
+    cursor=a.out/"cursor.json"
+    if a.mode=="seed":
+        require(not cursor.exists(),"not a new trial")
+        a.out.mkdir(parents=True,exist_ok=True)
+        sealed(cursor,{"cycle":run,"next":0,"completed":{}})
+    if (a.out/"OWNER_STOP").exists():
+        print("JANUS_RECOVERY_OWNER_STOP honored",flush=True)
+        return 0
+    d=read(cursor)
+    require(d["cycle"]==run,"wrong run")
+    require(set(d["completed"])==set(ORGANS[:d["next"]]),"invalid recovery cursor")
+    for name,check in d["completed"].items():
+        require(digest((a.out/(name+".json")).read_bytes())==check,"prior output bytes changed")
+    for organ in ORGANS[d["next"]:]:
+        o=a.out/(organ+".json")
+        require(not o.exists(),"unreconciled result; refuse duplicate")
+        subprocess.run([sys.executable,__file__,"worker","--organ",organ,"--prior",str(a.prior),
+                        "--native",str(a.native),"--out",str(a.out)],check=True,timeout=30)
+        d["completed"][organ]=digest(o.read_bytes());d["next"]+=1
+        sealed(cursor,d)
+        if a.mode=="seed":
+            print("JANUS_RECOVERY_TEST_INTERRUPT after="+organ,flush=True)
+            return 75
+    print("JANUS_RECOVERY_RESULT "+json.dumps({"cycle_id":run,"completed":d["completed"],
+          "resumed_without_duplicate":True,"owner_stop_check":"covered separately",
+          "production":False,"schedule_active":False}),flush=True)
+    return 0
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("mode",choices=["seed","resume","worker"])
+    p.add_argument("--organ",choices=ORGANS);p.add_argument("--prior",type=Path,required=True)
+    p.add_argument("--native",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    if a.mode=="worker":
+        process(a.organ,a.prior/(a.organ+".json"),a.native/REFS[a.organ],a.out/(a.organ+".json"),os.environ["GITHUB_RUN_ID"])
+    else:sys.exit(drive(a))
