@@ -1,0 +1,78 @@
+name: NIMB R3.1 durable overflow backfill
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nimb-homeostasis-r31.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: nimb-r31-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f1cce162a52656cf1f503afe328c795a81b2dd7f
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48241723899
+          name: janus-native-model-48241723899
+          path: download
+      - name: Test real archive against both exhausted and overflow budgets
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/janus/living-timeline-v1
+          git worktree add --detach ledger FETCH_HEAD
+          python - <<'PY'
+          import tempfile,shutil
+          from pathlib import Path
+          from janus_model.extensions import nimb_homeostasis as h,nimb_payload_durability as d
+          first,final=d.find_source(Path("download"))
+          source=Path("ledger/research/living_timeline/48241723899/1")
+          with tempfile.TemporaryDirectory() as tmp:
+              w=Path(tmp); dest=w/"research/living_timeline/48241723899/1";dest.mkdir(parents=True)
+              for n in h.META:shutil.copyfile(source/n,dest/n)
+              assert h.route(w,dest,first,final,central_budget=1,spill_budget=1)["status"]=="HOLD_ALL_DURABLE_BUDGETS"
+              assert not (dest/"payload-location.json").exists()
+              assert h.route(w,dest,first,final,central_budget=1)["status"]=="OVERFLOW_STAGED_VERIFIED"
+              assert h.route(w,dest,first,final,central_budget=1)["status"]=="OVERFLOW_ALREADY_PRESENT"
+              print("NIMB_R31_REAL_GUARDS=3/3")
+          PY
+      - name: Persist genuine previously unretained generation and location atomically
+        run: |
+          set -euo pipefail
+          DEST=ledger/research/living_timeline/48241723899/1
+          mkdir -p evidence
+          python -m janus_model.extensions.nimb_homeostasis --worktree ledger --dest "$DEST" --download download | tee evidence/route.log
+          python -m janus_model.extensions.nimb_homeostasis --worktree ledger --dest "$DEST" --download download | tee evidence/replay.log
+          git -C ledger config user.name janus-nimb-homeostasis
+          git -C ledger config user.email janus-nimb-homeostasis@users.noreply.github.com
+          git -C ledger add -f -- research/living_timeline/48241723899/1 research/nimb_overflow/r1/48241723899/1
+          if ! git -C ledger diff --cached --quiet; then
+            git -C ledger commit -m "NIMB R3.1 retain previously missing historical checkpoint pair"
+            git -C ledger push origin HEAD:refs/heads/janus/living-timeline-v1
+          fi
+          git -C ledger rev-parse HEAD | tee evidence/ledger-commit
+          git ls-remote origin refs/heads/janus/living-timeline-v1 | tee evidence/remote-ref
+          test "$(cut -f1 evidence/remote-ref)" = "$(cat evidence/ledger-commit)"
+          cp "$DEST/payload-location.json" evidence/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimb-r31-overflow-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
