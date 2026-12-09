@@ -1,0 +1,54 @@
+name: DEMIURGE distributed living world R1 public synthetic emigrant
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/universal-agent-genome-r2]
+    paths: ['.github/workflows/distributed-living-world-r1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: distributed-living-world-r1
+  cancel-in-progress: false
+jobs:
+  birth:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/distributed-living-world-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Birth synthetic emigrant with original JanusAgent
+        run: |
+          python research/ancestral/universal_agent_genome_r2.py seed
+          python - <<'PY'
+          import json,hashlib,pathlib,os
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,"research/ancestral")
+          from universal_agent_genome_r2 import verify
+          from native_agent_continuity_r11 import canonical,sha
+          g=json.loads(Path(".universal-agent-genome/genome.json").read_bytes())["child"]
+          verify(g)
+          packet={"schema":"janus.organ.emigration.r1","origin_repo":"Hawkar-usls/Janus-Demiurge",
+            "origin_run":os.environ["GITHUB_RUN_ID"],"origin_commit":os.environ["GITHUB_SHA"],
+            "destination_repo":"Hawkar-usls/TOPA","mission":"FINITE_P_VS_NP_RESEARCH",
+            "synthetic":True,"authority_delta":0,"genome_sha256":sha(canonical(g)),"genome":g}
+          b=canonical(packet)
+          Path("emigrant.json").write_bytes(b)
+          print("EMIGRANT_SHA256="+sha(b))
+          print("PUBLIC_SYNTHETIC_EMIGRANT="+b.decode())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-synthetic-emigrant
+          path: emigrant.json
+          retention-days: 7
