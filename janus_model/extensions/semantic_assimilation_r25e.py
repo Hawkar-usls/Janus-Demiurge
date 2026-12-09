@@ -45,7 +45,6 @@ def prepare():
     req(subprocess.check_output(["git","-C",str(HIST),"rev-parse","HEAD"],text=True).strip()==PIN,"PIN")
     req(sha(CK.read_bytes())==CKSHA,"CHECKPOINT")
     base=HIST/"data/beetle-runtime";inbox=HIST/"data/beetle-inbox/batches"
-    receipts=sorted((read(p),p) for p in []) # no fabricated observations
     receipts=[(read(p),p) for p in (base/"receipts").glob("*.json")]
     receipts.sort(key=lambda q:q[0]["sequence"])
     req([r["sequence"] for r,p in receipts]==list(range(1,109)),"RECEIPT_SEQUENCE")
@@ -151,7 +150,8 @@ def adapter(torch,seed,d):
     torch.nn.init.normal_(m[0].weight,0,.02);torch.nn.init.zeros_(m[1].weight)
     return m
 def tensorhash(m):
-    return sha(b"".join(t.detach().cpu().contiguous().numpy().tobytes() for t in m.state_dict().values()))
+    import struct
+    return sha(b"".join(struct.pack("<"+"f"*t.numel(),*t.detach().cpu().contiguous().flatten().tolist()) for t in m.state_dict().values()))
 def metrics(torch,logits,y):
     import torch.nn.functional as F
     ok=(logits.argmax(1)==y);loss=F.cross_entropy(logits,y,reduction="none")
