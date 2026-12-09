@@ -33,17 +33,24 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /archaeology/legacy_v5_22/
+            /.github/workflows/janus-legacy-v5-22-smoke.yml
+          sparse-checkout-cone-mode: false
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: |
+            archaeology/legacy_v5_22/requirements-ci.txt
+            .github/workflows/janus-legacy-v5-22-smoke.yml
 
       - name: Install bounded legacy runtime dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install numpy aiohttp psutil scikit-learn joblib opencv-python-headless scikit-image
+          python -m pip install --disable-pip-version-check -r archaeology/legacy_v5_22/requirements-ci.txt
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       - name: Run bounded archived Demiurge revival
@@ -65,6 +72,7 @@ jobs:
         with:
           name: janus-demiurge-v5-22-bounded-revival
           if-no-files-found: warn
+          retention-days: 7
           path: |
             ${{ runner.temp }}/janus-v5-22-revival/receipt.json
             ${{ runner.temp }}/janus-v5-22-revival/legacy_core.log

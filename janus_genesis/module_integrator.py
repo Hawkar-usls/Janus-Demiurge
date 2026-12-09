@@ -53,6 +53,8 @@ class ModuleIntegrator:
         self.reverse_deps: Dict[str, Set[str]] = {}     # обратные зависимости
 
         self.integration_history: Dict[str, Dict] = {}  # история успехов/неудач
+        self.discovery_failures: Dict[str, str] = {}
+        self.module_status: Dict[str, str] = {}
         self.module_order: List[str] = []               # порядок инициализации
 
         self._scan_modules()
@@ -61,8 +63,9 @@ class ModuleIntegrator:
     def _scan_modules(self):
         """Рекурсивно обходит root_dir, ищет Python-файлы и извлекает модули."""
         logger.info(f"Сканирование модулей в {self.root_dir}")
-        for dirpath, _, filenames in os.walk(self.root_dir):
-            for filename in filenames:
+        for dirpath, dirs, filenames in os.walk(self.root_dir):
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != '__pycache__')
+            for filename in sorted(filenames):
                 if filename.endswith('.py') and not filename.startswith('__'):
                     full_path = os.path.join(dirpath, filename)
                     self._analyze_file(full_path)
@@ -113,21 +116,32 @@ class ModuleIntegrator:
         rel_path = os.path.relpath(filepath, self.root_dir)
         module_name = os.path.splitext(rel_path.replace(os.sep, '.'))[0]
         try:
-            spec = importlib.util.spec_from_file_location(module_name, filepath)
-            if spec is None:
-                return
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
+            # Preserve package context and identity for the original Janus package.
+            package = sys.modules.get("janus_genesis")
+            roots = getattr(package, "__path__", ())
+            is_native = any(os.path.realpath(p) == os.path.realpath(self.root_dir) for p in roots)
+            if is_native:
+                module = importlib.import_module("janus_genesis." + module_name)
+                if os.path.realpath(getattr(module, "__file__", "")) != os.path.realpath(filepath):
+                    raise ImportError("module path mismatch")
+            else:
+                spec = importlib.util.spec_from_file_location(module_name, filepath)
+                if spec is None or spec.loader is None:
+                    raise ImportError("module spec unavailable")
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
         except Exception as e:
-            logger.debug(f"Не удалось импортировать {filepath}: {e}")
+            self.discovery_failures[rel_path] = type(e).__name__
+            logger.warning(f"Не удалось импортировать {filepath}: {e}")
             return
 
         for name, obj in inspect.getmembers(module, inspect.isclass):
-            if self._is_valid_module(obj):
+            if obj.__module__ == module.__name__ and self._is_valid_module(obj):
                 # Если класс уже зарегистрирован, пропускаем (приоритет у первого)
                 if name in self.module_classes:
                     logger.debug(f"Класс {name} уже зарегистрирован из другого файла")
                     continue
+                self.module_status[name] = 'DISCOVERED'
                 self.module_classes[name] = obj
                 self.module_files[name] = filepath
                 # Определяем зависимости по аргументам конструктора
@@ -155,6 +169,7 @@ class ModuleIntegrator:
     # ---------- Определение порядка запуска ----------
     def _build_order(self):
         """Строит топологический порядок инициализации модулей."""
+        self.reverse_deps.clear()
         # Копируем зависимости
         deps = {name: set(dep for dep in self.dependencies.get(name, []) if dep in self.module_classes)
                 for name in self.module_classes}
@@ -185,7 +200,9 @@ class ModuleIntegrator:
         if len(order) != len(self.module_classes):
             # Есть цикл – попробуем разрешить, убрав некоторые зависимости
             logger.warning("Обнаружены циклические зависимости! Попытка разрешения.")
-            order = list(self.module_classes.keys())
+            for name in self.module_classes:
+                if name not in order:
+                    self.module_status[name] = 'HOLD_DEPENDENCY_CYCLE'
 
         self.module_order = order
         logger.info(f"Порядок модулей: {order}")
@@ -226,6 +243,7 @@ class ModuleIntegrator:
             elif param.default is not inspect.Parameter.empty:
                 continue  # опциональный параметр
             else:
+                self.module_status[name] = "HOLD_MISSING_DEPENDENCY"
                 logger.warning(f"Для модуля {name} не найден обязательный аргумент {param_name}")
                 return
 
@@ -235,10 +253,12 @@ class ModuleIntegrator:
             if not hasattr(module, '__janus_meta__'):
                 module.__janus_meta__ = {'origin': 'janus', 'created': time.time()}
             self.modules[name] = module
+            self.module_status[name] = 'INITIALIZED'
             # Обновляем историю успеха
             self._record_integration(name, True)
             logger.info(f"Модуль {name} инициализирован")
         except Exception as e:
+            self.module_status[name] = "INIT_FAILED"
             logger.error(f"Ошибка инициализации модуля {name}: {e}", exc_info=True)
             self._record_integration(name, False)
 
@@ -270,9 +290,18 @@ class ModuleIntegrator:
             if hasattr(mod, 'update'):
                 try:
                     mod.update()
+                    self.module_status[name] = 'UPDATED'
                 except Exception as e:
+                    self.module_status[name] = 'UPDATE_FAILED'
                     logger.error(f"Ошибка в модуле {name}: {e}", exc_info=True)
                     self._record_integration(name, False)
+
+    def coverage_receipt(self):
+        """Snapshot of observed execution, never an admission verdict."""
+        return {"discovered": sorted(self.module_classes),
+                "initialized": sorted(self.modules),
+                "status": dict(sorted(self.module_status.items())),
+                "import_failures": dict(sorted(self.discovery_failures.items()))}
 
     def update_modules(self):
         """Алиас для update()."""
@@ -283,6 +312,7 @@ class ModuleIntegrator:
         """Сохраняет историю интеграции и состояние модулей."""
         state = {
             'history': self.integration_history,
+            'coverage': self.coverage_receipt(),
             'modules': {}
         }
         for name, mod in self.modules.items():
