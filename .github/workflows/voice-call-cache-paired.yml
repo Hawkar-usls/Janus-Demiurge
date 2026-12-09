@@ -1,0 +1,86 @@
+name: Voice NEURALESE cache four paired trials
+on:
+  push:
+    branches: [research/voice-call-neuralese-bridge-r1]
+    paths: [.github/workflows/voice-call-cache-paired.yml]
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - pair: 1
+            order: cold-first
+          - pair: 2
+            order: warm-first
+          - pair: 3
+            order: warm-first
+          - pair: 4
+            order: cold-first
+    steps:
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: '3.11'
+      - name: cold start
+        if: matrix.order == 'cold-first'
+        run: date +%s%3N > "$RUNNER_TEMP/cold.start"
+      - name: cold install and verify
+        if: matrix.order == 'cold-first'
+        run: |
+          venv="$RUNNER_TEMP/v-cold"
+          python -m venv "$venv"
+          "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          "$venv/bin/python" -c "import torch; assert torch.__version__ == '2.5.1+cpu' and torch.version.cuda is None"
+          date +%s%3N > "$RUNNER_TEMP/cold.end"
+          "$venv/bin/python" -m pip freeze | LC_ALL=C sort > "$RUNNER_TEMP/cold.freeze"
+      - name: warm start
+        run: date +%s%3N > "$RUNNER_TEMP/warm.start"
+      - name: Restore exact wheelhouse
+        if: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/janus-voice-wheelhouse
+          key: janus-voice-wheelhouse-v1-ubuntu24-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-torch2.5.1cpu
+          fail-on-cache-miss: true
+      - name: warm install and verify
+        if: true
+        run: |
+          venv="$RUNNER_TEMP/v-warm"
+          python -m venv "$venv"
+          "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-index --find-links "$RUNNER_TEMP/janus-voice-wheelhouse" torch==2.5.1
+          "$venv/bin/python" -c "import torch; assert torch.__version__ == '2.5.1+cpu' and torch.version.cuda is None"
+          date +%s%3N > "$RUNNER_TEMP/warm.end"
+          "$venv/bin/python" -m pip freeze | LC_ALL=C sort > "$RUNNER_TEMP/warm.freeze"
+      - name: cold start
+        if: matrix.order == 'warm-first'
+        run: date +%s%3N > "$RUNNER_TEMP/cold.start"
+      - name: cold install and verify
+        if: matrix.order == 'warm-first'
+        run: |
+          venv="$RUNNER_TEMP/v-cold"
+          python -m venv "$venv"
+          "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          "$venv/bin/python" -c "import torch; assert torch.__version__ == '2.5.1+cpu' and torch.version.cuda is None"
+          date +%s%3N > "$RUNNER_TEMP/cold.end"
+          "$venv/bin/python" -m pip freeze | LC_ALL=C sort > "$RUNNER_TEMP/cold.freeze"
+      - name: Report paired timings
+        env:
+          PAIR: ${{ matrix.pair }}
+          ORDER: ${{ matrix.order }}
+        run: |
+          diff "$RUNNER_TEMP/cold.freeze" "$RUNNER_TEMP/warm.freeze"
+          cold=$(( $(cat "$RUNNER_TEMP/cold.end") - $(cat "$RUNNER_TEMP/cold.start") ))
+          warm=$(( $(cat "$RUNNER_TEMP/warm.end") - $(cat "$RUNNER_TEMP/warm.start") ))
+          printf 'JANUS_CACHE_PAIR {"pair":%s,"order":"%s","cold_ms":%s,"warm_ms":%s,"saved_ms":%s}\n' "$PAIR" "$ORDER" "$cold" "$warm" "$((cold - warm))" | tee pair.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-cache-pair-${{ matrix.pair }}
+          path: pair.jsonl
+          if-no-files-found: error
+          retention-days: 7
