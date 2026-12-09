@@ -1,0 +1,29 @@
+name: DEMIURGE R1.6 organ reflex command
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/distributed-nervous-system-r15]
+    paths: ['research/ancestral/organ_reflex_r16.py', '.github/workflows/organ-reflex-r16.yml']
+permissions:
+  contents: read
+jobs:
+  emit:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/autonomous-organ-reflex-r16'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/ancestral/organ_reflex_r16.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reflex-command-r16
+          path: reflex-command.json
+          retention-days: 2
