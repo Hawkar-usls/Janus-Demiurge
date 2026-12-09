@@ -17,7 +17,7 @@ def main():
     keys=[k for k,v in m["members"].items() if v.get("repo")==repo and v["class"]!="PRIVATE_GATED"];req(len(keys)==1,"MEMBERSHIP")
     # Read bounded recent actual successful workflow runs, not a synthetic receipt.
     runs=api(f"repos/{repo}/actions/runs?per_page=100")["workflow_runs"]
-    eligible=[r for r in runs if r["status"]=="completed" and r["conclusion"]=="success" and "conductor" in r["name"].lower() and "R1.6" not in r["name"] and r.get("path","").endswith("conductor-repository-node.yml")]
+    eligible=[r for r in runs if r["status"]=="completed" and r["conclusion"]=="success" and r["event"] in ("push","schedule","workflow_dispatch") and "conductor" in r["name"].lower() and "R1.6" not in r["name"] and r.get("path","").endswith("conductor-repository-node.yml")]
     found=None
     for r in eligible[:5]:
         a=api(f"repos/{repo}/actions/runs/{r['id']}/artifacts?per_page=30")["artifacts"]
