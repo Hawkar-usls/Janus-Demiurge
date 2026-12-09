@@ -1,0 +1,96 @@
+name: KEY R3.2 cognitive cache and hibernation
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/key-agent-cache-r3]
+    paths: [tools/key_cognitive_hibernation_r32.py, .github/workflows/key-cognitive-hibernation-r32.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-cognitive-hibernation-r32
+  cancel-in-progress: false
+jobs:
+  sleep:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/key-cognitive-hibernation-r32'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.birth.outputs.digest }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Create typed cache and hibernate agents
+        id: birth
+        run: |
+          python tools/key_cognitive_hibernation_r32.py birth
+          echo "digest=$(python -c 'import json;print(json.load(open("hibernation-birth.json"))["manifest_digest"])')" >> "$GITHUB_OUTPUT"
+      - name: Guard repository quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .key-hibernation | cut -f1)
+          test "$usage" -ge 0
+          test "$size" -lt 1000000
+          test "$((usage+size))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: .key-hibernation
+          key: key-hibernate-r32-${{ github.run_id }}-${{ steps.py.outputs.python-version }}-${{ steps.birth.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hibernation-birth
+          path: hibernation-birth.json
+          retention-days: 7
+  wake:
+    needs: sleep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.sleep.outputs.python }}
+      - run: |
+          test ! -e .key-hibernation
+          date +%s%N > /tmp/hibernation-start
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .key-hibernation
+          key: key-hibernate-r32-${{ github.run_id }}-${{ needs.sleep.outputs.python }}-${{ needs.sleep.outputs.digest }}
+          fail-on-cache-miss: true
+      - name: Verify selective wake and continuity
+        env:
+          EXPECTED: ${{ needs.sleep.outputs.digest }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          test "$HIT" = true
+          export END_NS=$(date +%s%N)
+          python tools/key_cognitive_hibernation_r32.py restore "$EXPECTED"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path("hibernation-report.json")
+          r=json.loads(p.read_text())
+          r["cache_transport_seconds"]=(int(os.environ["END_NS"])-int(Path("/tmp/hibernation-start").read_text()))/1e9
+          r["cache_hit"]=True
+          p.write_text(json.dumps(r,indent=2))
+          print("HIBERNATION_TRANSPORT",json.dumps(r))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hibernation-restore
+          path: hibernation-report.json
+          retention-days: 7
