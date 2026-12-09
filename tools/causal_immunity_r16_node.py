@@ -37,7 +37,9 @@ def main():
     receipt={"schema":"janus.causal_homeostasis.node_archive.v1","repository":repo,"organ_key":keys[0],"source_run":r["id"],"source_attempt":r["run_attempt"],"source_head":r["head_sha"],"source_artifact":a["id"],"original_zip_sha256":sha(z),"state_sha256":sha(b),"membership_sha":h,"archive_run":os.environ["GITHUB_RUN_ID"],"authority":False,"learning_authorized":False,"scientific_status":"HOLD","gs_delta":0}
     (out/"original.zip").write_bytes(z);(out/"state.json").write_bytes(b);(out/"receipt.json").write_bytes(canon(receipt)+b"\n")
     total=sum(p.stat().st_size for p in out.iterdir());used=api(f"repos/{repo}/actions/cache/usage")["active_caches_size_in_bytes"]
-    req(type(used) is int and 0<=used and used+total+1048576<=9000000000 and total<=524288,"KEY_ROWAN_BOUND")
-    with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("sha="+sha((out/"receipt.json").read_bytes())+"\n")
+    req(type(used) is int and used>=0 and total<=524288,"KEY_ROWAN_BOUND")
+    transport="cache" if used+total+1048576<=9000000000 else "artifact"
+    print("KEY_ROWAN_TRANSPORT",transport,"cache_bytes",used,"payload_bytes",total)
+    with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("sha="+sha((out/"receipt.json").read_bytes())+"\ntransport="+transport+"\n")
     print("R16_ORIGINAL_NODE_CAPTURE=PASS",keys[0],r["id"],a["id"])
 if __name__=="__main__":main()
