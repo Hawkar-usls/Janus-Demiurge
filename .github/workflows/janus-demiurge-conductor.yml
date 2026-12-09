@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_growth_r24.py'
       - 'tools/demiurge_conductor.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_growth_r24.py'
       - 'tools/demiurge_conductor.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
@@ -53,6 +55,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.demiurge_conductor --organism-audit-only runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+      - name: Import exact verified CINEMA historical node receipt
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus_Cinema
+          github-token: ${{ github.token }}
+          run-id: 48362346223
+          name: conductor-node-r23-48362346223-1
+          path: runtime/conductor-cinema-import
+      - name: Bind growth proposals to actual membership and verify imported receipt
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-cinema-import/state.json runtime/CONDUCTOR_GROWTH_R24.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && always()
+        with:
+          name: conductor-growth-r24-${{ github.run_id }}
+          path: runtime/CONDUCTOR_GROWTH_R24.json
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
