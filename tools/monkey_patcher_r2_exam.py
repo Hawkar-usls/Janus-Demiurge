@@ -62,7 +62,7 @@ def recovery_readback(rows, source, candidate, temporal, seed):
     original_checkpoint=hashlib.sha256(source).hexdigest()
     a=ledger.append("GENESIS","baseline_"+str(seed),{"parents":[],"checkpoint_sha256":original_checkpoint,"evidence_sha256":graph_digest,"outcome":"OBSERVED"})
     # The restored checkpoint remains the original source; the candidate was never installed.
-    ledger.append("ADVANCE","rollback_"+str(seed),{"parents":[a["sha256"]],"checkpoint_sha256":original_checkpoint,"evidence_sha256":temporal.digest(rows),"outcome":"OBSERVED"})
+    ledger.append("ADVANCE","rollback_"+str(seed),{"parents":[a["id"]],"checkpoint_sha256":original_checkpoint,"evidence_sha256":temporal.digest(rows),"outcome":"OBSERVED"})
     replay=temporal.Ledger(ledger.events)
     assert replay.tip==ledger.tip
     return {"status":"READ_ONLY_RECOVERY_EVIDENCE","graph_sha256":graph_digest,
