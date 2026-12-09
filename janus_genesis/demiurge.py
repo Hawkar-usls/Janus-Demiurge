@@ -60,6 +60,36 @@ class Demiurge:
         self.pending_analysis = None
         self.pending_decisions = None
 
+    # BEGIN HRAIN CONNECTOME REVIEW R1
+    @staticmethod
+    def audit_organ_population(agents, repositories, connectome, max_parallel=16):
+        """Finite owner-scoped audit; no spawning, external calls, code execution or writes."""
+        import time
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        if not 1 <= max_parallel <= 16 or len(repositories) > 64 or len(agents) != len(repositories):
+            raise ValueError("AUDIT_BUDGET")
+        if len({a.id for a in agents}) != len(agents) or len(set(repositories)) != len(repositories):
+            raise ValueError("DUPLICATE_ASSIGNMENT")
+        results=[]
+        started=time.monotonic()
+        peak=0
+        for offset in range(0,len(agents),max_parallel):
+            batch=list(zip(agents[offset:offset+max_parallel],repositories[offset:offset+max_parallel]))
+            barrier=threading.Barrier(len(batch),timeout=15)
+            def task(item):
+                agent,repo=item
+                barrier.wait()
+                t=time.monotonic()
+                result=agent.inspect_organ_connections(repo,connectome)
+                result["seconds"]=time.monotonic()-t
+                return result
+            with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                results.extend(pool.map(task,batch))
+            peak=max(peak,len(batch))
+        return {"assigned":len(results),"max_concurrent_audit_tasks":peak,"seconds":time.monotonic()-started,"receipts":results,"production_mutation":False,"agent_authority_delta":0,"gs_delta":None}
+    # END HRAIN CONNECTOME REVIEW R1
+
     @property
     def spiral_turn(self) -> int:
         return self.spiral.next_turn
