@@ -1,0 +1,22 @@
+name: ORGANISM R1.2A atomic write contract
+on:
+  pull_request:
+    paths:
+      - 'tools/key_atomic_write.py'
+      - 'tools/algorithmic_r27*.py'
+      - 'tests/test_organism_r12a_atomic_write.py'
+      - '.github/workflows/algorithmic-r27.yml'
+      - '.github/workflows/organism-r12a-atomic-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p 'test_organism_r12a_atomic_write.py' -v
+      - run: python -m unittest discover -s tests -p 'test_organism_r11_immutable_write.py' -v
+      - run: python -m tools.key_cat_log_daily test

@@ -2,7 +2,7 @@ name: JANUS R2.7 computational homeostasis
 on:
   push:
     branches: [main]
-    paths: ['tools/algorithmic_r27.py','janus_model/algorithmic/homeostasis.py','.github/workflows/algorithmic-r27.yml']
+    paths: ['tools/algorithmic_r27*.py','tools/key_atomic_write.py','janus_model/algorithmic/homeostasis.py','.github/workflows/algorithmic-r27.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,8 +19,6 @@ jobs:
         python: ['3.11','3.12']
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +27,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - env:
-          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
           R27_RUNTIME: ${{ matrix.python }}
         run: python -m tools.algorithmic_r27
       - uses: actions/upload-artifact@v4
@@ -37,6 +34,38 @@ jobs:
         with:
           name: algorithmic-r27-${{ matrix.python }}
           path: runtime/r27/
+          retention-days: 30
+  publish:
+    needs: [metrology, cli]
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: algorithmic-r27-3.11
+          path: runtime/r27-publish/3.11
+      - uses: actions/download-artifact@v4
+        with:
+          name: algorithmic-r27-3.12
+          path: runtime/r27-publish/3.12
+      - name: Single writer commits both validated runtime bundles
+        env:
+          KEY_HISTORY_WRITE_TOKEN: ${{ github.token }}
+        run: python -m tools.algorithmic_r27_publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: algorithmic-r27-atomic-publication
+          path: runtime/r27-publish/PUBLICATION.json
           retention-days: 30
   cli:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
