@@ -465,7 +465,17 @@ def main() -> int:
     ap.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     ap.add_argument("--out-dir", default="demiurge/conductor/runs")
     ap.add_argument("--state-out", default="demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json")
+    ap.add_argument("--organism-audit-only", metavar="OUTPUT", help="Observe the real federation without dispatching workflows")
     a = ap.parse_args()
+
+    if a.organism_audit_only:
+        from tools.conductor_organism_observation import collect
+        report = collect()
+        output = pathlib.Path(a.organism_audit_only)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({"organism_status": report["organism_status"], "member_count": report["member_count"], "observed_member_count": report["observed_member_count"], "dispatch_count": 0, "receipt": str(output)}, sort_keys=True))
+        return 0
 
     if not a.repo or not re.fullmatch(r"[0-9a-f]{40}", a.source_sha or ""):
         raise SystemExit("CONDUCTOR_REPO_AND_EXACT_SOURCE_SHA_REQUIRED")
