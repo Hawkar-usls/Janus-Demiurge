@@ -1,0 +1,32 @@
+name: AIFC R1.3 BEACON candidate consumer
+on:
+  push:
+    branches: [research/aifc-r13-causal-handoff]
+    paths: ['tools/aifc_r13_candidate_consumer.py', '.github/workflows/aifc-r13-candidate-consumer.yml']
+permissions:
+  contents: read
+jobs:
+  consume:
+    if: github.ref == 'refs/heads/research/aifc-r13-causal-handoff'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency:
+      group: aifc-r13-consumer
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+      - name: Validate real AIFC source and original candidate archive
+        run: python3 tools/aifc_r13_candidate_consumer.py
+      - name: Persist verified original and receiving receipt
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add research/aifc_causal_immunity/48405426641
+          git commit -m 'AIFC R1.3 BEACON: preserve verified candidate and local receiving receipt'
+          git push origin HEAD:refs/heads/research/aifc-r13-causal-handoff
+          echo AIFC_R13_RECEIVING_RECEIPT_PUBLISHED
