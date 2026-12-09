@@ -1,0 +1,36 @@
+name: JANUS BELL R1 canonical live observation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/conductor_bell_r1.py'
+      - '.github/workflows/conductor-bell-r1-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: conductor-bell-r1-exam
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify candidate and observe canonical members
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile tools/conductor_bell_r1.py
+          python3 -m tools.conductor_bell_r1 runtime/BELL_R1_OBSERVATION.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bell-r1-observation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/BELL_R1_OBSERVATION.json
+          if-no-files-found: error
+          retention-days: 14
