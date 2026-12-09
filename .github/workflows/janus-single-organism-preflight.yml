@@ -24,6 +24,17 @@ jobs:
           catalog,ch=get(raw+"janus-meta-registry/d23307c1506ab07b5559b45d801488b2c1a37460/data/JANUS-GEAR-SCORE-R3.json")
           stress,sh=get(raw+"janus-meta-registry/janus/spawnch-stress-ledger/registry/spawnch/runs/00048290576119-001-Janus-Demiurge.json")
           launch,lh=get(raw+"Janus-Demiurge/6c7b5fa096889c57b561349973deca2a6d8e908a/demiurge/DEMIURGE_LAUNCHER_POLICY.json")
+          key,kh=get(raw+"janus-meta-registry/58af37cf3d38a79c26b56899c4bc0544bc998405/data/JANUS-KEY-R32-RESOURCE-FEDERATION-RAW-RECEIPT.json")
+          repo=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["repository"]
+          assert repo["full_name"]=="Hawkar-usls/Janus-Demiurge" and repo["private"] is False
+          assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted"
+          assert key["resources"]["github"]["state"]=="EXISTING_CI" and key["paid_operations"]==0
+          assert "code_execution" in key["resources"]["github"]["capabilities"]
+          assert key["execution_authority"] is False  # historic KEY routing is not execution authority
+          budget={"cycle_id":"organism-preflight-"+os.environ["GITHUB_RUN_ID"],
+                  "route":"standard_github_hosted_cpu","repository_public":True,
+                  "max_jobs":1,"max_minutes":6,"paid_budget":0,"external_compute_calls":0,
+                  "source_key_exam_sha256":kh,"scope":"preflight only; no external or downstream execution authorization"}
           slots=list(catalog["actual"]["dashboard"]["organs"])
           assert len(slots)==len(set(slots))==60
           result=next(r["data"] for r in stress["records"] if r["marker"]=="SPAWNCH_R18_RESULT")
@@ -42,7 +53,8 @@ jobs:
               j+=count
           assert j==4096 and sorted(a for ids in assignments.values() for a in ids)==list(range(4096))
           lanes=[{"cycle_id":cycle,"id":"KEY","role":"resource_plan","agents_planned":0,
-                  "required_before_agent_dispatch":True,"free_entitlement_receipt":None,"status":"HOLD_NO_SAME_CYCLE_RECEIPT"}]
+                  "required_before_agent_dispatch":True,"preflight_budget_receipt":budget,
+                  "free_entitlement_receipt_for_full_cycle":None,"status":"PRECHECK_BUDGET_VERIFIED_FULL_CYCLE_HOLD"}]
           for name in names[1:]:
               lanes.append({"cycle_id":cycle,"id":name,"role":"agent_lane","agents_planned":len(assignments[name]),
                             "agent_ids_planned":assignments[name],"requires":["KEY"],
@@ -50,7 +62,7 @@ jobs:
                             "status":"HOLD_NO_ADMITTED_AGENT_CONTRACT"})
           report={"schema":"janus.organism.preflight.v1","cycle_id":cycle,"preflight_completed":True,
                   "organism_status":"HOLD","organ_dispatches":0,"paid_calls":0,"authority_delta":0,
-                  "budget_status":"UNKNOWN_NO_SAME_CYCLE_KEY_RECEIPT","catalog_slots":len(slots),
+                  "budget_status":"PUBLIC_CPU_PRECHECK_ONLY__FULL_CYCLE_HOLD","key_budget":budget,"catalog_slots":len(slots),
                   "planned_agent_lanes":len(assignments),"planned_agent_count":j,
                   "required_shared_services":["KEY"],"memory_scope":"MEMORY_CORTEX separate; world_memory is not substituted",
                   "sources":{"pinned_metrology_sha256":ch,"prior_stress_sha256":sh,"old_launcher_policy_sha256":lh},
