@@ -26,7 +26,7 @@ def load(role):
     c.restore(root,m["identity"],m["sha256"],model,opt,gen)
     return model,opt,gen,state,m,trace
 def weights(model):
-    return digest(b"".join(v.detach().contiguous().numpy().tobytes() for k,v in sorted(model.state_dict().items())))
+    return digest(b"".join(bytes(v.detach().contiguous().reshape(-1).view(torch.uint8).tolist()) for k,v in sorted(model.state_dict().items())))
 def exercise():
     # Same restored RNG and optimizer on both branches. New local synthetic batch is not historical continuation.
     model,opt,gen,state,m,trace=load("final")
@@ -37,7 +37,7 @@ def exercise():
     model.train();opt.zero_grad();_,train_loss=model(x,y);train_loss.backward();opt.step()
     after=weights(model)
     req(before!=after and torch.isfinite(train_loss),"LEARNING")
-    return {"before":before,"after":after,"logits":digest(logits.detach().numpy().tobytes()),"eval_loss":float(loss),"training_loss":float(train_loss),"restored_step":m["step"],"parameter_count":sum(p.numel() for p in model.parameters())}
+    return {"before":before,"after":after,"logits":digest(bytes(logits.detach().contiguous().reshape(-1).view(torch.uint8).tolist())),"eval_loss":float(loss),"training_loss":float(train_loss),"restored_step":m["step"],"parameter_count":sum(p.numel() for p in model.parameters())}
 def main():
     c.configure();verify(ROOT)
     a,am,at,_=l.snapshot(ROOT/"first");b,bm,bt,_=l.snapshot(ROOT/"final")
