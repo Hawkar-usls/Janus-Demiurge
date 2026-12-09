@@ -1,0 +1,65 @@
+name: JANUS R2.5E semantic knowledge assimilation
+on:
+  push:
+    branches: ['research/agape-simptomat-r25e']
+    paths: ['janus_model/extensions/semantic_assimilation_r25e.py','.github/workflows/janus-r25e-assimilation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-semantic-learning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            janus_model
+            tools
+          persist-credentials: false
+      - name: Fetch pinned real BEETLE evidence
+        run: |
+          git init beetle-history
+          git -C beetle-history remote add origin https://github.com/Hawkar-usls/Janus-Demiurge.git
+          git -C beetle-history sparse-checkout init --cone
+          git -C beetle-history sparse-checkout set data/beetle-inbox data/beetle-runtime
+          git -C beetle-history fetch --depth=1 --filter=blob:none origin c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f
+          git -C beetle-history checkout --detach FETCH_HEAD
+      - name: Freeze disjoint actual source pairs before training
+        id: prepare
+        run: python3 -m janus_model.extensions.semantic_assimilation_r25e prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r25e-data-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r25e/
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/setup-python@v5
+        if: steps.prepare.outputs.eligible == 'true'
+        with:
+          python-version: '3.11'
+      - name: Install CPU PyTorch
+        if: steps.prepare.outputs.eligible == 'true'
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Train protected native readout on training and validation only
+        if: steps.prepare.outputs.eligible == 'true'
+        run: python -m janus_model.extensions.semantic_assimilation_r25e train
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.eligible == 'true'
+        with:
+          name: r25e-frozen-weights-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/r25e/trained.json
+            runtime/r25e/*.pt
+          retention-days: 30
+          if-no-files-found: error
+      - name: Evaluate frozen candidates on heldout source families
+        if: steps.prepare.outputs.eligible == 'true'
+        run: python -m janus_model.extensions.semantic_assimilation_r25e exam
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r25e-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r25e/
+          retention-days: 30
+          if-no-files-found: warn
