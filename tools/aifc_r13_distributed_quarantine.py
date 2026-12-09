@@ -1,5 +1,5 @@
 """Read-only candidate quarantine for actual AIFC replicas, no runtime authority."""
-import hashlib,json,os,sys,urllib.request,zipfile
+import hashlib,json,os,sys,urllib.request,urllib.error,zipfile
 from io import BytesIO
 from pathlib import Path
 from datetime import datetime,timezone
@@ -16,8 +16,12 @@ def sha(b):return hashlib.sha256(b).hexdigest()
 def req(ok,m):
     if not ok:raise ValueError(m)
 def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"JANUS-R13-QUARANTINE"}),timeout=15) as f:b=f.read(500000)
-    req(0<len(b)<500000,"SIZE")
+    headers={"User-Agent":"JANUS-R13-QUARANTINE"}
+    if url.startswith("https://api.github.com/"):
+        headers.update({"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
+    else: req(url.startswith("https://raw.githubusercontent.com/"),"HOST")
+    with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=20) as f:b=f.read(1000000)
+    req(0<len(b)<1000000,"SIZE")
     return b
 def raw(repo,head,path):return get("https://raw.githubusercontent.com/"+repo+"/"+head+"/"+path)
 def fetch(role):
@@ -53,7 +57,9 @@ def main():
     rows={}
     for role in PINS:
         try:rows[role]=fetch(role)
-        except (OSError,ValueError,KeyError):rows[role]=None
+        except (OSError,ValueError,KeyError) as e:
+            print("REPLICA_READ_UNKNOWN",role,type(e).__name__,str(e)[:200],flush=True)
+            rows[role]=None
     report=evaluate(rows)
     req(report["decision"]=="CANDIDATE_CHAIN_VERIFIED","LIVE_CHAIN_NOT_VERIFIED:"+json.dumps(report))
     import copy

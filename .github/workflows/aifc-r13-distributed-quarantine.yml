@@ -12,11 +12,14 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
       - name: Verify live candidate replicas and challenge actual copies
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tools/aifc_r13_distributed_quarantine.py
       - name: Preserve exact report in isolated Git branch
         run: |
