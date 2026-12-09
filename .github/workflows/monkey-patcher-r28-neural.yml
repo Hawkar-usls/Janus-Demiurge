@@ -1,0 +1,88 @@
+name: JANUS Monkey Patcher R2.8 causal neural shadow
+on:
+  pull_request:
+    paths:
+      - 'tools/monkey_patcher_r28_neural_exam.py'
+      - '.github/workflows/monkey-patcher-r28-neural.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: monkey-r28-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: monkey-r28-pip-linux-py311-torchcpu-numpy-v1
+      - name: Install bounded CPU tensor runtime
+        run: |
+          python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check numpy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 48426860106
+          name: monkey-r2-first-48426860106-1
+          path: ${{ runner.temp }}/r27-train
+      - name: Train shadow weights on measured EventBus interventions
+        run: |
+          set -euo pipefail
+          timeout 180s python tools/monkey_patcher_r28_neural_exam.py train --source "$RUNNER_TEMP/r27-train" --out "$RUNNER_TEMP/r28-weights"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r28-weights-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r28-weights/
+          retention-days: 30
+          if-no-files-found: error
+  independent-neural-exam:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: monkey-r28-pip-linux-py311-torchcpu-numpy-v1
+      - name: Install bounded CPU tensor runtime
+        run: |
+          python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check numpy
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 48426860106
+          name: monkey-r2-reproduced-48426860106-1
+          path: ${{ runner.temp }}/r27-exam
+      - uses: actions/download-artifact@v4
+        with:
+          name: monkey-r28-weights-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r28-weights
+      - name: Compare learned weights with frozen head and exact algorithm
+        run: |
+          set -euo pipefail
+          timeout 180s python tools/monkey_patcher_r28_neural_exam.py exam --source "$RUNNER_TEMP/r27-exam" --checkpoint "$RUNNER_TEMP/r28-weights" --out "$RUNNER_TEMP/r28-exam"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r28-neural-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r28-exam/
+          retention-days: 30
+          if-no-files-found: error
