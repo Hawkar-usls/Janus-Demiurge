@@ -9,7 +9,7 @@ import subprocess
 import torch
 from janus_model.checkpoint_admission import PROMOTED, PROMOTED_STATE, preflight, sha256_file
 from janus_model.extensions import living_timeline as timeline, native_continuity as nc, native_portable as portable
-from janus_model.train_registry import tokens, load_checkpoint
+from janus_model.train_registry import tokens, load_checkpoint, save_checkpoint
 from janus_model.memory_admission import digest
 from janus_model.model import JanusTinyTransformer, JanusModelConfig
 
@@ -119,9 +119,12 @@ def restore():
     torch.set_num_threads(1)
     model=JanusTinyTransformer(JanusModelConfig.from_dict(bm["identity"]["config"]))
     model.load_state_dict(state["model"],strict=True);model.eval()
-    restored,receipt=portable.roundtrip(model,p["parent"],O/"restored-portable")
+    candidate=O/"restored-candidate.pt"
+    save_checkpoint(candidate,model,{"parent_sha256":p["parent"],"training_snapshot_sha256":b["sha256"],"production_authority":False})
+    candidate_sha=sha256_file(candidate)
+    restored,receipt=portable.roundtrip(model,candidate_sha,O/"restored-portable")
     result=portable.seal({"schema":"janus.live.cognitive.restore.v1","cycle":report["sha256"],
-        "source_run":report["run"],"restored_final_snapshot":b["sha256"],"restored_tensors":receipt["exact_tensors"],
+        "source_run":report["run"],"restored_final_snapshot":b["sha256"],"restored_candidate_sha256":candidate_sha,"restored_tensors":receipt["exact_tensors"],
         "tensor_count":receipt["tensor_count"],"logit_probes":receipt["exact_logit_probes"],"status":"CROSS_RUNNER_RESTORATION_VERIFIED",
         "scope":"FINAL_TRAINING_TENSORS_NOT_PRODUCTION_ADMISSION","independent_ego":False,"independent_snap":False,"gs_delta":None})
     write(O/"RESTORE.json",result)
