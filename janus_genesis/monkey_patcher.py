@@ -55,6 +55,19 @@ PROBATION_CANDIDATES = {
 }
 NEGATIVE_CONTROL = "event_bus_first_only_negative_control"
 
+INTEGRATOR_BLOB = "d9418cf1b2ce70e3f9d4dd2c431b9deef67bcd99"
+TRANSFER_ID = "module_integrator_update_snapshot_r24"
+
+def snapshot_integrator_update(self):
+    """Preserve original update/error handling; freeze membership for one tick."""
+    for name, mod in tuple(self.modules.items()):
+        if hasattr(mod, "update"):
+            try:
+                mod.update()
+            except Exception:
+                logging.getLogger("JANUS.INTEGRATOR").exception("Module update failed: %s", name)
+                self._record_integration(name, False)
+
 def git_blob(raw):
     return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
 
@@ -161,6 +174,45 @@ class MonkeyPatcher:
         best=min(eligible,key=lambda r:(-r["forecast_gain"],r["patch_id"]!=PATCH_ID,r["patch_id"])) if eligible else None
         return {"status":"PROPOSAL_ONLY" if best else "HOLD","selected":best["patch_id"] if best else None,
                 "ranking":results,"production_admission":False,"authority_delta":0}
+
+    def propose_membership_transfer(self, *, target_blob, forecaster_factory):
+        """Transfer a narrow causal hypothesis, not an external admission."""
+        if target_blob != INTEGRATOR_BLOB:
+            return {"status":"HOLD_UNKNOWN_TARGET","production_admission":False}
+        selection=self.select_candidate(forecaster_factory)
+        if selection["selected"] not in (PATCH_ID,"event_bus_list_snapshot_r23"):
+            return {"status":"HOLD_NO_SOURCE_EXPERIENCE","production_admission":False}
+        return {"status":"HYPOTHESIS_ONLY","source_patch":selection["selected"],
+                "target_patch":TRANSFER_ID,"target_blob":target_blob,
+                "mechanism":"FREEZE_ITERATION_MEMBERSHIP_AT_ENTRY",
+                "condition":"CALLBACK_ADDS_MEMBER_DURING_ITERATION",
+                "prediction":"NO_NEW_MEMBER_UNTIL_NEXT_TICK_WITHOUT_LOSING_EXISTING_MEMBERS",
+                "production_admission":False,"authority_delta":0}
+
+    @contextmanager
+    def reviewed_integrator_probation(self, module, *, source_bytes, forecaster_factory):
+        if self._active or git_blob(source_bytes)!=INTEGRATOR_BLOB:
+            raise ValueError("TRANSFER_TARGET_HOLD")
+        if self.propose_membership_transfer(target_blob=INTEGRATOR_BLOB,forecaster_factory=forecaster_factory)["status"]!="HYPOTHESIS_ONLY":
+            raise ValueError("TRANSFER_EXPERIENCE_HOLD")
+        if (module is not self.integrator or type(module).__name__!="ModuleIntegrator"
+                or type(module).__module__!="janus_reviewed_integrator"):
+            raise ValueError("TRANSFER_INSTANCE_HOLD")
+        from pathlib import Path
+        if Path(inspect.getfile(type(module))).read_bytes()!=source_bytes:
+            raise ValueError("TRANSFER_SOURCE_HOLD")
+        if "update" in vars(module) or not inspect.isfunction(type(module).update):
+            raise ValueError("TRANSFER_ALREADY_PATCHED")
+        original=type(module).update
+        self._active=True
+        module.update=MethodType(snapshot_integrator_update,module)
+        try:
+            yield module
+        finally:
+            del module.update
+            self._active=False
+            if module.update.__func__ is not original or type(module).update is not original:
+                raise RuntimeError("TRANSFER_ROLLBACK_FAILED")
 
     def save_state(self):
         import copy
