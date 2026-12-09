@@ -1,0 +1,65 @@
+name: DEMIURGE R1 population migration export
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [research/autonomous-organ-metabolism-r17]
+    paths: ['research/ancestral/population_migration_r1.py', '.github/workflows/population-migration-r1.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: population-migration-export-r1
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent-population-stress-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .janus-population-stress/
+          key: population-stress-r1-48276085653-3.11.18-758235d93573a6d6722bdd099e18c84822b100ae13e1ed2027fbbd369a5c452e
+          fail-on-cache-miss: true
+      - name: Export distinct original test agents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -eu
+          test "$HIT" = true
+          test "$(gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/48276085653 --jq .conclusion)" = success
+          echo '758235d93573a6d6722bdd099e18c84822b100ae13e1ed2027fbbd369a5c452e  .janus-population-stress/manifest.json' | sha256sum -c
+          python research/ancestral/population_migration_r1.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-r1-topa
+          path: migration/TOPA/
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-r1-swarm
+          path: migration/SWARM/
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-r1-genesis
+          path: migration/GENESIS/
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-r1-demiurge
+          path: migration/DEMIURGE/
+          retention-days: 2

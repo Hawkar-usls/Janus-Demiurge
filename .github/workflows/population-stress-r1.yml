@@ -1,0 +1,101 @@
+name: DEMIURGE agent population stress R1
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/autonomous-organ-metabolism-r17]
+    paths: ['research/ancestral/population_stress_r1.py', '.github/workflows/population-stress-r1.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: population-stress-r1
+  cancel-in-progress: false
+jobs:
+  populate:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent-population-stress-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      digest: ${{ steps.seed.outputs.digest }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Measure runner and cache admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          nproc
+          free -m
+          df -h .
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          [[ "$usage" =~ ^[0-9]+$ ]]
+          test "$((usage+200000000))" -le 9000000000
+      - name: Progressive original agent computation
+        id: seed
+        run: |
+          python research/ancestral/population_stress_r1.py seed
+          echo "digest=$(sha256sum .janus-population-stress/manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Recheck quota before writing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .janus-population-stress | cut -f1)
+          [[ "$usage" =~ ^[0-9]+$ ]]
+          test "$size" -lt 200000000
+          test "$((usage+size+1000000))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: .janus-population-stress/
+          key: population-stress-r1-${{ github.run_id }}-${{ steps.py.outputs.python-version }}-${{ steps.seed.outputs.digest }}
+  wake:
+    needs: populate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.populate.outputs.python }}
+      - run: test ! -e .janus-population-stress
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .janus-population-stress/
+          key: population-stress-r1-${{ github.run_id }}-${{ needs.populate.outputs.python }}-${{ needs.populate.outputs.digest }}
+          fail-on-cache-miss: true
+      - name: Independently restore every agent and replay holdout
+        env:
+          DIGEST: ${{ needs.populate.outputs.digest }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          test "$HIT" = true
+          echo "$DIGEST  .janus-population-stress/manifest.json" | sha256sum -c
+          python research/ancestral/population_stress_r1.py restore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-stress-report
+          path: population-stress-report.json
+          retention-days: 7
