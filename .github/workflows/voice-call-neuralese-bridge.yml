@@ -20,7 +20,31 @@ permissions:
   contents: read
   actions: read
 jobs:
+  prime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: '3.11'
+      - name: Restore or seed the public CPU wheelhouse
+        id: wheels
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/janus-voice-wheelhouse
+          key: janus-voice-wheelhouse-v1-ubuntu24-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-torch2.5.1cpu
+      - name: Seed wheels on cache miss only
+        if: steps.wheels.outputs.cache-hit != 'true'
+        run: python -m pip download --disable-pip-version-check --only-binary=:all: --dest "$RUNNER_TEMP/janus-voice-wheelhouse" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Report cache seed and size
+        env:
+          CACHE_HIT: ${{ steps.wheels.outputs.cache-hit }}
+        run: |
+          echo "JANUS_WHEELHOUSE_SEED_HIT=${CACHE_HIT:-false}"
+          du -sb "$RUNNER_TEMP/janus-voice-wheelhouse"
   translate:
+    needs: prime
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -28,6 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
@@ -36,13 +61,25 @@ jobs:
           run-id: 48077598456
           github-token: ${{ github.token }}
           path: parent
-      - name: Install CPU runtime
-        run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Restore exact cached CPU wheelhouse
+        id: wheels
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/janus-voice-wheelhouse
+          key: janus-voice-wheelhouse-v1-ubuntu24-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-torch2.5.1cpu
+          fail-on-cache-miss: true
+      - name: Install CPU runtime without downloading dependencies
+        run: |
+          echo "JANUS_WHEELHOUSE_RESTORED"
+          du -sb "$RUNNER_TEMP/janus-voice-wheelhouse"
+          time python -m pip install --disable-pip-version-check --no-index --only-binary=:all: --find-links "$RUNNER_TEMP/janus-voice-wheelhouse" torch==2.5.1
+          python -c "import torch; assert torch.__version__ == '2.5.1+cpu' and torch.version.cuda is None"
       - name: Translate test text with pinned frozen weights
         env:
           CALL_TEXT: ${{ inputs.phrase }}
           CALL_TARGET: ${{ inputs.target }}
           EVENT: ${{ github.event_name }}
+          CACHE_HIT: ${{ steps.wheels.outputs.cache-hit }}
           PYTHONPATH: research/ego
         run: |
           python - <<'PY'
@@ -93,6 +130,7 @@ jobs:
                     "run_id":os.environ["GITHUB_RUN_ID"],"weights_sha256":sha(ck),
                     "result":result,"controls":{"ru_to_jla":a,"jla_to_ru":b,"out_of_scope":negative},
                     "live_call_binding":False,"audio_ingested":False,"raw_input_retained":False,
+                    "wheelhouse_cache_hit":os.environ["CACHE_HIT"] == "true",
                     "note":"Time measures local inference only, not queue, artifact delivery or speech playback."}
           Path("receipt.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
           print("JANUS_CALL_TRANSLATION "+json.dumps(report, ensure_ascii=False))
