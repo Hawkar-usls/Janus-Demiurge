@@ -1,0 +1,34 @@
+name: ORGANISM R1.3C protected skill acquisition
+on:
+  pull_request:
+    paths:
+      - 'tools/organism_protected_skill_acquisition.py'
+      - 'tests/test_organism_protected_skill_acquisition.py'
+      - '.github/workflows/organism-r13c-protected-skill-acquisition.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: organism-r13c-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native-learning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check 'torch==2.7.1+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest -v tests.test_organism_protected_skill_acquisition
+      - run: python -m tools.organism_protected_skill_acquisition
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protected-skill-acquisition-native-evidence
+          path: runtime/protected-skill-acquisition/
+          retention-days: 30
+          if-no-files-found: warn
