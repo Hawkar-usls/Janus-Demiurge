@@ -4,6 +4,7 @@ on:
     paths:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/monkey_patcher_r2_exam.py'
+      - 'tools/monkey_patcher_r25_memory_exam.py'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
   push:
@@ -11,6 +12,7 @@ on:
     paths:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/monkey_patcher_r2_exam.py'
+      - 'tools/monkey_patcher_r25_memory_exam.py'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
 permissions:
@@ -56,6 +58,42 @@ jobs:
         with:
           name: monkey-r2-reproduced-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/monkey-r2/
+          retention-days: 30
+          if-no-files-found: error
+  cross-run-causal-memory:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 9f0af4de65a103a360e8ca7f69a698c4fc19361d
+          path: causal-registry
+          sparse-checkout: data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 48424630536
+          name: monkey-r2-reproduced-48424630536-1
+          path: ${{ runner.temp }}/r24-original
+      - name: Restore durable experience in new workflow without acquiring trials
+        run: |
+          set -euo pipefail
+          timeout 30s python3 tools/monkey_patcher_r25_memory_exam.py --registry causal-registry --source-artifact "$RUNNER_TEMP/r24-original" --out "$RUNNER_TEMP/monkey-r25/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r25-cross-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r25/receipt.json
           retention-days: 30
           if-no-files-found: error
   archive:
