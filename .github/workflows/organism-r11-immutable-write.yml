@@ -1,0 +1,22 @@
+name: ORGANISM R1.1 immutable write recovery exam
+on:
+  pull_request:
+    paths:
+      - 'tools/key_cat_log_daily.py'
+      - 'tools/algorithmic_r22_vault.py'
+      - 'tests/test_organism_r11_immutable_write.py'
+      - '.github/workflows/organism-r11-immutable-write.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Offline recovery and original resource gate regressions
+        run: |
+          python -m tools.key_cat_log_daily test
+          python -m unittest discover -s tests -p 'test_organism_r11_immutable_write.py' -v
