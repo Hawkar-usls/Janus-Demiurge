@@ -13,6 +13,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/organism/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11.18'
@@ -87,6 +92,14 @@ jobs:
           PY
           # Fetch finished above. Original code is executed without network or credentials.
           sudo -n unshare --net --setuid "$UID" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$HOME" GITHUB_RUN_ID="$GITHUB_RUN_ID" "$(command -v python3)" "$RUNNER_TEMP/organ-cycle.py"
+      - name: Test gateway and translate real organ receipts to both supported versions
+        if: always()
+        run: |
+          python research/organism/organ_gateway.py --self-test
+          if test -f receipts/cycle.json; then
+            python research/organism/organ_gateway.py --in receipts/cycle.json --out receipts/gateway-v10.json --peer-version 1.0
+            python research/organism/organ_gateway.py --in receipts/cycle.json --out receipts/gateway-v11.json --peer-version 1.0 --peer-version 1.1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
