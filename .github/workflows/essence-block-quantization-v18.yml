@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tools/essence_historical_genome_replay.py'
+      - 'tests/test_essence_historical_genome_replay.py'
       - '.janus/essence/block_quantization_v18.py'
       - 'tests/test_essence_block_quantization_v18.py'
       - 'tools/essence_v18_training_ledger_adapter.py'
@@ -36,6 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Verify recovered historical genome identity and tamper rejection
+        run: python -m unittest -v tests.test_essence_historical_genome_replay
       - name: Verify numerical mutation guards
         run: |
           python -m py_compile .janus/essence/block_quantization_v18.py
