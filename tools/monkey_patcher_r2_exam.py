@@ -214,6 +214,7 @@ def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
             for cls in (First,Second):
                 target.register_module_class(cls.__name__,cls)
                 target._init_module(cls.__name__)
+            initial_size=len(target.modules)
             errors=[]
             for tick in range(2):
                 try: target.update()
@@ -223,6 +224,7 @@ def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
             if append_member: expected.append(["late",value])
             fault_count=target.integration_history["Second"]["fail"]
             return {"trace":seen,"errors":errors,"fault_count":fault_count,
+                    "features":{"membership_grew":len(target.modules)>initial_size,"initial_even":initial_size%2==0,"payload_even":value%2==0},
                     "correct":seen==expected and not errors and fault_count==(2 if fault else 0)}
         import random
         rng=random.Random(seed+200000)
@@ -254,6 +256,80 @@ def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
                 "cases":[{"append":x[0],"fault":x[1],"value":x[2],"baseline":b,"patched":p} for x,b,p in zip(cases,baseline,patched)],
                 "rollback_exact":True,"cold_instance_experience_replay":True,
                 "cross_workflow_persistence":False,"production_admission":False,"authority_delta":0}
+
+def discovery_exam(patcher, integrator, events, temporal, seed, transfer):
+    """Discover on real EventBus, freeze rule before reading held-out transfer outcomes."""
+    import random
+    rng=random.Random(seed+300000)
+    with tempfile.TemporaryDirectory() as empty:
+        integ=integrator.ModuleIntegrator(root_dir=empty)
+        integ.register_module_class("EventBus",events.EventBus,filepath=str(ROOT/"janus_genesis/event_bus.py"))
+        integ._init_module("EventBus")
+        bus=integ.modules["EventBus"]
+        learner=patcher.MonkeyPatcher(integ)
+        source=(ROOT/"janus_genesis/event_bus.py").read_bytes()
+        def observe(change,count,value):
+            bus._subscribers.clear()
+            trace=[]
+            def newcomer(**p): trace.append(["late",p["value"]])
+            def first(**p):
+                trace.append([0,p["value"]])
+                if change: bus.subscribe("probe",newcomer)
+            bus.subscribe("probe",first)
+            for i in range(1,count):
+                bus.subscribe("probe",lambda i=i,**p:trace.append([i,p["value"]]))
+            initial=len(bus._subscribers["probe"])
+            bus.emit("probe",value=value)
+            features={"membership_grew":len(bus._subscribers["probe"])>initial,
+                      "initial_even":initial%2==0,"payload_even":value%2==0}
+            return {"features":features,"trace":trace,
+                    "correct":trace==[[i,value] for i in range(count)]}
+        cases=[(change,count,2*rng.randrange(1,50000)+parity)
+               for _ in range(4) for change in (False,True)
+               for count in (2,3) for parity in (0,1)]
+        before=[observe(*x) for x in cases]
+        with learner.reviewed_event_patch(bus,source_bytes=source):
+            after=[observe(*x) for x in cases]
+        rollback=[observe(*x) for x in cases]
+        observations=[{"case":i,"features":b["features"],"before":b["correct"],"after":a["correct"],"rollback_exact":r==b}
+                      for i,(b,a,r) in enumerate(zip(before,after,rollback))]
+        discovery=learner.discover_causal_rule(observations)
+        assert discovery["status"]=="HYPOTHESIS_ONLY"
+        frozen=temporal.digest(discovery)
+        rule=discovery["rule"]
+        assert rule["feature"]=="membership_grew" and rule["active"] is True
+        # Confounded duplicate feature must cause abstention, not arbitrary tie-breaking.
+        ambiguous=[dict(r,features=dict(r["features"],duplicate=r["features"][rule["feature"]])) for r in observations]
+        assert learner.discover_causal_rule(ambiguous)["status"]=="HOLD_AMBIGUOUS_CAUSE"
+        healthy=[dict(r,before=True,after=True) for r in observations]
+        assert learner.discover_causal_rule(healthy)["status"]=="HOLD_AMBIGUOUS_CAUSE"
+        # Rule predicts the *effect of the fixed intervention*, not the target identity.
+        holdout=[]
+        for i,row in enumerate(transfer["cases"]):
+            b,p=row["baseline"],row["patched"]
+            active=b["features"][rule["feature"]]==rule["active"]
+            predicted=rule["predicted_effect_active" if active else "predicted_effect_inactive"]
+            actual=int(p["correct"])-int(b["correct"])
+            holdout.append({"case":i,"features":b["features"],"predicted_effect":predicted,
+                            "observed_effect":actual,"absolute_error":abs(predicted-actual)})
+        error=sum(r["absolute_error"] for r in holdout)/len(holdout)
+        assert error==0.0 and temporal.digest(discovery)==frozen
+        validation={"status":"HELDOUT_RULE_PASS","rule_id":rule["rule_id"],"target":"ModuleIntegrator.update",
+                    "cases":len(holdout),"mean_absolute_error":error,"retention_losses":transfer["retention_losses"],
+                    "rollback_exact":transfer["rollback_exact"],"heldout_sha256":temporal.digest(holdout)}
+        memory=learner.remember_causal_rule(discovery,validation)
+        state=learner.save_state()
+        restored=patcher.MonkeyPatcher(integ)
+        restored.load_state(json.loads(json.dumps(state)))
+        assert restored.save_state()==state
+        assert restored.remember_causal_rule(discovery,validation)==memory
+        assert len(restored.save_state()["patch_history"]["r26_causal_rules"])==1
+        return {"status":"BOUNDED_CAUSAL_DISCOVERY_PASS","training_target":"EventBus.emit",
+                "discovery":discovery,"frozen_discovery_sha256":frozen,
+                "observations":observations,"heldout":holdout,"validation":validation,
+                "causal_memory":state,"ambiguity_refused":True,"healthy_no_rule":True,
+                "feature_space_designer_defined":True,"patch_intervention_designer_defined":True,
+                "persistent_new_rule_cross_run":False,"production_admission":False,"authority_delta":0}
 
 def exam(seed=41):
     import random
@@ -350,6 +426,7 @@ def exam(seed=41):
         assert b==24 and p==48 and restored and retained and accepted
         experience=experience_exam(monkey,bus,other,patcher,evaluate,source,seed,inputs,baseline,temporal)
         transfer=causal_transfer_exam(monkey,patcher,integrator,temporal,seed)
+        discovery=discovery_exam(patcher,integrator,events,temporal,seed,transfer)
         mem=monkey.save_state()
         recovered=patcher.MonkeyPatcher(integ)
         recovered.load_state(mem)
@@ -365,6 +442,7 @@ def exam(seed=41):
             "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
             "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
             "nimb_temporal_seal_used":True}
+    report["r2_6_causal_discovery"]=discovery
     report["r2_4_causal_transfer"]=transfer
     report["r2_3_experience_selection"]=experience
     report["r2_2_evidence_triggered_proposal"]=proposal
