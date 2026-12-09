@@ -257,8 +257,8 @@ def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
                 "rollback_exact":True,"cold_instance_experience_replay":True,
                 "cross_workflow_persistence":False,"production_admission":False,"authority_delta":0}
 
-def discovery_exam(patcher, integrator, events, temporal, seed, transfer):
-    """Discover on real EventBus, freeze rule before reading held-out transfer outcomes."""
+def discovery_exam(patcher, integrator, events, temporal, seed, transfer_fn):
+    """Discover on real EventBus, freeze rule before executing held-out transfer."""
     import random
     rng=random.Random(seed+300000)
     with tempfile.TemporaryDirectory() as empty:
@@ -304,6 +304,7 @@ def discovery_exam(patcher, integrator, events, temporal, seed, transfer):
         healthy=[dict(r,before=True,after=True) for r in observations]
         assert learner.discover_causal_rule(healthy)["status"]=="HOLD_AMBIGUOUS_CAUSE"
         # Rule predicts the *effect of the fixed intervention*, not the target identity.
+        transfer=transfer_fn()
         holdout=[]
         for i,row in enumerate(transfer["cases"]):
             b,p=row["baseline"],row["patched"]
@@ -329,7 +330,7 @@ def discovery_exam(patcher, integrator, events, temporal, seed, transfer):
                 "observations":observations,"heldout":holdout,"validation":validation,
                 "causal_memory":state,"ambiguity_refused":True,"healthy_no_rule":True,
                 "feature_space_designer_defined":True,"patch_intervention_designer_defined":True,
-                "persistent_new_rule_cross_run":False,"production_admission":False,"authority_delta":0}
+                "persistent_new_rule_cross_run":False,"production_admission":False,"authority_delta":0},transfer
 
 def exam(seed=41):
     import random
@@ -425,8 +426,8 @@ def exam(seed=41):
         accepted=monkey.record_exam(b,p,restored and retained)
         assert b==24 and p==48 and restored and retained and accepted
         experience=experience_exam(monkey,bus,other,patcher,evaluate,source,seed,inputs,baseline,temporal)
-        transfer=causal_transfer_exam(monkey,patcher,integrator,temporal,seed)
-        discovery=discovery_exam(patcher,integrator,events,temporal,seed,transfer)
+        discovery,transfer=discovery_exam(patcher,integrator,events,temporal,seed,
+                                         lambda: causal_transfer_exam(monkey,patcher,integrator,temporal,seed))
         mem=monkey.save_state()
         recovered=patcher.MonkeyPatcher(integ)
         recovered.load_state(mem)
