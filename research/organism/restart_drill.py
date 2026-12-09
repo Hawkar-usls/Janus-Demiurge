@@ -1,6 +1,7 @@
 """Bounded restart gate for a three-organ research cycle; no scheduler or production authority."""
 import argparse, hashlib, json, os, pathlib, subprocess, sys
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 ORGANS=("TOPA","SWARM","GENESIS")
 SOURCE={"TOPA":"e76dc66da86804744596b32e333460fbffc4c97f9aba9a8da993d2ac5fd40d6e",
 "SWARM":"7d014cda87f24a97ef01c409ffe2c1912af84fa3b9a0dec7dfa94a6c1a0c44e9",
@@ -54,16 +55,45 @@ def drive(a):
     require(set(d["completed"])==set(ORGANS[:d["next"]]),"invalid recovery cursor")
     for name,check in d["completed"].items():
         require(digest((a.out/(name+".json")).read_bytes())==check,"prior output bytes changed")
-    for organ in ORGANS[d["next"]:]:
-        o=a.out/(organ+".json")
-        require(not o.exists(),"unreconciled result; refuse duplicate")
-        subprocess.run([sys.executable,__file__,"worker","--organ",organ,"--prior",str(a.prior),
-                        "--native",str(a.native),"--out",str(a.out)],check=True,timeout=30)
-        d["completed"][organ]=digest(o.read_bytes());d["next"]+=1
-        sealed(cursor,d)
-        if a.mode=="seed":
-            print("JANUS_RECOVERY_TEST_INTERRUPT after="+organ,flush=True)
-            return 75
+    key=read(a.out/"key.json")
+    require(key["cycle_id"]==run and key["paid_budget"]==0 and key["providers"]==["public_github_cpu"],"invalid KEY budget")
+    ready=ORGANS[d["next"]:]
+    if a.mode=="seed": ready=ready[:1]
+    stage=a.out/"pending"; stage.mkdir(exist_ok=True)
+    def validate(path,organ):
+        row=read(path); parent=read(a.prior/(organ+".json"))
+        require(row["cycle"]==run and row["organ"]==organ and row["agent_id"]==parent["agent_id"],
+                "candidate subject or scope mismatch")
+        require(row["parent_receipt_sha256"]==digest((a.prior/(organ+".json")).read_bytes())
+                and row["generation"]==parent["child_generation"]+1,"candidate parent mismatch")
+    def prepare(organ):
+        # Each worker owns exactly one immutable candidate path. Only the coordinator updates cursor.
+        out=stage/(organ+".json")
+        committed=a.out/(organ+".json")
+        if committed.exists():
+            validate(committed,organ)
+            return committed
+        if not out.exists():
+            subprocess.run([sys.executable,__file__,"worker","--organ",organ,"--prior",str(a.prior),
+                            "--native",str(a.native),"--out",str(stage)],check=True,timeout=30)
+        validate(out,organ)
+        return out
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures={organ:pool.submit(prepare,organ) for organ in ready}
+        for organ,f in futures.items():
+            candidate=f.result()
+            if (a.out/"OWNER_STOP").exists():
+                print("JANUS_RECOVERY_OWNER_STOP honored",flush=True)
+                return 0
+            out=a.out/(organ+".json")
+            if candidate!=out: candidate.replace(out)
+            d["completed"][organ]=digest(out.read_bytes());d["next"]+=1
+            sealed(cursor,d)
+        require(all(f.done() for f in futures.values()),"not all worker futures settled")
+    if a.mode=="seed":
+        print("JANUS_RECOVERY_TEST_INTERRUPT after="+ready[0],flush=True)
+        return 75
+    print("JANUS_SHARED_CACHE_ASYNC "+json.dumps({"cycle_id":run,"worker_tasks":list(ready),"writer":"single_commit_coordinator"}),flush=True)
     print("JANUS_RECOVERY_RESULT "+json.dumps({"cycle_id":run,"completed":d["completed"],
           "resumed_without_duplicate":True,"owner_stop_check":"covered separately",
           "production":False,"schedule_active":False}),flush=True)
