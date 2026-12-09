@@ -250,3 +250,25 @@ def test_r25_review_queue_bounds_and_deduplicates():
     assert all(not x["automatic_execution"] and not x["nexus_admitted"] for x in report["packages"])
     assert {x["reason"] for x in report["skipped"]} == {
         "CONDUCTOR_REVIEW_ALREADY_OPEN", "PR_INVENTORY_UNKNOWN", "CYCLE_BUDGET_DEFERRED"}
+
+
+def test_r26_generation_reconciliation_rejects_stale_and_failed():
+    from datetime import datetime, timezone
+    from tools.conductor_homeostasis_r26 import reconcile_generation
+    r={"run_id":"123","run_attempt":"1","manifest_sha":"a"*40,
+       "observed_run_completed_at":"2026-12-09T12:00:00Z"}
+    latest={"id":123,"run_attempt":1,"status":"completed","conclusion":"success"}
+    now=datetime(2026,12,9,13,tzinfo=timezone.utc)
+    assert reconcile_generation(r,"a"*40,latest,now)=="RECENT_VERIFIED_NODE_OBSERVATION"
+    assert reconcile_generation(r,"a"*40,None,now)=="HOLD_LATEST_RUN_UNKNOWN"
+    assert reconcile_generation(r,"a"*40,{**latest,"conclusion":"failure"},now)=="RECOVERY_PROPOSAL_REQUIRED"
+    assert reconcile_generation(r,"a"*40,{**latest,"id":124},now)=="HOLD_NEW_GENERATION_UNVERIFIED"
+    assert reconcile_generation(r,"b"*40,latest,now)=="HOLD_MANIFEST_GENERATION_DRIFT"
+    assert reconcile_generation(r,"a"*40,latest,now.replace(hour=21))=="HOLD_STALE_WITNESS"
+
+def test_r26_cache_headroom_does_not_grant_compute():
+    from tools.conductor_homeostasis_r26 import quota_state, CAP
+    assert quota_state(None)["headroom_bytes"] is None
+    assert quota_state({"active_caches_size_in_bytes":True})["status"]=="UNKNOWN"
+    assert quota_state({"active_caches_size_in_bytes":CAP+1})["headroom_bytes"]==0
+    assert quota_state({"active_caches_size_in_bytes":123})["headroom_bytes"]==CAP-123
