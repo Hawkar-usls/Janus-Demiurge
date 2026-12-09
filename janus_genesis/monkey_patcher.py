@@ -214,6 +214,61 @@ class MonkeyPatcher:
             if module.update.__func__ is not original or type(module).update is not original:
                 raise RuntimeError("TRANSFER_ROLLBACK_FAILED")
 
+    def discover_causal_rule(self, observations):
+        """Infer a bounded binary effect modifier from paired intervention evidence.
+
+        Features are supplied by instrumentation; no target name, patch name or
+        predefined cause participates in ranking. This is not unrestricted discovery.
+        """
+        import json
+        if not observations or len(observations)>512:
+            raise ValueError("DISCOVERY_OBSERVATION_BOUND")
+        keys=sorted(observations[0]["features"])
+        if not keys or len(keys)>16 or len({r["case"] for r in observations})!=len(observations):
+            raise ValueError("DISCOVERY_SCHEMA")
+        for row in observations:
+            if sorted(row["features"])!=keys or any(type(v) is not bool for v in row["features"].values()):
+                raise ValueError("DISCOVERY_FEATURE_SCHEMA")
+            if any(type(row[k]) is not bool for k in ("before","after","rollback_exact")):
+                raise ValueError("DISCOVERY_OUTCOME_SCHEMA")
+        if any(not r["rollback_exact"] or (r["before"] and not r["after"]) for r in observations):
+            return {"status":"HOLD_RETENTION","rule":None}
+        candidates=[]
+        for name in keys:
+            groups={v:[r for r in observations if r["features"][name] is v] for v in (False,True)}
+            if min(map(len,groups.values()))<4:
+                continue
+            effects={v:sum(int(r["after"])-int(r["before"]) for r in rows)/len(rows) for v,rows in groups.items()}
+            for active in (False,True):
+                candidates.append({"feature":name,"active":active,"effect_active":effects[active],
+                                   "effect_inactive":effects[not active],"contrast":effects[active]-effects[not active],
+                                   "support_active":len(groups[active]),"support_inactive":len(groups[not active])})
+        ranked=sorted(candidates,key=lambda r:(-r["contrast"],r["feature"],r["active"]))
+        if not ranked or ranked[0]["contrast"]<0.5 or (len(ranked)>1 and ranked[0]["contrast"]<=ranked[1]["contrast"]):
+            return {"status":"HOLD_AMBIGUOUS_CAUSE","rule":None,"ranking":ranked}
+        best=ranked[0]
+        def digest(value):
+            return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+        rule={"feature":best["feature"],"active":best["active"],"predicted_effect_active":best["effect_active"],
+              "predicted_effect_inactive":best["effect_inactive"],"evidence_sha256":digest(observations)}
+        rule["rule_id"]=digest(rule)
+        return {"status":"HYPOTHESIS_ONLY","rule":rule,"ranking":ranked,"authority_delta":0,"production_admission":False}
+
+    def remember_causal_rule(self, discovery, validation):
+        """Store only a reproduced positive rule; no runtime authority is granted."""
+        import copy
+        if discovery.get("status")!="HYPOTHESIS_ONLY" or validation.get("status")!="HELDOUT_RULE_PASS":
+            raise ValueError("CAUSAL_MEMORY_HOLD")
+        rule=discovery["rule"]
+        if validation.get("rule_id")!=rule["rule_id"] or validation.get("retention_losses")!=0 or validation.get("rollback_exact") is not True:
+            raise ValueError("CAUSAL_VALIDATION_BINDING")
+        memory=self.patch_history.setdefault("r26_causal_rules",{})
+        record={"rule":copy.deepcopy(rule),"validation":copy.deepcopy(validation),"authority_delta":0}
+        if rule["rule_id"] in memory and memory[rule["rule_id"]]!=record:
+            raise ValueError("CAUSAL_MEMORY_CONFLICT")
+        memory[rule["rule_id"]]=record
+        return copy.deepcopy(record)
+
     def save_state(self):
         import copy
         return copy.deepcopy({"patch_history":self.patch_history,"patch_scores":dict(self.patch_scores),
