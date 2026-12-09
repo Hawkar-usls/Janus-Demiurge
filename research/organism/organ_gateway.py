@@ -68,6 +68,34 @@ def adapt_document(doc,peer):
     return {"cycle_id":cycle,"version":negotiate(peer),"packets":packets,
             "authority_delta":0,"organism_status":"HOLD","live_transport_verified":False}
 
+
+def attach_catalog(doc,key,catalog,peer):
+    result=adapt_document(doc,peer)
+    cycle=result["cycle_id"]
+    if (key.get("cycle_id")!=cycle or key.get("providers")!=["public_github_cpu"]
+            or type(key.get("paid_budget")) is not int or key["paid_budget"]!=0
+            or type(key.get("max_jobs")) is not int or key["max_jobs"]!=1
+            or not isinstance(key.get("source_sha256"),str) or not HEX.fullmatch(key["source_sha256"])):
+        raise ValueError("INVALID_KEY_BUDGET_RECEIPT")
+    slots=catalog.get("actual",{}).get("dashboard",{}).get("organs",{})
+    if not isinstance(slots,dict) or len(slots)!=60 or "MEMORY_CORTEX" not in slots:
+        raise ValueError("INVALID_METROLOGY_CATALOG")
+    refs={p["organ"]:p for p in result["packets"]}
+    inventory=[]
+    for organ in sorted(set(slots)|ORGANS|{"KEY"}):
+        if organ=="KEY":
+            task={"organ":organ,"status":"PUBLIC_CPU_BUDGET_VERIFIED","receipt_sha256":digest(key),
+                  "scope":"same cycle, one public GitHub CPU job, not downstream admission"}
+        elif organ in refs:
+            task={"organ":organ,"status":refs[organ]["status"],"message_id":refs[organ]["message_id"]}
+        else:
+            task={"organ":organ,"status":"HOLD_NO_ADAPTER","message_id":None}
+        inventory.append(task)
+    result["inventory"]=inventory
+    result["configured_result_adapters"]=len(refs)
+    result["catalog_slots"]=len(slots)
+    return result
+
 def self_test():
     c="123"
     good={"cycle_id":c,"organ":"TOPA","status":"PASS_BOUNDED_ORIGINAL_CONTRACT","state_sha256":"a"*64,
@@ -97,6 +125,18 @@ def self_test():
         pass
     else:
         raise AssertionError("duplicate accepted")
+    slots={k:{} for k in ["MEMORY_CORTEX"]+["S"+str(n) for n in range(59)]}
+    key={"cycle_id":c,"providers":["public_github_cpu"],"paid_budget":0,"max_jobs":1,"source_sha256":"1"*64}
+    cat={"actual":{"dashboard":{"organs":slots}}}
+    projected=attach_catalog(doc,key,cat,("1.1",))
+    by={row["organ"]:row["status"] for row in projected["inventory"]}
+    assert by["KEY"]=="PUBLIC_CPU_BUDGET_VERIFIED" and by["MEMORY_CORTEX"]=="HOLD_NO_ADAPTER"
+    try:
+        attach_catalog(doc,{**key,"cycle_id":"999"},cat,("1.1",))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted mismatched KEY receipt")
     print("JANUS_ORGAN_GATEWAY_COMPATIBILITY_SELF_TEST_PASS")
 
 if __name__=="__main__":
@@ -104,8 +144,13 @@ if __name__=="__main__":
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--in",dest="source",type=Path);p.add_argument("--out",type=Path)
     p.add_argument("--peer-version",action="append",default=[])
+    p.add_argument("--key",type=Path);p.add_argument("--catalog",type=Path)
     a=p.parse_args()
     if a.self_test: self_test()
     else:
         if not a.source or not a.out: p.error("--in and --out required")
-        a.out.write_bytes(canonical(adapt_document(json.loads(a.source.read_bytes()),a.peer_version))+b"\n")
+        doc=json.loads(a.source.read_bytes())
+        if bool(a.key)!=bool(a.catalog): p.error("--key and --catalog must be supplied together")
+        result=(attach_catalog(doc,json.loads(a.key.read_bytes()),json.loads(a.catalog.read_bytes()),a.peer_version)
+                if a.key else adapt_document(doc,a.peer_version))
+        a.out.write_bytes(canonical(result)+b"\n")
