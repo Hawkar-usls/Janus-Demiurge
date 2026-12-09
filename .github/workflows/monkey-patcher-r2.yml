@@ -1,0 +1,99 @@
+name: JANUS Monkey Patcher R2 runtime probation
+on:
+  pull_request:
+    paths:
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/monkey_patcher_r2_exam.py'
+      - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
+      - '.github/workflows/monkey-patcher-r2.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/monkey_patcher_r2_exam.py'
+      - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
+      - '.github/workflows/monkey-patcher-r2.yml'
+permissions:
+  contents: read
+jobs:
+  probation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run exact legacy EventBus before, during and after runtime patch
+        run: |
+          set -euo pipefail
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --out "$RUNNER_TEMP/monkey-r2/seed41.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r2-first-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r2/seed41.json
+          retention-days: 30
+          if-no-files-found: error
+  independent-readback:
+    needs: probation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: monkey-r2-first-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/first
+      - name: Reproduce exact receipt, then exercise separate seed
+        run: |
+          set -euo pipefail
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --out "$RUNNER_TEMP/monkey-r2/seed41.json" --compare "$RUNNER_TEMP/first/seed41.json"
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --seed 83 --out "$RUNNER_TEMP/monkey-r2/seed83.json"
+          cd "$RUNNER_TEMP/monkey-r2"
+          sha256sum seed41.json seed83.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r2-reproduced-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r2/
+          retention-days: 30
+          if-no-files-found: error
+  archive:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: independent-readback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: monkey-r2-evidence-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: monkey-r2-reproduced-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified
+      - name: Append bounded evidence to isolated Git branch
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/verified" && sha256sum -c SHA256SUMS)
+          branch=janus/monkey-patcher-evidence
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git fetch origin "$branch"
+            git switch -C "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          dest="evidence/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test ! -e "$dest"
+          mkdir -p "$dest"
+          cp "$RUNNER_TEMP/verified/"{seed41.json,seed83.json,SHA256SUMS} "$dest/"
+          printf '%s\n' "$GITHUB_SHA" > "$dest/source-sha.txt"
+          git add "$dest"
+          git config user.name janus-monkey-evidence
+          git config user.email janus-monkey-evidence@users.noreply.github.com
+          git commit -m "Archive isolated Monkey Patcher R2 exam $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git push origin HEAD:"$branch"

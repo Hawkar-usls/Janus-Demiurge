@@ -1,0 +1,136 @@
+"""Real legacy EventBus probation; no production runtime or arbitrary imports."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def load(name,path,blob=None):
+    p=ROOT/path
+    raw=p.read_bytes()
+    if blob is not None:
+        actual=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+        if actual!=blob: raise ValueError("SOURCE_BLOB_MISMATCH:"+path)
+    spec=importlib.util.spec_from_file_location(name,p)
+    obj=importlib.util.module_from_spec(spec)
+    sys.modules[name]=obj
+    spec.loader.exec_module(obj)
+    return obj
+
+def exam(seed=41):
+    import random
+    import inspect
+    patcher=load("janus_reviewed_monkey","janus_genesis/monkey_patcher.py")
+    events=load("janus_reviewed_event_bus","janus_genesis/event_bus.py",patcher.EVENT_BUS_BLOB)
+    integrator=load("janus_reviewed_integrator","janus_genesis/module_integrator.py","d9418cf1b2ce70e3f9d4dd2c431b9deef67bcd99")
+    planner=load("janus_reviewed_planner","restored/module_integration_planner.py","5b851afb9b2f86ee196b3bbba0eeb617f373ce1d")
+    auditor=load("janus_reviewed_auditor","restored/module_auditor.py","1522b2824d7cd9e6ffa597c8a1a4c28241b0db0f")
+    temporal=load("janus_reviewed_temporal","janus_model/extensions/temporal_address.py")
+    source=(ROOT/"janus_genesis/event_bus.py").read_bytes()
+    candidate=inspect.getsource(patcher.snapshot_emit)
+    plan=planner.plan([{"id":"event_bus","dependencies":[],"source_sha256":hashlib.sha256(source).hexdigest()},
+                       {"id":"snapshot_patch","dependencies":["event_bus"],"source_sha256":hashlib.sha256(candidate.encode()).hexdigest()}])
+    assert plan["status"]=="PLAN_ONLY" and plan["order"]==["event_bus","snapshot_patch"]
+    audit=auditor.audit_source(candidate)
+    # A method replacement is not the historical async run(core) module ABI.
+    assert audit["status"]=="REJECT" and {x["kind"] for x in audit["findings"]}=={"ABI_MISSING"}
+    rng=random.Random(seed)
+    cases=[(rng.randint(1,6),rng.randrange(1,100000)) for _ in range(24)]
+    rows=[]
+    def evaluate(bus,count,value,kind):
+        bus._subscribers.clear()
+        seen=[]
+        if kind=="late":
+            def late(**payload): seen.append(("late",payload["value"]))
+            def first(**payload):
+                seen.append(("first",payload["value"]))
+                bus.subscribe("e",late)
+            bus.subscribe("e",first)
+            bus.emit("e",value=value)
+            expected=[("first",value)]
+        else:
+            for i in range(count):
+                bus.subscribe("e",lambda i=i,**p:seen.append((i,p["value"])))
+            bus.emit("e",value=value)
+            expected=[(i,value) for i in range(count)]
+        return seen==expected,seen
+    with tempfile.TemporaryDirectory() as empty:
+        # No recursive discovery of repository code: original integrator scans an empty dir.
+        integ=integrator.ModuleIntegrator(root_dir=empty)
+        integ.register_module_class("EventBus",events.EventBus,filepath=str(ROOT/"janus_genesis/event_bus.py"))
+        integ._init_module("EventBus")
+        bus=integ.modules["EventBus"]
+        monkey=patcher.MonkeyPatcher(integ)
+        other=events.EventBus()
+        original=type(bus).emit
+        inputs=[(count,value,kind) for count,value in cases for kind in ("ordinary","late")]
+        baseline=[evaluate(bus,*x) for x in inputs]
+        with monkey.reviewed_event_patch(bus,source_bytes=source):
+            assert bus.emit.__func__ is patcher.snapshot_emit
+            assert other.emit.__func__ is original
+            patched=[evaluate(bus,*x) for x in inputs]
+            try:
+                with monkey.reviewed_event_patch(bus,source_bytes=source):
+                    raise AssertionError("REENTRANT_PATCH_ADMITTED")
+            except ValueError: pass
+        assert bus.emit.__func__ is original and "emit" not in vars(bus)
+        rolled=[evaluate(bus,*x) for x in inputs]
+        try:
+            with monkey.reviewed_event_patch(bus,source_bytes=source):
+                raise RuntimeError("INJECTED_PROBATION_FAILURE")
+        except RuntimeError as exc:
+            assert str(exc)=="INJECTED_PROBATION_FAILURE"
+        assert bus.emit.__func__ is original and "emit" not in vars(bus)
+        for raw in (source+b"\n",):
+            try:
+                with monkey.reviewed_event_patch(bus,source_bytes=raw):
+                    raise AssertionError("MUTATED_SOURCE_ADMITTED")
+            except ValueError: pass
+        try:
+            with monkey.reviewed_event_patch(other,source_bytes=source):
+                raise AssertionError("UNREGISTERED_INSTANCE_ADMITTED")
+        except ValueError: pass
+        for i,(x,base,new,back) in enumerate(zip(inputs,baseline,patched,rolled)):
+            rows.append({"case":i,"kind":x[2],"baseline_pass":base[0],"patched_pass":new[0],
+                         "rollback_exact":back==base,"retention_loss":base[0] and not new[0]})
+        b=sum(x["baseline_pass"] for x in rows); p=sum(x["patched_pass"] for x in rows)
+        restored=all(x["rollback_exact"] for x in rows)
+        retained=not any(x["retention_loss"] for x in rows)
+        accepted=monkey.record_exam(b,p,restored and retained)
+        assert b==24 and p==48 and restored and retained and accepted
+        mem=monkey.save_state()
+        recovered=patcher.MonkeyPatcher(integ)
+        recovered.load_state(mem)
+        assert recovered.save_state()==mem
+    report={"schema":"janus.monkey_patcher.r2.probation.v1","seed":seed,
+            "target":"janus_genesis/event_bus.py:EventBus.emit","target_blob":patcher.EVENT_BUS_BLOB,
+            "patch_id":patcher.PATCH_ID,"baseline_correct":b,"patched_correct":p,"total":len(rows),
+            "rollback_exact":restored,"retention_losses":0,"exception_rollback":True,
+            "wrong_source_refused":True,"unregistered_target_refused":True,"reentrancy_refused":True,
+            "other_instance_unchanged":True,"history_readback":True,"history":mem,"cases":rows,
+            "integration_plan":plan,"legacy_module_audit":audit,
+            "status":"ISOLATED_RUNTIME_PATCH_PASS","authority_delta":0,"production_admission":False,
+            "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
+            "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
+            "nimb_temporal_seal_used":True}
+    return temporal.seal(report)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--seed",type=int,default=41)
+    p.add_argument("--compare",type=Path)
+    args=p.parse_args()
+    report=exam(args.seed)
+    if args.compare:
+        assert json.loads(args.compare.read_text())==report,"INDEPENDENT_READBACK_MISMATCH"
+    essence=load("janus_reviewed_essence","tools/essence_v43_staging_rollback.py","12e8bd4007072e2c448f18b43736aa0738cb75b3")
+    args.out.parent.mkdir(parents=True,exist_ok=True)
+    essence.immutable_json(args.out,report)
+    print(json.dumps({k:report[k] for k in ("status","baseline_correct","patched_correct","total","rollback_exact","retention_losses","sha256")},sort_keys=True))
+
+if __name__=="__main__": main()
