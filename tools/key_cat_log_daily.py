@@ -3,7 +3,7 @@ Fixed task, account-level preflight, create-only durable reservation before POST
 A reservation is never refunded after an uncertain outcome.
 Not a general quota ledger, independent SNAP, or autonomous execution grant.
 """
-import argparse, hashlib, json, os, re, unittest
+import argparse, hashlib, json, os, re, time, unittest
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -65,7 +65,15 @@ def write_once(kind,name,d,token,call=safe_call):
     import base64
     url="https://api.github.com/repos/"+REPO+"/contents/key-history/"+kind+"/"+name+".json"
     b={"message":"KEY CAT-LOG R2 "+kind+" "+name,"branch":BRANCH,"content":base64.b64encode(canon(d)+b"\n").decode()}
-    reply=call(url,"PUT",token,b)
+    # Only immutable observation receipts may retry a rejected branch write.
+    # A reservation is a one-shot resource gate: never retry it here.
+    for attempt in range(4 if kind=="metabolism" else 1):
+        try:
+            reply=call(url,"PUT",token,b)
+            break
+        except Hold as exc:
+            if kind!="metabolism" or str(exc)!="HTTP_409" or attempt==3:raise
+            time.sleep(0.25*(2**attempt))
     commit=reply.get("commit",{}).get("sha","")
     if not isinstance(commit,str) or not re.fullmatch(r"[a-f0-9]{40}",commit):raise Hold("no_commit_receipt")
     return commit
