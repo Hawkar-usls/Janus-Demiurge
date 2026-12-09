@@ -72,6 +72,48 @@ def recovery_readback(rows, source, candidate, temporal, seed):
             "nexus_runtime_connected":False,"temporal_journal":ledger.events,
             "persistent_memory_write":False,"authority_delta":0}
 
+def bounded_proposal(inputs, observations, source, candidate, patch_id, temporal, outbox, journal):
+    """R2.2 adapter: evidence-triggered proposal, not a recovered PatchGenerator.
+    Only the already-reviewed EventBus candidate is in scope; no code generation,
+    deployment, gate modification, or autonomous runtime execution.
+    """
+    if len(inputs)!=len(observations):
+        raise ValueError("OBSERVATION_COUNT_MISMATCH")
+    failures=[{"case":i,"kind":x[2],"observed":seen}
+              for i,(x,(ok,seen)) in enumerate(zip(inputs,observations)) if not ok]
+    if not failures:
+        return {"status":"NO_FAILURE_NO_PROPOSAL","proposal":None}
+    if {r["kind"] for r in failures}!={"late"}:
+        return {"status":"UNKNOWN_FAILURE_HOLD","proposal":None}
+    # The event is derived from measured behavior, not a prefilled verdict.
+    event={"type":"record","kind":"EVENT_BUS_DISPATCH_MEMBERSHIP_FAILURE",
+           "target":"janus_genesis/event_bus.py:EventBus.emit",
+           "target_sha256":hashlib.sha256(source).hexdigest(),
+           "failures":failures}
+    # JSON normalization before persistence ensures deterministic comparison.
+    event=json.loads(json.dumps(event,sort_keys=True))
+    first=outbox.append(journal,event,source="monkey_patcher_probation")
+    repeat=outbox.append(journal,event,source="monkey_patcher_probation")
+    assert first["appended"] and not repeat["appended"]
+    assert first["record"]==repeat["record"]
+    witness=outbox.verify(journal)
+    assert witness["valid"] and witness["records"]==1
+    batch=outbox.transport_batch(journal)
+    assert batch["event_count"]==1 and batch["events"][0]==first["record"]
+    assert outbox.transport_batch(journal,[first["record"]["event_id"]])["event_count"]==0
+    # Candidate identity excludes event multiplicity and binds exact source.
+    proposal={"target":event["target"],"target_sha256":event["target_sha256"],
+              "patch_id":patch_id,"candidate_sha256":hashlib.sha256(candidate.encode()).hexdigest(),
+              "kind":"REVIEWED_FIXED_CANDIDATE_REFERENCE"}
+    proposal["proposal_id"]=temporal.digest(proposal)
+    return {"status":"PROPOSAL_ONLY","proposal":proposal,
+            "event":first["record"],"ledger":witness,
+            "failure_count":len(failures),"duplicate_event_refused":True,
+            "required_external_gates":["EGO","SNAP!","RUBICON","CONDUCTOR"],
+            "original_ouroboros_connected":False,"original_patch_generator_connected":False,
+            "original_shrine_connected":False,"hrain_outbox_executed":True,
+            "production_admission":False,"authority_delta":0}
+
 def exam(seed=41):
     import random
     import inspect
@@ -120,6 +162,18 @@ def exam(seed=41):
         original=type(bus).emit
         inputs=[(count,value,kind) for count,value in cases for kind in ("ordinary","late")]
         baseline=[evaluate(bus,*x) for x in inputs]
+        outbox=load("janus_reviewed_outbox","restored/hrain_event_outbox.py","075e9b484392d73ed4084340b0921131d951f711")
+        journal=Path(empty)/"patch-proposals.jsonl"
+        proposal=bounded_proposal(inputs,baseline,source,candidate,patcher.PATCH_ID,temporal,outbox,journal)
+        assert proposal["status"]=="PROPOSAL_ONLY" and proposal["failure_count"]==24
+        assert proposal["proposal"]["patch_id"]==patcher.PATCH_ID
+        # Healthy observations must not emit a second request.
+        healthy=[x for x in baseline if x[0]]
+        healthy_inputs=[x for x,b in zip(inputs,baseline) if b[0]]
+        assert bounded_proposal(healthy_inputs,healthy,source,candidate,patcher.PATCH_ID,temporal,outbox,journal)["status"]=="NO_FAILURE_NO_PROPOSAL"
+        # An ordinary dispatch failure is outside this reviewed candidate's scope.
+        assert bounded_proposal([inputs[0]],[(False,[])],source,candidate,patcher.PATCH_ID,temporal,outbox,journal)["status"]=="UNKNOWN_FAILURE_HOLD"
+        assert outbox.verify(journal)["records"]==1
         with monkey.reviewed_event_patch(bus,source_bytes=source):
             assert bus.emit.__func__ is patcher.snapshot_emit
             assert other.emit.__func__ is original
@@ -168,6 +222,7 @@ def exam(seed=41):
             "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
             "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
             "nimb_temporal_seal_used":True}
+    report["r2_2_evidence_triggered_proposal"]=proposal
     report["r2_1_read_only_recovery"]=recovery_readback(rows,source,candidate,temporal,seed)
     return temporal.seal(report)
 
