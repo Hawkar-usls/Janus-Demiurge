@@ -36,7 +36,8 @@ jobs:
           key: janus-voice-wheelhouse-v1-ubuntu24-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-torch2.5.1cpu
       - name: Seed wheels on cache miss only
         if: steps.wheels.outputs.cache-hit != 'true'
-        run: python -m pip download --disable-pip-version-check --only-binary=:all: --dest "$RUNNER_TEMP/janus-voice-wheelhouse" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+        run: |
+          python -m pip download --disable-pip-version-check --only-binary=:all: --dest "$RUNNER_TEMP/janus-voice-wheelhouse" torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
       - name: Report cache seed and size
         env:
           CACHE_HIT: ${{ steps.wheels.outputs.cache-hit }}
