@@ -1,0 +1,60 @@
+name: JANUS verify snapshot cache on a fresh runner
+on:
+  push:
+    branches: [research/organism-one-cycle-admission-r1]
+    paths: [.github/workflows/janus-snapshot-cache-restore-r1.yml]
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Restore the exact previous cache
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/janus-lineage
+          key: janus-resident-lineage-v1-4a95e2c829fe10b9e45d08cb958a4a85f6bf8f62a3e02b451b12bd10ba62141a
+          fail-on-cache-miss: true
+      - name: Verify prior index and every original JSON snapshot
+        env:
+          CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,pathlib
+          cache=pathlib.Path(os.environ["RUNNER_TEMP"])/"janus-lineage"
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          expected={"TOPA":"e76dc66da86804744596b32e333460fbffc4c97f9aba9a8da993d2ac5fd40d6e",
+                    "SWARM":"7d014cda87f24a97ef01c409ffe2c1912af84fa3b9a0dec7dfa94a6c1a0c44e9",
+                    "GENESIS":"7a984cc9b2c35f5a1f6b74db04faa48210a09121a2b04ab33cd887ff4213474c"}
+          assert os.environ["CACHE_HIT"]=="true"
+          raw=(cache/"snapshot-lineage.json").read_bytes()
+          assert sha(raw)=="669d9f2643faec0c60504b684fb205ad33990e3ff37f936788a99111af099c22"
+          x=json.loads(raw); assert x["cycle_id"]=="48302533976" and not x["production_head_changed"]
+          assert len(x["snapshots"])==3 and {r["organ"] for r in x["snapshots"]}==set(expected)
+          for row in x["snapshots"]:
+              organ=row["organ"]
+              state=(cache/(organ+"-state.json")).read_bytes()
+              assert sha(state)==row["checkpoint_sha256"]==expected[organ]
+              payload=json.loads(state)
+              if organ=="TOPA":
+                  p,c=payload["parent"],payload["child"]
+                  assert p["agent_id"]==c["agent_id"]==row["agent_id"]
+                  assert c["generation"]==p["generation"]+1==row["generation"]
+                  assert c["parent_sha256"]==row["parent_genome_sha256"]
+                  assert row["historical_reference"]["restore_verified"] is False
+              else:
+                  assert payload["genome"]["agent_id"]==row["agent_id"]
+          out={"schema":"janus.snapshot.cache.restore.v1","source_run":x["cycle_id"],"restore_run":os.environ["GITHUB_RUN_ID"],
+               "cache_hit":True,"exact_json_checkpoints":expected,"count":3,"regenerated":False,
+               "agents_executed":False,"historical_topa_bytes_restored":False,"production_admission":False}
+          pathlib.Path("cache-restore.json").write_text(json.dumps(out,indent=2)+"\n")
+          print("JANUS_CACHE_RESTORE_PROOF "+json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-snapshot-cache-restore
+          path: cache-restore.json
+          if-no-files-found: error
+          retention-days: 14
