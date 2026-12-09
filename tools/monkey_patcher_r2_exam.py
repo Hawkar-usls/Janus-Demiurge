@@ -21,6 +21,57 @@ def load(name,path,blob=None):
     spec.loader.exec_module(obj)
     return obj
 
+def recovery_readback(rows, source, candidate, temporal, seed):
+    """Read-only original graph functions over measured cases, not a second graph owner."""
+    graph_query=load("janus_reviewed_graph_query","restored/memory_graph_query.py","5e4c5fe35d4c8eefa4dd16246740bb89f74e67c6")
+    graph_flow=load("janus_reviewed_graph_flow","restored/hrain_graph_flow_projector.py","c045a6529f653fb5801c1887d78328feb521a6ba")
+    nexus=load("janus_reviewed_nexus","restored/legacy_nexus_conductor.py","9b60a4bd252954fb3f6bc71c2e2a25519fb96bd2")
+    graph={"nodes":[{"id":"event_bus"},{"id":"snapshot_patch"}],
+           "edges":[{"source":"event_bus","target":"snapshot_patch","relation":"candidate_for"}]}
+    for row in rows:
+        node="case_"+str(row["case"])
+        graph["nodes"].append({"id":node,"baseline_pass":row["baseline_pass"],
+                               "patched_pass":row["patched_pass"],"rollback_exact":row["rollback_exact"]})
+        graph["edges"].append({"source":"snapshot_patch","target":node,"relation":"measured_case"})
+    graph_digest=temporal.digest(graph)
+    paths=[graph_query.shortest_path(graph,"event_bus","case_"+str(row["case"]),max_edges=2) for row in rows]
+    assert all(p["path"]==["event_bus","snapshot_patch","case_"+str(row["case"])] for row,p in zip(rows,paths))
+    assert not graph_query.shortest_path(graph,"case_0","event_bus")["found"]
+    neighborhood=graph_query.related_subgraph(graph,"snapshot_patch",depth=1)
+    assert len(neighborhood["nodes"])==len(rows)+2
+    # Read-only HRAiN projection of the measured graph; energy is a diagnostic
+    # encoding of observed pass/fail, not a learned weight or scientific score.
+    nodes={n["id"]:{"energy":float(n.get("patched_pass",True))} for n in graph["nodes"]}
+    edges={e["source"]+"->"+e["target"]:{"weight":1.0} for e in graph["edges"]}
+    before=temporal.digest({"nodes":nodes,"edges":edges})
+    flow=graph_flow.project(nodes=nodes,edges=edges)
+    assert flow["status"]=="PROJECTION_ONLY" and not flow["findings"]
+    assert flow["authority"]["mutates_graph"] is False
+    assert before==temporal.digest({"nodes":nodes,"edges":edges})
+    assert graph_digest==temporal.digest(graph)
+    # Original restored NEXUS planning API explicitly requires synthetic_only.
+    # Use it only for planning, never mislabel it as runtime service execution.
+    roster=[{"id":"event_bus","source_sha256":hashlib.sha256(source).hexdigest(),"dependencies":[],"mode":"SERVICE","capabilities":["PURE_COMPUTE"],"reviewed":True,"synthetic_only":True},
+            {"id":"snapshot_patch","source_sha256":hashlib.sha256(candidate.encode()).hexdigest(),"dependencies":["event_bus"],"mode":"PLUGIN","capabilities":["PURE_COMPUTE"],"reviewed":True,"synthetic_only":True}]
+    plan=nexus.build_plan(roster,intent="snapshot patch")
+    assert plan["status"]=="PLAN_ONLY" and plan["order"]==["event_bus","snapshot_patch"]
+    invalid=nexus.build_plan([dict(roster[0],dependencies=["snapshot_patch"]),roster[1]])
+    assert invalid["status"]=="HOLD" and "DEPENDENCY_CYCLE" in invalid["reasons"]
+    # NIMB temporal journal uses measured evidence, without promoting a patch.
+    ledger=temporal.Ledger()
+    original_checkpoint=hashlib.sha256(source).hexdigest()
+    a=ledger.append("GENESIS","baseline_"+str(seed),{"parents":[],"checkpoint_sha256":original_checkpoint,"evidence_sha256":graph_digest,"outcome":"OBSERVED"})
+    # The restored checkpoint remains the original source; the candidate was never installed.
+    ledger.append("ADVANCE","rollback_"+str(seed),{"parents":[a["sha256"]],"checkpoint_sha256":original_checkpoint,"evidence_sha256":temporal.digest(rows),"outcome":"OBSERVED"})
+    replay=temporal.Ledger(ledger.events)
+    assert replay.tip==ledger.tip
+    return {"status":"READ_ONLY_RECOVERY_EVIDENCE","graph_sha256":graph_digest,
+            "measured_paths":len(paths),"path_receipts":[p["receipt_sha256"] for p in paths],
+            "neighborhood_receipt":neighborhood["receipt_sha256"],
+            "hrain_projection_sha256":flow["projection_sha256"],"nexus_plan":plan,
+            "nexus_runtime_connected":False,"temporal_journal":ledger.events,
+            "persistent_memory_write":False,"authority_delta":0}
+
 def exam(seed=41):
     import random
     import inspect
@@ -117,6 +168,7 @@ def exam(seed=41):
             "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
             "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
             "nimb_temporal_seal_used":True}
+    report["r2_1_read_only_recovery"]=recovery_readback(rows,source,candidate,temporal,seed)
     return temporal.seal(report)
 
 def main():
