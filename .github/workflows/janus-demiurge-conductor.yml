@@ -5,6 +5,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_growth_r24.py'
       - 'tools/conductor_homeostasis_r26.py'
@@ -172,7 +173,8 @@ jobs:
           print("CONDUCTOR_R2_CACHE_SECOND_RUNNER=PASS",r["member_count"])
           PY
   conduct:
-    if: github.event_name != 'pull_request'
+    needs: organism-observation
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

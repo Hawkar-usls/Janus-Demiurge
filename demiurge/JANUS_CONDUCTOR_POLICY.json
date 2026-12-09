@@ -1,11 +1,11 @@
 {
   "schema": "janus.demiurge.conductor_policy.v1",
-  "version": "1.1",
+  "version": "1.2",
   "enabled": true,
   "mode": "AUTONOMOUS_BOUNDED_ORCHESTRATION",
   "dispatch_ref": "main",
-  "max_steps_per_cycle": 6,
-  "min_steps_before_complete": 2,
+  "max_steps_per_cycle": 5,
+  "min_steps_before_complete": 4,
   "wait_timeout_seconds": 900,
   "poll_interval_seconds": 10,
   "repeat_workflow_in_same_cycle": false,
@@ -130,7 +130,28 @@
     "NO_FULL_LAUNCHER_RECURSION",
     "MAX_STEPS_ENFORCED",
     "EXACT_CYCLE_SOURCE_SHA_RECORDED",
-    "AUTHORITY_DELTA_ZERO"
+    "AUTHORITY_DELTA_ZERO",
+    "REVIEWED_WORKFLOW_BLOB_PINS",
+    "STARTUP_DEPENDENCIES_MUST_SUCCEED",
+    "NO_DUPLICATE_DISPATCH_OF_ACTIVE_WORKFLOW"
   ],
-  "law": "JANUS_MAY_CHOOSE_WHICH_BUTTON_TO_PRESS_NE_JANUS_MAY_BYPASS_THE_BUTTONS_OWN_LAWS"
+  "law": "JANUS_MAY_CHOOSE_WHICH_BUTTON_TO_PRESS_NE_JANUS_MAY_BYPASS_THE_BUTTONS_OWN_LAWS",
+  "startup_sequence": [
+    "janus-research-spine.yml",
+    "janus-native-model.yml",
+    "janus-rex-lifecycle.yml",
+    "janus-outcome-learning.yml"
+  ],
+  "workflow_blob_pins": {
+    "janus-research-spine.yml": "56b8bbf0912d01b78eff9a3ce7cf0cca849edada",
+    "janus-native-model.yml": "fe84c2a5b805e2bfad7695724d2f5e7d494c22a5",
+    "janus-rex-lifecycle.yml": "855feaf37bbfc62f9b66350cdc1a3962e7391484",
+    "janus-outcome-learning.yml": "b2c1794cbe4018ae3284c34c868e056a710f7b94"
+  },
+  "resource_policy": {
+    "runner": "github-hosted-linux-standard",
+    "paid_provider_calls": false,
+    "external_model_calls": false,
+    "scope": "REVIEWED_LOCAL_BOOTSTRAP_ONLY"
+  }
 }
