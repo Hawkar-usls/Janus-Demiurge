@@ -57,7 +57,7 @@ def read_manifest(read=gh_read):
     obj = read(f"repos/{ROOT}/contents/{MANIFEST}?ref={sha}")
     if not isinstance(obj, dict) or obj.get("encoding") != "base64":
         raise ValueError("CANONICAL_MANIFEST_UNKNOWN")
-    raw = base64.b64decode(obj["content"].replace("\\n", ""), validate=True)
+    raw = base64.b64decode("".join(obj["content"].split()), validate=True)
     manifest = json.loads(raw)
     if manifest.get("schema") != "janus.organism.v1" or manifest.get("canonical_repository") != ROOT:
         raise ValueError("CANONICAL_MANIFEST_INVALID")
@@ -98,6 +98,32 @@ def observe_runs(repo, read, workflow=None):
             "runs": observations}
 
 
+def lifecycle_observation(observation):
+    """Observed workflow state is a separate axis from organ lifecycle."""
+    if observation.get("state") != "RUN_HISTORY_OBSERVED":
+        return {"workflow_state": "UNKNOWN", "organ_state": "HOLD",
+                "run_ids": [], "admission": "UNKNOWN", "connection": "UNKNOWN",
+                "learning": "UNKNOWN", "persistence": "UNKNOWN"}
+    rows = observation.get("runs", [])
+    states = {"queued": "STARTING", "requested": "STARTING", "waiting": "STARTING",
+              "pending": "STARTING", "in_progress": "RUNNING"}
+    observed = []
+    for row in rows:
+        status, conclusion = row.get("status"), row.get("conclusion")
+        if status == "completed":
+            state = ("COMPLETED_SUCCESS" if conclusion == "success" else
+                     "COMPLETED_NON_SUCCESS" if conclusion else "UNKNOWN")
+        else:
+            state = states.get(status, "UNKNOWN")
+        observed.append({"run_id": row.get("id"), "workflow_state": state,
+                         "head_sha": row.get("head_sha"), "event": row.get("event"),
+                         "updated_at": row.get("updated_at")})
+    return {"workflow_state": "HISTORY_OBSERVED", "organ_state": "HOLD",
+            "run_ids": [r["run_id"] for r in observed], "workflow_observations": observed,
+            "admission": "UNKNOWN", "connection": "UNKNOWN",
+            "learning": "UNKNOWN", "persistence": "UNKNOWN"}
+
+
 def collect(read=gh_read):
     manifest, sha, digest = read_manifest(read)
     organs = {}
@@ -112,11 +138,14 @@ def collect(read=gh_read):
             observation = observe_runs(repo, read)
         organs[key] = {"repository": repo if kind != "PRIVATE_GATED" else None,
                        "class": kind, "observation": observation,
-                       "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN"}
+                       "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN",
+                       "lifecycle": lifecycle_observation(observation)}
     controls = {}
     for key, (repo, workflow) in CONTROLS.items():
+        observation = observe_runs(repo, read, workflow)
         controls[key] = {"repository": repo, "workflow": workflow,
-                         "observation": observe_runs(repo, read, workflow),
+                         "observation": observation,
+                         "lifecycle": lifecycle_observation(observation),
                          "proposed_dependencies": DEPENDENCIES[key],
                          "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
     # Workflow success, even at a real SHA, cannot satisfy dependency receipts.
