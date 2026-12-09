@@ -15,6 +15,11 @@ from tools.demiurge_conductor import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 POLICY = json.loads((ROOT / "demiurge/JANUS_CONDUCTOR_POLICY.json").read_text(encoding="utf-8"))
+STARTUP_POLICY = copy.deepcopy(POLICY)
+# Legacy fixture tests isolate generic phase behavior from production blob pins.
+POLICY.pop("startup_sequence", None)
+POLICY.pop("workflow_blob_pins", None)
+POLICY["min_steps_before_complete"] = 2
 LAUNCHER = json.loads((ROOT / "demiurge/DEMIURGE_LAUNCHER_POLICY.json").read_text(encoding="utf-8"))
 
 
@@ -272,3 +277,23 @@ def test_r26_cache_headroom_does_not_grant_compute():
     assert quota_state({"active_caches_size_in_bytes":True})["status"]=="UNKNOWN"
     assert quota_state({"active_caches_size_in_bytes":CAP+1})["headroom_bytes"]==0
     assert quota_state({"active_caches_size_in_bytes":123})["headroom_bytes"]==CAP-123
+
+def test_live_startup_policy_pins_and_order():
+    validate_policy(STARTUP_POLICY)
+    names = STARTUP_POLICY["startup_sequence"]
+    assert names == ["janus-research-spine.yml", "janus-native-model.yml", "janus-rex-lifecycle.yml", "janus-outcome-learning.yml"]
+    phases = ["START", "SENSE", "THINK", "VERIFY"]
+    for step, (name, phase) in enumerate(zip(names, phases)):
+        rows = admitted_buttons(STARTUP_POLICY, LAUNCHER, ROOT / ".github/workflows",
+                                active_inventory(*names), phase, set(names[:step]), step)
+        assert name in {r["workflow"] for r in rows}
+        assert all(r["workflow"] in names for r in rows)
+    rows = admitted_buttons(STARTUP_POLICY, LAUNCHER, ROOT / ".github/workflows",
+                            active_inventory(*names), "REMEMBER", set(names), len(names))
+    assert len(rows) == 1 and rows[0]["kind"] == "COMPLETE"
+
+def test_startup_blob_change_blocks_dispatch(tmp_path):
+    name = STARTUP_POLICY["startup_sequence"][0]
+    (tmp_path / name).write_text("name: altered\non:\n  workflow_dispatch:\n")
+    assert admitted_buttons(STARTUP_POLICY, LAUNCHER, tmp_path,
+                            active_inventory(name), "START", set(), 0) == []
