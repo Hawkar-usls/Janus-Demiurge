@@ -152,7 +152,7 @@ def test_r2_observation_preserves_private_and_unproven_states():
         if endpoint == f"repos/{ROOT}/commits/main":
             return {"sha": sha}
         if endpoint == f"repos/{ROOT}/contents/{MANIFEST}?ref={sha}":
-            return {"encoding": "base64", "content": base64.b64encode(json.dumps(manifest).encode()).decode()}
+            return {"encoding": "base64", "content": base64.encodebytes(json.dumps(manifest).encode()).decode()}
         if endpoint == f"repos/{ROOT}/actions/runs?per_page=10":
             return {"workflow_runs": [{"id": 42, "status": "completed", "conclusion": "success"}]}
         return None
@@ -186,3 +186,18 @@ def test_r2_proposed_dependencies_are_acyclic_not_dataflow_edges():
     assert order[0] == "activator"
     assert order.index("key") < order.index("spawnch")
     assert order.index("nexus") < order.index("conductor")
+
+
+def test_r21_workflow_lifecycle_is_not_organ_liveness():
+    from tools.conductor_organism_observation import lifecycle_observation
+    result = lifecycle_observation({"state": "RUN_HISTORY_OBSERVED", "runs": [
+        {"id": 1, "status": "in_progress", "head_sha": "a"*40},
+        {"id": 2, "status": "queued"},
+        {"id": 3, "status": "completed", "conclusion": "success"},
+        {"id": 4, "status": "completed", "conclusion": "failure"},
+    ]})
+    assert [x["workflow_state"] for x in result["workflow_observations"]] == [
+        "RUNNING", "STARTING", "COMPLETED_SUCCESS", "COMPLETED_NON_SUCCESS"]
+    assert result["organ_state"] == "HOLD"
+    assert result["connection"] == result["learning"] == result["persistence"] == "UNKNOWN"
+    assert lifecycle_observation({"state": "OBSERVATION_UNKNOWN"})["workflow_state"] == "UNKNOWN"
