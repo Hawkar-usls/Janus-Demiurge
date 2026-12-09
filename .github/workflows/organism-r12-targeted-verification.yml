@@ -1,0 +1,30 @@
+name: ORGANISM R1.2 targeted recovery verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/organism-r12-targeted-verification.yml']
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: organism-r12-targeted-verification
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch only five provider-free original exam workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # R2.2 is already triggered by the vault source change on the same push.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for workflow in algorithmic-r20.yml algorithmic-r23.yml algorithmic-r27.yml cinema-r21-interaction.yml cinema-r24-symbiosis.yml; do
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/dispatches" -f ref=main
+            echo "RECOVERY_DISPATCH_ACCEPTED $workflow $GITHUB_SHA"
+            sleep 2
+          done
