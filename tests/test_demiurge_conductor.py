@@ -224,3 +224,29 @@ def test_r23_enrollment_detects_missing_nodes_without_automatic_install():
                       "new_repository": "HOLD_NOT_IN_BASE_MANIFEST", "fork": "HOLD_ARCHIVE_OR_FORK"}
     assert result["inventory_complete"] and not result["automatic_install"]
     assert all(not x["install_authorized"] for x in result["entries"])
+
+
+def test_r25_review_queue_bounds_and_deduplicates():
+    import base64
+    from tools.conductor_growth_r24 import compile_review_queue, TEMPLATE_PIN
+    raw = ("schedule: '37 */6 * * *'\nuses: Hawkar-usls/Janus-Demiurge/.github/workflows/conductor-repository-node-r23.yml@" + TEMPLATE_PIN + "\n").encode()
+    rows = [{"repository": "Hawkar-usls/node"+str(i),
+             "proposal_id": format(i, "064x"), "target_sha": "a"*40,
+             "target_path": ".github/workflows/conductor-repository-node.yml",
+             "manifest_sha": "b"*40, "membership_sha256": "c"*64,
+             "status": "RUBICON_PROPOSAL_PENDING_NEXUS_ADMISSION"} for i in range(6)]
+    def read(endpoint):
+        if "/contents/" in endpoint:
+            return {"encoding":"base64","content":base64.encodebytes(raw).decode()}
+        if "/node0/" in endpoint:
+            return [{"head":{"ref":"research/conductor-r25-node"}}]
+        if "/node1/" in endpoint:
+            return None
+        return []
+    report = compile_review_queue(rows+rows, read)
+    assert len(report["packages"]) == 3
+    assert len(report["skipped"]) == 3
+    assert not report["automatic_install"]
+    assert all(not x["automatic_execution"] and not x["nexus_admitted"] for x in report["packages"])
+    assert {x["reason"] for x in report["skipped"]} == {
+        "CONDUCTOR_REVIEW_ALREADY_OPEN", "PR_INVENTORY_UNKNOWN", "CYCLE_BUDGET_DEFERRED"}
