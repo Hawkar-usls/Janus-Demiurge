@@ -188,3 +188,36 @@ jobs:
           path: cycle/
           if-no-files-found: error
           retention-days: 14
+  memory-handoff:
+    needs: recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: resumed-organism-cursor
+          path: cycle
+      - name: Дермодемон восстанавливает Memory Cortex из общего артефакта
+        run: |
+          mkdir -p cortex-native/janus_model
+          for module in memory_cortex_growth memory_512_audit_index_r3; do
+            curl -fsS --max-time 25 "https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/2b8a48760c7074252943e02d826b1e5cb82fd798/janus_model/$module.py" -o "cortex-native/janus_model/$module.py"
+          done
+          sudo -n unshare --net --setuid "$UID" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$HOME" GITHUB_RUN_ID="$GITHUB_RUN_ID" PYTHONPATH="$PWD/cortex-native" "$(command -v python3)" - <<'PY'
+          import json, os
+          from pathlib import Path
+          from janus_model import memory_cortex_growth as g
+          cycle=Path("cycle")
+          root=cycle/"memory-cortex-state"
+          r=json.loads((cycle/"dermodemon-memory-cortex.json").read_bytes())
+          assert r["cycle_id"]==os.environ["GITHUB_RUN_ID"]
+          assert set(r["receipts"])=={"TOPA","SWARM","GENESIS"}
+          state=g.load_state(root)
+          assert state["generation"]==r["generation"]
+          for organ,sha in r["receipts"].items():
+              raw=(cycle/(organ+".json")).read_bytes()
+              assert g.digest(raw)==sha and g.read_object(root,sha,len(raw))==raw
+              q=g.query(root,organ)
+              assert any(c["sha256"]==sha and c["origin"]["run_id"]==r["cycle_id"] for c in q["citations"])
+          print("JANUS_DERMODEMON_MEMORY_HANDOFF "+json.dumps({"cycle_id":r["cycle_id"],"verified_records":len(r["receipts"]),"regenerated_snapshots":0}),flush=True)
+          PY
