@@ -1,0 +1,32 @@
+name: DEMIURGE R1.4 bounded organ command source
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/distributed-population-control-r13]
+    paths: ['research/ancestral/organ_command_r14.py', '.github/workflows/organ-command-r14.yml']
+permissions:
+  contents: read
+concurrency:
+  group: organ-command-r14
+  cancel-in-progress: false
+jobs:
+  command:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/autonomous-organ-command-r14'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: COMMAND_NOW="$(date +%s)" python research/ancestral/organ_command_r14.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: organ-command-reference-r14
+          path: organ-command.json
+          retention-days: 7
