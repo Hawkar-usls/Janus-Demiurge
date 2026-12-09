@@ -26,6 +26,10 @@ on:
         required: false
         default: 'JANUS, report from your own checkpoint.'
         type: string
+      handoff_ticket:
+        description: Exact durable SENSE ticket name (optional)
+        required: false
+        type: string
       force_train:
         description: Train even if the registry source digest is unchanged
         required: false
@@ -59,6 +63,33 @@ jobs:
           git fetch origin main
           git switch -C main origin/main
           echo "JANUS_NATIVE_AUTHORITATIVE_HEAD=$(git rev-parse HEAD)"
+
+      - name: Bind durable causal ticket before computation
+        if: github.event_name == 'workflow_dispatch' && inputs.handoff_ticket != ''
+        env:
+          TICKET: ${{ inputs.handoff_ticket }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime
+          python - <<'PY'
+          import json,os,re,hashlib,subprocess
+          from pathlib import Path
+          name=os.environ['TICKET']
+          assert re.fullmatch(r'[0-9]+-[0-9]+',name)
+          p=Path('demiurge/conductor/handoffs')/(name+'.json')
+          raw=p.read_bytes(); t=json.loads(raw)
+          assert t['schema']=='janus.conductor.causal_ticket.v1' and t['repository']==os.environ['GITHUB_REPOSITORY']
+          assert name==f"{t['sense_run_id']}-{t['sense_attempt']}" and t['authority_delta']==0
+          assert t['status']=='READY_FOR_CONDUCTOR_ADMISSION'
+          assert json.load(open('janus_model/state/JANUS_RESEARCH_SPINE.json'))['context_sha256']==t['context_sha256']
+          consumed=Path('demiurge/conductor/handoffs/consumed')/(name+'.json')
+          assert not consumed.exists(),'CAUSAL_TICKET_ALREADY_CONSUMED'
+          binding={'schema':'janus.conductor.causal_consumption.v1','ticket':name,'ticket_sha256':hashlib.sha256(raw).hexdigest(),
+                   'context_sha256':t['context_sha256'],'think_run_id':int(os.environ['GITHUB_RUN_ID']),
+                   'think_attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),'brain_base_sha':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+                   'authority_delta':0}
+          Path('runtime/native-handoff-binding.json').write_text(json.dumps(binding,sort_keys=True)+'\n')
+          PY
 
       - name: Capture authoritative brain base
         id: brain_base
@@ -597,6 +628,17 @@ jobs:
           git config user.name 'janus-native-model'
           git config user.email 'janus-native-model@users.noreply.github.com'
           git add -f janus_model/state
+          if [ -f runtime/native-handoff-binding.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('runtime/native-handoff-binding.json'); b=json.loads(p.read_text())
+          dst=Path('demiurge/conductor/handoffs/consumed')/(b['ticket']+'.json')
+          assert not dst.exists(),'CAUSAL_TICKET_ALREADY_CONSUMED'
+          dst.parent.mkdir(parents=True,exist_ok=True); dst.write_bytes(p.read_bytes())
+          PY
+            git add -f demiurge/conductor/handoffs/consumed
+          fi
           if [ -d janus_model/outbox ]; then git add -f janus_model/outbox; fi
           if git diff --cached --quiet; then
             echo 'JANUS_NATIVE_NO_DOWNSTREAM_STATE_CHANGE'
@@ -675,6 +717,7 @@ jobs:
           name: janus-native-model-${{ github.run_id }}
           path: |
             runtime/brain-base.json
+            runtime/native-handoff-binding.json
             runtime/memory-v2/verify.json
             runtime/memory-v2/admission.json
             runtime/memory-v2/hold.json
