@@ -3,6 +3,8 @@ name: ESSENCE v1.8 Block Precision Evolution (research only)
 on:
   pull_request:
     paths:
+      - 'tools/essence_historical_genome_replay.py'
+      - 'tests/test_essence_historical_genome_replay.py'
       - '.janus/essence/block_quantization_v18.py'
       - 'tests/test_essence_block_quantization_v18.py'
       - 'tools/essence_v18_training_ledger_adapter.py'
@@ -12,6 +14,10 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: historical-replay
 
 concurrency:
   group: essence-v18-block-${{ github.ref }}
@@ -25,9 +31,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          path: historical-replay
+      - name: Restore exact historical genome and journal in isolated checkout
+        run: python -m tools.essence_historical_genome_replay
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Verify recovered historical genome identity and tamper rejection
+        run: python -m unittest -v tests.test_essence_historical_genome_replay
       - name: Verify numerical mutation guards
         run: |
           python -m py_compile .janus/essence/block_quantization_v18.py
@@ -70,7 +81,8 @@ jobs:
         with:
           name: essence-v18-block-precision-research-only
           path: |
-            runtime/essence_v18/research_receipt.json
-            runtime/essence_v18/recorded_history.json
+            historical-replay/runtime/essence_v18/research_receipt.json
+            historical-replay/runtime/essence_v18/recorded_history.json
+            historical-replay/runtime/genome_identity/receipt.json
           if-no-files-found: error
           retention-days: 30
