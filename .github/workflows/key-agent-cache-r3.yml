@@ -1,0 +1,100 @@
+name: KEY R3 cached agent genesis
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/swarm-r35-cognitive-contraction]
+    paths: [tools/key_agent_cache_r3.py, .github/workflows/key-agent-cache-r3.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-agent-cache-r3
+  cancel-in-progress: false
+jobs:
+  birth:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/key-agent-cache-r3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.birth.outputs.digest }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Create and train agents
+        id: birth
+        run: |
+          python tools/key_agent_cache_r3.py birth
+          echo "digest=$(python -c 'import json;print(json.load(open("birth.json"))["digest"])')" >> "$GITHUB_OUTPUT"
+      - name: Enforce existing KEY conservative quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .key-agent-bank | cut -f1)
+          test "$usage" -ge 0
+          test "$size" -lt 1000000
+          test "$((usage+size))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: .key-agent-bank
+          key: key-agent-r3-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.py.outputs.python-version }}-${{ steps.birth.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-birth-receipt
+          path: birth.json
+          retention-days: 7
+  restore:
+    needs: birth
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.birth.outputs.python }}
+      - name: Start transport timing
+        run: |
+          test ! -e .key-agent-bank
+          date +%s%N > /tmp/cache-start
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .key-agent-bank
+          key: key-agent-r3-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.birth.outputs.python }}-${{ needs.birth.outputs.digest }}
+          fail-on-cache-miss: true
+      - name: Verify and continue original agents
+        env:
+          EXPECTED: ${{ needs.birth.outputs.digest }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          test "$HIT" = true
+          export END_NS=$(date +%s%N)
+          python tools/key_agent_cache_r3.py restore "$EXPECTED"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path("agent-cache-report.json")
+          r=json.loads(p.read_text())
+          r["cache_download_seconds"]=(int(os.environ["END_NS"])-int(Path("/tmp/cache-start").read_text()))/1e9
+          r["cache_hit"]=True
+          r["warm_total_seconds"]=r["cache_download_seconds"]+r["warm_decode_and_exam_seconds"]
+          r["net_speed_gain"]=r["warm_total_seconds"]<r["cold_retrain_seconds"]
+          p.write_text(json.dumps(r,indent=2))
+          print("AGENT_CACHE_TRANSPORT",json.dumps(r))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-cache-restore-receipt
+          path: agent-cache-report.json
+          retention-days: 7
+          if-no-files-found: warn
