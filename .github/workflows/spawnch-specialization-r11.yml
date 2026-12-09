@@ -1,0 +1,135 @@
+name: SPAWNCH R1.1 distributed specialization
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/spawnch_specialization_r11.py'
+      - '.github/workflows/spawnch-specialization-r11.yml'
+permissions:
+  contents: read
+concurrency:
+  group: spawnch-specialization-r11
+  cancel-in-progress: false
+jobs:
+  paired-specialization:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/spawnch-distributed-specialization-r11'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1]
+        include:
+          - shard: 0
+            prior: cf264452fd107cecdc17d190becd2b209fc70458
+          - shard: 1
+            prior: cca4652cea813592e2e57d6da19209f994c39b8e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a95dd281494dd0146d0c450780b9cfa902764220
+          path: _native_source
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_model/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.prior }}
+          path: _prior
+          persist-credentials: false
+          sparse-checkout: |
+            /SHARD.json
+            /agent-*/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Original native CPU runtime
+        run: |
+          python -m pip install --disable-pip-version-check psutil==6.1.1
+          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Real original Registry and KEYMASTER source records
+        working-directory: _native_source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a95dd281494dd0146d0c450780b9cfa902764220
+          mkdir -p runtime/meta-registry
+          git -C runtime/meta-registry init
+          git -C runtime/meta-registry fetch --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git 0e23282f64303dd6e51a665d95d07f3920be5ea8
+          git -C runtime/meta-registry checkout --detach FETCH_HEAD
+          test "$(git -C runtime/meta-registry rev-parse HEAD)" = 0e23282f64303dd6e51a665d95d07f3920be5ea8
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Paired actual native training under bounded network-isolated processes
+        env:
+          SHARD: ${{ matrix.shard }}
+          PRIOR: ${{ matrix.prior }}
+        run: |
+          set -euo pipefail
+          test "$(git -C _prior rev-parse HEAD)" = "$PRIOR"
+          PY="$(command -v python)"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 timeout 660s "$PY" tools/spawnch_specialization_r11.py shard "$SHARD" "$RUNNER_TEMP/specialization"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: specialization-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/specialization/SHARD.json
+            ${{ runner.temp }}/specialization/plan/PLAN.json
+            ${{ runner.temp }}/specialization/agent-*/RESULT.json
+            ${{ runner.temp }}/specialization/agent-*/previous-agent.json
+            ${{ runner.temp }}/specialization/agent-*/previous-parent-agent.json
+            ${{ runner.temp }}/specialization/agent-*/training.json
+            ${{ runner.temp }}/specialization/agent-*/continuity/
+            ${{ runner.temp }}/specialization/agent-*/candidate.pt
+          if-no-files-found: error
+          retention-days: 7
+  aggregate:
+    needs: paired-specialization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: specialization-shard-0
+          path: ${{ runner.temp }}/ledger/shard-0
+      - uses: actions/download-artifact@v4
+        with:
+          name: specialization-shard-1
+          path: ${{ runner.temp }}/ledger/shard-1
+      - name: Verify both shards and compute paired comparisons
+        run: python tools/spawnch_specialization_r11.py aggregate "$RUNNER_TEMP/ledger/shard-0" "$RUNNER_TEMP/ledger/shard-1" "$RUNNER_TEMP/ledger/RESULT.json"
+      - name: Preserve bounded immutable research ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ledger"
+          test -z "$(find . -type f -size +25M -print)"
+          test "$(du -sb . | cut -f1)" -le 300000000
+          REF="refs/heads/research/spawnch-specialization-ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git init
+          git config user.name janus-specialization-ledger
+          git config user.email janus-specialization-ledger@users.noreply.github.com
+          git add -f -- .
+          git commit -m "Preserve verified specialization experiment $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          gh auth setup-git
+          URL="https://github.com/$GITHUB_REPOSITORY.git"
+          test -z "$(git ls-remote "$URL" "$REF")"
+          git push "$URL" "HEAD:$REF"
+          SHA="$(git rev-parse HEAD)"
+          test "$(git ls-remote "$URL" "$REF" | cut -f1)" = "$SHA"
+          echo "SPECIALIZATION_DURABLE=$REF@$SHA"
