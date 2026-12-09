@@ -201,3 +201,26 @@ def test_r21_workflow_lifecycle_is_not_organ_liveness():
     assert result["organ_state"] == "HOLD"
     assert result["connection"] == result["learning"] == result["persistence"] == "UNKNOWN"
     assert lifecycle_observation({"state": "OBSERVATION_UNKNOWN"})["workflow_state"] == "UNKNOWN"
+
+
+def test_r23_enrollment_detects_missing_nodes_without_automatic_install():
+    from tools.conductor_organism_observation import discover_enrollment
+    names = ["Janus_Cinema", "janus-lapis", "new_repository", "fork"]
+    manifest = {"members": {
+        "cinema": {"repo": "Hawkar-usls/Janus_Cinema", "class": "CORE"},
+        "lapis": {"repo": "Hawkar-usls/janus-lapis", "class": "CORE"}}}
+    def read(endpoint):
+        if endpoint.startswith("users/"):
+            return [{"full_name": "Hawkar-usls/" + name, "private": False,
+                     "archived": False, "fork": name == "fork"} for name in names]
+        if "Janus_Cinema/" in endpoint:
+            return [{"name": "nimb-cache-local-r2.yml"}]
+        if "janus-lapis/" in endpoint:
+            return None
+        raise AssertionError(endpoint)
+    result = discover_enrollment(manifest, read)
+    states = {x["repository"].split("/")[-1]: x["state"] for x in result["entries"]}
+    assert states == {"Janus_Cinema": "PROPOSE_NODE_PR", "janus-lapis": "UNKNOWN_WORKFLOW_INVENTORY",
+                      "new_repository": "HOLD_NOT_IN_BASE_MANIFEST", "fork": "HOLD_ARCHIVE_OR_FORK"}
+    assert result["inventory_complete"] and not result["automatic_install"]
+    assert all(not x["install_authorized"] for x in result["entries"])
