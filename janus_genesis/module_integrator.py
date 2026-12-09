@@ -57,6 +57,44 @@ class ModuleIntegrator:
 
         self._scan_modules()
 
+    # BEGIN HRAIN CONNECTOME REVIEW R1
+    @staticmethod
+    def review_repository_connections(repository, connectome):
+        """Read-only review of HRAiN evidence. Never import target code or activate a link."""
+        import re
+        import hashlib
+        if connectome.get("schema") != "janus.hrain.organism_audit.connectome.v1":
+            raise ValueError("CONNECTOME_SCHEMA")
+        if connectome.get("status") != "DOCUMENTARY_CONNECTOME_ONLY" or connectome.get("production_mutation") is not False:
+            raise ValueError("CONNECTOME_AUTHORITY")
+        if not re.fullmatch(r"Hawkar-usls/[A-Za-z0-9_.-]+", repository):
+            raise ValueError("REPOSITORY_SCOPE")
+        graph = connectome["native_graph"]
+        allowed = {x["repository"] for x in graph["shards"]}
+        if repository not in allowed:
+            return {"repository":repository,"status":"HOLD_OUTSIDE_NATIVE_CATALOG","proposals":[],"runtime_verified":False,"write_authority":False}
+        proposals = []
+        for pair in connectome["cross_repo_reference_pairs"]:
+            src, dst = pair["from"], pair["to"]
+            if repository not in (src,dst):
+                continue
+            if src not in allowed or dst not in allowed or src == dst or pair["activation"] != "REVIEW_ONLY":
+                raise ValueError("PAIR_SCOPE")
+            evidence=pair["evidence"]
+            if not evidence or pair["evidence_count"] != len(evidence):
+                raise ValueError("EVIDENCE_COUNT")
+            for e in evidence:
+                if e["relation_class"] != "EXPLICIT_SOURCE_REFERENCE":
+                    raise ValueError("RELATION_CLASS")
+                if not re.fullmatch(r"[0-9a-f]{40}",e["source_blob"]) or not re.fullmatch(r"[0-9a-f]{40}",e["target_commit"]) or not re.fullmatch(r"[0-9a-f]{64}",e["source_sha256"]):
+                    raise ValueError("EVIDENCE_DIGEST")
+                if not e["source"].startswith("https://github.com/"+src+"/blob/") or not e["target"].startswith("https://github.com/"+dst+"/blob/"+e["target_commit"]+"/"):
+                    raise ValueError("EVIDENCE_TARGET")
+            raw=json.dumps(evidence,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()
+            proposals.append({"from":src,"to":dst,"evidence_count":len(evidence),"evidence_sha256":hashlib.sha256(raw).hexdigest(),"example":evidence[0],"status":"HOLD_RUNTIME_CONTRACT_REQUIRED","required":["target .janus/JANUS_MODULE.json","target-local actuator","typed inputs and outputs","permission admission","independent live transfer receipt"]})
+        return {"repository":repository,"status":"DOCUMENTARY_PROPOSALS_ONLY" if proposals else "HOLD_NO_DOCUMENTARY_EDGE","proposals":proposals,"runtime_verified":False,"write_authority":False}
+    # END HRAIN CONNECTOME REVIEW R1
+
     # ---------- Сканирование файловой системы ----------
     def _scan_modules(self):
         """Рекурсивно обходит root_dir, ищет Python-файлы и извлекает модули."""
