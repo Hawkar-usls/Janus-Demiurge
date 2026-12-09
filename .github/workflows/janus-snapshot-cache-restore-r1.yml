@@ -52,9 +52,69 @@ jobs:
           pathlib.Path("cache-restore.json").write_text(json.dumps(out,indent=2)+"\n")
           print("JANUS_CACHE_RESTORE_PROOF "+json.dumps(out))
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+      - name: Fetch pinned native-agent code
+        run: |
+          for pair in TOPA:9c0d8adae171ec91317e33b6a95e3d0de3db9a96 COMMON:566f09ee78f935a71d2fbf59d2626182fe46ad1a; do
+            name=$(echo "$pair" | cut -d: -f1); sha=$(echo "$pair" | cut -d: -f2); dest="$RUNNER_TEMP/native-$name"
+            git init -q "$dest"
+            git -C "$dest" fetch -q --depth 1 https://github.com/Hawkar-usls/Janus-Demiurge.git "$sha"
+            git -C "$dest" sparse-checkout set --no-cone research/ancestral/ janus_genesis/agent.py janus_genesis/inventory.py
+            git -C "$dest" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$dest" rev-parse HEAD)" = "$sha"
+          done
+      - name: Resume agent actions and seal next JSON checkpoints
+        run: |
+          mkdir continued
+          cat > "$RUNNER_TEMP/resume.py" <<'PY'
+          import hashlib,json,os,pathlib,sys
+          r=pathlib.Path(os.environ["RUNNER_TEMP"])
+          verified=json.loads(pathlib.Path("cache-restore.json").read_bytes())
+          organ=sys.argv[1]
+          assert verified["cache_hit"] and verified["restore_run"]==os.environ["GITHUB_RUN_ID"]
+          path=r/("native-"+("TOPA" if organ=="TOPA" else "COMMON"))
+          sys.path.insert(0,str(path/"research/ancestral"))
+          from native_agent_continuity_r11 import JanusAgent,wake,capture,canonical,sha,next_actions
+          from universal_agent_genome_r2 import verify,genome
+          original=(r/"janus-lineage"/(organ+"-state.json")).read_bytes()
+          assert hashlib.sha256(original).hexdigest()==verified["exact_json_checkpoints"][organ]
+          state=json.loads(original)
+          g=state["child"] if organ=="TOPA" else state["genome"]
+          verify(g)
+          parent=sha(canonical(g)); orig=JanusAgent.__init__
+          def deny(*a,**kw): raise ValueError("Constructor called during restore")
+          JanusAgent.__init__=deny
+          try:
+              actor=wake(g["native"])
+              assert canonical(capture(actor))==canonical(g["native"])
+              actions=next_actions(actor)
+              after=capture(actor)
+              assert canonical(after)!=canonical(g["native"]), "No observed state change"
+              child=genome(after,g["generation"]+1,parent)
+              verify(child)
+              assert child["agent_id"]==g["agent_id"] and child["parent_sha256"]==parent
+              assert canonical(capture(wake(child["native"])))==canonical(child["native"])
+          finally:
+              JanusAgent.__init__=orig
+          payload={"schema":"janus.organ.resume.r1","scope":"bounded native next-actions, not learning or live deployment",
+                   "organ":organ,"cycle_id":os.environ["GITHUB_RUN_ID"],"source_snapshot":verified["exact_json_checkpoints"][organ],
+                   "agent_id":child["agent_id"],"parent_generation":g["generation"],"child_generation":child["generation"],
+                   "constructor_calls":0,"action_sha256":sha(canonical(actions)),
+                   "same_identity":True,"child":child}
+          dest=pathlib.Path("continued")/(organ+".json")
+          dest.write_bytes(canonical(payload))
+          print("JANUS_AGENT_RESUMED "+json.dumps({k:v for k,v in payload.items() if k!="child"}),flush=True)
+          PY
+          for organ in TOPA SWARM GENESIS; do
+            sudo -n unshare --net --setuid "$UID" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" "$(command -v python)" "$RUNNER_TEMP/resume.py" "$organ"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: janus-snapshot-cache-restore
-          path: cache-restore.json
+          path: |
+            cache-restore.json
+            continued/
           if-no-files-found: error
           retention-days: 14
