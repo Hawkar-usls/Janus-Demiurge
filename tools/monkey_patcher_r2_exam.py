@@ -257,6 +257,92 @@ def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
                 "rollback_exact":True,"cold_instance_experience_replay":True,
                 "cross_workflow_persistence":False,"production_admission":False,"authority_delta":0}
 
+def scientific_prepare(discovery, observations, temporal, root):
+    """Bounded question adapter, original resource policy, forecast and causal preregistration."""
+    broker=load("janus_reviewed_key_broker_r27","daddy_keymaster/broker.py","b63233af10b23f17bf69aaa4468d0002727fa32c")
+    policy=broker.check_policy(broker.load(ROOT/"daddy_keymaster/POLICY.json"))
+    assert policy["providers"]["github_actions"]["enabled"] and policy["paid_resources"] is False
+    trend=load("janus_reviewed_trend_r27","restored/metric_trend_forecaster.py","62e81e319ab4a17bd4d98b873373f20e211a2472")
+    rule=discovery["rule"]
+    # A question is a feature assignment on which the leading explanations disagree.
+    rival=next(r for r in discovery["ranking"] if r["feature"]!=rule["feature"])
+    assignments=[]
+    for row in observations:
+        x=row["features"]
+        primary=x[rule["feature"]]==rule["active"]
+        alternative=x[rival["feature"]]==rival["active"]
+        if primary!=alternative and x not in assignments:
+            assignments.append(x)
+    assert assignments
+    question={"kind":"DISCRIMINATING_INTERVENTION","primary":rule["feature"],"rival":rival["feature"],
+              "disagreement_assignments":assignments,"question":"Does the intervention retain its predicted benefit when the competing feature disagrees?"}
+    forecasts={}
+    for active in (False,True):
+        group=[r for r in observations if (r["features"][rule["feature"]]==rule["active"]) is active]
+        forecaster=trend.MetricTrendForecaster()
+        prediction=None
+        for row in group:
+            prediction=forecaster.step(int(row["after"])-int(row["before"]),int(row["before"] and not row["after"]))
+        assert prediction["phase"]=="FORECAST"
+        forecasts[str(active)]=prediction
+    expected={k:v["predicted_score"] for k,v in forecasts.items()}
+    checkpoint=temporal.digest(discovery)
+    ledger=temporal.Ledger()
+    origin=ledger.append("GENESIS","observation",{"parents":[],"checkpoint_sha256":checkpoint,"evidence_sha256":temporal.digest(observations),"outcome":"OBSERVED"})
+    future=ledger.append("FORECAST","prospective",{"anchor":origin["id"],"target":"experiment",
+                         "predicted_sha256":temporal.digest(expected),"confidence_ppm":0})
+    outbox=load("janus_reviewed_outbox_r27","restored/hrain_event_outbox.py","075e9b484392d73ed4084340b0921131d951f711")
+    journal=Path(root)/"science.jsonl"
+    packet={"type":"record","phase":"PROSPECTIVE","question":question,"expected":expected,"forecast_id":future["id"],"rule_id":rule["rule_id"]}
+    a=outbox.append(journal,packet,source="monkey_scientific_cycle")
+    assert a["appended"] and not outbox.append(journal,packet,source="monkey_scientific_cycle")["appended"]
+    return {"question":question,"expected":expected,"forecasts":forecasts,"ledger":ledger,"origin":origin,
+            "future":future,"outbox":outbox,"journal":journal,"preregistration":temporal.digest(packet),
+            "policy_sha256":broker.sha(policy)}
+
+def scientific_resolve(prepared, discovery, holdout, validation, temporal):
+    """Resolve previously fixed forecast; graph projection and signed-by-hash local evidence only."""
+    rule=discovery["rule"]
+    actual={}
+    for active in (False,True):
+        rows=[r for r in holdout if (r["features"][rule["feature"]]==rule["active"]) is active]
+        assert rows
+        actual[str(active)]=sum(r["observed_effect"] for r in rows)/len(rows)
+    ledger=prepared["ledger"]
+    observation=ledger.append("ADVANCE","experiment",{"parents":[prepared["origin"]["id"]],
+                    "checkpoint_sha256":temporal.digest(discovery),"evidence_sha256":temporal.digest(actual),"outcome":"OBSERVED"})
+    resolved=ledger.append("RESOLVE","resolution",{"forecast":prepared["future"]["id"],"observed_state":observation["id"]})
+    assert resolved["value"]["status"]=="MATCH" and actual==prepared["expected"]
+    # Wrong forecast cannot pass solely because it is sealed.
+    negative=temporal.Ledger()
+    origin=negative.append("GENESIS","origin",{"parents":[],"checkpoint_sha256":temporal.digest(discovery),"evidence_sha256":temporal.digest({}),"outcome":"OBSERVED"})
+    wrong=negative.append("FORECAST","wrong",{"anchor":origin["id"],"target":"actual","predicted_sha256":temporal.digest({"wrong":True}),"confidence_ppm":0})
+    result=negative.append("ADVANCE","actual",{"parents":[origin["id"]],"checkpoint_sha256":temporal.digest(discovery),"evidence_sha256":temporal.digest(actual),"outcome":"OBSERVED"})
+    miss=negative.append("RESOLVE","miss",{"forecast":wrong["id"],"observed_state":result["id"]})
+    assert miss["value"]["status"]=="MISS"
+    graph_query=load("janus_reviewed_graph_r27","restored/memory_graph_query.py","5e4c5fe35d4c8eefa4dd16246740bb89f74e67c6")
+    graph_flow=load("janus_reviewed_flow_r27","restored/hrain_graph_flow_projector.py","c045a6529f653fb5801c1887d78328feb521a6ba")
+    ids=["observation","question","forecast","experiment","validation"]
+    graph={"nodes":[{"id":x} for x in ids],"edges":[{"source":a,"target":b,"relation":"evidence_sequence"} for a,b in zip(ids,ids[1:])]}
+    path=graph_query.shortest_path(graph,"observation","validation",max_edges=4)
+    assert path["path"]==ids and not graph_query.shortest_path(graph,"validation","observation")["found"]
+    flow=graph_flow.project(nodes={x:{"energy":1.0} for x in ids},edges={a+"->"+b:{"weight":1.0} for a,b in zip(ids,ids[1:])})
+    assert flow["status"]=="PROJECTION_ONLY" and not flow["findings"]
+    outbox=prepared["outbox"]
+    record=outbox.append(prepared["journal"],{"type":"record","phase":"RESOLUTION","forecast_id":prepared["future"]["id"],"actual":actual,"validation":validation},source="monkey_scientific_cycle")
+    witness=outbox.verify(prepared["journal"])
+    assert record["appended"] and witness["valid"] and witness["records"]==2
+    assert temporal.Ledger(ledger.events).tip==ledger.tip
+    return {"status":"LOCAL_SCIENTIFIC_CYCLE_PASS","question":prepared["question"],"forecast":prepared["forecasts"],
+            "preregistration_sha256":prepared["preregistration"],"actual":actual,"forecast_result":resolved["value"]["status"],
+            "negative_forecast_result":miss["value"]["status"],"nimb_journal":ledger.document(),
+            "graph_path":path,"hrain_projection_sha256":flow["projection_sha256"],"outbox":witness,
+            "key_policy_sha256":prepared["policy_sha256"],"paid_allowed":False,
+            "akinator_adapter_only":True,"autodidact_native_training":False,"rowan_live_reservation":False,
+            "original_ouroboros_connected":False,"original_patch_generator_connected":False,"original_shrine_connected":False,
+            "ego_snap_aifc_independent_admission":"HOLD","rubicon_conductor_live_integration":False,
+            "production_admission":False,"authority_delta":0}
+
 def discovery_exam(patcher, integrator, events, temporal, seed, transfer_fn):
     """Discover on real EventBus, freeze rule before executing held-out transfer."""
     import random
@@ -304,6 +390,7 @@ def discovery_exam(patcher, integrator, events, temporal, seed, transfer_fn):
         healthy=[dict(r,before=True,after=True) for r in observations]
         assert learner.discover_causal_rule(healthy)["status"]=="HOLD_AMBIGUOUS_CAUSE"
         # Rule predicts the *effect of the fixed intervention*, not the target identity.
+        scientific=scientific_prepare(discovery,observations,temporal,empty)
         transfer=transfer_fn()
         holdout=[]
         for i,row in enumerate(transfer["cases"]):
@@ -318,6 +405,7 @@ def discovery_exam(patcher, integrator, events, temporal, seed, transfer_fn):
         validation={"status":"HELDOUT_RULE_PASS","rule_id":rule["rule_id"],"target":"ModuleIntegrator.update",
                     "cases":len(holdout),"mean_absolute_error":error,"retention_losses":transfer["retention_losses"],
                     "rollback_exact":transfer["rollback_exact"],"heldout_sha256":temporal.digest(holdout)}
+        science=scientific_resolve(scientific,discovery,holdout,validation,temporal)
         memory=learner.remember_causal_rule(discovery,validation)
         state=learner.save_state()
         restored=patcher.MonkeyPatcher(integ)
@@ -328,7 +416,7 @@ def discovery_exam(patcher, integrator, events, temporal, seed, transfer_fn):
         return {"status":"BOUNDED_CAUSAL_DISCOVERY_PASS","training_target":"EventBus.emit",
                 "discovery":discovery,"frozen_discovery_sha256":frozen,
                 "observations":observations,"heldout":holdout,"validation":validation,
-                "causal_memory":state,"ambiguity_refused":True,"healthy_no_rule":True,
+                "causal_memory":state,"r2_7_scientific_cycle":science,"ambiguity_refused":True,"healthy_no_rule":True,
                 "feature_space_designer_defined":True,"patch_intervention_designer_defined":True,
                 "persistent_new_rule_cross_run":False,"production_admission":False,"authority_delta":0},transfer
 
