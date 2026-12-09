@@ -11,11 +11,12 @@ jobs:
     timeout-minutes: 6
     outputs:
       sha: ${{ steps.capture.outputs.sha }}
+      transport: ${{ steps.capture.outputs.transport }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Hawkar-usls/Janus-Demiurge
-          ref: 95ede7111fd62d35c8070276aa8f453688faf2cb
+          ref: 27c465138d16011043f6a3220891846f6972f870
           persist-credentials: false
           sparse-checkout: tools/causal_immunity_r16_node.py
       - id: capture
@@ -23,9 +24,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/causal_immunity_r16_node.py
       - uses: actions/cache/save@v4
+        if: steps.capture.outputs.transport == 'cache'
         with:
           path: ${{ runner.temp }}/causal-r16
           key: causal-r16-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.capture.outputs.sha }}
+      - uses: actions/upload-artifact@v4
+        if: steps.capture.outputs.transport == 'artifact'
+        with:
+          name: causal-r16-transport-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/causal-r16/
+          retention-days: 1
+          if-no-files-found: error
   verify:
     needs: capture
     runs-on: ubuntu-24.04
@@ -34,10 +43,16 @@ jobs:
       contents: read
     steps:
       - uses: actions/cache/restore@v4
+        if: needs.capture.outputs.transport == 'cache'
         with:
           path: ${{ runner.temp }}/causal-r16
           key: causal-r16-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.capture.outputs.sha }}
           fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        if: needs.capture.outputs.transport == 'artifact'
+        with:
+          name: causal-r16-transport-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/causal-r16
       - name: Independently verify original archive and reject altered bytes
         env:
           EXPECTED: ${{ needs.capture.outputs.sha }}
