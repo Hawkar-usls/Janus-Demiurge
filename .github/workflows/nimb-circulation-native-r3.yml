@@ -1,0 +1,42 @@
+name: NIMB R3 cross-organ native restoration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nimb-circulation-native-r3.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nimb-native-r3
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dcd983d21ca3474ac5c29ca5c4d513f520e22cda
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          github-token: ${{ github.token }}
+          run-id: 48325004726
+          name: nimb-r3-genesis-47861785077-1
+          path: nimb-import
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install native CPU runtime
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Decode actual checkpoint and compare repeated isolated neural update
+        run: python -m tools.nimb_circulation_native_r3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimb-r3-native-report
+          path: nimb-r3-report.json
+          retention-days: 30
+          if-no-files-found: error
