@@ -1,0 +1,84 @@
+name: KEY CPU runtime
+description: Restore the admitted Python CPU environment or create it within a repository-local cache budget
+inputs:
+  save-cache:
+    description: Permit a bounded local cache save
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Exact compatible runtime restored
+    value: ${{ steps.prepare.outputs.hit }}
+  preparation-ms:
+    description: Restore or install plus environment verification
+    value: ${{ steps.prepare.outputs.elapsed }}
+  fingerprint:
+    description: Canonical installed package inventory digest
+    value: ${{ steps.prepare.outputs.fingerprint }}
+  cache-key:
+    description: Exact runtime identity
+    value: ${{ steps.profile.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - name: Identify exact CPU environment
+      id: profile
+      shell: bash
+      run: |
+        set -euo pipefail
+        date +%s%3N > "$RUNNER_TEMP/key-cpu-runtime.start"
+        py=$(python -c 'import platform; print(platform.python_version())')
+        os=$( . /etc/os-release; printf '%s-%s' "$ID" "$VERSION_ID" )
+        manifest=$(sha256sum "$GITHUB_ACTION_PATH/action.yml" | cut -d' ' -f1)
+        echo "key=janus-key-runtime-r2-${os}-${RUNNER_ARCH}-py${py}-${manifest}" >> "$GITHUB_OUTPUT"
+    - name: Restore exact KEY runtime
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .key-runtime-venv
+        key: ${{ steps.profile.outputs.key }}
+    - name: Verify or cold-create KEY runtime
+      id: prepare
+      shell: bash
+      env:
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        v="$GITHUB_WORKSPACE/.key-runtime-venv"
+        if [[ "$HIT" != true ]]; then
+          rm -rf "$v"
+          python -m venv "$v"
+          "$v/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          "$v/bin/python" -m pip install --disable-pip-version-check --no-cache-dir pytest==9.2.0
+          "$v/bin/python" -m pip freeze --all | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$v/.janus-freeze-sha256"
+        fi
+        "$v/bin/python" -m pip check
+        "$v/bin/python" -c 'import torch,pytest; assert torch.__version__ == "2.15.0+cpu" and torch.version.cuda is None; assert pytest.__version__ == "9.2.0"; print("KEY_RUNTIME_CPU_VERIFIED",torch.__version__,pytest.__version__)'
+        digest=$("$v/bin/python" -m pip freeze --all | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+        test "$digest" = "$(cat "$v/.janus-freeze-sha256")"
+        echo "$v/bin" >> "$GITHUB_PATH"
+        elapsed=$(( $(date +%s%3N) - $(cat "$RUNNER_TEMP/key-cpu-runtime.start") ))
+        if [[ "$HIT" == true ]]; then echo 'hit=true' >> "$GITHUB_OUTPUT"; else echo 'hit=false' >> "$GITHUB_OUTPUT"; fi
+        echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
+        echo "fingerprint=$digest" >> "$GITHUB_OUTPUT"
+        printf 'KEY_RUNTIME_PREPARATION_MS=%s HIT=%s FINGERPRINT=%s\n' "$elapsed" "$HIT" "$digest"
+    - name: Check cache quota
+      id: budget
+      if: inputs.save-cache == 'true' && steps.prepare.outputs.hit != 'true' && github.event.repository.private == false
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes') || { echo KEY_CACHE_USAGE_UNKNOWN; exit 0; }
+        size=$(du -sb "$GITHUB_WORKSPACE/.key-runtime-venv" | cut -f1)
+        if [[ "$used" =~ ^[0-9]+$ && "$size" =~ ^[0-9]+$ ]] && (( size <= 4000000000 && used + size + 1048576 <= 9000000000 )); then
+          echo 'allow=true' >> "$GITHUB_OUTPUT"
+        else
+          echo KEY_CACHE_BUDGET_HOLD
+        fi
+    - name: Save compatible KEY runtime
+      if: steps.budget.outputs.allow == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .key-runtime-venv
+        key: ${{ steps.profile.outputs.key }}

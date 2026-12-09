@@ -1,0 +1,83 @@
+name: KEY CONDUCTOR paired runtime recovery
+on:
+  push:
+    branches: [feature/conductor-runtime-cache-relay-r1]
+    paths:
+      - '.github/actions/key-cpu-runtime/action.yml'
+      - '.github/workflows/key-conductor-runtime-cache-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-conductor-runtime-cache-exam
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      hit: ${{ steps.runtime.outputs.cache-hit }}
+      ms: ${{ steps.runtime.outputs.preparation-ms }}
+      digest: ${{ steps.runtime.outputs.fingerprint }}
+      key: ${{ steps.runtime.outputs.cache-key }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        id: runtime
+        with:
+          save-cache: 'true'
+      - name: Verify real CONDUCTOR kernel
+        run: python -m pytest -q tests/test_demiurge_conductor.py
+  restored:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.seed.outputs.python }}
+      - uses: ./.github/actions/key-cpu-runtime
+        id: runtime
+      - name: Check exact restore and time
+        env:
+          HIT: ${{ steps.runtime.outputs.cache-hit }}
+          SEED_HIT: ${{ needs.seed.outputs.hit }}
+          SEED_MS: ${{ needs.seed.outputs.ms }}
+          WARM_MS: ${{ steps.runtime.outputs.preparation-ms }}
+          SEED_DIGEST: ${{ needs.seed.outputs.digest }}
+          WARM_DIGEST: ${{ steps.runtime.outputs.fingerprint }}
+          SEED_KEY: ${{ needs.seed.outputs.key }}
+          WARM_KEY: ${{ steps.runtime.outputs.cache-key }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          e=os.environ
+          assert e['HIT']=='true' and e['SEED_DIGEST']==e['WARM_DIGEST'] and e['SEED_KEY']==e['WARM_KEY']
+          cold=e['SEED_HIT']=='false'
+          a,b=int(e['SEED_MS']),int(e['WARM_MS'])
+          report={'schema':'janus.key.conductor.runtime.cache.exam.v1','status':'PASS','seed_cold':cold,'seed_ms':a,'warm_ms':b,'saved_ms':a-b if cold else None,'speedup':a/max(b,1) if cold else None,'identical_package_fingerprint':True,'cache_hit':True,'paid_api_calls':0,'gs_delta':0}
+          Path('key-conductor-cache-exam.json').write_text(json.dumps(report,indent=2))
+          print('KEY_CONDUCTOR_RUNTIME_EXAM',json.dumps(report))
+          PY
+      - name: Verify same real CONDUCTOR kernel
+        run: python -m pytest -q tests/test_demiurge_conductor.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-conductor-runtime-cache-receipt
+          path: key-conductor-cache-exam.json
+          retention-days: 14
+          if-no-files-found: warn

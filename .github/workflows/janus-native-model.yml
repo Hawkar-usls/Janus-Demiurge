@@ -85,36 +85,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Restore shared CPU wheel cache
-        id: cpu_pip
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/pip
-          key: janus-cpu-pip-v1-${{ runner.os }}-${{ runner.arch }}-py311
-
       - name: Install native runtime
-        run: |
-          python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
-
-      - name: Check local cache budget before saving CPU wheels
-        id: cpu_cache_budget
-        if: github.ref == 'refs/heads/main' && github.event.repository.private == false && steps.cpu_pip.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes') || { echo 'CPU_CACHE_USAGE_UNKNOWN'; exit 0; }
-          bytes=$(du -sb "$HOME/.cache/pip" | cut -f1)
-          if [[ "$used" =~ ^[0-9]+$ && "$bytes" =~ ^[0-9]+$ ]] && (( bytes <= 1000000000 && used + bytes + 1048576 <= 9000000000 )); then
-            echo 'allow=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save shared CPU wheel cache within budget
-        if: steps.cpu_cache_budget.outputs.allow == 'true'
-        uses: actions/cache/save@v4
+        uses: ./.github/actions/key-cpu-runtime
         with:
-          path: ~/.cache/pip
-          key: ${{ steps.cpu_pip.outputs.cache-primary-key }}
+          save-cache: 'true'
 
       - name: Verify native kernel
         run: |
