@@ -1,0 +1,86 @@
+name: JANUS AGENT R2 universal genome
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/ancestral-inherited-plasticity-r11]
+    paths: ['research/ancestral/universal_agent_genome_r2.py', '.github/workflows/universal-agent-genome-r2.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: universal-agent-genome-r2
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/universal-agent-genome-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.seed.outputs.digest }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - id: seed
+        run: |
+          python research/ancestral/universal_agent_genome_r2.py seed
+          echo "digest=$(sha256sum .universal-agent-genome/genome.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Guard cache quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .universal-agent-genome | cut -f1)
+          [[ "$usage" =~ ^[0-9]+$ ]]
+          test "$size" -lt 1000000
+          test "$((usage+size+1000000))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: .universal-agent-genome/genome.json
+          key: janus-genome-r2-${{ github.run_id }}-${{ steps.py.outputs.python-version }}-${{ steps.seed.outputs.digest }}
+  wake:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.seed.outputs.python }}
+      - run: test ! -e .universal-agent-genome/genome.json
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .universal-agent-genome/genome.json
+          key: janus-genome-r2-${{ github.run_id }}-${{ needs.seed.outputs.python }}-${{ needs.seed.outputs.digest }}
+          fail-on-cache-miss: true
+      - name: Verify genome lineage and restore
+        env:
+          DIGEST: ${{ needs.seed.outputs.digest }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          test "$HIT" = true
+          python research/ancestral/universal_agent_genome_r2.py restore "$DIGEST"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-genome-reference-receipt
+          path: universal-genome-report.json
+          retention-days: 7
