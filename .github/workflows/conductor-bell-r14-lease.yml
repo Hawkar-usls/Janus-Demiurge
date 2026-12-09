@@ -1,0 +1,68 @@
+name: BELL R1.4 atomic historical task lease
+on:
+  push:
+    branches: [feature/bell-r14-atomic-task-lease]
+    paths: ['tools/conductor_bell_r14_lease.py', '.github/workflows/conductor-bell-r14-lease.yml']
+  pull_request:
+    paths: ['tools/conductor_bell_r14_lease.py', '.github/workflows/conductor-bell-r14-lease.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.conductor_bell_r14_lease audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+  seed:
+    needs: audit
+    if: github.event_name == 'push' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m tools.conductor_bell_r14_lease seed
+        env:
+          GH_TOKEN: ${{ github.token }}
+  contender:
+    needs: seed
+    permissions:
+      contents: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        peer: [operator_hands, observatory]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m tools.conductor_bell_r14_lease claim "$PEER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PEER: ${{ matrix.peer }}
+  verify:
+    needs: contender
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.conductor_bell_r14_lease verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r14-cas-result
+          path: runtime/BELL_R14_CAS.json
+          retention-days: 30
+          if-no-files-found: error
