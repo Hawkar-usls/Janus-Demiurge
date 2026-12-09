@@ -6,8 +6,6 @@ on:
       - 'tools/monkey_patcher_r2_exam.py'
       - 'tools/monkey_patcher_r25_memory_exam.py'
       - 'tools/monkey_patcher_beetle_intake.py'
-      - 'beetle/JANUS_DESIRES.json'
-      - 'beetle/DEMIURGE_BEETLE_DIRECTIVES.json'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
   push:
@@ -17,8 +15,6 @@ on:
       - 'tools/monkey_patcher_r2_exam.py'
       - 'tools/monkey_patcher_r25_memory_exam.py'
       - 'tools/monkey_patcher_beetle_intake.py'
-      - 'beetle/JANUS_DESIRES.json'
-      - 'beetle/DEMIURGE_BEETLE_DIRECTIVES.json'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
 permissions:
@@ -119,11 +115,25 @@ jobs:
           sparse-checkout: |
             data/beetle-inbox
             data/beetle-runtime
-      - name: Validate and replay original Beetle evidence, then prepare bounded research demand
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-lapis
+          ref: 904d7c0624d2b81ecf0028be0c8428b7933bbfb8
+          path: recovery-direction
+          persist-credentials: false
+          sparse-checkout: data/beetle/directions.json
+          sparse-checkout-cone-mode: false
+      - name: Fetch exact original AGAPE advisory code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape/conductor.py?ref=9acd0415e31836ce7f6e885b84aa0dc88e87b1c07dad47acee725add77e9d412' --jq .content | base64 -d > "$RUNNER_TEMP/agape_conductor.py"
+      - name: Validate and replay original Beetle evidence and original AGAPE advisory
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/monkey-beetle"
-          timeout 90s python3 tools/monkey_patcher_beetle_intake.py --memory beetle-evidence --out "$RUNNER_TEMP/monkey-beetle/intake.json"
+          timeout 90s python3 tools/monkey_patcher_beetle_intake.py --memory beetle-evidence --direction-config recovery-direction/data/beetle/directions.json --agape-source "$RUNNER_TEMP/agape_conductor.py" --out "$RUNNER_TEMP/monkey-beetle/intake.json"
       - uses: actions/upload-artifact@v4
         with:
           name: monkey-beetle-intake-${{ github.run_id }}-${{ github.run_attempt }}

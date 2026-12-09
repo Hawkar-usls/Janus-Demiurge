@@ -15,7 +15,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools import beetle_runtime_consumer as beetle
-from tools import demiurge_beetle_director as director
+from janus_model.extensions import temporal_address as nimb
+import importlib.util
 from daddy_keymaster import broker
 
 MAX_BATCHES = 10000
@@ -31,6 +32,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--memory", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--direction-config", type=Path, required=True)
+    p.add_argument("--agape-source", type=Path, required=True)
     args = p.parse_args()
     memory = args.memory
     runtime = memory / "data/beetle-runtime"
@@ -75,17 +78,43 @@ def main():
     assert cursor["batch_id"] == receipts[-1]["batch_id"]
     assert cursor["receipt_sha256"] == beetle.digest((runtime / "receipts" / (cursor["batch_id"] + ".json")).read_bytes())
     assert beetle._context(results, n) == context
-    cfg = director.load(str(ROOT / "beetle/DEMIURGE_BEETLE_DIRECTIVES.json"))
-    desires = director.load(str(ROOT / "beetle/JANUS_DESIRES.json"))
-    requests = director.clean_adhoc(desires["ad_hoc"], set(cfg["allowed_target_repositories"]), "monkey_recovery_research")
-    selected = [r for r in requests if r["id"] == "demiurge_monkey_patcher_recovery_utility"]
-    assert len(selected) == 1 and beetle.REPOSITORY in selected[0]["target_repositories"]
+    cfg = json.loads(args.direction_config.read_text())
+    assert cfg["global_budget"] == {"max_requests_per_run":28,"max_new_candidates_per_run":48,"max_metadata_bytes_per_run":5000000}
+    selected = [r for r in cfg["directions"] if r["id"] == "software_recovery_utility"]
+    assert len(selected) == 1 and selected[0]["enabled"] is True
+    assert selected[0]["target_repositories"] == ["Hawkar-usls/Janus-Demiurge","Hawkar-usls/janus-meta-registry","Hawkar-usls/Simptomat"]
+    assert selected[0]["mirror_lenses"] == ["FORWARD","REVERSE","COUNTEREVIDENCE","CONTROL"]
+    raw = args.agape_source.read_bytes()
+    assert hashlib.sha256(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest() == "322a609217f678ae69c5e93d38f58e711441f45c965157bf8322369a4f5608c5"
+    spec = importlib.util.spec_from_file_location("reviewed_agape_conductor", args.agape_source)
+    agape = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agape)
+    proposals = []
+    for url in sorted(matches):
+        row = matches[url]
+        proposal = {"schema":agape.SCHEMA,"proposal_id":beetle.digest(beetle.canonical_bytes(row)),
+                    "consent_verified":None,"harm_reviewed":None,"reversible":None,
+                    "benefit_evidence_verified":None,"uncertainty_resolved":False,
+                    "affected_parties_reviewed":None,"stop_requested":False}
+        decision = agape.route(proposal)
+        assert decision["phase"] == "HOLD" and decision["authority_delta"] == 0
+        assert decision["execution_permitted"] is False and decision["paid_allowed"] is False
+        proposals.append({"proposal":proposal,"advisory":decision})
+    ledger = nimb.Ledger()
+    ledger.append("GENESIS","beetle-recovery-intake",{"parents":[],
+        "checkpoint_sha256":nimb.digest({"memory_commit":source,"context_sha256":context["context_sha256"]}),
+        "evidence_sha256":nimb.digest({"discoveries":[matches[k] for k in sorted(matches)],"advisories":proposals}),
+        "outcome":"OBSERVED"})
+    assert nimb.Ledger(ledger.events).tip == ledger.tip
     report = {
         "schema": "janus.monkey_patcher.beetle_intake.v1", "status": "DISCOVERY_INTAKE_VERIFIED__UTILITY_HOLD",
         "memory_commit": source, "processor_sha256": processor, "context_sha256": context["context_sha256"],
         "replayed_batches": n, "scanned_items": count, "unique_relevant_discoveries": len(matches),
         "candidates": [matches[k] for k in sorted(matches)], "director_request": selected[0],
         "director_request_live_delivery": False, "agape_training_rows_admitted": 0, "new_weights": 0,
+        "agape_advisories":proposals,"agape_original_advisory_executed":bool(proposals),
+        "nimb_journal":ledger.events,"nimb_tip":ledger.tip,"nimb_replay":True,
+        "direction_config_sha256":beetle.digest(args.direction_config.read_bytes()),"rowan_live_reservation":False,
         "key_policy_sha256": broker.sha(policy), "paid_calls": 0, "authority_delta": 0,
         "production_admission": False, "gear_score_delta": 0,
         "limits": ["Title filter is discovery triage, not relevance or benefit proof.",
