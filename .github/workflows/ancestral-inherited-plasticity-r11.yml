@@ -1,0 +1,93 @@
+name: ANCESTRAL R1.1 inherited plasticity and native agent continuity
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/key-cognitive-hibernation-r32]
+    paths: ['research/ancestral/**', '.github/workflows/ancestral-inherited-plasticity-r11.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ancestral-inherited-plasticity-r11
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/ancestral-inherited-plasticity-r11'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.seed.outputs.digest }}
+      python: ${{ steps.py.outputs.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Create native agent state and run reference paired learning
+        id: seed
+        run: |
+          python research/ancestral/native_agent_continuity_r11.py seed
+          echo "digest=$(sha256sum .janus-native-agent/checkpoint.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          python research/ancestral/inherited_plasticity_r11.py
+      - name: Enforce cache quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
+          size=$(du -sb .janus-native-agent | cut -f1)
+          [[ "$usage" =~ ^[0-9]+$ ]]
+          test "$size" -lt 1000000
+          test "$((usage+size+1000000))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: .janus-native-agent/checkpoint.json
+          key: ancestral-r11-native-${{ github.run_id }}-${{ steps.py.outputs.python-version }}-${{ steps.seed.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inherited-plasticity-synthetic-reference
+          path: r11_report.json
+          retention-days: 7
+  wake:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ needs.seed.outputs.python }}
+      - run: test ! -e .janus-native-agent/checkpoint.json
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .janus-native-agent/checkpoint.json
+          key: ancestral-r11-native-${{ github.run_id }}-${{ needs.seed.outputs.python }}-${{ needs.seed.outputs.digest }}
+          fail-on-cache-miss: true
+      - name: Restore original class without construction and verify next behavior
+        env:
+          DIGEST: ${{ needs.seed.outputs.digest }}
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          test "$HIT" = true
+          python research/ancestral/native_agent_continuity_r11.py verify "$DIGEST"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-agent-continuity-reference
+          path: native-agent-report.json
+          retention-days: 7
