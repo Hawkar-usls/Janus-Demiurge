@@ -1,0 +1,42 @@
+{
+  "schema": "janus.conductor.bell.recovery_contract.v1",
+  "version": "1.2",
+  "mode": "READ_ONLY_CAUSAL_WITNESS",
+  "inherits": "tools/conductor_bell_r1.py",
+  "signals": [
+    "WAKE",
+    "ACK",
+    "HEARTBEAT",
+    "HANDOVER",
+    "RECOVERY",
+    "MEMORY",
+    "STOP"
+  ],
+  "topology": "canonical ring two distinct observers",
+  "evidence": {
+    "receipt": "exact completed CONDUCTOR cycle and child readback",
+    "heartbeat": "requires task_id, generation, run_id, checkpoint digest and timestamp",
+    "peer_ack": "must originate from distinct assigned peer; local observation is not acknowledgment"
+  },
+  "recovery": {
+    "automatic": false,
+    "required": [
+      "explicit unfinished admitted task",
+      "verified durable NIMB checkpoint",
+      "fresh exact target failure or expired task heartbeat corroborated independently",
+      "KEY_ROWAN zero-paid reservation",
+      "ANARCHY bounded retries and cooldown",
+      "atomic target lease and bell_id deduplication",
+      "fresh absence of active or queued target work",
+      "explicitly authorized pinned workflow",
+      "STOP honored"
+    ]
+  },
+  "limits": {
+    "paid_allowed": false,
+    "dispatch_count": 0,
+    "authority_delta": 0,
+    "production_conductor_modified": false
+  },
+  "status": "HOLD_PENDING_PEER_ACK_AND_DURABLE_TASK_LEASE"
+}

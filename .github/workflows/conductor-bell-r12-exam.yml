@@ -1,0 +1,38 @@
+name: BELL R1.2 causal peer witness
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_bell_r12.py'
+      - 'tests/test_conductor_bell_r12.py'
+      - '.github/workflows/conductor-bell-r12-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bell-r12-evidence-exam
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test receipt and witness boundaries
+        run: python -m unittest discover -s tests -p test_conductor_bell_r12.py -v
+      - name: Observe canonical ring and read back exact real cycle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_bell_r12 runtime/BELL_R12_WITNESS.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r12-witness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/BELL_R12_WITNESS.json
+          retention-days: 14
+          if-no-files-found: error
