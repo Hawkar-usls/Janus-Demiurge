@@ -319,3 +319,49 @@ def test_causal_handoff_refuses_unrelated_sense_without_api(monkeypatch):
     assert result["status"]=="CAUSAL_HANDOFF_HOLD"
     assert result["terminal"] is False
     assert result["reason"]=="SENSE_NOT_EXACT_DISPATCH"
+
+
+def test_main_state_writers_share_non_canceling_queue():
+    names=("janus-research-spine.yml","janus-native-model.yml",
+           "janus-keymaster-attribution.yml","janus-keymaster-attribution-r2.yml",
+           "janus-keymaster-mechanism-composition.yml","janus-outcome-learning.yml")
+    for name in names:
+        content=(ROOT/".github/workflows"/name).read_text()
+        assert "janus-main-state-writers-r1" in content
+        assert "  queue: max" in content
+        assert "  cancel-in-progress: false" in content
+    conductor=(ROOT/".github/workflows/janus-demiurge-conductor.yml").read_text()
+    assert "group: janus-main-state-writers-r1" not in conductor
+    sense=(ROOT/".github/workflows/janus-research-spine.yml").read_text()
+    assert "  schedule:" not in sense
+    assert "Fresh-main persistence guard" in sense
+    assert "sense_computation_base_sha" in sense
+    assert "git switch -C main origin/main" in sense
+
+
+def test_phase_source_refresh_rejects_changed_child_pin(monkeypatch):
+    from tools import demiurge_conductor as c
+    src="a"*40
+    fresh="b"*40
+    workflow="janus-native-model.yml"
+    def fake(cmd,**kwargs):
+        if cmd[1:]==["rev-parse","origin/main"]: return fresh
+        if cmd[1]=="rev-parse":
+            return "changed" if ".github/workflows/" in cmd[2] else "same"
+        return ""
+    monkeypatch.setattr(c.subprocess,"check_output",fake)
+    with pytest.raises(ValueError,match="CHILD_WORKFLOW_PIN_CHANGED"):
+        c.fresh_dispatch_source(src,workflow,STARTUP_POLICY)
+
+
+def test_phase_source_refresh_rejects_changed_policy(monkeypatch):
+    from tools import demiurge_conductor as c
+    src="a"*40
+    fresh="b"*40
+    def fake(cmd,**kwargs):
+        if cmd[1:]==["rev-parse","origin/main"]: return fresh
+        if cmd[1]=="rev-parse": return "changed" if cmd[2].startswith(fresh+":") else "old"
+        return ""
+    monkeypatch.setattr(c.subprocess,"check_output",fake)
+    with pytest.raises(ValueError,match="CYCLE_POLICY_OR_CODE_CHANGED"):
+        c.fresh_dispatch_source(src,"janus-native-model.yml",STARTUP_POLICY)
