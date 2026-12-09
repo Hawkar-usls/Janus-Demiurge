@@ -171,6 +171,90 @@ def experience_exam(monkey, bus, other, patcher, evaluate, source, seed, inputs,
             "target_blob":patcher.EVENT_BUS_BLOB,"forecast_scope":"RESTORED_METRIC_TREND_FORECASTER",
             "original_tachyon_world_engine_connected":False,"production_admission":False,"authority_delta":0}
 
+def causal_transfer_exam(monkey, patcher, integrator, temporal, seed):
+    """Real second component; controlled membership intervention, not production traffic."""
+    trend=load("janus_reviewed_metric_trend_r24","restored/metric_trend_forecaster.py","62e81e319ab4a17bd4d98b873373f20e211a2472")
+    source=(ROOT/"janus_genesis/module_integrator.py").read_bytes()
+    with tempfile.TemporaryDirectory() as empty:
+        target=integrator.ModuleIntegrator(root_dir=empty)
+        other=integrator.ModuleIntegrator(root_dir=empty)
+        receiver=patcher.MonkeyPatcher(target)
+        assert receiver.propose_membership_transfer(target_blob=patcher.INTEGRATOR_BLOB,forecaster_factory=trend.MetricTrendForecaster)["status"]=="HOLD_NO_SOURCE_EXPERIENCE"
+        # Cold instance, serialized experience only; not a cross-workflow persistence claim.
+        checkpoint=Path(empty)/"experience.json"
+        checkpoint.write_text(json.dumps(monkey.save_state(),sort_keys=True))
+        receiver.load_state(json.loads(checkpoint.read_text()))
+        proposal=receiver.propose_membership_transfer(target_blob=patcher.INTEGRATOR_BLOB,forecaster_factory=trend.MetricTrendForecaster)
+        assert proposal["status"]=="HYPOTHESIS_ONLY"
+        assert receiver.propose_membership_transfer(target_blob="unknown",forecaster_factory=trend.MetricTrendForecaster)["status"]=="HOLD_UNKNOWN_TARGET"
+        frozen=temporal.digest(proposal)
+        original=type(target).update
+        def run(append_member, fault, value):
+            target.modules.clear()
+            target.module_classes.clear()
+            target.module_files.clear()
+            target.dependencies.clear()
+            target.integration_history.clear()
+            seen=[]
+            class Late:
+                def __init__(self): pass
+                def update(self): seen.append(["late",value])
+            class First:
+                def __init__(self): pass
+                def update(self):
+                    seen.append(["first",value])
+                    if append_member and "Late" not in target.modules:
+                        target.register_module_class("Late",Late)
+                        target._init_module("Late")
+            class Second:
+                def __init__(self): pass
+                def update(self):
+                    seen.append(["second",value])
+                    if fault: raise ValueError("controlled callback failure")
+            for cls in (First,Second):
+                target.register_module_class(cls.__name__,cls)
+                target._init_module(cls.__name__)
+            errors=[]
+            for tick in range(2):
+                try: target.update()
+                except RuntimeError as exc:
+                    errors.append([tick,type(exc).__name__])
+            expected=[["first",value],["second",value]]*2
+            if append_member: expected.append(["late",value])
+            fault_count=target.integration_history["Second"]["fail"]
+            return {"trace":seen,"errors":errors,"fault_count":fault_count,
+                    "correct":seen==expected and not errors and fault_count==(2 if fault else 0)}
+        import random
+        rng=random.Random(seed+200000)
+        cases=[(append_member,fault,rng.randrange(1,100000))
+               for _ in range(8) for append_member in (False,True) for fault in (False,True)]
+        baseline=[run(*x) for x in cases]
+        with receiver.reviewed_integrator_probation(target,source_bytes=source,forecaster_factory=trend.MetricTrendForecaster):
+            assert other.update.__func__ is original
+            patched=[run(*x) for x in cases]
+        rollback=[run(*x) for x in cases]
+        assert target.update.__func__ is original and rollback==baseline
+        assert all(p["correct"] for p in patched)
+        assert all(b["correct"]== (not x[0]) for x,b in zip(cases,baseline))
+        assert all(not b["errors"] for x,b in zip(cases,baseline) if not x[0])
+        assert all(b["errors"]==[[0,"RuntimeError"]] for x,b in zip(cases,baseline) if x[0])
+        assert all(p==b for x,p,b in zip(cases,patched,baseline) if not x[0])
+        assert temporal.digest(proposal)==frozen
+        # Difference-in-differences on randomized payloads and callback-failure strata.
+        groups={}
+        for append_member in (False,True):
+            indices=[i for i,x in enumerate(cases) if x[0]==append_member]
+            groups[str(append_member)]={"total":len(indices),"baseline":sum(baseline[i]["correct"] for i in indices),
+                                        "patched":sum(patched[i]["correct"] for i in indices)}
+        effect=(groups["True"]["patched"]-groups["True"]["baseline"])/groups["True"]["total"]-(groups["False"]["patched"]-groups["False"]["baseline"])/groups["False"]["total"]
+        assert effect==1.0
+        return {"status":"ISOLATED_CAUSAL_TRANSFER_PASS","source":"EventBus.emit","target":"ModuleIntegrator.update",
+                "proposal":proposal,"proposal_sha256":frozen,"source_experience_sha256":hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                "groups":groups,"conditional_effect":effect,"retention_losses":sum(b["correct"] and not p["correct"] for b,p in zip(baseline,patched)),
+                "cases":[{"append":x[0],"fault":x[1],"value":x[2],"baseline":b,"patched":p} for x,b,p in zip(cases,baseline,patched)],
+                "rollback_exact":True,"cold_instance_experience_replay":True,
+                "cross_workflow_persistence":False,"production_admission":False,"authority_delta":0}
+
 def exam(seed=41):
     import random
     import inspect
@@ -265,6 +349,7 @@ def exam(seed=41):
         accepted=monkey.record_exam(b,p,restored and retained)
         assert b==24 and p==48 and restored and retained and accepted
         experience=experience_exam(monkey,bus,other,patcher,evaluate,source,seed,inputs,baseline,temporal)
+        transfer=causal_transfer_exam(monkey,patcher,integrator,temporal,seed)
         mem=monkey.save_state()
         recovered=patcher.MonkeyPatcher(integ)
         recovered.load_state(mem)
@@ -280,6 +365,7 @@ def exam(seed=41):
             "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
             "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
             "nimb_temporal_seal_used":True}
+    report["r2_4_causal_transfer"]=transfer
     report["r2_3_experience_selection"]=experience
     report["r2_2_evidence_triggered_proposal"]=proposal
     report["r2_1_read_only_recovery"]=recovery_readback(rows,source,candidate,temporal,seed)
