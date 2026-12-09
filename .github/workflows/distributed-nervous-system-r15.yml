@@ -1,0 +1,46 @@
+name: DEMIURGE R1.5 distributed nervous system reference roundtrip
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/autonomous-organ-command-r14]
+    paths:
+      - 'research/ancestral/nerve_bus_r15.py'
+      - '.github/workflows/distributed-nervous-system-r15.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: distributed-nervous-system-r15
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/distributed-nervous-system-r15'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Pull original command and actual SWARM execution receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/roundtrip"
+          mkdir -p "$d"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/48267975910 > "$d/source-run.json"
+          gh api repos/Hawkar-usls/janus-distributed-ai-swarm/actions/runs/48268217888 > "$d/receipt-run.json"
+          gh run download 48267975910 --repo Hawkar-usls/Janus-Demiurge --name organ-command-reference-r14 --dir "$d"
+          gh run download 48268217888 --repo Hawkar-usls/janus-distributed-ai-swarm --name organ-command-r14-receipt --dir "$d"
+          python research/ancestral/nerve_bus_r15.py "$d" nerve-r15-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nerve-r15-reference-roundtrip
+          path: nerve-r15-report.json
+          retention-days: 7
