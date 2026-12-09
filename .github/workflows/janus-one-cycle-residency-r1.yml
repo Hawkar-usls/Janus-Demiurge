@@ -111,6 +111,18 @@ jobs:
             python research/organism/organ_gateway.py --in receipts/cycle.json --key receipts/key.json --catalog organ-catalog.json --out receipts/gateway-v10.json --peer-version 1.0
             python research/organism/organ_gateway.py --in receipts/cycle.json --key receipts/key.json --catalog organ-catalog.json --out receipts/gateway-v11.json --peer-version 1.0 --peer-version 1.1
           fi
+      - name: Verify checkpoint bytes and build a lineage memory index
+        id: lineage
+        if: always()
+        run: |
+          test -f receipts/cycle.json
+          python research/organism/snapshot_lineage.py receipts "$RUNNER_TEMP/janus-lineage"
+      - name: Cache only verified research snapshots
+        if: always() && steps.lineage.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/janus-lineage
+          key: janus-resident-lineage-v1-${{ hashFiles('receipts/snapshot-lineage.json') }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
