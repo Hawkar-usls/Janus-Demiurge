@@ -9,6 +9,7 @@ import pathlib
 import re
 import subprocess
 import time
+import tempfile
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -288,6 +289,89 @@ def wait_run(repo: str, run_id: int, timeout: int, poll: int) -> dict[str, Any]:
     return dict(last, terminal=False, timeout=True)
 
 
+def exact_dispatch_id(repo: str, stdout: str) -> int | None:
+    match = re.fullmatch(r"https://github\.com/" + re.escape(repo) + r"/actions/runs/([0-9]+)", stdout.strip())
+    return int(match.group(1)) if match else None
+
+
+def follow_research_handoff(repo, source_sha, sense, policy):
+    """Observe only the native run explicitly named by this exact SENSE run."""
+    hold = {"workflow": "janus-native-model.yml", "phase": "THINK",
+            "status": "CAUSAL_HANDOFF_HOLD", "conclusion": "unknown", "terminal": False}
+    def require(ok, reason):
+        if not ok:
+            raise ValueError(reason)
+    def gh_json(endpoint):
+        return json.loads(subprocess.check_output(["gh","api",endpoint], text=True, timeout=40))
+    def git(*args):
+        return subprocess.check_output(["git",*args], text=True, timeout=90).strip()
+    def download(rid, name, dest, limit):
+        rows = gh_json(f"repos/{repo}/actions/runs/{rid}/artifacts?per_page=100")
+        require(rows["total_count"] <= 100, "ARTIFACT_INVENTORY_INCOMPLETE")
+        matches = [a for a in rows["artifacts"] if a["name"] == name]
+        require(len(matches)==1 and matches[0]["expired"] is False and
+                0 < matches[0]["size_in_bytes"] <= limit, "ARTIFACT_UNAVAILABLE")
+        subprocess.run(["gh","run","download",str(rid),"--repo",repo,"--name",name,
+                        "--dir",str(dest)],check=True,timeout=120,capture_output=True)
+    def read_one(dest, filename):
+        paths = list(dest.rglob(filename))
+        require(len(paths)==1 and paths[0].is_file() and paths[0].stat().st_size<=1000000,
+                "RECEIPT_FILE_INVALID:"+filename)
+        return json.loads(paths[0].read_text())
+    try:
+        sid=sense["run_id"]
+        require(sense.get("conclusion")=="success" and sense.get("child_head_sha")==source_sha
+                and sense.get("dispatch_returncode")==0 and exact_dispatch_id(repo,sense.get("dispatch_stdout",""))==sid,
+                "SENSE_NOT_EXACT_DISPATCH")
+        sr=gh_json(f"repos/{repo}/actions/runs/{sid}")
+        require(sr["id"]==sid and sr["head_sha"]==source_sha and sr["head_branch"]=="main"
+                and sr["path"]==".github/workflows/janus-research-spine.yml"
+                and sr["event"]=="workflow_dispatch" and sr["conclusion"]=="success"
+                and sr["head_repository"]["full_name"]==repo,"SENSE_METADATA_MISMATCH")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            download(sid,f"research-native-handoff-{sid}-{sr['run_attempt']}",root/"sense",1000000)
+            h=read_one(root/"sense","NATIVE_HANDOFF.json")
+            require(h["schema"]=="janus.research_spine.native_handoff.v1" and h["repository"]==repo
+                    and h["sense_run_id"]==sid and h["sense_attempt"]==sr["run_attempt"]
+                    and h["sense_source_sha"]==source_sha and h["authority_delta"]==0,
+                    "HANDOFF_IDENTITY_MISMATCH")
+            persisted=h["persisted_sha"]; context=h["context_sha256"]; tid=h["think_run_id"]
+            require(re.fullmatch(r"[0-9a-f]{40}",persisted) and re.fullmatch(r"[0-9a-f]{64}",context)
+                    and type(tid) is int and tid>sid,"HANDOFF_FIELDS_INVALID")
+            tr=gh_json(f"repos/{repo}/actions/runs/{tid}")
+            require(tr["id"]==tid and tr["head_sha"]==persisted and tr["head_branch"]=="main"
+                    and tr["path"]==".github/workflows/janus-native-model.yml" and tr["event"]=="workflow_dispatch"
+                    and tr["head_repository"]["full_name"]==repo,"THINK_METADATA_MISMATCH")
+            git("fetch","origin","main")
+            git("merge-base","--is-ancestor",source_sha,persisted)
+            require(git("rev-parse",persisted+":.github/workflows/janus-native-model.yml")==
+                    policy["workflow_blob_pins"]["janus-native-model.yml"],"THINK_WORKFLOW_PIN_CHANGED")
+            path="janus_model/state/JANUS_RESEARCH_SPINE.json"
+            require(json.loads(git("show",persisted+":"+path))["context_sha256"]==context,"PERSISTED_CONTEXT_MISMATCH")
+            result=wait_run(repo,tid,int(policy.get("wait_timeout_seconds",900)),int(policy.get("poll_interval_seconds",10)))
+            require(result.get("terminal") is True and result.get("conclusion")=="success"
+                    and result.get("headSha")==persisted,"THINK_NOT_SUCCESS")
+            download(tid,f"janus-native-model-{tid}",root/"think",100000000)
+            brain=read_one(root/"think","brain-base.json")
+            brain_sha=brain["head_sha"]
+            require(re.fullmatch(r"[0-9a-f]{40}",brain_sha),"THINK_BRAIN_SHA_INVALID")
+            git("fetch","origin","main")
+            git("merge-base","--is-ancestor",persisted,brain_sha)
+            require(json.loads(git("show",brain_sha+":"+path))["context_sha256"]==context,"THINK_CONTEXT_SUPERSEDED")
+            guard=read_one(root/"think","persist-guard.json")
+            require(guard.get("status")=="FRESH_BRAIN_BASE" and guard.get("downstream_persisted") is True,
+                    "THINK_PERSISTENCE_UNVERIFIED")
+            inference=list((root/"think").rglob("native-inference.txt"))
+            require(len(inference)==1 and inference[0].stat().st_size>0,"THINK_INFERENCE_MISSING")
+            return dict(hold,status="CAUSAL_HANDOFF_VERIFIED",conclusion="success",terminal=True,
+                        run_id=tid,sense_run_id=sid,child_head_sha=persisted,brain_base_sha=brain_sha,
+                        context_sha256=context,dispatch_origin="RESEARCH_SPINE",
+                        child_url=result.get("url"),authority_delta=0)
+    except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
+        return dict(hold,reason=str(exc)[:300])
+
+
 def dispatch_and_wait(
     *, chosen: dict[str, Any], repo: str, source_sha: str,
     launcher_policy: dict[str, Any], policy: dict[str, Any], prompt: str,
@@ -332,7 +416,7 @@ def dispatch_and_wait(
     }
     if p.returncode != 0:
         return dict(base, status="DISPATCH_FAILED", conclusion="dispatch_failed", terminal=True)
-    run_id = observe_new_run(repo, workflow, before)
+    run_id = exact_dispatch_id(repo, p.stdout) if policy.get('startup_sequence') else observe_new_run(repo, workflow, before)
     if run_id is None:
         return dict(base, status="DISPATCHED_UNOBSERVED", conclusion="unknown", terminal=False)
     result = wait_run(
@@ -407,10 +491,13 @@ def run_cycle(
             terminal_reason = "JANUS_SELECTED_COMPLETE"
             current_phase = "COMPLETE"
             break
-        result = dispatch_and_wait(
-            chosen=chosen, repo=repo, source_sha=source_sha,
-            launcher_policy=launcher_policy, policy=policy, prompt=prompt,
-        )
+        if startup and chosen["workflow"] == "janus-native-model.yml" and history and history[-1].get("workflow") == "janus-research-spine.yml":
+            result = follow_research_handoff(repo, source_sha, history[-1], policy)
+        else:
+            result = dispatch_and_wait(
+                chosen=chosen, repo=repo, source_sha=source_sha,
+                launcher_policy=launcher_policy, policy=policy, prompt=prompt,
+            )
         history.append(result)
         used.add(str(chosen["workflow"]))
         current_phase = chosen["phase"]

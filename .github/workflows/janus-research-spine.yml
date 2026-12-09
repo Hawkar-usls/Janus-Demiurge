@@ -321,5 +321,30 @@ jobs:
             echo "JANUS_RESEARCH_SPINE_WAKE_CONTEXT_MISMATCH:$STORED:$EXPECTED"
             exit 24
           fi
-          gh workflow run janus-native-model.yml --ref main
-          echo "JANUS_RESEARCH_SPINE_NATIVE_WAKE=DISPATCHED:$HEAD_NOW:$EXPECTED"
+          set -euo pipefail
+          test "$HEAD_NOW" = "$(git rev-parse HEAD)"
+          CHILD=$(gh workflow run janus-native-model.yml --ref main)
+          export CHILD HEAD_NOW EXPECTED
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          url=os.environ['CHILD'].strip()
+          repo=os.environ['GITHUB_REPOSITORY']
+          match=re.fullmatch(r'https://github\.com/'+re.escape(repo)+r'/actions/runs/([0-9]+)',url)
+          if not match: raise SystemExit('NATIVE_DISPATCH_ID_UNRESOLVED')
+          receipt={'schema':'janus.research_spine.native_handoff.v1','repository':repo,
+                   'sense_run_id':int(os.environ['GITHUB_RUN_ID']),
+                   'sense_attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),
+                   'sense_source_sha':os.environ['GITHUB_SHA'],
+                   'persisted_sha':os.environ['HEAD_NOW'],
+                   'context_sha256':os.environ['EXPECTED'],
+                   'think_run_id':int(match.group(1)), 'authority_delta':0}
+          Path('runtime/NATIVE_HANDOFF.json').write_text(json.dumps(receipt,sort_keys=True)+'\n')
+          print('JANUS_RESEARCH_SPINE_NATIVE_HANDOFF',json.dumps(receipt,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-native-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/NATIVE_HANDOFF.json
+          retention-days: 30
+          if-no-files-found: error

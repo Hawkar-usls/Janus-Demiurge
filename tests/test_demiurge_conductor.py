@@ -297,3 +297,25 @@ def test_startup_blob_change_blocks_dispatch(tmp_path):
     (tmp_path / name).write_text("name: altered\non:\n  workflow_dispatch:\n")
     assert admitted_buttons(STARTUP_POLICY, LAUNCHER, tmp_path,
                             active_inventory(name), "START", set(), 0) == []
+
+
+def test_exact_dispatch_receipt_rejects_ambiguous_or_foreign_runs():
+    from tools.demiurge_conductor import exact_dispatch_id
+    repo="Hawkar-usls/Janus-Demiurge"
+    url="https://github.com/"+repo+"/actions/runs/12345"
+    assert exact_dispatch_id(repo,url+"\n")==12345
+    assert exact_dispatch_id(repo,url+"\n"+url) is None
+    assert exact_dispatch_id(repo,url.replace(repo,"other/repo")) is None
+    assert exact_dispatch_id(repo,"") is None
+
+
+def test_causal_handoff_refuses_unrelated_sense_without_api(monkeypatch):
+    from tools import demiurge_conductor as c
+    def no_network(*args,**kwargs):
+        raise AssertionError("network should not be reached")
+    monkeypatch.setattr(c.subprocess,"check_output",no_network)
+    result=c.follow_research_handoff("Hawkar-usls/Janus-Demiurge","a"*40,
+        {"run_id":123,"conclusion":"success","child_head_sha":"b"*40},STARTUP_POLICY)
+    assert result["status"]=="CAUSAL_HANDOFF_HOLD"
+    assert result["terminal"] is False
+    assert result["reason"]=="SENSE_NOT_EXACT_DISPATCH"
