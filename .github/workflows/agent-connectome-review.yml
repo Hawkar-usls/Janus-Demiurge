@@ -1,0 +1,66 @@
+name: DEMIURGE historical agent connectome review
+on:
+  pull_request:
+    paths:
+      - 'tools/agent_connectome_review.py'
+      - '.github/workflows/agent-connectome-review.yml'
+      - 'janus_genesis/agent.py'
+      - 'janus_genesis/module_integrator.py'
+      - 'janus_genesis/demiurge.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: agent-connectome-review-r1
+  cancel-in-progress: false
+jobs:
+  native-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          path: _agent_source
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_genesis/agent.py
+            /janus_genesis/inventory.py
+            /research/ancestral/native_agent_continuity_r11.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: e277f1cef1390404fa5fd15550f7ddc4aed02e97
+          path: _audit_source
+          persist-credentials: false
+          sparse-checkout: |
+            data/JANUS-FULL-ORGANISM-AUDIT-2026-12-09.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Existing controller dependency
+        run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - name: Retrieve original successful HRAiN and SPAWNCH artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Hawkar-usls/Hrain/actions/runs/48345066336 --jq '.conclusion' | grep -x success
+          gh api repos/Hawkar-usls/Hrain/actions/runs/48345066336 --jq '.head_sha' | grep -x e5a1c243e84020bd436056abc2ba9bf544239a06
+          gh api repos/Hawkar-usls/Demi_Head/actions/runs/48286984136 --jq '.conclusion' | grep -x success
+          gh run download 48345066336 --repo Hawkar-usls/Hrain --name hrain-organism-audit-connectome --dir "$RUNNER_TEMP/hrain-connectome"
+          gh run download 48286984136 --repo Hawkar-usls/Demi_Head --name spawnch-continuous-r16 --dir "$RUNNER_TEMP/spawnch-parent"
+      - name: Existing agents review actual evidence under native Demiurge controller
+        run: python -m tools.agent_connectome_review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-connectome-review
+          path: runtime/agent-connectome/RECEIPT.json
+          if-no-files-found: error
+          retention-days: 30

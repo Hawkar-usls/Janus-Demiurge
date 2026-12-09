@@ -77,6 +77,14 @@ class JanusAgent:
 
         self.np_context = "DEFAULT"
 
+    # BEGIN HRAIN CONNECTOME REVIEW R1
+    def inspect_organ_connections(self, repository, connectome):
+        """Innate read-only connection review; no authority to execute or modify other organs."""
+        from .module_integrator import ModuleIntegrator
+        result = ModuleIntegrator.review_repository_connections(repository, connectome)
+        return {"agent_uuid":self.id, "capability":"HRAIN_CONNECTOME_REVIEW_R1", "result":result, "gs":None}
+    # END HRAIN CONNECTOME REVIEW R1
+
     @property
     def config(self):
         return self.current_config
