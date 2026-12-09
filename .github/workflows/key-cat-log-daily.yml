@@ -20,7 +20,7 @@ jobs:
       - run: python -m tools.key_cat_log_daily test
   discovery:
     needs: exam
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && github.event_name != 'push'
     permissions:
       contents: write
     runs-on: ubuntu-latest
