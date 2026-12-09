@@ -1,0 +1,31 @@
+name: AIFC R1.3 distributed quarantine and conductor observation
+on:
+  push:
+    branches: [research/aifc-r13-causal-handoff]
+    paths: ['tools/aifc_r13_distributed_quarantine.py', '.github/workflows/aifc-r13-distributed-quarantine.yml']
+permissions:
+  contents: read
+jobs:
+  examine:
+    if: github.ref == 'refs/heads/research/aifc-r13-causal-handoff'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify live candidate replicas and challenge actual copies
+        run: python3 tools/aifc_r13_distributed_quarantine.py
+      - name: Preserve exact report in isolated Git branch
+        run: |
+          set -euo pipefail
+          p="research/aifc_causal_immunity/48405426641/quarantine/$GITHUB_RUN_ID/report.json"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f "$p"
+          git cat-file -e ":$p"
+          git commit -m 'AIFC R1.3 distributed quarantine evidence'
+          git push origin HEAD:refs/heads/research/aifc-r13-causal-handoff
+          git cat-file -e "HEAD:$p"
