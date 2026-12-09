@@ -326,7 +326,7 @@ jobs:
           fi
           set -euo pipefail
           test "$HEAD_NOW" = "$(git rev-parse HEAD)"
-          CHILD=$(gh workflow run janus-native-model.yml --ref main)
+          CHILD=$(gh workflow run janus-native-model.yml --ref main -f mode=run -f force_train=false)
           SENSE_BASE="${{ steps.source.outputs.head }}"
           export CHILD HEAD_NOW EXPECTED SENSE_BASE
           python - <<'PY'
