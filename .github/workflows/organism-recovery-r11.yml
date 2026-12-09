@@ -1,0 +1,62 @@
+name: JANUS ORGANISM RECOVERY R1.1 shadow integration
+on:
+  pull_request:
+    paths:
+      - 'tools/organism_recovery_r11.py'
+      - '.github/workflows/organism-recovery-r11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: organism-recovery-r11
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: anarchy
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: a0e8b3f4aad00c5e90bc7c1a3732efeb74665ca9
+          path: head
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: f006025a6c6326ce37c71582d31e4b4c637bb10a
+          path: registry
+          sparse-checkout: data/JANUS-ORGANISM-RECOVERY-R11.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify original KEY implementation
+        run: |
+          test "$(git hash-object tools/key_r25_resource_memory.py)" = "6890b11bcaec1bfe427d4f2c93790bf960a7f7b4"
+          python -m tools.key_r25_resource_memory test
+      - name: Execute bounded recovery reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.organism_recovery_r11
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-recovery-r11-evidence
+          path: recovery-r11/
+          if-no-files-found: error
+          retention-days: 30
