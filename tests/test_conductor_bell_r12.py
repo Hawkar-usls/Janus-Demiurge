@@ -3,12 +3,12 @@ import json
 import re
 import unittest
 from pathlib import Path
-from tools.conductor_bell_r12 import verify_cycle, witness, STATE, ROOT, digest
+from tools.conductor_bell_r12 import verify_cycle, witness, observe_cycle, STATE, ROOT, digest
 
 class BellEvidence(unittest.TestCase):
     def setUp(self):
-        self.state=json.loads(Path(STATE).read_text())
-        self.receipt=json.loads(Path("demiurge/conductor/runs",self.state["last_cycle_id"]+".json").read_text())
+        self.receipt=json.loads(Path("demiurge/conductor/runs/demiurge-20261209T231424Z-2bfca65b.json").read_text())
+        self.state={"schema":"janus.demiurge.conductor_state.v1","last_cycle_id":self.receipt["cycle_id"],"last_receipt_sha256":"611964efaa2fa4e7b30e78945e024a3a7ae616d8377d4b597ec5bf7671f420b9","last_source_sha":self.receipt["source_sha"],"authority_delta":0,"last_final_phase":"COMPLETE","last_terminal_reason":"JANUS_SELECTED_COMPLETE","last_dispatch_count":4}
         self.rows=self.receipt["child_runs"]
         self.topology={"root":{"repository":ROOT,"watched_by":["left","backup"]}}
     def read(self, endpoint):
@@ -47,3 +47,15 @@ class BellEvidence(unittest.TestCase):
         s=dict(self.state,last_receipt_sha256=digest(r))
         with self.assertRaisesRegex(ValueError,"BELL_NOT_COMPLETE"):
             verify_cycle(s,r,self.read)
+
+    def test_real_stopped_cycle(self):
+        receipt=json.loads(Path("demiurge/conductor/runs/demiurge-20261209T232328Z-9afd296d.json").read_text())
+        state={"schema":"janus.demiurge.conductor_state.v1","last_cycle_id":receipt["cycle_id"],"last_receipt_sha256":"6981e23fb4b8175b329893adb854d44a6553deb434d41ec804f52a0ed61626ed","last_source_sha":receipt["source_sha"],"authority_delta":0,"last_final_phase":"SENSE","last_terminal_reason":receipt["terminal_reason"]}
+        self.rows=receipt["child_runs"]
+        def failed(endpoint):
+            row=self.read(endpoint);row["conclusion"]="failure";return row
+        result=witness(state,receipt,self.topology,failed)
+        self.assertEqual(result["evidence"]["status"],"VERIFIED_CHILD_FAILURE")
+        self.assertEqual(result["evidence"]["failed_run_id"],48430002400)
+        self.assertFalse(result["wake_authorized"])
+        self.assertEqual(result["signal"],"STOP_OBSERVED_REVIEW_REQUIRED")

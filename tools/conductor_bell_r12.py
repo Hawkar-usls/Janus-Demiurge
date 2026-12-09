@@ -59,6 +59,37 @@ def verify_cycle(state, receipt, read=gh_read):
             "receipt_sha256":state["last_receipt_sha256"], "checkpoint_reference":receipt["native_checkpoint_sha256"],
             "child_run_ids":ids, "authority_delta":0, "organ_liveness":"UNKNOWN"}
 
+def observe_cycle(state, receipt, read=gh_read):
+    if state.get("last_final_phase") == "COMPLETE":
+        return verify_cycle(state, receipt, read)
+    if (state.get("schema") != "janus.demiurge.conductor_state.v1"
+        or receipt.get("schema") != "janus.demiurge.conductor_receipt.v1"
+        or state.get("last_cycle_id") != receipt.get("cycle_id")
+        or state.get("last_receipt_sha256") != digest(receipt)
+        or state.get("last_source_sha") != receipt.get("source_sha")
+        or receipt.get("repository") != ROOT
+        or state.get("authority_delta") != 0 or receipt.get("authority_delta") != 0
+        or state.get("last_terminal_reason") != receipt.get("terminal_reason")
+        or state.get("last_final_phase") != receipt.get("final_phase")):
+        raise ValueError("BELL_STOP_RECEIPT_INVALID")
+    rows = receipt.get("child_runs", [])
+    if not rows or receipt.get("terminal_reason") != "STARTUP_CHILD_NON_SUCCESS__STOP_FAIL_CLOSED":
+        return {"status":"HOLD_UNCLASSIFIED_STOP","cycle_id":state["last_cycle_id"],"organ_liveness":"UNKNOWN","authority_delta":0}
+    row = rows[-1]
+    rid = row.get("run_id")
+    if type(rid) is not int or rid <= 0 or row.get("conclusion") not in {"failure","timed_out"}:
+        return {"status":"HOLD_UNCLASSIFIED_STOP","cycle_id":state["last_cycle_id"],"organ_liveness":"UNKNOWN","authority_delta":0}
+    live=read(f"repos/{ROOT}/actions/runs/{rid}")
+    if (not isinstance(live,dict) or live.get("id") != rid
+        or live.get("path") != ".github/workflows/"+str(row.get("workflow"))
+        or live.get("head_branch") != "main" or live.get("head_sha") != row.get("child_head_sha")
+        or live.get("status") != "completed" or live.get("conclusion") != row["conclusion"]
+        or (live.get("head_repository") or {}).get("full_name") != ROOT):
+        raise ValueError("BELL_FAILED_CHILD_READBACK")
+    return {"status":"VERIFIED_CHILD_FAILURE","cycle_id":state["last_cycle_id"],
+            "failed_run_id":rid,"failed_workflow":row["workflow"],"terminal_reason":receipt["terminal_reason"],
+            "receipt_sha256":state["last_receipt_sha256"],"organ_liveness":"UNKNOWN","authority_delta":0}
+
 def witness(state, receipt, topology, read=gh_read):
     root = [k for k,v in topology.items() if v.get("repository","").lower() == ROOT.lower()]
     if len(root) != 1:
@@ -68,10 +99,10 @@ def witness(state, receipt, topology, read=gh_read):
     watchers = node.get("watched_by", [])
     if len(watchers) != 2 or len(set(watchers)) != 2 or target in watchers:
         raise ValueError("BELL_WITNESS_TOPOLOGY")
-    evidence = verify_cycle(state, receipt, read)
+    evidence = observe_cycle(state, receipt, read)
     return {"schema":"janus.conductor.bell.r12.peer_witness", "target":target,
             "designated_primary":watchers[0], "designated_backup":watchers[1],
-            "evidence":evidence, "signal":"COMPLETED_CYCLE_OBSERVED",
+            "evidence":evidence, "signal":("COMPLETED_CYCLE_OBSERVED" if evidence["status"]=="VERIFIED_COMPLETED_CYCLE" else "STOP_OBSERVED_REVIEW_REQUIRED"),
             "peer_acknowledgments":0, "wake_authorized":False, "dispatch_count":0,
             "recovery_status":"HOLD_TASK_LEASE_AND_PEER_ACK_UNVERIFIED",
             "authority_delta":0}
