@@ -1,0 +1,58 @@
+name: AIFC R1.5 autonomous causal homeostasis
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/aifc_causal_homeostasis_r15.py'
+      - 'protocol/causal_homeostasis/catalog/*.json'
+      - '.github/workflows/aifc-causal-homeostasis-r15.yml'
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: janus-main-state-writers-r1
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Sync main before selecting prior generation
+        run: |
+          git fetch origin main
+          git switch -C main origin/main
+      - name: Observe canonical members and reconcile approved evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/aifc_causal_homeostasis_r15.py
+      - name: Commit only data and read back canonical state
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f demiurge/conductor/evidence/causal_homeostasis demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json
+          git diff --cached --name-only | grep -q 'AIFC_CAUSAL_HOMEOSTASIS_R15.json'
+          git commit -m "AIFC R1.5 candidate evidence reconciliation $GITHUB_RUN_ID"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          python3 - <<'PY'
+          import json
+          from tools.demiurge_conductor import bounded_signal
+          from tools.aifc_causal_homeostasis_r15 import unseal
+          from pathlib import Path
+          p="demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json"
+          s=bounded_signal(p)["summary"]
+          r=json.loads(Path(p).read_bytes());unseal(r)
+          assert s["training_eligible_count"]==0 and s["state"]=="SCIENTIFIC_HOLD" and r["authority"] is False
+          assert p in json.loads(Path("demiurge/JANUS_CONDUCTOR_POLICY.json").read_bytes())["state_inputs"]
+          print("R15_CONDUCTOR_READBACK=PASS")
+          PY
