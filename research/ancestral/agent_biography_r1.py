@@ -10,7 +10,7 @@ def require(ok,msg):
 def new(identity,kind,origin,born=None):
     return {"id":identity,"uuid":identity if kind=="ORIGINAL_AGENT_UUID" else None,"kind":kind,
        "born_utc":born,"origin":origin,"events":[],"gs_profiles":{},"elo":None,
-       "initial_elo_policy":1000,"last_verified":None,"current_presence":"UNKNOWN",
+       "gs":{"status":"UNMEASURED","value":None},"initial_elo_policy":1000,"last_verified":None,"current_presence":"UNKNOWN",
        "weights":None,"teachers":None,"students":None,"migration_history":None,
        "generation":None,"status":"REFERENCE_ONLY"}
 def append(b,event):
@@ -39,7 +39,7 @@ def elo(ra,rb,winner):
     expected=1/(1+10**((rb-ra)/400))
     delta=32*((1 if winner=="A" else 0)-expected)
     return ra+delta,rb-delta
-def build():
+def build(topa=None):
     scout=ROOT/"scout_swarm/outbox/runs/48137462853"
     s=json.loads((scout/"SWARM_SUMMARY.json").read_bytes())
     obs=json.loads((ROOT/"research/ancestral/population_observations_r13.json").read_bytes())
@@ -48,6 +48,14 @@ def build():
         b=new(r["agent_id"],"ORIGINAL_AGENT_UUID",{"source_run":r["source_birth_run"],"repository":"Hawkar-usls/Janus-Demiurge"})
         b["generation"]=r["generation"];b["migration_history"]=[{"destination":r["repo"],"receipt_run":r["run"]}]
         append(b,{"event_id":str(r["run"]),"kind":"RESIDENCE_REFERENCE","evidence":r})
+        if r["organ"]=="TOPA" and topa is not None:
+            raw=topa.read_bytes();t=json.loads(raw)
+            require(t["status"]=="PASS_RESIDENCE_REFERENCE" and t["same_uuid"] is True and t["cache_replay"] is True,"TOPA receipt")
+            require(t["descendant_genome_sha"]==r["genome_sha256"] and t["experience_updates"]==16,"TOPA lineage")
+            require(t["finite_holdout_optimal"]==3 and t["finite_holdout_total"]==3 and t["p_vs_np"]=="OPEN","TOPA scope")
+            metric(b,"TOPA_FINITE_POLICY_REFERENCE_3",3,3,1000,hashlib.sha256(raw).hexdigest())
+            b["gs"]={"status":"REFERENCE_PROFILE_MEASURED","value":None}
+            b["weights"]={"learned_policy_parameters":t["learned_policy_parameters"],"scope":"two-parameter finite policy, not full neural model","checkpoint_sha256":r["cache_sha256"]}
         out.append(b)
     for aid in s["agents_snapshot_observed_ids"]:
         p=scout/(aid+".json");r=json.loads(p.read_bytes());assert r["agent_id"]==aid
@@ -61,7 +69,7 @@ def build():
              "ascent":s["agent_ascent_status"][aid]}})
         out.append(b)
     assert len(out)==20 and len({x["id"] for x in out})==20
-    return {"schema":"janus.agent.biography.r1","agents":out,"gs_status":"UNMEASURED",
+    return {"schema":"janus.agent.biography.r1","agents":out,"gs_status":"PER_PROFILE_ONLY",
       "source_pvp":"user library pvp.py; winner success, then cost, no fallback credit",
       "gs_ancestry":"GEAR SCORE R3 exact fraction award*correct/total; distinct profiles",
       "no_deletion":True,"production_admission":"HOLD","p_vs_np":"OPEN"}
@@ -91,5 +99,5 @@ class Tests(unittest.TestCase):
 if __name__=="__main__":
     if sys.argv[1]=="test":unittest.main(argv=[sys.argv[0]],verbosity=2)
     else:
-        r=build();pathlib.Path("agent-biographies.json").write_bytes(canon(r))
-        print("BIOGRAPHY_R1_RESULT",json.dumps({"agents":len(r["agents"]),"gs_measured":0,"gs_unmeasured":20,"p_vs_np":"OPEN"}))
+        r=build(pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else None);pathlib.Path("agent-biographies.json").write_bytes(canon(r))
+        print("BIOGRAPHY_R1_RESULT",json.dumps({"agents":len(r["agents"]),"gs_measured":sum(bool(x["gs_profiles"]) for x in r["agents"]),"gs_unmeasured":sum(not x["gs_profiles"] for x in r["agents"]),"p_vs_np":"OPEN"}))
