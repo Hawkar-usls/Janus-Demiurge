@@ -1,0 +1,34 @@
+name: DEMIURGE R1.2 SWARM and GENESIS population birth
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/distributed-living-world-r1]
+    paths: ['research/ancestral/organ_population_r12.py', '.github/workflows/organ-population-r12.yml']
+permissions:
+  contents: read
+concurrency:
+  group: organ-population-r12
+  cancel-in-progress: false
+jobs:
+  birth:
+    if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/distributed-living-world-r12'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_genesis/agent.py
+            janus_genesis/inventory.py
+            research/ancestral/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/ancestral/organ_population_r12.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-swarm-genesis-emigrants
+          path: '*-emigrant.json'
+          retention-days: 7
