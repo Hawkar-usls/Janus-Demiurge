@@ -38,6 +38,23 @@ jobs:
             git -C "pinned/$sha" checkout -q --detach FETCH_HEAD
             test "$(git -C "pinned/$sha" rev-parse HEAD)" = "$sha"
           done
+      - name: Bind KEY public CPU budget to the shared cursor
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,pathlib,urllib.request
+          root=pathlib.Path("cycle");root.mkdir(exist_ok=False)
+          event=json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          assert event["repository"]["full_name"]=="Hawkar-usls/Janus-Demiurge" and not event["repository"]["private"]
+          assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted"
+          url="https://raw.githubusercontent.com/Hawkar-usls/janus-meta-registry/58af37cf3d38a79c26b56899c4bc0544bc998405/data/JANUS-KEY-R32-RESOURCE-FEDERATION-RAW-RECEIPT.json"
+          with urllib.request.urlopen(url,timeout=25) as r: raw=r.read(1000000)
+          doc=json.loads(raw)
+          assert doc["paid_operations"]==0 and doc["resources"]["github"]["state"]=="EXISTING_CI"
+          record={"cycle_id":os.environ["GITHUB_RUN_ID"],"paid_budget":0,"providers":["public_github_cpu"],
+                  "scope":"two bounded GitHub jobs; no external providers; reference only",
+                  "source_sha256":hashlib.sha256(raw).hexdigest()}
+          (root/"key.json").write_text(json.dumps(record,sort_keys=True)+"\n")
+          PY
       - name: Complete TOPA then intentionally exit before SWARM and GENESIS
         run: |
           code=0
