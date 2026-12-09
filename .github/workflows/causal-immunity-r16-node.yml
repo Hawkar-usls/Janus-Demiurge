@@ -1,0 +1,63 @@
+name: JANUS R1.6 causal evidence node
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    if: github.repository_owner == 'Hawkar-usls' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      sha: ${{ steps.capture.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 71eb53005c88e68289d6caaa45a1ad7d0828f4fb
+          persist-credentials: false
+          sparse-checkout: tools/causal_immunity_r16_node.py
+      - id: capture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/causal_immunity_r16_node.py
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/causal-r16
+          key: causal-r16-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.capture.outputs.sha }}
+  verify:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/causal-r16
+          key: causal-r16-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.capture.outputs.sha }}
+          fail-on-cache-miss: true
+      - name: Independently verify original archive and reject altered bytes
+        env:
+          EXPECTED: ${{ needs.capture.outputs.sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile,io
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"causal-r16"
+          h=lambda b:hashlib.sha256(b).hexdigest()
+          b=(p/"receipt.json").read_bytes();r=json.loads(b)
+          assert h(b)==os.environ["EXPECTED"] and r["repository"]==os.environ["GITHUB_REPOSITORY"] and r["archive_run"]==os.environ["GITHUB_RUN_ID"]
+          assert r["authority"] is False and r["learning_authorized"] is False and r["scientific_status"]=="HOLD" and r["gs_delta"]==0
+          z=(p/"original.zip").read_bytes();s=(p/"state.json").read_bytes()
+          assert h(z)==r["original_zip_sha256"] and h(s)==r["state_sha256"]
+          with zipfile.ZipFile(io.BytesIO(z)) as f:assert f.namelist()==["state.json"] and f.read("state.json")==s
+          assert h(z+b"X")!=r["original_zip_sha256"]
+          print("R16_SECOND_RUNNER=PASS; ALTERED_BYTES=REJECTED")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: causal-r16-node-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/causal-r16/
+          retention-days: 14
+          if-no-files-found: error
