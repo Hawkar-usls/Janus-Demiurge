@@ -5,6 +5,7 @@ No production changes. Bounded resource guard and durable run artifacts.
 """
 import argparse, hashlib, json, os, pathlib, signal, subprocess, sys, time
 ROOT=pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
 PARENT_MANIFEST="100572b6d2a2546bc5e981e0117db2bdba3aaa238a9d3ba22ae0c47d7270456f"
 PARENT_REPORT="2be01bb3e8a02e170623ed1d8d24683413d7d31efa33e24bcbe1ac785cb6c092"
 INCUMBENT="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662"
