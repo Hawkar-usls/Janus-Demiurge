@@ -4,7 +4,7 @@ No candidate authorization, optimizer, task dispatch or promotion.
 from __future__ import annotations
 import argparse, base64, hashlib, json, os, re, subprocess, tempfile, time
 from pathlib import Path
-from tools.beetle_runtime_consumer import load_context
+from tools.beetle_runtime_consumer import load_context, _text
 from janus_model.extensions.knowledge_utility_observer import research_info
 
 ROOT=Path("runtime/r25d")
@@ -58,7 +58,7 @@ def prepare():
         found=[i for i in packet["items"] if i["candidate_id"]==route["candidate_id"] and i["context_id"]==route["context_id"]]
         req(len(found)==1,"ROUTE_IDENTITY")
         i=found[0]
-        req(i["url"]==route["source_url"] and i["title"]==route["title"] and i["epistemic_status"]=="DISCOVERY_INBOX__UNVERIFIED__NO_PROOF_AUTHORITY","SOURCE_BINDING")
+        req(i["url"]==route["source_url"] and _text(i["title"],140)==route["title"] and i["epistemic_status"]=="DISCOVERY_INBOX__UNVERIFIED__NO_PROOF_AUTHORITY","SOURCE_BINDING")
         text=i["summary"];req(isinstance(text,str) and text.strip(),"MISSING_SOURCE_PREVIEW")
         selected.append({"candidate_id":i["candidate_id"],"context_id":i["context_id"],"url":i["url"],
           "title":i["title"],"summary_sha256":sha(text.encode()),"source_status":i["epistemic_status"],
