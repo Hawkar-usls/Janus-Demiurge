@@ -40,6 +40,21 @@ def process(organ,prev_file,native,out,run):
     sealed(out,{"organ":organ,"cycle":run,"parent_receipt_sha256":digest(prev_file.read_bytes()),
         "agent_id":child["agent_id"],"generation":child["generation"],
         "parent_genome_sha256":child["parent_sha256"],"actions_sha256":sha(canonical(actions)),"child":child})
+def dermodemon_ready(cursor, prior, native):
+    """Admit only pinned native handlers with verified same-subject input receipts."""
+    ready=[]
+    for organ in ORGANS:
+        if organ in cursor["completed"]:
+            continue
+        source=read(prior/(organ+".json"))
+        require(source["schema"]=="janus.organ.resume.r1" and source["organ"]==organ
+                and source["cycle_id"]=="48303628384" and source["source_snapshot"]==SOURCE[organ]
+                and source["same_identity"] is True and source["constructor_calls"]==0,
+                "unverified handler input: "+organ)
+        require((native/REFS[organ]/"research/ancestral/native_agent_continuity_r11.py").is_file(),
+                "pinned handler missing: "+organ)
+        ready.append(organ)
+    return tuple(ready)
 def drive(a):
     run=os.environ["GITHUB_RUN_ID"]
     cursor=a.out/"cursor.json"
@@ -57,8 +72,10 @@ def drive(a):
         require(digest((a.out/(name+".json")).read_bytes())==check,"prior output bytes changed")
     key=read(a.out/"key.json")
     require(key["cycle_id"]==run and key["paid_budget"]==0 and key["providers"]==["public_github_cpu"],"invalid KEY budget")
-    ready=ORGANS[d["next"]:]
-    if a.mode=="seed": ready=ready[:1]
+    ready=dermodemon_ready(d,a.prior,a.native)
+    if a.mode=="seed": ready=ready[:1] # intentional interruption in this test only
+    print("JANUS_DERMODEMON_DISPATCH "+json.dumps({"cycle_id":run,"admitted":list(ready),
+          "skipped_completed":sorted(d["completed"]),"mode":a.mode,"full_organism":False}),flush=True)
     stage=a.out/"pending"; stage.mkdir(exist_ok=True)
     def validate(path,organ):
         row=read(path); parent=read(a.prior/(organ+".json"))
