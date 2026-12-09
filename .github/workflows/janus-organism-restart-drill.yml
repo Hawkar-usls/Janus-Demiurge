@@ -124,6 +124,17 @@ jobs:
           curl -fsS --max-time 25 https://raw.githubusercontent.com/Hawkar-usls/Demi_Head/402f42826e01e7f56347cea2cac1b7afd2d53be5/tools/nimb_r2.py -o "$RUNNER_TEMP/nimb-source/nimb_r2.py"
           test "$(git hash-object "$RUNNER_TEMP/nimb-source/nimb_r2.py")" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
           sudo -n unshare --net --setuid "$UID" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$HOME" PYTHONPATH="$RUNNER_TEMP/nimb-source" "$(command -v python)" research/organism/nimb_record_cycle.py cycle source/continued
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-all-organ-json-routes
+          run-id: 48306073146
+          github-token: ${{ github.token }}
+          path: typed-routes
+      - name: DEMON O compiles typed readiness and feedback under this same cycle
+        run: |
+          curl -fsS --max-time 25 https://raw.githubusercontent.com/Hawkar-usls/Janus/86639f53e80ba7ce3c03bcf81e2bd71ce0a93f6f/organism/JANUS_ORGANISM_v1.json -o canonical-organism.json
+          test "$(sha256sum canonical-organism.json | cut -d " " -f1)" = 7e04a4e10b1ece763f615f49b6283004bb58d9480aaf53e12c0b36800f8d7923
+          python research/organism/demon_o.py --meta canonical-organism.json --public typed-routes/all-organ-routes.json --key cycle/key.json --cycle cycle/cursor.json --nimb cycle/nimb-memory.json --out cycle/demon-o-route-plan.json
       - uses: actions/upload-artifact@v4
         with:
           name: resumed-organism-cursor
