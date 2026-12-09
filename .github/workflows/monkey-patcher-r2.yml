@@ -5,6 +5,9 @@ on:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/monkey_patcher_r2_exam.py'
       - 'tools/monkey_patcher_r25_memory_exam.py'
+      - 'tools/monkey_patcher_beetle_intake.py'
+      - 'beetle/JANUS_DESIRES.json'
+      - 'beetle/DEMIURGE_BEETLE_DIRECTIVES.json'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
   push:
@@ -13,6 +16,9 @@ on:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/monkey_patcher_r2_exam.py'
       - 'tools/monkey_patcher_r25_memory_exam.py'
+      - 'tools/monkey_patcher_beetle_intake.py'
+      - 'beetle/JANUS_DESIRES.json'
+      - 'beetle/DEMIURGE_BEETLE_DIRECTIVES.json'
       - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
       - '.github/workflows/monkey-patcher-r2.yml'
 permissions:
@@ -94,6 +100,34 @@ jobs:
         with:
           name: monkey-r25-cross-run-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/monkey-r25/receipt.json
+          retention-days: 30
+          if-no-files-found: error
+  beetle-recovery-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: beetle-memory
+          path: beetle-evidence
+          persist-credentials: false
+          sparse-checkout: |
+            data/beetle-inbox
+            data/beetle-runtime
+      - name: Validate and replay original Beetle evidence, then prepare bounded research demand
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/monkey-beetle"
+          timeout 90s python3 tools/monkey_patcher_beetle_intake.py --memory beetle-evidence --out "$RUNNER_TEMP/monkey-beetle/intake.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-beetle-intake-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-beetle/intake.json
           retention-days: 30
           if-no-files-found: error
   archive:
