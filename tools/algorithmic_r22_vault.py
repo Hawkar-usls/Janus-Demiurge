@@ -1,5 +1,5 @@
 """Content-addressed preservation of known public research artifacts, never execute them."""
-import base64,hashlib,json,os
+import base64,hashlib,json,os,time
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -14,11 +14,22 @@ def save(raw,expected,token):
     if len(raw)>750000 or hashlib.sha256(raw).hexdigest()!=expected:raise ValueError("artifact pin or bound")
     path="key-history/genome-vault/"+expected+".pt";url="https://api.github.com/repos/"+REPO+"/contents/"+path
     ref="?ref="+quote(BRANCH,safe="")
-    try:obj=json.loads(request(url+ref,token))
-    except HTTPError as e:
-        if e.code!=404:raise
-        request(url,token,"PUT",{"message":"NIMB vault "+expected,"branch":BRANCH,"content":base64.b64encode(raw).decode()})
+    # Re-read the exact content address after a concurrent create conflict.
+    # Never supply an update SHA or overwrite existing bytes.
+    for attempt in range(4):
+        try:
+            obj=json.loads(request(url+ref,token))
+            break
+        except HTTPError as e:
+            if e.code!=404:raise
+        try:
+            request(url,token,"PUT",{"message":"NIMB vault "+expected,"branch":BRANCH,"content":base64.b64encode(raw).decode()})
+        except HTTPError as e:
+            if e.code!=409 or attempt==3:raise
+            time.sleep(0.25*(2**attempt))
+            continue
         obj=json.loads(request(url+ref,token))
+        break
     restored=base64.b64decode(obj["content"])
     if restored!=raw or hashlib.sha256(restored).hexdigest()!=expected:raise ValueError("roundtrip")
     return {"path":path,"sha256":expected,"git_blob":obj["sha"],"bytes":len(raw),"roundtrip":True}
