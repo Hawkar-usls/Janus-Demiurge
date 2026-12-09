@@ -104,20 +104,70 @@ def import_canary(path, read=gh_read):
             "status": "EXACT_HISTORICAL_NODE_RECEIPT_IMPORTED",
             "fresh_scheduled_exchange": False, "authority_delta": 0}
 
+TEMPLATE_SHA = "a712f8e911f4c5ddc87c86dec16ca182840a8e4c090cd82678bc0a6adcbd829c"
+TEMPLATE_PIN = "992c55e013d3763cc4ca93ab9f79b938e1f1b0fd"
+RUBICON_CYCLE_LIMIT = 3
+
+def compile_review_queue(proposals, read=gh_read):
+    """Prepare fixed-template, bounded review packages; no repository writes."""
+    raw = read_file(read, CANARY_REPO, ".github/workflows/"+NODE, TEMPLATE_SHA)
+    template = raw.decode("utf-8")
+    expected = "uses: Hawkar-usls/Janus-Demiurge/.github/workflows/conductor-repository-node-r23.yml@" + TEMPLATE_PIN
+    if template.count(expected) != 1 or template.count("37 */6 * * *") != 1:
+        raise ValueError("REVIEWED_TEMPLATE_MISMATCH")
+    packages, skipped, seen = [], [], set()
+    for row in sorted(proposals, key=lambda r: r["repository"].lower()):
+        if row.get("status") != "RUBICON_PROPOSAL_PENDING_NEXUS_ADMISSION":
+            continue
+        key, repo = row["proposal_id"], row["repository"]
+        if key in seen:
+            continue
+        seen.add(key)
+        prs = read(f"repos/{repo}/pulls?state=open&per_page=100")
+        if not isinstance(prs, list) or len(prs) >= 100:
+            skipped.append({"proposal_id":key,"repository":repo,"reason":"PR_INVENTORY_UNKNOWN"})
+            continue
+        if any("conductor" in str(p.get("head",{}).get("ref","")).lower()
+               or "conductor" in str(p.get("title","")).lower() for p in prs):
+            skipped.append({"proposal_id":key,"repository":repo,"reason":"CONDUCTOR_REVIEW_ALREADY_OPEN"})
+            continue
+        if len(packages) >= RUBICON_CYCLE_LIMIT:
+            skipped.append({"proposal_id":key,"repository":repo,"reason":"CYCLE_BUDGET_DEFERRED"})
+            continue
+        # Stagger deterministic six-hour windows; the generated YAML is data
+        # for review, not an execution instruction.
+        minute = int(key[:8],16) % 60
+        candidate = template.replace("37 */6 * * *",f"{minute} */6 * * *")
+        packages.append({"proposal_id":key,"repository":repo,"target_sha":row["target_sha"],
+                         "target_path":row["target_path"],"manifest_sha":row["manifest_sha"],
+                         "membership_sha256":row["membership_sha256"],
+                         "template_repository":CANARY_REPO,"template_sha":TEMPLATE_SHA,
+                         "template_sha256":hashlib.sha256(raw).hexdigest(),
+                         "candidate_sha256":hashlib.sha256(candidate.encode()).hexdigest(),
+                         "candidate_yaml":candidate,"status":"REVIEW_QUEUE_ONLY",
+                         "nexus_admitted":False,"automatic_execution":False,
+                         "authority_delta":0})
+    return {"schema":"janus.conductor.growth_review_queue.v2.5",
+            "packages":packages,"skipped":skipped,"cycle_limit":RUBICON_CYCLE_LIMIT,
+            "automatic_install":False,"authority_delta":0}
+
 def main():
     report = json.loads(pathlib.Path(sys.argv[1]).read_text())
     proposals = plan(report)
     row = import_canary(sys.argv[2])
+    queue = compile_review_queue(proposals)
     out = {"schema": "janus.conductor.growth.v2.4",
            "manifest_sha": report["manifest_sha"], "inventory_complete": report["enrollment"]["inventory_complete"],
-           "proposals": proposals, "canary": row,
+           "proposals": proposals, "canary": row, "growth_review_queue": queue,
            "install_count": 0, "dispatch_count": 0, "authority_delta": 0,
            "organism_status": "HOLD"}
     pathlib.Path(sys.argv[3]).write_text(json.dumps(out, indent=2, sort_keys=True)+"\n")
     print("CONDUCTOR_R24_HISTORICAL_IMPORT=PASS",
           "proposals="+str(sum(x["status"].startswith("RUBICON_PROPOSAL") for x in proposals)),
           "hold="+str(sum(x["status"]=="HOLD" for x in proposals)),
-          "inventory_complete="+str(out["inventory_complete"]))
+          "inventory_complete="+str(out["inventory_complete"]),
+          "review_packages="+str(len(queue["packages"])),
+          "deferred_or_duplicate="+str(len(queue["skipped"])))
 
 if __name__ == "__main__":
     main()
