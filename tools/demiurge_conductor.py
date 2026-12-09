@@ -489,6 +489,28 @@ def key_observer_inventory(repo: str, rows: list[dict[str, Any]]) -> tuple[list[
         "bulk_count": len(rows), "key_in_bulk": False, "targeted_lookup": True, "state": "active"}
 
 
+def startup_workflow_inventory(repo, rows, policy):
+    """Resolve exact startup controls even when the 200-entry bulk list is truncated."""
+    known = normalize_active(rows)
+    observed = []
+    for filename in policy.get("startup_sequence") or []:
+        if filename in known:
+            observed.append({"workflow": filename, "state": known[filename]["state"], "source": "bulk"})
+            continue
+        try:
+            p = subprocess.run(["gh", "api", f"repos/{repo}/actions/workflows/{filename}"],
+                               capture_output=True, text=True, timeout=30)
+            obj = json.loads(p.stdout) if p.returncode == 0 else {}
+        except (ValueError, OSError, subprocess.SubprocessError):
+            obj = {}
+        valid = isinstance(obj, dict) and obj.get("path") == ".github/workflows/" + filename
+        state = obj.get("state", "UNKNOWN") if valid else "UNKNOWN"
+        observed.append({"workflow": filename, "state": state, "source": "targeted"})
+        if state == "active":
+            rows = rows + [{"path": obj["path"], "name": str(obj.get("name") or filename), "state": "active"}]
+    return rows, observed
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="JANUS native-model Demiurge Conductor")
     ap.add_argument("--policy", default="demiurge/JANUS_CONDUCTOR_POLICY.json")
@@ -516,12 +538,14 @@ def main() -> int:
     policy = load_json(pathlib.Path(a.policy))
     launcher = load_json(pathlib.Path(a.launcher_policy))
     active, key_inventory = key_observer_inventory(a.repo, gh_workflow_inventory(a.repo))
+    active, startup_inventory = startup_workflow_inventory(a.repo, active, policy)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
         workflow_dir=pathlib.Path(a.workflow_dir), active_rows=active,
         checkpoint=pathlib.Path(a.checkpoint),
     )
     receipt["key_inventory"] = key_inventory
+    receipt["startup_inventory"] = startup_inventory
     state["last_receipt_sha256"] = canonical_sha(receipt)
     out_dir = pathlib.Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
