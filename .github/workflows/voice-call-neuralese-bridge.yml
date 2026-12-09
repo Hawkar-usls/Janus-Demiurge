@@ -1,0 +1,105 @@
+name: JANUS call response text bridge R1 (research)
+on:
+  push:
+    branches: [research/voice-call-neuralese-bridge-r1]
+    paths: [.github/workflows/voice-call-neuralese-bridge.yml]
+  workflow_dispatch:
+    inputs:
+      phrase:
+        description: Synthetic test phrase only; never submit private conversation
+        required: true
+        default: "я понимаю смысл"
+        type: string
+      target:
+        description: Target language of the frozen pilot
+        type: choice
+        required: true
+        default: jla
+        options: [ru, jla]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  translate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: lingua-anima-r1
+          run-id: 48077598456
+          github-token: ${{ github.token }}
+          path: parent
+      - name: Install CPU runtime
+        run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Translate test text with pinned frozen weights
+        env:
+          CALL_TEXT: ${{ inputs.phrase }}
+          CALL_TARGET: ${{ inputs.target }}
+          EVENT: ${{ github.event_name }}
+          PYTHONPATH: research/ego
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time, unicodedata
+          from pathlib import Path
+          import torch
+          from lingua_anima_train import Translator, data, sha
+          torch.set_num_threads(2)
+          ck = Path("parent/81-aligned.pt")
+          spec = Path("research/ego/lingua_anima_r1.json")
+          assert sha(ck) == "28bfa2a820aa5e17eef6520b91a108fdf87676f40552aae549e0bd4e1c163b7c"
+          weights = torch.load(ck, map_location="cpu", weights_only=True)
+          assert weights["spec_sha256"] == sha(spec)
+          assert weights["seed"] == 81 and weights["arm"] == "aligned"
+          vocabulary = weights["vocab"]
+          ix = {word: i for i, word in enumerate(vocabulary)}
+          train, held = data(json.loads(spec.read_text(encoding="utf-8")))
+          declared = {row["source"]: row["target"] for row in train + held}
+          model = Translator(len(vocabulary))
+          model.load_state_dict(weights["state"])
+          model.eval()
+          def translate(phrase, target):
+              start = time.perf_counter()
+              result = {"target": target, "status": "HOLD_UNKNOWN", "translation": None}
+              if target not in {"ru", "jla"} or not isinstance(phrase, str) or len(phrase) > 160:
+                  return result
+              normalized = " ".join(unicodedata.normalize("NFC", phrase).strip().lower().rstrip(".!?").split())
+              src = "<" + target + "> " + normalized
+              if src not in declared:
+                  return result
+              x = torch.tensor([[1] + [ix[t] for t in src.split()] + [2]])
+              generated = model.generate(x, torch.tensor([x.shape[1]]))
+              if generated and generated[-1] == 2 and all(4 <= i < len(vocabulary) for i in generated[:-1]):
+                  candidate = " ".join(vocabulary[i] for i in generated[:-1])
+                  if candidate == declared[src]:
+                      result.update(status="VERIFIED_BOUNDED", translation=candidate)
+              result["processing_ms"] = round((time.perf_counter() - start) * 1000, 3)
+              return result
+          a = translate("я понимаю смысл", "jla")
+          b = translate("elo saveni salena", "ru")
+          negative = translate("никакой известной грамматики", "jla")
+          assert a["translation"] == "elo saveni salena", a
+          assert b["translation"] == "я понимаю смысл", b
+          assert negative["status"] == "HOLD_UNKNOWN" and negative["translation"] is None, negative
+          manual = os.environ["EVENT"] == "workflow_dispatch"
+          result = translate(os.environ["CALL_TEXT"], os.environ["CALL_TARGET"]) if manual else a
+          report = {"schema":"janus.voice.call_translation.r1","mode":"synthetic_text_only",
+                    "run_id":os.environ["GITHUB_RUN_ID"],"weights_sha256":sha(ck),
+                    "result":result,"controls":{"ru_to_jla":a,"jla_to_ru":b,"out_of_scope":negative},
+                    "live_call_binding":False,"audio_ingested":False,"raw_input_retained":False,
+                    "note":"Time measures local inference only, not queue, artifact delivery or speech playback."}
+          Path("receipt.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+          print("JANUS_CALL_TRANSLATION "+json.dumps(report, ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-call-translation-receipt
+          path: receipt.json
+          if-no-files-found: error
+          retention-days: 7
