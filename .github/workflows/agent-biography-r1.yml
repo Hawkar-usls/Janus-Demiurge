@@ -1,0 +1,48 @@
+name: DEMIURGE agent biography and PvP GS R1
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/autonomous-organ-metabolism-r17]
+    paths:
+      - 'research/ancestral/agent_biography_r1.py'
+      - '.github/workflows/agent-biography-r1.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  biography:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent-biography-pvp-gs-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/ancestral/agent_biography_r1.py
+            research/ancestral/population_observations_r13.json
+            scout_swarm/outbox/runs/48137462853/
+          sparse-checkout-cone-mode: false
+      - name: Verify comparator, lineage and GS arithmetic
+        run: python3 research/ancestral/agent_biography_r1.py test
+      - name: Pull actual TOPA finite-policy receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/topa"
+          gh api repos/Hawkar-usls/TOPA/actions/runs/48265249222 > "$RUNNER_TEMP/topa/run.json"
+          python3 - "$RUNNER_TEMP/topa/run.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert r["id"]==48265249222 and r["head_sha"]=="4341f7239415a2b42982e0d85e0fb9f9bf848396"
+          assert r["head_repository"]["full_name"]=="Hawkar-usls/TOPA" and r["run_attempt"]==1
+          assert r["status"]=="completed" and r["conclusion"]=="success"
+          PY
+          gh run download 48265249222 --repo Hawkar-usls/TOPA --name topa-demiurge-residence-receipt --dir "$RUNNER_TEMP/topa"
+          python3 research/ancestral/agent_biography_r1.py build "$RUNNER_TEMP/topa/topa-residence-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-biographies-r1
+          path: agent-biographies.json
+          retention-days: 7
