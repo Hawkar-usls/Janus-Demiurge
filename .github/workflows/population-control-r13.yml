@@ -1,0 +1,41 @@
+name: DEMIURGE R1.3 distributed population control reference
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/distributed-living-world-r12]
+    paths:
+      - 'research/ancestral/population*'
+      - 'tests/test_population_control_r13.py'
+      - '.github/workflows/population-control-r13.yml'
+permissions:
+  contents: read
+concurrency:
+  group: population-control-r13
+  cancel-in-progress: true
+jobs:
+  control:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/distributed-population-control-r13'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            research/ancestral/
+            tests/test_population_control_r13.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify bounded control contracts
+        run: python tests/test_population_control_r13.py -v
+      - name: Plan from frozen observed residents
+        run: |
+          python research/ancestral/population_control_r13.py --observations research/ancestral/population_observations_r13.json --output population-r13-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: population-control-reference-receipt
+          path: population-r13-report.json
+          retention-days: 7
