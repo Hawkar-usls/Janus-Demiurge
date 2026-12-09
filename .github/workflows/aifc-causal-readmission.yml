@@ -1,0 +1,49 @@
+name: AIFC automatic candidate readmission
+on:
+  push:
+    branches: [main]
+    paths: ['tools/aifc_causal_readmission.py', '.github/workflows/aifc-causal-readmission.yml']
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readmit:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: janus-main-state-writers-r1
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Validate recovered original bytes and produce candidate input
+        run: python3 tools/aifc_causal_readmission.py
+      - name: Persist data and confirm original Conductor read path
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f demiurge/conductor/evidence/aifc/48405426641/48409062916 demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'AIFC: activate verified candidate evidence in Conductor working input'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+          git fetch origin main
+          python3 - <<'PY'
+          import json
+          from tools.demiurge_conductor import bounded_signal
+          p="demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json"
+          s=bounded_signal(p)["summary"]
+          assert s["status"]=="VERIFIED_CANDIDATE_DATA_AVAILABLE"
+          assert s["state"]=="SCIENTIFIC_HOLD" and s["record_count"]==2 and s["training_eligible_count"]==0
+          policy=json.loads(open("demiurge/JANUS_CONDUCTOR_POLICY.json").read())
+          assert p in policy["state_inputs"]
+          print("CONDUCTOR_WORKING_INPUT_READBACK=PASS; TRAINING_ELIGIBLE=0")
+          PY
