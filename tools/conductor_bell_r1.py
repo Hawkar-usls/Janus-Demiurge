@@ -16,6 +16,7 @@ from tools.conductor_organism_observation import read_manifest, observe_runs, gh
 NODE = "conductor-repository-node.yml"
 ROOT_NODE = "janus-demiurge-conductor.yml"
 ROOT_REPO = "hawkar-usls/janus-demiurge"
+SPECIALIZED_NODES = {"hawkar-usls/janus-agape": "agape-conductor.yml"}
 ACTIVE = {"queued", "requested", "waiting", "pending", "in_progress"}
 RETRYABLE = {"failure", "timed_out"}
 
@@ -33,7 +34,7 @@ def ring(members):
         width = min(2, len(order) - 1)
         nodes[key] = {
             "repository": bound[key],
-            "workflow": ROOT_NODE if bound[key].lower() == ROOT_REPO else NODE,
+            "workflow": ROOT_NODE if bound[key].lower() == ROOT_REPO else SPECIALIZED_NODES.get(bound[key].lower(), NODE),
             "watch": [order[(i+j) % len(order)] for j in range(1, width+1)],
             "watched_by": [order[(i-j) % len(order)] for j in range(1, width+1)],
         }
