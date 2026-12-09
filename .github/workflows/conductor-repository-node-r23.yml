@@ -1,0 +1,110 @@
+name: JANUS Conductor repository node R2.3
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  seed:
+    if: github.repository_owner == 'Hawkar-usls' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      key: ${{ steps.node.outputs.key }}
+      sha: ${{ steps.node.outputs.sha }}
+    steps:
+      - name: Bind real local node to canonical membership and actual repository head
+        id: node
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/conductor-node-r23"
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, subprocess
+          def read(endpoint):
+              return json.loads(subprocess.check_output(
+                  ["gh","api","--method","GET",endpoint],text=True,timeout=25))
+          def file(repo,path,sha):
+              item=read(f"repos/{repo}/contents/{path}?ref={sha}")
+              return base64.b64decode("".join(item["content"].split()),validate=True)
+          root="Hawkar-usls/Janus"
+          repo=os.environ["GITHUB_REPOSITORY"]
+          assert re.fullmatch(r"Hawkar-usls/[A-Za-z0-9_.-]+",repo)
+          meta=read("repos/"+repo)
+          assert meta["private"] is False and meta["archived"] is False
+          source=read(f"repos/{repo}/commits/{meta['default_branch']}")["sha"]
+          manifest_sha=read(f"repos/{root}/commits/main")["sha"]
+          assert all(re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})",s) for s in (source,manifest_sha))
+          raw=file(root,"organism/JANUS_ORGANISM_v1.json",manifest_sha)
+          manifest=json.loads(raw)
+          link_raw=file(repo,".janus/JANUS_ORGANISM_LINK.json",source)
+          link=json.loads(link_raw)
+          key=link["organ_key"]
+          assert manifest["schema"]=="janus.organism.v1"
+          assert manifest["members"][key]["repo"].lower()==repo.lower()
+          assert link["schema"]=="janus.organism.member_link.v1"
+          assert link["member_repository"].lower()==repo.lower()
+          assert link["organism_id"]==manifest["organism_id"]
+          assert link["authority_delta"]==0
+          assert link["cross_repo_write_default"]=="DENY"
+          report={"schema":"janus.conductor.node_observation.v1",
+                  "repository":repo,"repository_id":meta["id"],"organ_key":key,
+                  "source_sha":source,"manifest_sha":manifest_sha,
+                  "manifest_sha256":hashlib.sha256(raw).hexdigest(),
+                  "link_sha256":hashlib.sha256(link_raw).hexdigest(),
+                  "run_id":os.environ["GITHUB_RUN_ID"],"run_attempt":os.environ["GITHUB_RUN_ATTEMPT"],
+                  "execution_sha":os.environ["GITHUB_SHA"],
+                  "state":"LOCAL_NODE_OBSERVED","connection":"UNKNOWN",
+                  "dispatch_count":0,"authority_delta":0,"paid_allowed":False}
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"conductor-node-r23"/"state.json"
+          p.write_text(json.dumps(report,sort_keys=True)+"\n")
+          sha=hashlib.sha256(p.read_bytes()).hexdigest()
+          used=read(f"repos/{repo}/actions/cache/usage")["active_caches_size_in_bytes"]
+          assert type(used) is int and used>=0 and used+p.stat().st_size+1048576<=9000000000
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write(f"sha={sha}\nkey=conductor-node-r23-{report['run_id']}-{report['run_attempt']}-{sha}\n")
+          print("CONDUCTOR_NODE_CANONICAL_BINDING=PASS",key,repo)
+          PY
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/conductor-node-r23
+          key: ${{ steps.node.outputs.key }}
+  restore:
+    needs: seed
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/conductor-node-r23
+          key: ${{ needs.seed.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Verify exact local state on a second runner
+        env:
+          EXPECTED: ${{ needs.seed.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/conductor-node-r23/state.json"
+          echo "$EXPECTED  $p" | sha256sum -c -
+          python3 - "$p" <<'PY'
+          import json, os, sys
+          r=json.load(open(sys.argv[1]))
+          assert r["schema"]=="janus.conductor.node_observation.v1"
+          assert r["repository"]==os.environ["GITHUB_REPOSITORY"]
+          assert r["run_id"]==os.environ["GITHUB_RUN_ID"]
+          assert r["run_attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          assert r["authority_delta"]==r["dispatch_count"]==0
+          assert r["connection"]=="UNKNOWN"
+          print("CONDUCTOR_LOCAL_NODE_SECOND_RUNNER=PASS",r["organ_key"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conductor-node-r23-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/conductor-node-r23/state.json
+          retention-days: 14
+          if-no-files-found: error

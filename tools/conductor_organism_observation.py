@@ -1,0 +1,214 @@
+"""Read-only federation observation for the existing Demiurge Conductor.
+
+No dispatch, credentials escalation, provider calls or legacy callback execution.
+Run receipts are workflow observations, not proof of organ liveness or delivery.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+import subprocess
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+ROOT = "Hawkar-usls/Janus"
+MANIFEST = "organism/JANUS_ORGANISM_v1.json"
+OWNER = "Hawkar-usls/"
+SHA = re.compile(r"^[0-9a-f]{40}$")
+REPO = re.compile(r"^Hawkar-usls/[A-Za-z0-9_.-]+$")
+CONTROLS = {
+    "activator": ("Hawkar-usls/Hawkar-usls", "janus-activator-real-launch-v2.yml"),
+    "key": ("Hawkar-usls/Janus-Demiurge", "key-r21-periodic-observer.yml"),
+    "nexus": ("Hawkar-usls/Janus-Demiurge", "janus-rex-nexus.yml"),
+    "spawnch": ("Hawkar-usls/Demi_Head", "spawnch-pulse-r11.yml"),
+    "home": ("Hawkar-usls/Janus_Genesis", "janus-habitat-cloud-home-v1.yml"),
+    "conductor": ("Hawkar-usls/Janus-Demiurge", "janus-demiurge-conductor.yml"),
+}
+# Explicit proposed control ordering; NOT derived from cyclic data-flow edges.
+DEPENDENCIES = {
+    "activator": [],
+    "key": ["activator"],
+    "nexus": ["activator"],
+    "home": ["activator"],
+    "spawnch": ["key", "nexus", "home"],
+    "conductor": ["key", "nexus", "home"],
+}
+
+
+def gh_read(endpoint):
+    """GET only, bounded and fail closed. Never retain raw API errors."""
+    try:
+        p = subprocess.run(["gh", "api", "--method", "GET", endpoint],
+                           text=True, capture_output=True, timeout=20)
+        if p.returncode:
+            return None
+        return json.loads(p.stdout)
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def read_manifest(read=gh_read):
+    head = read(f"repos/{ROOT}/commits/main")
+    sha = head.get("sha") if isinstance(head, dict) else None
+    if not isinstance(sha, str) or not SHA.fullmatch(sha):
+        raise ValueError("CANONICAL_HEAD_UNKNOWN")
+    obj = read(f"repos/{ROOT}/contents/{MANIFEST}?ref={sha}")
+    if not isinstance(obj, dict) or obj.get("encoding") != "base64":
+        raise ValueError("CANONICAL_MANIFEST_UNKNOWN")
+    raw = base64.b64decode("".join(obj["content"].split()), validate=True)
+    manifest = json.loads(raw)
+    if manifest.get("schema") != "janus.organism.v1" or manifest.get("canonical_repository") != ROOT:
+        raise ValueError("CANONICAL_MANIFEST_INVALID")
+    members = manifest.get("members")
+    if not isinstance(members, dict) or not 1 <= len(members) <= 100:
+        raise ValueError("CANONICAL_MEMBERS_INVALID")
+    return manifest, sha, hashlib.sha256(raw).hexdigest()
+
+
+def observe_runs(repo, read, workflow=None):
+    if not isinstance(repo, str) or not REPO.fullmatch(repo):
+        return {"state": "UNKNOWN_REPO"}
+    prefix = f"repos/{repo}/actions/"
+    if workflow:
+        meta = read(prefix + "workflows/" + quote(workflow, safe=""))
+        if not isinstance(meta, dict) or meta.get("path") != ".github/workflows/" + workflow:
+            return {"state": "WORKFLOW_UNKNOWN"}
+        if meta.get("state") != "active":
+            return {"state": "WORKFLOW_NOT_ACTIVE", "workflow_state": meta.get("state")}
+        wid = meta.get("id")
+        if type(wid) is not int:
+            return {"state": "WORKFLOW_ID_UNKNOWN"}
+        prefix += f"workflows/{wid}/"
+    data = read(prefix + "runs?per_page=10")
+    if not isinstance(data, dict) or not isinstance(data.get("workflow_runs"), list):
+        return {"state": "OBSERVATION_UNKNOWN"}
+    observations = []
+    for row in data["workflow_runs"]:
+        if not isinstance(row, dict) or type(row.get("id")) is not int:
+            continue
+        if workflow and row.get("path") != ".github/workflows/" + workflow:
+            continue
+        observations.append({k: row.get(k) for k in (
+            "id", "name", "path", "status", "conclusion", "event",
+            "head_sha", "head_branch", "created_at", "updated_at")})
+    return {"state": "RUN_HISTORY_OBSERVED" if observations else "NO_RUN_IN_WINDOW",
+            "window": 10, "total_count": data.get("total_count"),
+            "runs": observations}
+
+
+def lifecycle_observation(observation):
+    """Observed workflow state is a separate axis from organ lifecycle."""
+    if observation.get("state") != "RUN_HISTORY_OBSERVED":
+        return {"workflow_state": "UNKNOWN", "organ_state": "HOLD",
+                "run_ids": [], "admission": "UNKNOWN", "connection": "UNKNOWN",
+                "learning": "UNKNOWN", "persistence": "UNKNOWN"}
+    rows = observation.get("runs", [])
+    states = {"queued": "STARTING", "requested": "STARTING", "waiting": "STARTING",
+              "pending": "STARTING", "in_progress": "RUNNING"}
+    observed = []
+    for row in rows:
+        status, conclusion = row.get("status"), row.get("conclusion")
+        if status == "completed":
+            state = ("COMPLETED_SUCCESS" if conclusion == "success" else
+                     "COMPLETED_NON_SUCCESS" if conclusion else "UNKNOWN")
+        else:
+            state = states.get(status, "UNKNOWN")
+        observed.append({"run_id": row.get("id"), "workflow_state": state,
+                         "head_sha": row.get("head_sha"), "event": row.get("event"),
+                         "updated_at": row.get("updated_at")})
+    return {"workflow_state": "HISTORY_OBSERVED", "organ_state": "HOLD",
+            "run_ids": [r["run_id"] for r in observed], "workflow_observations": observed,
+            "admission": "UNKNOWN", "connection": "UNKNOWN",
+            "learning": "UNKNOWN", "persistence": "UNKNOWN"}
+
+
+def discover_enrollment(manifest, read):
+    """Discover newly visible public repositories; never grant install authority."""
+    canonical = {v["repo"].lower(): k for k, v in manifest["members"].items()
+                 if isinstance(v, dict) and isinstance(v.get("repo"), str)
+                 and v.get("class") != "PRIVATE_GATED"}
+    seen = {}
+    complete = False
+    for page in range(1, 4):
+        rows = read(f"users/Hawkar-usls/repos?type=owner&per_page=100&page={page}")
+        if not isinstance(rows, list):
+            break
+        for row in rows:
+            if not isinstance(row, dict) or row.get("private") is not False:
+                continue
+            repo = row.get("full_name")
+            if isinstance(repo, str) and REPO.fullmatch(repo):
+                seen[repo.lower()] = row
+        if len(rows) < 100:
+            complete = True
+            break
+    proposals = []
+    for lower, row in sorted(seen.items()):
+        repo = row["full_name"]
+        key = canonical.get(lower)
+        if row.get("archived") is not False or row.get("fork") is not False:
+            state = "HOLD_ARCHIVE_OR_FORK"
+        elif key is None:
+            state = "HOLD_NOT_IN_BASE_MANIFEST"
+        else:
+            # Query contents, not a failed individual file lookup: only a
+            # successful directory enumeration can establish absence.
+            paths = read(f"repos/{repo}/contents/.github/workflows")
+            if not isinstance(paths, list) or len(paths) >= 1000:
+                state = "UNKNOWN_WORKFLOW_INVENTORY"
+            elif any(isinstance(p, dict) and p.get("name") == "conductor-repository-node.yml" for p in paths):
+                state = "NODE_FILE_PRESENT_UNVERIFIED"
+            elif lower == "hawkar-usls/janus-demiurge":
+                state = "ROOT_CONDUCTOR_PRESENT"
+            else:
+                state = "PROPOSE_NODE_PR"
+        proposals.append({"repository": repo, "organ_key": key, "state": state,
+                          "install_authorized": False, "authority_delta": 0})
+    return {"inventory_complete": complete, "public_repositories_observed": len(seen),
+            "entries": proposals, "automatic_install": False, "authority_delta": 0}
+
+
+def collect(read=gh_read):
+    manifest, sha, digest = read_manifest(read)
+    organs = {}
+    for key, row in sorted(manifest["members"].items()):
+        if not isinstance(row, dict):
+            raise ValueError("CANONICAL_MEMBER_INVALID")
+        repo = row.get("repo")
+        kind = row.get("class")
+        if kind == "PRIVATE_GATED" or not repo:
+            observation = {"state": "PRIVATE_OR_UNBOUND_HOLD"}
+        else:
+            observation = observe_runs(repo, read)
+        organs[key] = {"repository": repo if kind != "PRIVATE_GATED" else None,
+                       "class": kind, "observation": observation,
+                       "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN",
+                       "lifecycle": lifecycle_observation(observation)}
+    controls = {}
+    for key, (repo, workflow) in CONTROLS.items():
+        observation = observe_runs(repo, read, workflow)
+        controls[key] = {"repository": repo, "workflow": workflow,
+                         "observation": observation,
+                         "lifecycle": lifecycle_observation(observation),
+                         "proposed_dependencies": DEPENDENCIES[key],
+                         "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
+    # Workflow success, even at a real SHA, cannot satisfy dependency receipts.
+    # The native choice / dispatch path is not expanded by this shadow audit.
+    return {
+        "schema": "janus.demiurge.conductor_organism_observation.v2",
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "manifest_repository": ROOT, "manifest_sha": sha,
+        "manifest_sha256": digest, "manifest_version": manifest.get("version"),
+        "member_count": len(organs), "organs": organs, "controls": controls,
+        "enrollment": discover_enrollment(manifest, read),
+        "observed_member_count": sum(
+            x["observation"]["state"] == "RUN_HISTORY_OBSERVED" for x in organs.values()),
+        "resource_policy": {"provider": "github_actions", "paid_allowed": False,
+                            "external_provider_allowed": False,
+                            "free_quota_verified": False},
+        "organism_status": "HOLD", "dispatch_count": 0,
+        "dependency_contract": "PROPOSED_ORDER_NOT_ADMISSION",
+        "authority_delta": 0, "production_promotion": False,
+    }

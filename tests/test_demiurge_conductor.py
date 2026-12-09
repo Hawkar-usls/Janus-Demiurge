@@ -15,6 +15,11 @@ from tools.demiurge_conductor import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 POLICY = json.loads((ROOT / "demiurge/JANUS_CONDUCTOR_POLICY.json").read_text(encoding="utf-8"))
+STARTUP_POLICY = copy.deepcopy(POLICY)
+# Legacy fixture tests isolate generic phase behavior from production blob pins.
+POLICY.pop("startup_sequence", None)
+POLICY.pop("workflow_blob_pins", None)
+POLICY["min_steps_before_complete"] = 2
 LAUNCHER = json.loads((ROOT / "demiurge/DEMIURGE_LAUNCHER_POLICY.json").read_text(encoding="utf-8"))
 
 
@@ -136,3 +141,159 @@ def test_key_observer_never_recovers_disabled_or_wrong_path(monkeypatch):
         monkeypatch.setattr(subprocess,"run",lambda cmd, **kw: subprocess.CompletedProcess(cmd,0,json.dumps(obj),""))
         rows,evidence=key_observer_inventory("Hawkar-usls/Janus-Demiurge",[])
         assert rows==[] and evidence["state"]=="NOT_ACTIVE_OR_INVALID"
+
+
+def test_r2_observation_preserves_private_and_unproven_states():
+    import base64
+    from tools.conductor_organism_observation import collect, ROOT, MANIFEST
+    sha = "a" * 40
+    manifest = {"schema": "janus.organism.v1", "canonical_repository": ROOT,
+                "version": "test", "members": {
+                    "gateway": {"repo": ROOT, "class": "CORE"},
+                    "skin": {"repo": None, "class": "PRIVATE_GATED"}}}
+    calls = []
+    def read(endpoint):
+        calls.append(endpoint)
+        if endpoint == f"repos/{ROOT}/commits/main":
+            return {"sha": sha}
+        if endpoint == f"repos/{ROOT}/contents/{MANIFEST}?ref={sha}":
+            return {"encoding": "base64", "content": base64.encodebytes(json.dumps(manifest).encode()).decode()}
+        if endpoint == f"repos/{ROOT}/actions/runs?per_page=10":
+            return {"workflow_runs": [{"id": 42, "status": "completed", "conclusion": "success"}]}
+        return None
+    report = collect(read)
+    assert report["member_count"] == 2 and report["observed_member_count"] == 1
+    assert report["organs"]["skin"]["observation"]["state"] == "PRIVATE_OR_UNBOUND_HOLD"
+    assert report["organs"]["gateway"]["organ_liveness"] == "UNKNOWN"
+    assert report["organism_status"] == "HOLD"
+    assert report["dispatch_count"] == report["authority_delta"] == 0
+    assert report["resource_policy"]["free_quota_verified"] is False
+    assert not any("None" in c for c in calls)
+
+
+def test_r2_observation_requires_exact_manifest_head():
+    from tools.conductor_organism_observation import read_manifest
+    with pytest.raises(ValueError, match="CANONICAL_HEAD_UNKNOWN"):
+        read_manifest(lambda _: {"sha": "main"})
+
+
+def test_r2_targeted_workflow_cannot_promote_disabled_surface():
+    from tools.conductor_organism_observation import observe_runs
+    row = observe_runs("Hawkar-usls/Janus", lambda _: {
+        "path": ".github/workflows/x.yml", "id": 1, "state": "disabled_manually"}, "x.yml")
+    assert row["state"] == "WORKFLOW_NOT_ACTIVE"
+
+
+def test_r2_proposed_dependencies_are_acyclic_not_dataflow_edges():
+    from graphlib import TopologicalSorter
+    from tools.conductor_organism_observation import DEPENDENCIES
+    order = list(TopologicalSorter(DEPENDENCIES).static_order())
+    assert order[0] == "activator"
+    assert order.index("key") < order.index("spawnch")
+    assert order.index("nexus") < order.index("conductor")
+
+
+def test_r21_workflow_lifecycle_is_not_organ_liveness():
+    from tools.conductor_organism_observation import lifecycle_observation
+    result = lifecycle_observation({"state": "RUN_HISTORY_OBSERVED", "runs": [
+        {"id": 1, "status": "in_progress", "head_sha": "a"*40},
+        {"id": 2, "status": "queued"},
+        {"id": 3, "status": "completed", "conclusion": "success"},
+        {"id": 4, "status": "completed", "conclusion": "failure"},
+    ]})
+    assert [x["workflow_state"] for x in result["workflow_observations"]] == [
+        "RUNNING", "STARTING", "COMPLETED_SUCCESS", "COMPLETED_NON_SUCCESS"]
+    assert result["organ_state"] == "HOLD"
+    assert result["connection"] == result["learning"] == result["persistence"] == "UNKNOWN"
+    assert lifecycle_observation({"state": "OBSERVATION_UNKNOWN"})["workflow_state"] == "UNKNOWN"
+
+
+def test_r23_enrollment_detects_missing_nodes_without_automatic_install():
+    from tools.conductor_organism_observation import discover_enrollment
+    names = ["Janus_Cinema", "janus-lapis", "new_repository", "fork"]
+    manifest = {"members": {
+        "cinema": {"repo": "Hawkar-usls/Janus_Cinema", "class": "CORE"},
+        "lapis": {"repo": "Hawkar-usls/janus-lapis", "class": "CORE"}}}
+    def read(endpoint):
+        if endpoint.startswith("users/"):
+            return [{"full_name": "Hawkar-usls/" + name, "private": False,
+                     "archived": False, "fork": name == "fork"} for name in names]
+        if "Janus_Cinema/" in endpoint:
+            return [{"name": "nimb-cache-local-r2.yml"}]
+        if "janus-lapis/" in endpoint:
+            return None
+        raise AssertionError(endpoint)
+    result = discover_enrollment(manifest, read)
+    states = {x["repository"].split("/")[-1]: x["state"] for x in result["entries"]}
+    assert states == {"Janus_Cinema": "PROPOSE_NODE_PR", "janus-lapis": "UNKNOWN_WORKFLOW_INVENTORY",
+                      "new_repository": "HOLD_NOT_IN_BASE_MANIFEST", "fork": "HOLD_ARCHIVE_OR_FORK"}
+    assert result["inventory_complete"] and not result["automatic_install"]
+    assert all(not x["install_authorized"] for x in result["entries"])
+
+
+def test_r25_review_queue_bounds_and_deduplicates():
+    import base64
+    from tools.conductor_growth_r24 import compile_review_queue, TEMPLATE_PIN
+    raw = ("schedule: '37 */6 * * *'\nuses: Hawkar-usls/Janus-Demiurge/.github/workflows/conductor-repository-node-r23.yml@" + TEMPLATE_PIN + "\n").encode()
+    rows = [{"repository": "Hawkar-usls/node"+str(i),
+             "proposal_id": format(i, "064x"), "target_sha": "a"*40,
+             "target_path": ".github/workflows/conductor-repository-node.yml",
+             "manifest_sha": "b"*40, "membership_sha256": "c"*64,
+             "status": "RUBICON_PROPOSAL_PENDING_NEXUS_ADMISSION"} for i in range(6)]
+    def read(endpoint):
+        if "/contents/" in endpoint:
+            return {"encoding":"base64","content":base64.encodebytes(raw).decode()}
+        if "/node0/" in endpoint:
+            return [{"head":{"ref":"research/conductor-r25-node"}}]
+        if "/node1/" in endpoint:
+            return None
+        return []
+    report = compile_review_queue(rows+rows, read)
+    assert len(report["packages"]) == 3
+    assert len(report["skipped"]) == 3
+    assert not report["automatic_install"]
+    assert all(not x["automatic_execution"] and not x["nexus_admitted"] for x in report["packages"])
+    assert {x["reason"] for x in report["skipped"]} == {
+        "CONDUCTOR_REVIEW_ALREADY_OPEN", "PR_INVENTORY_UNKNOWN", "CYCLE_BUDGET_DEFERRED"}
+
+
+def test_r26_generation_reconciliation_rejects_stale_and_failed():
+    from datetime import datetime, timezone
+    from tools.conductor_homeostasis_r26 import reconcile_generation
+    r={"run_id":"123","run_attempt":"1","manifest_sha":"a"*40,
+       "observed_run_completed_at":"2026-12-09T12:00:00Z"}
+    latest={"id":123,"run_attempt":1,"status":"completed","conclusion":"success"}
+    now=datetime(2026,12,9,13,tzinfo=timezone.utc)
+    assert reconcile_generation(r,"a"*40,latest,now)=="RECENT_VERIFIED_NODE_OBSERVATION"
+    assert reconcile_generation(r,"a"*40,None,now)=="HOLD_LATEST_RUN_UNKNOWN"
+    assert reconcile_generation(r,"a"*40,{**latest,"conclusion":"failure"},now)=="RECOVERY_PROPOSAL_REQUIRED"
+    assert reconcile_generation(r,"a"*40,{**latest,"id":124},now)=="HOLD_NEW_GENERATION_UNVERIFIED"
+    assert reconcile_generation(r,"b"*40,latest,now)=="HOLD_MANIFEST_GENERATION_DRIFT"
+    assert reconcile_generation(r,"a"*40,latest,now.replace(hour=21))=="HOLD_STALE_WITNESS"
+
+def test_r26_cache_headroom_does_not_grant_compute():
+    from tools.conductor_homeostasis_r26 import quota_state, CAP
+    assert quota_state(None)["headroom_bytes"] is None
+    assert quota_state({"active_caches_size_in_bytes":True})["status"]=="UNKNOWN"
+    assert quota_state({"active_caches_size_in_bytes":CAP+1})["headroom_bytes"]==0
+    assert quota_state({"active_caches_size_in_bytes":123})["headroom_bytes"]==CAP-123
+
+def test_live_startup_policy_pins_and_order():
+    validate_policy(STARTUP_POLICY)
+    names = STARTUP_POLICY["startup_sequence"]
+    assert names == ["janus-research-spine.yml", "janus-native-model.yml", "janus-rex-lifecycle.yml", "janus-outcome-learning.yml"]
+    phases = ["START", "SENSE", "THINK", "VERIFY"]
+    for step, (name, phase) in enumerate(zip(names, phases)):
+        rows = admitted_buttons(STARTUP_POLICY, LAUNCHER, ROOT / ".github/workflows",
+                                active_inventory(*names), phase, set(names[:step]), step)
+        assert name in {r["workflow"] for r in rows}
+        assert all(r["workflow"] in names for r in rows)
+    rows = admitted_buttons(STARTUP_POLICY, LAUNCHER, ROOT / ".github/workflows",
+                            active_inventory(*names), "REMEMBER", set(names), len(names))
+    assert len(rows) == 1 and rows[0]["kind"] == "COMPLETE"
+
+def test_startup_blob_change_blocks_dispatch(tmp_path):
+    name = STARTUP_POLICY["startup_sequence"][0]
+    (tmp_path / name).write_text("name: altered\non:\n  workflow_dispatch:\n")
+    assert admitted_buttons(STARTUP_POLICY, LAUNCHER, tmp_path,
+                            active_inventory(name), "START", set(), 0) == []

@@ -2,12 +2,25 @@ name: JANUS Demiurge Conductor v1
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
+      - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_growth_r24.py'
+      - 'tools/conductor_homeostasis_r26.py'
+      - 'tools/demiurge_conductor.py'
+      - 'tests/test_demiurge_conductor.py'
+      - '.github/workflows/janus-demiurge-conductor.yml'
   schedule:
     - cron: '43 */6 * * *'
   push:
     branches: [main]
     paths:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
+      - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_growth_r24.py'
+      - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
@@ -21,7 +34,147 @@ permissions:
   actions: write
 
 jobs:
+  organism-observation:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      cache_key: ${{ steps.cache_plan.outputs.key }}
+      state_sha256: ${{ steps.cache_plan.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify existing Conductor and R2 observation contracts
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests/test_demiurge_conductor.py
+      - name: Observe real canonical organism and current GitHub runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.demiurge_conductor --organism-audit-only runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+      - name: Import exact verified CINEMA historical node receipt
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus_Cinema
+          github-token: ${{ github.token }}
+          run-id: 48362346223
+          name: conductor-node-r23-48362346223-1
+          path: runtime/conductor-cinema-import
+      - name: Bind growth proposals to actual membership and verify imported receipt
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-cinema-import/state.json runtime/CONDUCTOR_GROWTH_R24.json
+      - name: Import CINEMA main-node generation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus_Cinema
+          github-token: ${{ github.token }}
+          run-id: 48363327113
+          name: conductor-node-r23-48363327113-1
+          path: runtime/conductor-mesh/cinema
+      - name: Import LAPIS main-node generation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/janus-lapis
+          github-token: ${{ github.token }}
+          run-id: 48364027854
+          name: conductor-node-r23-48364027854-1
+          path: runtime/conductor-mesh/lapis
+      - name: Reconcile mesh generations and resource observation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_homeostasis_r26 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-mesh/cinema/state.json runtime/conductor-mesh/lapis/state.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && always()
+        with:
+          name: conductor-homeostasis-r26-${{ github.run_id }}
+          path: runtime/CONDUCTOR_HOMEOSTASIS_R26.json
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && always()
+        with:
+          name: conductor-growth-r24-${{ github.run_id }}
+          path: runtime/CONDUCTOR_GROWTH_R24.json
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conductor-r2-organism-observation-${{ github.run_id }}
+          path: runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Prepare repository-local immutable Conductor state
+        id: cache_plan
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+          bytes=$(wc -c < "$p")
+          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes')
+          [[ "$used" =~ ^[0-9]+$ && "$bytes" =~ ^[0-9]+$ ]]
+          test "$bytes" -le 1048576
+          test "$((used+bytes+1048576))" -le 9000000000
+          mkdir -p "$RUNNER_TEMP/conductor-r2-state"
+          cp "$p" "$RUNNER_TEMP/conductor-r2-state/observation.json"
+          sha=$(sha256sum "$p" | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=conductor-r2-observation-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$sha" >> "$GITHUB_OUTPUT"
+          echo "CONDUCTOR_CACHE_QUOTA_GUARD=PASS"
+      - uses: actions/cache/save@v4
+        if: steps.cache_plan.outputs.key != ''
+        with:
+          path: ${{ runner.temp }}/conductor-r2-state
+          key: ${{ steps.cache_plan.outputs.key }}
+  organism-cache-restore:
+    needs: organism-observation
+    if: needs.organism-observation.outputs.cache_key != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/conductor-r2-state
+          key: ${{ needs.organism-observation.outputs.cache_key }}
+          fail-on-cache-miss: true
+      - name: Verify state on independent runner, without executing cached data
+        env:
+          EXPECTED_SHA: ${{ needs.organism-observation.outputs.state_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/conductor-r2-state/observation.json"
+          echo "$EXPECTED_SHA  $p" | sha256sum -c -
+          python3 - "$p" <<'PY'
+          import json, sys
+          from pathlib import Path
+          r=json.loads(Path(sys.argv[1]).read_text())
+          assert r["schema"]=="janus.demiurge.conductor_organism_observation.v2"
+          assert r["authority_delta"]==0 and r["dispatch_count"]==0
+          assert r["organism_status"]=="HOLD"
+          assert r["member_count"]==len(r["organs"])
+          print("CONDUCTOR_R2_CACHE_SECOND_RUNNER=PASS",r["member_count"])
+          PY
   conduct:
+    needs: organism-observation
+    if: github.event_name != 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

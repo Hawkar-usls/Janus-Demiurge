@@ -52,6 +52,13 @@ def validate_policy(policy: dict[str, Any]) -> None:
     )
     if any(auth.get(k) is not False for k in forbidden) or auth.get("authority_delta") != 0:
         raise RuntimeError("CONDUCTOR_AUTHORITY_FIREWALL_FAIL")
+    startup = policy.get("startup_sequence")
+    pins = policy.get("workflow_blob_pins")
+    if startup is not None or pins is not None:
+        if not isinstance(startup, list) or not startup or len(startup) != len(set(startup)) or not isinstance(pins, dict) or set(startup) != set(pins) or not all(re.fullmatch(r"[A-Za-z0-9_.-]+\.yml", x) and re.fullmatch(r"[0-9a-f]{40}", pins[x]) for x in startup):
+            raise RuntimeError("CONDUCTOR_STARTUP_POLICY_INVALID")
+        if len(startup) >= int(policy.get("max_steps_per_cycle", 0)):
+            raise RuntimeError("CONDUCTOR_STARTUP_BUDGET_INVALID")
     graph = policy.get("phase_graph")
     if not isinstance(graph, dict) or "START" not in graph:
         raise RuntimeError("CONDUCTOR_PHASE_GRAPH_REQUIRED")
@@ -89,6 +96,12 @@ def admitted_buttons(
     repeat = policy.get("repeat_workflow_in_same_cycle") is True
     for row in discover_local(workflow_dir, str(policy.get("self_workflow") or "janus-demiurge-conductor.yml")):
         filename = row["file"]
+        pins = policy.get("workflow_blob_pins")
+        if pins is not None:
+            raw = (workflow_dir / filename).read_bytes()
+            blob = hashlib.sha1(("blob %d" % len(raw)).encode() + b"\0" + raw).hexdigest()
+            if pins.get(filename) != blob:
+                continue
         if filename in excluded or row.get("is_self"):
             continue
         if row.get("manual_dispatch") is not True:
@@ -280,6 +293,21 @@ def dispatch_and_wait(
     launcher_policy: dict[str, Any], policy: dict[str, Any], prompt: str,
 ) -> dict[str, Any]:
     workflow = str(chosen["workflow"])
+    if policy.get("startup_sequence"):
+        # A schedule or an upstream organ may already have started this exact workflow.
+        # Observe instead of triggering a duplicate. This is not causal dispatch evidence.
+        q = subprocess.run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, "--branch", "main", "--limit", "20", "--json", "databaseId,status,headSha"], text=True, capture_output=True, timeout=30)
+        if q.returncode != 0:
+            return {"workflow": workflow, "phase": chosen["phase"], "status": "ACTIVE_INVENTORY_HOLD", "conclusion": "unknown", "terminal": False}
+        active = [x for x in json.loads(q.stdout) if x["status"] != "completed"]
+        if len(active) > 1:
+            return {"workflow": workflow, "phase": chosen["phase"], "status": "AMBIGUOUS_ACTIVE_RUN_HOLD", "conclusion": "unknown", "terminal": False}
+        if active:
+            if active[0].get("headSha") != source_sha:
+                return {"workflow": workflow, "phase": chosen["phase"], "status": "ACTIVE_OTHER_SOURCE_HOLD", "run_id": active[0]["databaseId"], "conclusion": "unknown", "terminal": False}
+            rid = active[0]["databaseId"]
+            result = wait_run(repo, rid, int(policy.get("wait_timeout_seconds", 900)), int(policy.get("poll_interval_seconds", 10)))
+            return {"workflow": workflow, "phase": chosen["phase"], "status": "EXISTING_RUN_OBSERVED_NOT_DISPATCHED", "run_id": rid, "conclusion": result.get("conclusion"), "terminal": result.get("terminal") is True, "child_head_sha": result.get("headSha"), "child_url": result.get("url")}
     before = list_workflow_run_ids(repo, workflow)
     row = {
         "file": workflow,
@@ -344,6 +372,9 @@ def run_cycle(
             policy, launcher_policy, workflow_dir, active_rows,
             current_phase, used, step,
         )
+        startup = policy.get("startup_sequence") or []
+        if step < len(startup):
+            candidates = [c for c in candidates if c.get("workflow") == startup[step]]
         if not candidates:
             terminal_reason = "NO_ADMITTED_BUTTONS"
             break
@@ -385,6 +416,9 @@ def run_cycle(
         current_phase = chosen["phase"]
         if result.get("terminal") is not True:
             terminal_reason = "CHILD_RESULT_UNRESOLVED__STOP_FAIL_CLOSED"
+            break
+        if startup and result.get("conclusion") != "success":
+            terminal_reason = "STARTUP_CHILD_NON_SUCCESS__STOP_FAIL_CLOSED"
             break
     else:
         terminal_reason = "STEP_BUDGET_EXHAUSTED"
@@ -465,7 +499,17 @@ def main() -> int:
     ap.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     ap.add_argument("--out-dir", default="demiurge/conductor/runs")
     ap.add_argument("--state-out", default="demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json")
+    ap.add_argument("--organism-audit-only", metavar="OUTPUT", help="Observe the real federation without dispatching workflows")
     a = ap.parse_args()
+
+    if a.organism_audit_only:
+        from tools.conductor_organism_observation import collect
+        report = collect()
+        output = pathlib.Path(a.organism_audit_only)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({"organism_status": report["organism_status"], "member_count": report["member_count"], "observed_member_count": report["observed_member_count"], "dispatch_count": 0, "receipt": str(output)}, sort_keys=True))
+        return 0
 
     if not a.repo or not re.fullmatch(r"[0-9a-f]{40}", a.source_sha or ""):
         raise SystemExit("CONDUCTOR_REPO_AND_EXACT_SOURCE_SHA_REQUIRED")
