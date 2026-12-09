@@ -1,0 +1,50 @@
+name: JANUS ORGANISM RECOVERY R1.2 acquired systemic immunity
+on:
+  pull_request:
+    paths:
+      - 'tools/organism_recovery_r12.py'
+      - '.github/workflows/organism-recovery-r12.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: organism-recovery-r12
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 3e60e3dd9d5f8cf56ada50cc5e7f0904b1cb5405
+          path: anarchy
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48315215722
+          name: organism-recovery-r11-evidence
+          path: parent-evidence
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run real historical frozen risk exam
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.organism_recovery_r12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-recovery-r12-evidence
+          path: recovery-r12/
+          if-no-files-found: error
+          retention-days: 30
