@@ -14,7 +14,7 @@ from typing import Any
 SCHEMA = "janus.org_surface.v1"
 DEFAULT_OWNER = "Hawkar-usls"
 GITHUB_API = "https://api.github.com"
-SHA40 = re.compile(r"^[0-9a-f]{40}$")
+GIT_OID = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
 def canonical_bytes(obj: Any) -> bytes:
@@ -98,8 +98,10 @@ def _bind_head(repo: dict, timeout: float) -> dict:
         )
     except Exception as exc:
         return {**base, "status": "UNAVAILABLE", "head_sha": None, "error": f"{type(exc).__name__}:{exc}"}
-    head = proc.stdout.strip().split()[0] if proc.returncode == 0 and proc.stdout.strip() else None
-    if not isinstance(head, str) or not SHA40.fullmatch(head):
+    rows = [line.split("\t", 1) for line in proc.stdout.splitlines()] if proc.returncode == 0 else []
+    heads = [row[0] for row in rows if len(row) == 2 and row[1] == f"refs/heads/{default_branch}"]
+    head = heads[0] if len(heads) == 1 else None
+    if not isinstance(head, str) or not GIT_OID.fullmatch(head):
         return {
             **base,
             "status": "UNBOUND_HEAD",
@@ -206,6 +208,7 @@ def main() -> None:
         "public_bound_count": obj["public_bound_count"],
         "represented_minimum_now": obj["baseline_inventory"]["represented_minimum_now"],
         "surface_digest": obj["surface_digest"],
+        "unbound_public": [{"repository": r["repository"], "status": r["status"]} for r in obj["public_repositories"] if r["status"] != "BOUND_PUBLIC_READ_ONLY"],
     }, indent=2))
     if obj["status"] != "READY_PUBLIC_ALL_BOUND_PRIVATE_UNMOUNTED":
         raise SystemExit(2)

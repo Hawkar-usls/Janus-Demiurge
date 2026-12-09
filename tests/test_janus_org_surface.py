@@ -33,6 +33,15 @@ class OrgSurfaceTests(unittest.TestCase):
         self.assertFalse(obj["firewalls"]["private_repository_names_may_be_published"])
         self.assertEqual(len(obj["surface_digest"]), 64)
 
+    def test_cinema_exact_sha256_and_invalid_oid(self):
+        import subprocess
+        repo = {"full_name":"Hawkar-usls/Janus_Cinema","default_branch":"main"}
+        for oid, branch, expected in [("a"*64,"main","BOUND_PUBLIC_READ_ONLY"),("a"*40,"main","BOUND_PUBLIC_READ_ONLY"),("g"*64,"main","UNBOUND_HEAD"),("a"*63,"main","UNBOUND_HEAD"),("a"*64,"other","UNBOUND_HEAD")]:
+            with mock.patch.object(osurf.subprocess,"run",return_value=subprocess.CompletedProcess([],0,oid+"\trefs/heads/"+branch+"\n","")):
+                result=osurf._bind_head(repo,12)
+                self.assertEqual(result["status"],expected)
+                self.assertEqual(result["head_sha"],oid if expected=="BOUND_PUBLIC_READ_ONLY" else None)
+
     def test_unbound_public_repository_degrades_surface(self):
         repos = [{"full_name": "Hawkar-usls/A", "owner": {"login": "Hawkar-usls"}, "default_branch": "main"}]
         with mock.patch.object(osurf, "discover_public_repositories", return_value=repos), mock.patch.object(osurf, "_bind_head", return_value={"repository": "Hawkar-usls/A", "status": "UNBOUND_HEAD"}):
