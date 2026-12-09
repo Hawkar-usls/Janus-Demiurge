@@ -136,3 +136,53 @@ def test_key_observer_never_recovers_disabled_or_wrong_path(monkeypatch):
         monkeypatch.setattr(subprocess,"run",lambda cmd, **kw: subprocess.CompletedProcess(cmd,0,json.dumps(obj),""))
         rows,evidence=key_observer_inventory("Hawkar-usls/Janus-Demiurge",[])
         assert rows==[] and evidence["state"]=="NOT_ACTIVE_OR_INVALID"
+
+
+def test_r2_observation_preserves_private_and_unproven_states():
+    import base64
+    from tools.conductor_organism_observation import collect, ROOT, MANIFEST
+    sha = "a" * 40
+    manifest = {"schema": "janus.organism.v1", "canonical_repository": ROOT,
+                "version": "test", "members": {
+                    "gateway": {"repo": ROOT, "class": "CORE"},
+                    "skin": {"repo": None, "class": "PRIVATE_GATED"}}}
+    calls = []
+    def read(endpoint):
+        calls.append(endpoint)
+        if endpoint == f"repos/{ROOT}/commits/main":
+            return {"sha": sha}
+        if endpoint == f"repos/{ROOT}/contents/{MANIFEST}?ref={sha}":
+            return {"encoding": "base64", "content": base64.b64encode(json.dumps(manifest).encode()).decode()}
+        if endpoint == f"repos/{ROOT}/actions/runs?per_page=10":
+            return {"workflow_runs": [{"id": 42, "status": "completed", "conclusion": "success"}]}
+        return None
+    report = collect(read)
+    assert report["member_count"] == 2 and report["observed_member_count"] == 1
+    assert report["organs"]["skin"]["observation"]["state"] == "PRIVATE_OR_UNBOUND_HOLD"
+    assert report["organs"]["gateway"]["organ_liveness"] == "UNKNOWN"
+    assert report["organism_status"] == "HOLD"
+    assert report["dispatch_count"] == report["authority_delta"] == 0
+    assert report["resource_policy"]["free_quota_verified"] is False
+    assert not any("None" in c for c in calls)
+
+
+def test_r2_observation_requires_exact_manifest_head():
+    from tools.conductor_organism_observation import read_manifest
+    with pytest.raises(ValueError, match="CANONICAL_HEAD_UNKNOWN"):
+        read_manifest(lambda _: {"sha": "main"})
+
+
+def test_r2_targeted_workflow_cannot_promote_disabled_surface():
+    from tools.conductor_organism_observation import observe_runs
+    row = observe_runs("Hawkar-usls/Janus", lambda _: {
+        "path": ".github/workflows/x.yml", "id": 1, "state": "disabled_manually"}, "x.yml")
+    assert row["state"] == "WORKFLOW_NOT_ACTIVE"
+
+
+def test_r2_proposed_dependencies_are_acyclic_not_dataflow_edges():
+    from graphlib import TopologicalSorter
+    from tools.conductor_organism_observation import DEPENDENCIES
+    order = list(TopologicalSorter(DEPENDENCIES).static_order())
+    assert order[0] == "activator"
+    assert order.index("key") < order.index("spawnch")
+    assert order.index("nexus") < order.index("conductor")
