@@ -1,0 +1,69 @@
+name: JANUS single organism cycle admission preflight
+on:
+  push:
+    branches: [research/organism-one-cycle-admission-r1]
+    paths: [.github/workflows/janus-single-organism-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Reconcile a single-agent allocation plan with pinned source evidence
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,urllib.request
+          from pathlib import Path
+          def get(url):
+              with urllib.request.urlopen(url,timeout=25) as r:
+                  b=r.read(5000001)
+              assert 0<len(b)<=5000000
+              return json.loads(b),hashlib.sha256(b).hexdigest()
+          raw="https://raw.githubusercontent.com/Hawkar-usls/"
+          catalog,ch=get(raw+"janus-meta-registry/d23307c1506ab07b5559b45d801488b2c1a37460/data/JANUS-GEAR-SCORE-R3.json")
+          stress,sh=get(raw+"janus-meta-registry/janus/spawnch-stress-ledger/registry/spawnch/runs/00048290576119-001-Janus-Demiurge.json")
+          launch,lh=get(raw+"Janus-Demiurge/6c7b5fa096889c57b561349973deca2a6d8e908a/demiurge/DEMIURGE_LAUNCHER_POLICY.json")
+          slots=list(catalog["actual"]["dashboard"]["organs"])
+          assert len(slots)==len(set(slots))==60
+          result=next(r["data"] for r in stress["records"] if r["marker"]=="SPAWNCH_R18_RESULT")
+          assert result["population"]==4096 and result["module_inventory"]==112
+          assert launch["authority"]["authority_delta"]==0
+          # A test lane is not a claim of a distinct organ: GS includes overlapping profiles.
+          # KEY is a required shared service, not a GS slot or a separate worker population.
+          names=["KEY","MEMORY_CORTEX"]+sorted(set(slots)-{"KEY","MEMORY_CORTEX"})
+          cycle="organism-preflight-"+os.environ["GITHUB_RUN_ID"]
+          assignments={}
+          j=0
+          for i,name in enumerate(names[1:]):
+              n,rem=divmod(4096,len(names)-1)
+              count=n+(i<rem)
+              assignments[name]=list(range(j,j+count))
+              j+=count
+          assert j==4096 and sorted(a for ids in assignments.values() for a in ids)==list(range(4096))
+          lanes=[{"cycle_id":cycle,"id":"KEY","role":"resource_plan","agents_planned":0,
+                  "required_before_agent_dispatch":True,"free_entitlement_receipt":None,"status":"HOLD_NO_SAME_CYCLE_RECEIPT"}]
+          for name in names[1:]:
+              lanes.append({"cycle_id":cycle,"id":name,"role":"agent_lane","agents_planned":len(assignments[name]),
+                            "agent_ids_planned":assignments[name],"requires":["KEY"],
+                            "admitted_handler":None,"route_receipt":None,"result_receipt":None,
+                            "status":"HOLD_NO_ADMITTED_AGENT_CONTRACT"})
+          report={"schema":"janus.organism.preflight.v1","cycle_id":cycle,"preflight_completed":True,
+                  "organism_status":"HOLD","organ_dispatches":0,"paid_calls":0,"authority_delta":0,
+                  "budget_status":"UNKNOWN_NO_SAME_CYCLE_KEY_RECEIPT","catalog_slots":len(slots),
+                  "planned_agent_lanes":len(assignments),"planned_agent_count":j,
+                  "required_shared_services":["KEY"],"memory_scope":"MEMORY_CORTEX separate; world_memory is not substituted",
+                  "sources":{"pinned_metrology_sha256":ch,"prior_stress_sha256":sh,"old_launcher_policy_sha256":lh},
+                  "comparability":"112 Python modules in the prior GENESIS test are not equivalent to the 60 GS measurement slots",
+                  "prior_stress_run":stress["run_id"],"prior_observed_python_modules":result["observed_modules"],
+                  "lanes":lanes}
+          assert len(lanes)==61 and all(x.get("result_receipt") is None for x in lanes)
+          Path("organism-preflight.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("JANUS_ORGANISM_PREFLIGHT "+json.dumps({k:v for k,v in report.items() if k!="lanes"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-single-organism-preflight
+          path: organism-preflight.json
+          if-no-files-found: error
+          retention-days: 14
