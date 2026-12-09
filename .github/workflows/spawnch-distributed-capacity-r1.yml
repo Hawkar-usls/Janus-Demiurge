@@ -1,0 +1,154 @@
+name: SPAWNCH R1 distributed capacity
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/spawnch_distributed_capacity_r1.py'
+      - '.github/workflows/spawnch-distributed-capacity-r1.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: spawnch-distributed-capacity-r1
+  cancel-in-progress: false
+jobs:
+  neural-shards:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/spawnch-distributed-capacity-r1'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: a95dd281494dd0146d0c450780b9cfa902764220
+          path: _native_source
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_model/
+            /research/stress/native_neural_stress_r17.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          path: _agent_source
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_genesis/agent.py
+            /janus_genesis/inventory.py
+            /research/ancestral/native_agent_continuity_r11.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Original native CPU runtime
+        run: |
+          python -m pip install --disable-pip-version-check psutil==6.1.1
+          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify actual original population and source hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git -C _native_source rev-parse HEAD)" = a95dd281494dd0146d0c450780b9cfa902764220
+          test "$(git -C _agent_source rev-parse HEAD)" = 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          echo '06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662  _native_source/janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          gh api repos/Hawkar-usls/Demi_Head/actions/runs/48286984136 --jq '.conclusion' | grep -x success
+          gh api repos/Hawkar-usls/Demi_Head/actions/runs/48286984136 --jq '.head_sha' | grep -x a524fa0a4549490eeff21f53bd61d4c5ba8181b9
+          gh run download 48286984136 --repo Hawkar-usls/Demi_Head --name spawnch-continuous-r16 --dir "$RUNNER_TEMP/spawnch-parent"
+      - name: Real registry and original eight KEYMASTER contributors
+        working-directory: _native_source
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/meta-registry
+          git -C runtime/meta-registry init
+          git -C runtime/meta-registry fetch --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git 0e23282f64303dd6e51a665d95d07f3920be5ea8
+          git -C runtime/meta-registry checkout --detach FETCH_HEAD
+          test "$(git -C runtime/meta-registry rev-parse HEAD)" = 0e23282f64303dd6e51a665d95d07f3920be5ea8
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Bounded native training, network isolated, no token in agents
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          PY="$(command -v python)"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 timeout 720s "$PY" tools/spawnch_distributed_capacity_r1.py shard --index "$SHARD" --out "$RUNNER_TEMP/spawnch-output" --parent "$RUNNER_TEMP/spawnch-parent"
+      - name: Preserve exactly enumerated candidate and parent states in isolated Git ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/spawnch-output/ledger"
+          test -f SHARD.json
+          REF="refs/heads/research/spawnch-distributed-ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/shard-$SHARD"
+          git init
+          git config user.name janus-spawnch-ledger
+          git config user.email janus-spawnch-ledger@users.noreply.github.com
+          git add -f -- .
+          git commit -m "Preserve bounded SPAWNCH shard $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/$SHARD"
+          gh auth setup-git
+          URL="https://github.com/$GITHUB_REPOSITORY.git"
+          test -z "$(git ls-remote "$URL" "$REF")"
+          git push "$URL" "HEAD:$REF"
+          SHA="$(git rev-parse HEAD)"
+          test "$(git ls-remote "$URL" "$REF" | cut -f1)" = "$SHA"
+          echo "SPAWNCH_DURABLE_SHARD=$REF@$SHA"
+  aggregate:
+    needs: neural-shards
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/spawnch-distributed-capacity-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read back both immutable shard commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          for SHARD in 0 1; do
+            git clone --depth 1 --single-branch --branch "research/spawnch-distributed-ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/shard-$SHARD" "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/shard-$SHARD"
+            echo "SPAWNCH_READBACK_$SHARD=$(git -C "$RUNNER_TEMP/shard-$SHARD" rev-parse HEAD)"
+          done
+          mkdir -p "$RUNNER_TEMP/aggregate"
+          python tools/spawnch_distributed_capacity_r1.py aggregate --paths "$RUNNER_TEMP/shard-0" "$RUNNER_TEMP/shard-1" --out "$RUNNER_TEMP/aggregate/RESULT.json"
+      - name: Preserve measured aggregate without production changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/aggregate"
+          REF="refs/heads/research/spawnch-distributed-ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/aggregate"
+          git init
+          git config user.name janus-spawnch-ledger
+          git config user.email janus-spawnch-ledger@users.noreply.github.com
+          git add RESULT.json
+          git commit -m "Preserve measured SPAWNCH distributed capacity $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          gh auth setup-git
+          URL="https://github.com/$GITHUB_REPOSITORY.git"
+          test -z "$(git ls-remote "$URL" "$REF")"
+          git push "$URL" "HEAD:$REF"
+          SHA="$(git rev-parse HEAD)"
+          test "$(git ls-remote "$URL" "$REF" | cut -f1)" = "$SHA"
+          echo "SPAWNCH_DURABLE_AGGREGATE=$REF@$SHA"
