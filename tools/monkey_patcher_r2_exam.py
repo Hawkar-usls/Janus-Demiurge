@@ -114,6 +114,63 @@ def bounded_proposal(inputs, observations, source, candidate, patch_id, temporal
             "original_shrine_connected":False,"hrain_outbox_executed":True,
             "production_admission":False,"authority_delta":0}
 
+def experience_exam(monkey, bus, other, patcher, evaluate, source, seed, inputs, baseline, temporal):
+    """Three measured exploration rounds, freeze ranking, then held-out evaluation."""
+    import random
+    import inspect
+    trend=load("janus_reviewed_metric_trend","restored/metric_trend_forecaster.py","62e81e319ab4a17bd4d98b873373f20e211a2472")
+    assert monkey.select_candidate(trend.MetricTrendForecaster)["status"]=="HOLD"
+    original=type(bus).emit
+    trial_rows=[]
+    # Separate random streams from the original held-out seed; same workloads across arms.
+    rng=random.Random(seed+100000)
+    for trial in range(3):
+        training=[(rng.randint(2,6),rng.randrange(1,100000),kind)
+                  for _ in range(12) for kind in ("ordinary","late")]
+        base=[evaluate(bus,*x) for x in training]
+        for patch_id in sorted(patcher.PROBATION_CANDIDATES):
+            with monkey.reviewed_event_patch(bus,source_bytes=source,patch_id=patch_id):
+                assert other.emit.__func__ is original
+                got=[evaluate(bus,*x) for x in training]
+            rolled=[evaluate(bus,*x) for x in training]
+            losses=sum(b[0] and not g[0] for b,g in zip(base,got))
+            row={"baseline":sum(x[0] for x in base),"candidate":sum(x[0] for x in got),
+                 "total":len(training),"losses":losses,
+                 "rollback_exact":rolled==base and bus.emit.__func__ is original}
+            monkey.record_candidate_trial(patch_id,trial,**row)
+            trial_rows.append({"patch_id":patch_id,"trial":trial,**row})
+    state=monkey.save_state()
+    restored=patcher.MonkeyPatcher(monkey.integrator)
+    restored.load_state(state)
+    selection=restored.select_candidate(trend.MetricTrendForecaster)
+    assert selection==monkey.select_candidate(trend.MetricTrendForecaster)
+    assert selection["status"]=="PROPOSAL_ONLY"
+    rejected=[r for r in selection["ranking"] if r["patch_id"]==patcher.NEGATIVE_CONTROL]
+    assert len(rejected)==1 and not rejected[0]["eligible"]
+    assert any(r["losses"]>0 for r in trial_rows if r["patch_id"]==patcher.NEGATIVE_CONTROL)
+    frozen=temporal.digest(selection)
+    # Held-out measurements must not alter the already-frozen choice or history.
+    realized=[]
+    for patch_id in sorted(patcher.PROBATION_CANDIDATES):
+        with monkey.reviewed_event_patch(bus,source_bytes=source,patch_id=patch_id):
+            got=[evaluate(bus,*x) for x in inputs]
+        rollback=[evaluate(bus,*x) for x in inputs]==baseline and bus.emit.__func__ is original
+        gain=(sum(x[0] for x in got)-sum(x[0] for x in baseline))/len(inputs)
+        losses=sum(b[0] and not g[0] for b,g in zip(baseline,got))
+        forecast=next(r["forecast_gain"] for r in selection["ranking"] if r["patch_id"]==patch_id)
+        realized.append({"patch_id":patch_id,"candidate_sha256":hashlib.sha256(inspect.getsource(patcher.PROBATION_CANDIDATES[patch_id]).encode()).hexdigest(),
+                         "correct":sum(x[0] for x in got),"total":len(inputs),"gain":gain,
+                         "losses":losses,"rollback_exact":rollback,"absolute_forecast_error":abs(forecast-gain)})
+    selected=next(r for r in realized if r["patch_id"]==selection["selected"])
+    assert selected["losses"]==0 and selected["rollback_exact"] and selected["gain"]>0
+    assert all(r["rollback_exact"] for r in realized)
+    assert temporal.digest(selection)==frozen and monkey.save_state()==state
+    return {"status":"BOUNDED_EXPERIENCE_SELECTION_PASS","training_trials":trial_rows,
+            "frozen_selection":selection,"frozen_selection_sha256":frozen,
+            "heldout_results":realized,"selected_result":selected,"history_readback":True,
+            "target_blob":patcher.EVENT_BUS_BLOB,"forecast_scope":"RESTORED_METRIC_TREND_FORECASTER",
+            "original_tachyon_world_engine_connected":False,"production_admission":False,"authority_delta":0}
+
 def exam(seed=41):
     import random
     import inspect
@@ -207,6 +264,7 @@ def exam(seed=41):
         retained=not any(x["retention_loss"] for x in rows)
         accepted=monkey.record_exam(b,p,restored and retained)
         assert b==24 and p==48 and restored and retained and accepted
+        experience=experience_exam(monkey,bus,other,patcher,evaluate,source,seed,inputs,baseline,temporal)
         mem=monkey.save_state()
         recovered=patcher.MonkeyPatcher(integ)
         recovered.load_state(mem)
@@ -222,6 +280,7 @@ def exam(seed=41):
             "gear_score_delta":0,"neural_training":False,"rubicon_live_connected":False,
             "ego_live_connected":False,"snap_live_connected":False,"conductor_live_connected":False,
             "nimb_temporal_seal_used":True}
+    report["r2_3_experience_selection"]=experience
     report["r2_2_evidence_triggered_proposal"]=proposal
     report["r2_1_read_only_recovery"]=recovery_readback(rows,source,candidate,temporal,seed)
     return temporal.seal(report)
