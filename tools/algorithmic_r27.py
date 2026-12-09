@@ -5,7 +5,7 @@ from janus_model.algorithmic.homeostasis import direct,adaptive,run
 from janus_model.algorithmic.metacognition import METHODS,feature
 from janus_model.algorithmic.runtime import digest
 from tools.algorithmic_r26 import team_case,eye_case,make
-from tools.key_cat_log_daily import sha,write_once,REPO
+from tools.key_cat_log_daily import sha,canon,REPO
 def oracle(k,r):
     if k=="team":
         a=r["agents"];required=set(r["required"])
@@ -93,7 +93,11 @@ def main():
     d={"schema":"janus.algorithmic.r27.homeostasis.v1","run_id":os.environ["GITHUB_RUN_ID"],"source_commit":os.environ["GITHUB_SHA"],"runtime":tag,"python":sys.version,"platform":platform.platform(),"fit":len(fit),"calibration":len(cal),"holdout":len(test),"oracle_agreement":len(fit)+len(cal)+len(test),"gateway_checks":gateway,"gate":gate,"policy":policy,"forecast":forecasts,"summary":summary,"profile_sha256":sha(fitp+cp+tp),"home":False,"independent_snap":False,"gs_delta":None,"paid_budget":0,"provider_calls":0}
     d["receipt_sha256"]=sha(d);(out/"RECEIPT.json").write_text(json.dumps(d,indent=2));(out/"PROFILES.json").write_text(json.dumps(fitp+cp+tp))
     suffix=tag.replace(".","-")+"-"+d["run_id"]
+    stage=out/"atomic";stage.mkdir(exist_ok=False)
     for split,rows in (("fit",fitp),("cal",cp),("test",tp)):
-        p={"schema":"janus.i0.r27.profiles.v1","runtime":tag,"split":split,"rows":rows};p["receipt_sha256"]=sha(p);print("PROFILE",write_once("metabolism","algorithmic-r27-"+split+"-"+suffix,p,os.environ["KEY_HISTORY_WRITE_TOKEN"]))
-    print("RESULT",json.dumps({k:v for k,v in d.items() if k not in ("policy","forecast")}));print("RECEIPT_COMMIT",write_once("metabolism","algorithmic-r27-"+suffix,d,os.environ["KEY_HISTORY_WRITE_TOKEN"]))
+        p={"schema":"janus.i0.r27.profiles.v1","runtime":tag,"split":split,"rows":rows};p["receipt_sha256"]=sha(p)
+        (stage/("algorithmic-r27-"+split+"-"+suffix+".json")).write_bytes(canon(p)+b"\n")
+    (stage/("algorithmic-r27-"+suffix+".json")).write_bytes(canon(d)+b"\n")
+    print("RESULT",json.dumps({k:v for k,v in d.items() if k not in ("policy","forecast")}))
+    print("STAGED_FOR_ATOMIC_PUBLISH_NOT_DURABLE_YET",suffix)
 if __name__=="__main__":main()
