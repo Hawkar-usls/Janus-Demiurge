@@ -26,7 +26,13 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add research/aifc_causal_immunity/48405426641
+          git add -f research/aifc_causal_immunity/48405426641/{original.zip,candidate-admission.json,consumer-receipt.json}
+          for file in original.zip candidate-admission.json consumer-receipt.json; do
+            git cat-file -e ":research/aifc_causal_immunity/48405426641/$file"
+          done
           git commit -m 'AIFC R1.3 BEACON: preserve verified candidate and local receiving receipt'
           git push origin HEAD:refs/heads/research/aifc-r13-causal-handoff
+          for file in original.zip candidate-admission.json consumer-receipt.json; do
+            git cat-file -e "HEAD:research/aifc_causal_immunity/48405426641/$file"
+          done
           echo AIFC_R13_RECEIVING_RECEIPT_PUBLISHED

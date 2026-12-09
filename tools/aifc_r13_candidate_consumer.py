@@ -49,9 +49,13 @@ def main():
     # Same GitHub platform and operator: no independent external witness.
 
     out=Path("research/aifc_causal_immunity")/str(RUN)
-    out.mkdir(parents=True,exist_ok=False)
-    (out/"original.zip").write_bytes(zraw)
-    (out/"candidate-admission.json").write_bytes(raw)
+    out.mkdir(parents=True,exist_ok=True)
+    req(not (out/"consumer-receipt.json").exists(),"RECEIPT_ALREADY_EXISTS")
+    for name,content in (("original.zip",zraw),("candidate-admission.json",raw)):
+        target=out/name
+        req(not target.is_symlink(),"SYMLINK")
+        if target.exists(): req(target.read_bytes()==content,"EXISTING_EVIDENCE_CONFLICT")
+        else: target.write_bytes(content)
     (out/"consumer-receipt.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print("AIFC_R13_"+ROLE+"_RECEIVED_VERIFIED")
 if __name__=="__main__":main()
