@@ -53,7 +53,7 @@
     "proof_ladder_state_is_theorem": false,
     "research_context_is_truth": false
   },
-  "context_sha256": "9ced2d4a6faca1a1719cf6c7ae13022f8731e75a74153902b9027eff0ef37231",
+  "context_sha256": "0f5ade010bafaa844792fb6c718b10e1f3cdc4fa429152173c047b3a7e36a4fc",
   "external_context": {
     "arxiv": {
       "endpoint": "https://export.arxiv.org/api/query",
@@ -61,63 +61,60 @@
       "queries": [
         {
           "paper_count": 3,
-          "paper_set_sha256": "62f58e16fdeea0fef74e8c3fdd74e12b93513ba135dda6601b526d28f532d0ba",
+          "paper_set_sha256": "ce33109b6e5bbbb64725f513448fc0d4726cf2b7720e4757458320b940e80dbb",
           "papers": [
             {
               "authors": [
-                "Shantanu Jaiswal",
-                "Mihir Prabhudesai",
-                "Nikash Bhardwaj",
-                "Zheyang Qin",
-                "Amir Zadeh",
-                "Chuan Li",
-                "Katerina Fragkiadaki",
-                "Deepak Pathak"
+                "Jawad Hossain",
+                "Haolun Wu",
+                "Ye Yuan",
+                "Yansen Zhang",
+                "Xue Liu",
+                "Xiangyu Guo",
+                "Jiawei Zhou",
+                "Chong Liu"
               ],
               "categories": [
-                "cs.CV",
                 "cs.AI",
-                "cs.LG",
-                "cs.RO"
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2612.11710v1",
-              "published": "2026-12-07T18:59:22Z",
-              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
-              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
-              "updated": "2026-12-07T18:59:22Z"
+              "id": "http://arxiv.org/abs/2604.12229v2",
+              "published": "2026-04-14T03:09:26Z",
+              "summary": "Small language models (SLMs) often struggle with complex mathematical reasoning, where early errors can compound over long reasoning trajectories. We introduce HintMR, a hint-assisted reasoning framework that elicits stronger reasoning in SLMs by providing localized guidance throughout multi-step problem solving. At each reasoning step, a separate language model generates a context-aware hint conditioned on the problem and the solver's accumulated reasoning history. Rather than revealing the full solution, these hints help the SLM stay on a productive reasoning trajectory while constructing its own solution. We further introduce Adaptive HintMR (AdaHintMR), an efficient variant that selectively invokes the hinter when additional guidance is likely to be useful. AdaHintMR estimates step-level uncertainty using token-level Shannon entropy and requests a new hint only when uncertainty exceeds a predefined threshold, allowing the SLM to reason independently on confident steps. Experiments across six mathematical reasoning benchmarks show that HintMR consistently improves reasoning accuracy over standard prompting and independent SLM reasoning. When paired with GPT-5.4 as the frontier h",
+              "title": "HintMR: Eliciting Stronger Mathematical Reasoning in Small Language Models",
+              "updated": "2026-12-08T03:07:41Z"
             },
             {
               "authors": [
-                "Athanasios Glentis",
-                "Dawei Li",
-                "Mingyi Hong"
+                "Samuel Jelbart"
               ],
               "categories": [
-                "cs.LG",
-                "cs.AI",
-                "math.OC"
+                "math.AP",
+                "math.DS"
               ],
-              "id": "http://arxiv.org/abs/2610.37647v2",
-              "published": "2026-10-27T17:56:40Z",
-              "summary": "Weight decay and explicit weight-norm constraints improve optimizer performance in language model pretraining, yet a unified understanding of why such control helps and how much is needed remains incomplete. We analyze norm control in Muon over the entire training trajectory using the accumulated effective learning rate, $C_T=\\sum_{t<T}η_t/\\|W_t\\|_F$, where $η_t$ is the nominal learning rate and $η_t/\\|W_t\\|_F$ is the effective learning rate relative to the weight norm. For bounded update directions, accumulation over any training interval bounds relative weight displacement. We show that vanilla Muon can accumulate only logarithmically, potentially limiting exploration and helping explain its slower empirical progress, whereas MuonW and MuonH guarantee at least linear accumulation under the stated conditions. Going beyond bounded-norm control, we show that sufficiently slow norm growth guarantees faster accumulation than the logarithmic worst case, opening up less restrictive optimizer designs. Based on this insight, we propose MuonGS, which uses Gram--Schmidt (GS) projection to remove the radial component of each Muon update without fixing the weight norm. With bounded update dir",
-              "title": "MuonGS: Pretraining LLMs with Relaxed Weight-Norm Control",
-              "updated": "2026-12-07T18:58:40Z"
+              "id": "http://arxiv.org/abs/2612.12371v1",
+              "published": "2026-12-08T03:01:02Z",
+              "summary": "We study travelling waves in a classical model of laminar flame propagation. In addition to the wave speed, there are two important parameters: the Lewis number/diffusivity ratio Le and the Zeldovich number $β$, which scales with the activation energy of the reaction. We consider two different regimes, both of which are relevant in applications: (i) $σ= 1 / β\\ll 1$ with fixed $\\varepsilon = 1 / Le > 0$, and (ii) $0 \\leq \\varepsilon \\ll 1$ and $0 < σ\\ll 1$. In case (i), we present a rigorous proof for existence, as well as a rigorous asymptotic estimate for the minimum wave speed. These results compliment and extend existing results obtained with different methods in Berestycki et al (1985), and confirm the predictions of formal asymptotic methods. In case (ii) we identify three different regions of the small parameter plane, and show that the structure of the wave as $(\\varepsilon, σ) \\to (0,0)$ varies when $(0,0)$ is approached from within different regions. We present a rigorous proof for existence and novel asymptotic formulae for the minimum wave speed in two out of three of these regions. The proofs rely on geometric singular perturbation theory, geometric blow-up techniques a",
+              "title": "On the Existence of Steady Flame Fronts in Multiple Asymptotic Regimes",
+              "updated": "2026-12-08T03:01:02Z"
             },
             {
               "authors": [
-                "Lifang Liang",
-                "Leiyao Cui",
-                "Lecheng Ruan",
-                "Zihang Zhao"
+                "Yanqing Song",
+                "Jifei Miao",
+                "Chaoqian Li",
+                "Rui Mei",
+                "Kit Ian Kou",
+                "Liqiao Yang"
               ],
               "categories": [
-                "cs.RO"
+                "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.11705v1",
-              "published": "2026-12-07T18:58:35Z",
-              "summary": "Learning from human demonstrations is a promising approach to acquiring dexterous robotic skills. However, conventional model-free approaches implicitly encode physical interaction knowledge within policy parameters, limiting its reuse for subsequent skill acquisition. Our key insight is that diverse demonstrations share underlying hand-object contact dynamics that can be leveraged to amortize skill learning. Motivated by this insight, we propose ContactForge, a framework that enables knowledge sharing across demonstration-specific policies through a shared contact-centric differentiable world model. By explicitly forecasting contact evolution, the world model captures reusable hand-object dynamics from interactions collected across policies. Each policy, in turn, is independently optimized by backpropagating through imagined trajectories in the shared model, thereby benefiting from experience acquired by other policies. This design decouples reusable physical knowledge from demonstration-specific control strategies, facilitating subsequent skill acquisition. Experiments on 100 pick-and-place and 60 in-hand rotation trajectories demonstrate that ContactForge reduces the computation",
-              "title": "ContactForge: Amortizing Dexterous Skill Learning via a Shared Contact-Centric World Model",
-              "updated": "2026-12-07T18:58:35Z"
+              "id": "http://arxiv.org/abs/2608.02144v2",
+              "published": "2026-08-03T12:29:45Z",
+              "summary": "Division-of-focal-plane (DoFP) color polarization cameras enable snapshot acquisition of color polarization mosaic images, but the inherently sparse sampling pattern makes color polarization demosaicking severely ill-posed. Existing methods often fail to jointly exploit the correlations among polarization channels and the physical constraints inherent in polarization imaging, resulting in noticeable demosaicking artifacts. To address this issue, a quaternion-tensor-based color polarization demosaicking (CPDM) method incorporating Stokes-domain total variation (TV) regularization is proposed. Correlation analysis shows that the correlations among polarization channels are stronger than those among color channels. Accordingly, the color polarization images acquired at $0^\\circ$, $45^\\circ$, $90^\\circ$, and $135^\\circ$ are encoded into the four components of a third-order quaternion tensor, with the color channels organized along its third mode. A low-rank prior is then imposed on the quaternion tensor to exploit the global structural redundancy in the color polarization data. Moreover, spatial gradients are mapped to the Stokes domain through an orthogonal transformation to separate ",
+              "title": "Quaternion Tensor Modeling for Joint Color-Polarization Demosaicking",
+              "updated": "2026-12-08T03:00:15Z"
             }
           ],
           "query": "SAT total polynomial algorithm uniform resolver proof complexity",
@@ -126,64 +123,56 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "9902e64dd5de439445ec79194b76d685594b9cee5370008fb0abdd1b67830c45",
+          "paper_set_sha256": "e132e0aac9e2febfda805ef72b08f6f558d93d93dd95f4665a32f0b4586fb544",
           "papers": [
             {
               "authors": [
-                "Zijian Liang",
-                "Guangqi Zhao",
-                "Yiqiu Han",
-                "Xiaotong Ni",
-                "Yu-An Chen"
+                "Jawad Hossain",
+                "Haolun Wu",
+                "Ye Yuan",
+                "Yansen Zhang",
+                "Xue Liu",
+                "Xiangyu Guo",
+                "Jiawei Zhou",
+                "Chong Liu"
               ],
               "categories": [
-                "quant-ph"
-              ],
-              "id": "http://arxiv.org/abs/2612.11714v1",
-              "published": "2026-12-07T18:59:47Z",
-              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
-              "title": "Low-overhead quantum memories with higher-weight stabilizers",
-              "updated": "2026-12-07T18:59:47Z"
-            },
-            {
-              "authors": [
-                "Shantanu Jaiswal",
-                "Mihir Prabhudesai",
-                "Nikash Bhardwaj",
-                "Zheyang Qin",
-                "Amir Zadeh",
-                "Chuan Li",
-                "Katerina Fragkiadaki",
-                "Deepak Pathak"
-              ],
-              "categories": [
-                "cs.CV",
                 "cs.AI",
-                "cs.LG",
-                "cs.RO"
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2612.11710v1",
-              "published": "2026-12-07T18:59:22Z",
-              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
-              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
-              "updated": "2026-12-07T18:59:22Z"
+              "id": "http://arxiv.org/abs/2604.12229v2",
+              "published": "2026-04-14T03:09:26Z",
+              "summary": "Small language models (SLMs) often struggle with complex mathematical reasoning, where early errors can compound over long reasoning trajectories. We introduce HintMR, a hint-assisted reasoning framework that elicits stronger reasoning in SLMs by providing localized guidance throughout multi-step problem solving. At each reasoning step, a separate language model generates a context-aware hint conditioned on the problem and the solver's accumulated reasoning history. Rather than revealing the full solution, these hints help the SLM stay on a productive reasoning trajectory while constructing its own solution. We further introduce Adaptive HintMR (AdaHintMR), an efficient variant that selectively invokes the hinter when additional guidance is likely to be useful. AdaHintMR estimates step-level uncertainty using token-level Shannon entropy and requests a new hint only when uncertainty exceeds a predefined threshold, allowing the SLM to reason independently on confident steps. Experiments across six mathematical reasoning benchmarks show that HintMR consistently improves reasoning accuracy over standard prompting and independent SLM reasoning. When paired with GPT-5.4 as the frontier h",
+              "title": "HintMR: Eliciting Stronger Mathematical Reasoning in Small Language Models",
+              "updated": "2026-12-08T03:07:41Z"
             },
             {
               "authors": [
-                "Zixiang Zhao",
-                "Yanfei Gong",
-                "Hyojun Go",
-                "Ping Liu",
-                "Konrad Schindler"
+                "Danil M. Reznik"
               ],
               "categories": [
-                "cs.CV"
+                "cs.DS"
               ],
-              "id": "http://arxiv.org/abs/2612.11706v1",
-              "published": "2026-12-07T18:58:55Z",
-              "summary": "Generating visually appealing videos with plausible physical dynamics requires aligning distinct objectives under a limited inference budget. For conventional Best-of-N selection, one must fully generate every candidate, while reward guidance on decoded videos incurs repeated reconstruction and differentiation costs. We propose PALA (Physics-first, Aesthetics-Later Alignment), a framework that reallocates inference compute across denoising stages to efficiently align physical plausibility and visual quality. Motivated by the observation that, during denoising, structure and motion emerge before detailed appearance, PALA separates physics-based selection from aesthetic refinement. Many independent trajectories are explored but ranked and pruned early with the help of a learned surrogate function for a physics reward, derived from a latent world model. Pruning avoids completing implausible candidates, thus enabling a larger initial candidate pool under the same inference budget. PALA then applies late denoising steps with aesthetic gradients only to the best candidate trajectory, limiting interference with structure and motion. Both stages adapt reward stitching to score noisy video ",
-              "title": "Physics First, Aesthetics Later: Efficient Inference-Time Reward Alignment for Video Generation",
-              "updated": "2026-12-07T18:58:55Z"
+              "id": "http://arxiv.org/abs/2612.12370v1",
+              "published": "2026-12-08T03:00:01Z",
+              "summary": "We answer Question 1.7 of Grunau, Rozhon, and Brandt (PODC 2022): it is undecidable whether a locally checkable labeling (LCL) problem has deterministic LOCAL complexity $O(1)$ on trees of maximum degree 3, even without input labels. Degree 3 is the smallest degree bound for which this holds. The reduction is from the nilpotency problem of one-dimensional cellular automata. We first construct an LCL with inputs on the grid $\\mathbb{Z}^2$ whose constant-time solvability is equivalent to nilpotency. We then lift grid inputs to the Cayley tree of the free group $\\mathbb{F}_2$ along its abelianization. On lifted inputs, every constant-radius rule is constant on the fibers of the abelianization map and hence simulates a grid rule. To preserve the constant-time upper bound on arbitrary inputs, the solver chooses auxiliary output colors. A proper coloring with a bounded palette certifies agreement of arbitrarily deep input views while the checker keeps a fixed radius. Finally, we encode the inputs into the shape of the tree. As an application, we show that it is undecidable whether a finite task can be solved by a deterministic synchronous protocol tolerating $f=3$ Byzantine faults among ",
+              "title": "Constant-Time Solvability of Locally Checkable Problems on Trees Is Undecidable, and So Is the Solvability of Synchronous Byzantine Tasks with Five Processes",
+              "updated": "2026-12-08T03:00:01Z"
+            },
+            {
+              "authors": [
+                "Yueqing Xuan",
+                "Kacper Sokol",
+                "Danula Hettiachchi"
+              ],
+              "categories": [
+                "cs.HC"
+              ],
+              "id": "http://arxiv.org/abs/2612.12369v1",
+              "published": "2026-12-08T02:59:34Z",
+              "summary": "Group decision-making plays an important role in many complex and high-stakes settings such as clinical care, where treatments are commonly planned through multidisciplinary team meetings. However, group discussions are often undermined by social and time pressure as well as inadequate preparation, which may impair the expression of different perspectives and curtail analytical thinking. In this context, the growing capabilities of large language models provide opportunities to improve team decision-making and consensus-seeking. We therefore propose Team Navigator -- an LLM-powered facilitator that supports critical deliberation in group meetings while preserving the agency of individuals. Our tool consists of two components: a pre-meeting case brief that identifies items in need of attention; and an in-meeting facilitator that organises courses of action proposed by the team members, contextualises them with supporting and opposing arguments and highlights overlooked evidence to encourage analytical thinking. We present an initial prototype of Team Navigator and demonstrate its functionality by simulating multidisciplinary team discussions with LLM-based agents. Our work explores ",
+              "title": "Team Navigator: An LLM-powered Facilitator for Group Deliberation in Multidisciplinary Team Meetings",
+              "updated": "2026-12-08T02:59:34Z"
             }
           ],
           "query": "search versus verification NP witness function complexity",
@@ -192,63 +181,61 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "62f58e16fdeea0fef74e8c3fdd74e12b93513ba135dda6601b526d28f532d0ba",
+          "paper_set_sha256": "fc483e0de201b0e78d896d7870464e3a25f01c7f95cfbea6e6a8bd5b75ce14c5",
           "papers": [
             {
               "authors": [
-                "Shantanu Jaiswal",
-                "Mihir Prabhudesai",
-                "Nikash Bhardwaj",
-                "Zheyang Qin",
-                "Amir Zadeh",
-                "Chuan Li",
-                "Katerina Fragkiadaki",
-                "Deepak Pathak"
+                "Jingrui Sun",
+                "Hanxiao Wang",
+                "Jiongmin Yong"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI",
-                "cs.LG",
-                "cs.RO"
-              ],
-              "id": "http://arxiv.org/abs/2612.11710v1",
-              "published": "2026-12-07T18:59:22Z",
-              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
-              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
-              "updated": "2026-12-07T18:59:22Z"
-            },
-            {
-              "authors": [
-                "Athanasios Glentis",
-                "Dawei Li",
-                "Mingyi Hong"
-              ],
-              "categories": [
-                "cs.LG",
-                "cs.AI",
                 "math.OC"
               ],
-              "id": "http://arxiv.org/abs/2610.37647v2",
-              "published": "2026-10-27T17:56:40Z",
-              "summary": "Weight decay and explicit weight-norm constraints improve optimizer performance in language model pretraining, yet a unified understanding of why such control helps and how much is needed remains incomplete. We analyze norm control in Muon over the entire training trajectory using the accumulated effective learning rate, $C_T=\\sum_{t<T}η_t/\\|W_t\\|_F$, where $η_t$ is the nominal learning rate and $η_t/\\|W_t\\|_F$ is the effective learning rate relative to the weight norm. For bounded update directions, accumulation over any training interval bounds relative weight displacement. We show that vanilla Muon can accumulate only logarithmically, potentially limiting exploration and helping explain its slower empirical progress, whereas MuonW and MuonH guarantee at least linear accumulation under the stated conditions. Going beyond bounded-norm control, we show that sufficiently slow norm growth guarantees faster accumulation than the logarithmic worst case, opening up less restrictive optimizer designs. Based on this insight, we propose MuonGS, which uses Gram--Schmidt (GS) projection to remove the radial component of each Muon update without fixing the weight norm. With bounded update dir",
-              "title": "MuonGS: Pretraining LLMs with Relaxed Weight-Norm Control",
-              "updated": "2026-12-07T18:58:40Z"
+              "id": "http://arxiv.org/abs/1806.05215v2",
+              "published": "2018-06-13T18:40:14Z",
+              "summary": "Recently it has been found that for a stochastic linear-quadratic optimal control problem (LQ problem, for short) in a finite horizon, open-loop solvability is strictly weaker than closed-loop solvability which is equivalent to the regular solvability of the corresponding Riccati equation. Therefore, when an LQ problem is merely open-loop solvable not closed-loop solvable, which is possible, the usual Riccati equation approach will fail to produce a state feedback representation of open-loop optimal controls. The objective of this paper is to introduce and investigate the notion of weak closed-loop optimal strategy for LQ problems so that its existence is equivalent to the open-loop solvability of the LQ problem. Moreover, there is at least one open-loop optimal control admitting a state feedback representation. Finally, we present an example to illustrate the procedure for finding weak closed-loop optimal strategies.",
+              "title": "Weak Closed-Loop Solvability of Stochastic Linear-Quadratic Optimal Control Problems",
+              "updated": "2026-12-08T14:42:02Z"
             },
             {
               "authors": [
-                "Lifang Liang",
-                "Leiyao Cui",
-                "Lecheng Ruan",
-                "Zihang Zhao"
+                "Hao Zhou",
+                "Quanjun Zhang",
+                "Jingzhou Chen",
+                "Weifeng Sun",
+                "Liang Xiao"
               ],
               "categories": [
-                "cs.RO"
+                "cs.AI",
+                "cs.SE"
               ],
-              "id": "http://arxiv.org/abs/2612.11705v1",
-              "published": "2026-12-07T18:58:35Z",
-              "summary": "Learning from human demonstrations is a promising approach to acquiring dexterous robotic skills. However, conventional model-free approaches implicitly encode physical interaction knowledge within policy parameters, limiting its reuse for subsequent skill acquisition. Our key insight is that diverse demonstrations share underlying hand-object contact dynamics that can be leveraged to amortize skill learning. Motivated by this insight, we propose ContactForge, a framework that enables knowledge sharing across demonstration-specific policies through a shared contact-centric differentiable world model. By explicitly forecasting contact evolution, the world model captures reusable hand-object dynamics from interactions collected across policies. Each policy, in turn, is independently optimized by backpropagating through imagined trajectories in the shared model, thereby benefiting from experience acquired by other policies. This design decouples reusable physical knowledge from demonstration-specific control strategies, facilitating subsequent skill acquisition. Experiments on 100 pick-and-place and 60 in-hand rotation trajectories demonstrate that ContactForge reduces the computation",
-              "title": "ContactForge: Amortizing Dexterous Skill Learning via a Shared Contact-Centric World Model",
-              "updated": "2026-12-07T18:58:35Z"
+              "id": "http://arxiv.org/abs/2612.12374v1",
+              "published": "2026-12-08T03:10:07Z",
+              "summary": "Large language models (LLMs) have made substantial progress in general code generation, yet their code-generation capabilities in scientific domains, particularly on real-world geospatial tasks, remain insufficiently evaluated. To address this gap, we introduce GeoCodeBench, a real-world benchmark for geospatial code generation. It comprises 178 end-to-end tasks reconstructed from real open-source projects and covers four core categories of geospatial applications. Each task provides a natural-language specification, real geospatial input data, and a reproducible Docker environment, together with a dedicated evaluator for validating the results. Models must generate code that completes the full processing workflow and produces the required geospatial data products. We evaluate 11 state-of-the-art LLMs and two agent frameworks. Even the best-performing model-agent configuration achieves a correctness pass rate below 58%, revealing clear limitations of current code-generation systems on real-world geospatial tasks. GeoCodeBench provides a reproducible testbed for identifying these capability boundaries, and we hope it will advance the development of LLMs and agents for scientific cod",
+              "title": "GeoCodeBench: A Real-World Benchmark for Geospatial Code Generation",
+              "updated": "2026-12-08T03:10:07Z"
+            },
+            {
+              "authors": [
+                "Jawad Hossain",
+                "Haolun Wu",
+                "Ye Yuan",
+                "Yansen Zhang",
+                "Xue Liu",
+                "Xiangyu Guo",
+                "Jiawei Zhou",
+                "Chong Liu"
+              ],
+              "categories": [
+                "cs.AI",
+                "cs.CL"
+              ],
+              "id": "http://arxiv.org/abs/2604.12229v2",
+              "published": "2026-04-14T03:09:26Z",
+              "summary": "Small language models (SLMs) often struggle with complex mathematical reasoning, where early errors can compound over long reasoning trajectories. We introduce HintMR, a hint-assisted reasoning framework that elicits stronger reasoning in SLMs by providing localized guidance throughout multi-step problem solving. At each reasoning step, a separate language model generates a context-aware hint conditioned on the problem and the solver's accumulated reasoning history. Rather than revealing the full solution, these hints help the SLM stay on a productive reasoning trajectory while constructing its own solution. We further introduce Adaptive HintMR (AdaHintMR), an efficient variant that selectively invokes the hinter when additional guidance is likely to be useful. AdaHintMR estimates step-level uncertainty using token-level Shannon entropy and requests a new hint only when uncertainty exceeds a predefined threshold, allowing the SLM to reason independently on confident steps. Experiments across six mathematical reasoning benchmarks show that HintMR consistently improves reasoning accuracy over standard prompting and independent SLM reasoning. When paired with GPT-5.4 as the frontier h",
+              "title": "HintMR: Eliciting Stronger Mathematical Reasoning in Small Language Models",
+              "updated": "2026-12-08T03:07:41Z"
             }
           ],
           "query": "proof producing SAT algorithms totality worst case complexity",
@@ -257,63 +244,54 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "93bd11328fcf68e594591c213a04a15b2920029a87fd2fcc9cb46566aac6bc9f",
+          "paper_set_sha256": "7ff7d4ed8178cd4e0985d5d9e0be452f89fb1fe2bc0476b1945674526fd44f04",
           "papers": [
             {
               "authors": [
-                "Ananta R. Bhattarai",
-                "Helge Rhodin",
-                "Vladislav Golyanik",
-                "Kaede Shiohara"
+                "Lizhong Chen"
               ],
               "categories": [
-                "cs.CV",
-                "cs.AI",
-                "cs.LG"
+                "math.CO"
               ],
-              "id": "http://arxiv.org/abs/2612.11716v1",
-              "published": "2026-12-07T18:59:56Z",
-              "summary": "Speech-driven 3D facial animation is a one-to-many problem. Speech largely determines the lip motion, whereas upper-face expressions and head pose vary freely. Deterministic methods cannot model this one-to-many mapping. Generative methods can, but they trade lip accuracy against sample diversity, and latency against animation quality. We propose EVATalk, which builds on the Empirical Variational Autoencoder (EVA) and samples continuous motion latents autoregressively from a learned, audio-conditioned prior. We find that a subset of our latents is largely specific to head, upper-face, or lip motion. Sampling these groups at their own temperatures, which we call latent-informed sampling, increases diversity without compromising lip accuracy. Experiments show that EVATalk reduces lip vertex error by 20% over DiffPoseTalk at similar diversity, and by 4% over ARTalk while generating 1.8$\\times$ the expression diversity and 2.7$\\times$ the head-pose diversity. Our streaming variant, EVATalk-RT, reduces latency 12$\\times$ relative to ARTalk at the cost of 5% higher lip vertex error.",
-              "title": "EVATalk: Accurate and Diverse Speech-driven 3D Facial Animation Synthesis with Empirical Variational Autoencoders",
-              "updated": "2026-12-07T18:59:56Z"
+              "id": "http://arxiv.org/abs/2611.05423v4",
+              "published": "2026-11-02T13:53:47Z",
+              "summary": "We prove that every finite simple graph $G$ with maximum degree $Δ\\ge750$ satisfies the Borodin--Kostochka inequality $χ(G)\\le\\max\\{ω(G),Δ-1\\}$, conjectured for all $Δ\\ge9$. Reed (1999) established the inequality for $Δ\\ge10^{14}$, and Liu, Sun, Wang and Zeng (2026) lowered the threshold to $5.3\\times10^6$. To extend a random partial colouring over large cliques, we find repeated colours using adaptively chosen vertex-disjoint stars and apply Hall's theorem to the available colour lists. We verify the required probability bounds by rational and interval arithmetic with directed rounding.",
+              "title": "The Borodin--Kostochka inequality from degree 750",
+              "updated": "2026-12-08T03:04:29Z"
             },
             {
               "authors": [
-                "Yujie Guo",
-                "Lingteng Qiu",
-                "Yihui Yang",
-                "Yudong Jin",
-                "Rui Peng",
-                "Zilong Dong",
-                "Xiaowei Zhou"
-              ],
-              "categories": [
-                "cs.CV",
-                "cs.AI"
-              ],
-              "id": "http://arxiv.org/abs/2612.11717v1",
-              "published": "2026-12-07T18:59:56Z",
-              "summary": "On-the-fly dynamic reconstruction is crucial for real-time spatial computing and immersive applications, requiring 4D representations that render stably from free viewpoints. Existing feed-forward methods rapidly reconstruct scenes by predicting Gaussian representations aligned with individual input observations, such as views or timesteps. This observation-wise discrete prediction prevents them from directly consolidating multi-view and temporal observations into a shared continuous, compact 4D representation, resulting in temporal flickering and redundant Gaussian primitives. Conversely, optimization-based methods achieve spatiotemporal consistency and compactness, but their costly per-scene optimization limits low-latency applications. To bridge this gap, we introduce PointSplatV2, a query-based feed-forward framework for reconstructing 4D Gaussians. Given multi-view temporal observations, PointSplatV2 first uses a multi-view image encoder to construct a latent field from the input frames. It then builds key-spatiotemporal queries that sparsely yet completely cover the spatial projection of the 4D scene at a key timestep. Each query then aggregates features from this latent fiel",
-              "title": "PointSplatV2: Query-Based Feed-Forward 4D Gaussian Reconstruction",
-              "updated": "2026-12-07T18:59:56Z"
-            },
-            {
-              "authors": [
-                "Xingyu Chen",
-                "Yue Chen",
-                "Huachen Gao",
-                "Baorui Ma",
-                "Andreas Geiger",
-                "Anpei Chen"
+                "Yanqing Song",
+                "Jifei Miao",
+                "Chaoqian Li",
+                "Rui Mei",
+                "Kit Ian Kou",
+                "Liqiao Yang"
               ],
               "categories": [
                 "cs.CV"
               ],
-              "id": "http://arxiv.org/abs/2612.11715v1",
-              "published": "2026-12-07T18:59:47Z",
-              "summary": "Looped transformers reuse parameters for iterative reasoning, but full attention incurs costs linear in recurrent depth and quadratic in input token count. We introduce LoopViM, a looped visual memory transformer that supports recurrent visual reasoning through a compact working memory while retaining dense features for fine-grained prediction. Initialized from sampled input features, the memory persists across recurrent iterations and is updated jointly with the dense features. At each iteration, it gathers evidence from the dense context and redistributes the resulting information to guide subsequent feature updates. Training a single model across memory capacities and recurrent depths enables both quantities to be adjusted at inference time. Experiments on multi-view 3D reconstruction show comparable quality to the full-attention recurrent baseline (DVLT) with 4.7x less computation, or a 37.8% higher mean task score at comparable compute. Runtime profiling at 1,000 views across five presets shows approximately 3x-12x speedups. These results position compact working memory as a practical interface for efficient iterative spatial reasoning.",
-              "title": "LoopViM: Looped Visual Memory Transformer",
-              "updated": "2026-12-07T18:59:47Z"
+              "id": "http://arxiv.org/abs/2608.02144v2",
+              "published": "2026-08-03T12:29:45Z",
+              "summary": "Division-of-focal-plane (DoFP) color polarization cameras enable snapshot acquisition of color polarization mosaic images, but the inherently sparse sampling pattern makes color polarization demosaicking severely ill-posed. Existing methods often fail to jointly exploit the correlations among polarization channels and the physical constraints inherent in polarization imaging, resulting in noticeable demosaicking artifacts. To address this issue, a quaternion-tensor-based color polarization demosaicking (CPDM) method incorporating Stokes-domain total variation (TV) regularization is proposed. Correlation analysis shows that the correlations among polarization channels are stronger than those among color channels. Accordingly, the color polarization images acquired at $0^\\circ$, $45^\\circ$, $90^\\circ$, and $135^\\circ$ are encoded into the four components of a third-order quaternion tensor, with the color channels organized along its third mode. A low-rank prior is then imposed on the quaternion tensor to exploit the global structural redundancy in the color polarization data. Moreover, spatial gradients are mapped to the Stokes domain through an orthogonal transformation to separate ",
+              "title": "Quaternion Tensor Modeling for Joint Color-Polarization Demosaicking",
+              "updated": "2026-12-08T03:00:15Z"
+            },
+            {
+              "authors": [
+                "Rai Hisada",
+                "Kanji Tanaka"
+              ],
+              "categories": [
+                "cs.CV",
+                "cs.LG",
+                "cs.RO"
+              ],
+              "id": "http://arxiv.org/abs/2606.01734v6",
+              "published": "2026-06-01T05:56:59Z",
+              "summary": "This paper proposes ``FlatVPR,'' a novel geometric rectification paradigm that effectively bridges the trade-off between map lightweightness and localization accuracy in visual place recognition (VPR) by enforcing a feature manifold structure where any descriptor between two adjacent anchors $\\mathbf{z}_A$ and $\\mathbf{z}_B$ can be accurately reconstructed via linear interpolation $\\hat{\\mathbf{z}}_{pseudo} = (1-t)\\mathbf{z}_A + t\\mathbf{z}_B$, where $t \\in [0,1]$ denotes the relative position. While state-of-the-art foundation models such as DINOv2-ViT-S/14 provide robust semantic features, their latent manifolds exhibit prominent curvature, projecting uniform linear motion in physical space onto highly non-linear trajectories in the feature space, which hinders reliable reconstruction under sparse anchor conditions. To enable the aforementioned interpolation-based reconstruction, we introduce a residual transformation $\\hat{\\mathbf{z}} = \\mathbf{z} + \\text{Res}(\\mathbf{z})$ to the raw foundation features $\\mathbf{z}$, where $\\text{Res}(\\cdot)$ represents a learnable adapter. Our method explicitly suppresses manifold curvature using a mathematically grounded Pullback Flatness Loss",
+              "title": "FlatVPR: Plug-and-play Geo-linear Residual Adapter for Geometric Rectification of Foundation Model Feature Manifolds",
+              "updated": "2026-12-08T02:57:58Z"
             }
           ],
           "query": "q-Horn recognition satisfiability polynomial algorithm",
@@ -322,68 +300,58 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "c81058837c0746a811b5b7196b56c05dad8b13ba0556178e7e621055498a9d98",
+          "paper_set_sha256": "7064e12ff1528e1bc42130891ab6755a610385fb3cf0a67576b210ebccb44885",
           "papers": [
             {
               "authors": [
-                "Zijian Liang",
-                "Guangqi Zhao",
-                "Yiqiu Han",
-                "Xiaotong Ni",
-                "Yu-An Chen"
+                "Jawad Hossain",
+                "Haolun Wu",
+                "Ye Yuan",
+                "Yansen Zhang",
+                "Xue Liu",
+                "Xiangyu Guo",
+                "Jiawei Zhou",
+                "Chong Liu"
               ],
               "categories": [
-                "quant-ph"
-              ],
-              "id": "http://arxiv.org/abs/2612.11714v1",
-              "published": "2026-12-07T18:59:47Z",
-              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
-              "title": "Low-overhead quantum memories with higher-weight stabilizers",
-              "updated": "2026-12-07T18:59:47Z"
-            },
-            {
-              "authors": [
-                "Zehan Zheng",
-                "Wei Cao",
-                "Chenlong Wang",
-                "Xingrui Wang",
-                "Esther Xu Fei",
-                "Jianwen Xie",
-                "Yaoyao Liu",
-                "Jieneng Chen",
-                "Alan Yuille"
-              ],
-              "categories": [
-                "cs.CV"
-              ],
-              "id": "http://arxiv.org/abs/2612.11712v1",
-              "published": "2026-12-07T18:59:32Z",
-              "summary": "Most 3D shapes are represented as meshes or other dense formats, which are unstructured and difficult to edit. Code offers a compelling alternative: programs express shapes as structured, editable compositions of parametric operations and can be generated autoregressively by leveraging the priors of large language models. However, existing image-to-program methods are either restricted to mechanical CAD models or rely on iterative render-and-compare agents that incur high inference costs. To bridge this gap, we present Code-Any-Shape, a vision-language model that generates image-aligned 3D programs in a single forward pass. Specifically, we introduce GeoFunc, a unified general-purpose geometry language, and construct CAS-600K, a large-scale corpus of 617K image-3D-code triplets spanning 19.8K categories across five domains, alongside the CAS-Bench evaluation benchmark. Trained on this data via supervised fine-tuning and reinforcement learning with hierarchical execution-grounded rewards, Code-Any-Shape demonstrates strong visual-geometric alignment. Extensive experiments show that it surpasses frontier proprietary models in geometric accuracy, matches agent-based methods at roughly",
-              "title": "Code Any Shape: Feedforward 3D Program Generation from a Single Image",
-              "updated": "2026-12-07T18:59:32Z"
-            },
-            {
-              "authors": [
-                "Shantanu Jaiswal",
-                "Mihir Prabhudesai",
-                "Nikash Bhardwaj",
-                "Zheyang Qin",
-                "Amir Zadeh",
-                "Chuan Li",
-                "Katerina Fragkiadaki",
-                "Deepak Pathak"
-              ],
-              "categories": [
-                "cs.CV",
                 "cs.AI",
-                "cs.LG",
-                "cs.RO"
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2612.11710v1",
-              "published": "2026-12-07T18:59:22Z",
-              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
-              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
-              "updated": "2026-12-07T18:59:22Z"
+              "id": "http://arxiv.org/abs/2604.12229v2",
+              "published": "2026-04-14T03:09:26Z",
+              "summary": "Small language models (SLMs) often struggle with complex mathematical reasoning, where early errors can compound over long reasoning trajectories. We introduce HintMR, a hint-assisted reasoning framework that elicits stronger reasoning in SLMs by providing localized guidance throughout multi-step problem solving. At each reasoning step, a separate language model generates a context-aware hint conditioned on the problem and the solver's accumulated reasoning history. Rather than revealing the full solution, these hints help the SLM stay on a productive reasoning trajectory while constructing its own solution. We further introduce Adaptive HintMR (AdaHintMR), an efficient variant that selectively invokes the hinter when additional guidance is likely to be useful. AdaHintMR estimates step-level uncertainty using token-level Shannon entropy and requests a new hint only when uncertainty exceeds a predefined threshold, allowing the SLM to reason independently on confident steps. Experiments across six mathematical reasoning benchmarks show that HintMR consistently improves reasoning accuracy over standard prompting and independent SLM reasoning. When paired with GPT-5.4 as the frontier h",
+              "title": "HintMR: Eliciting Stronger Mathematical Reasoning in Small Language Models",
+              "updated": "2026-12-08T03:07:41Z"
+            },
+            {
+              "authors": [
+                "Guanran Luo",
+                "Wentao Qiu",
+                "Zhongquan Jian",
+                "Meihong Wang",
+                "Qingqiang Wu"
+              ],
+              "categories": [
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.12373v1",
+              "published": "2026-12-08T03:06:17Z",
+              "summary": "Current research on uncertainty quantification (UQ) for large language models (LLMs) suffers from a pervasive evaluation fallacy: equating error-detection accuracy directly with practical utility in downstream systems. In fact, UQ is merely a trigger for subsequent action, not an end in itself; the ultimate goal of deploying UQ is to achieve substantive improvements in final outputs after intervention. Existing studies remain largely confined to static metrics such as error detection, evaluating UQ in isolation from downstream actions. To address this gap, we advocate situating UQ within a complete decision loop and re-evaluating its value from the perspective of intervention utility, measuring the net task gain produced from detection to action. We establish a unified orthogonal comparison protocol and propose a bounded balanced gain metric (S) to quantify intervention effectiveness fairly across varying baseline error rates. Furthermore, we introduce a lightweight, plug-and-play risk diagnosis module that identifies fine-grained input- and answer-side risks, translating high uncertainty into structured revision checklists. Experiments across six public benchmarks, five representa",
+              "title": "Uncertainty Quantification is a Means, Not an End: Evaluating and Enhancing Intervention Utility in Large Language Models",
+              "updated": "2026-12-08T03:06:17Z"
+            },
+            {
+              "authors": [
+                "Lizhong Chen"
+              ],
+              "categories": [
+                "math.CO"
+              ],
+              "id": "http://arxiv.org/abs/2611.05423v4",
+              "published": "2026-11-02T13:53:47Z",
+              "summary": "We prove that every finite simple graph $G$ with maximum degree $Δ\\ge750$ satisfies the Borodin--Kostochka inequality $χ(G)\\le\\max\\{ω(G),Δ-1\\}$, conjectured for all $Δ\\ge9$. Reed (1999) established the inequality for $Δ\\ge10^{14}$, and Liu, Sun, Wang and Zeng (2026) lowered the threshold to $5.3\\times10^6$. To extend a random partial colouring over large cliques, we find repeated colours using adaptively chosen vertex-disjoint stars and apply Hall's theorem to the available colour lists. We verify the required probability bounds by rational and interval arithmetic with directed rounding.",
+              "title": "The Borodin--Kostochka inequality from degree 750",
+              "updated": "2026-12-08T03:04:29Z"
             }
           ],
           "query": "SAT exact algorithms knowledge compilation lower bounds",
@@ -392,68 +360,58 @@
         },
         {
           "paper_count": 3,
-          "paper_set_sha256": "c81058837c0746a811b5b7196b56c05dad8b13ba0556178e7e621055498a9d98",
+          "paper_set_sha256": "7064e12ff1528e1bc42130891ab6755a610385fb3cf0a67576b210ebccb44885",
           "papers": [
             {
               "authors": [
-                "Zijian Liang",
-                "Guangqi Zhao",
-                "Yiqiu Han",
-                "Xiaotong Ni",
-                "Yu-An Chen"
+                "Jawad Hossain",
+                "Haolun Wu",
+                "Ye Yuan",
+                "Yansen Zhang",
+                "Xue Liu",
+                "Xiangyu Guo",
+                "Jiawei Zhou",
+                "Chong Liu"
               ],
               "categories": [
-                "quant-ph"
-              ],
-              "id": "http://arxiv.org/abs/2612.11714v1",
-              "published": "2026-12-07T18:59:47Z",
-              "summary": "Bivariate bicycle codes can encode more logical qubits than the surface code. Allowing each stabilizer check to act on more qubits can improve both the encoding rate and the code distance, but measuring a larger check requires more gates and might create more faults. In this work, we investigate this tradeoff for bivariate bicycle codes with check weights from 6 to 14, combining an algebraic search for codes with exact distance verification that exploits their translation symmetry. At fixed weight $w$, several of our constructions encode more logical qubits $k$ and achieve larger code distances $d$ than previously known codes, while using no more data qubits $n$. For example, the weight-14 $[[360,64,30]]$ code has $kd^2/n=160$, compared with $kd^2/n = 1$ for a surface-code patch. Among the codes we found, $kd^2/n$ grows approximately linearly with $n$ at fixed $w$, and the slope of each line increases approximately linearly with $w$. We simulate seven codes with $120$ data qubits and check weights 6 through 12 under a circuit-level noise model. At a physical error rate of $0.3\\%$, the weight-8 $[[120,18,12]]$ code gives the largest estimated reduction in data-qubit overhead among t",
-              "title": "Low-overhead quantum memories with higher-weight stabilizers",
-              "updated": "2026-12-07T18:59:47Z"
-            },
-            {
-              "authors": [
-                "Zehan Zheng",
-                "Wei Cao",
-                "Chenlong Wang",
-                "Xingrui Wang",
-                "Esther Xu Fei",
-                "Jianwen Xie",
-                "Yaoyao Liu",
-                "Jieneng Chen",
-                "Alan Yuille"
-              ],
-              "categories": [
-                "cs.CV"
-              ],
-              "id": "http://arxiv.org/abs/2612.11712v1",
-              "published": "2026-12-07T18:59:32Z",
-              "summary": "Most 3D shapes are represented as meshes or other dense formats, which are unstructured and difficult to edit. Code offers a compelling alternative: programs express shapes as structured, editable compositions of parametric operations and can be generated autoregressively by leveraging the priors of large language models. However, existing image-to-program methods are either restricted to mechanical CAD models or rely on iterative render-and-compare agents that incur high inference costs. To bridge this gap, we present Code-Any-Shape, a vision-language model that generates image-aligned 3D programs in a single forward pass. Specifically, we introduce GeoFunc, a unified general-purpose geometry language, and construct CAS-600K, a large-scale corpus of 617K image-3D-code triplets spanning 19.8K categories across five domains, alongside the CAS-Bench evaluation benchmark. Trained on this data via supervised fine-tuning and reinforcement learning with hierarchical execution-grounded rewards, Code-Any-Shape demonstrates strong visual-geometric alignment. Extensive experiments show that it surpasses frontier proprietary models in geometric accuracy, matches agent-based methods at roughly",
-              "title": "Code Any Shape: Feedforward 3D Program Generation from a Single Image",
-              "updated": "2026-12-07T18:59:32Z"
-            },
-            {
-              "authors": [
-                "Shantanu Jaiswal",
-                "Mihir Prabhudesai",
-                "Nikash Bhardwaj",
-                "Zheyang Qin",
-                "Amir Zadeh",
-                "Chuan Li",
-                "Katerina Fragkiadaki",
-                "Deepak Pathak"
-              ],
-              "categories": [
-                "cs.CV",
                 "cs.AI",
-                "cs.LG",
-                "cs.RO"
+                "cs.CL"
               ],
-              "id": "http://arxiv.org/abs/2612.11710v1",
-              "published": "2026-12-07T18:59:22Z",
-              "summary": "Test-time scaling is increasingly used to improve visual generation, yet it remains unclear how best to select and combine scaling strategies given their tradeoffs in accuracy, latency, throughput, compute cost, and visual quality. We study this question by systematically evaluating test-time strategies including sampler-depth scaling, breadth-oriented parallel sampling, step-by-step construction, iterative refinement, and hybrid breadth-depth policies for compositional text-to-image generation. Our results show that the preferred strategy depends on prompt complexity and cost assumptions: parallel sampling remains competitive for simpler prompts and high-throughput settings, while iterative refinement becomes increasingly useful as prompts require more object, spatial, numeric, and relational bindings. Surprisingly, step-by-step generation does not consistently inherit the benefits of step-by-step reasoning in language models, since early visual decisions about field of view, layout, scale, and resolution can constrain later edits. Across fixed budgets, our proposed hybrid policies often provide the strongest accuracy-cost tradeoff through combinations of exploration, construction",
-              "title": "How Should We Scale Visual Generation at Test Time? Depth, Breadth, and Hybrid Strategies",
-              "updated": "2026-12-07T18:59:22Z"
+              "id": "http://arxiv.org/abs/2604.12229v2",
+              "published": "2026-04-14T03:09:26Z",
+              "summary": "Small language models (SLMs) often struggle with complex mathematical reasoning, where early errors can compound over long reasoning trajectories. We introduce HintMR, a hint-assisted reasoning framework that elicits stronger reasoning in SLMs by providing localized guidance throughout multi-step problem solving. At each reasoning step, a separate language model generates a context-aware hint conditioned on the problem and the solver's accumulated reasoning history. Rather than revealing the full solution, these hints help the SLM stay on a productive reasoning trajectory while constructing its own solution. We further introduce Adaptive HintMR (AdaHintMR), an efficient variant that selectively invokes the hinter when additional guidance is likely to be useful. AdaHintMR estimates step-level uncertainty using token-level Shannon entropy and requests a new hint only when uncertainty exceeds a predefined threshold, allowing the SLM to reason independently on confident steps. Experiments across six mathematical reasoning benchmarks show that HintMR consistently improves reasoning accuracy over standard prompting and independent SLM reasoning. When paired with GPT-5.4 as the frontier h",
+              "title": "HintMR: Eliciting Stronger Mathematical Reasoning in Small Language Models",
+              "updated": "2026-12-08T03:07:41Z"
+            },
+            {
+              "authors": [
+                "Guanran Luo",
+                "Wentao Qiu",
+                "Zhongquan Jian",
+                "Meihong Wang",
+                "Qingqiang Wu"
+              ],
+              "categories": [
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.12373v1",
+              "published": "2026-12-08T03:06:17Z",
+              "summary": "Current research on uncertainty quantification (UQ) for large language models (LLMs) suffers from a pervasive evaluation fallacy: equating error-detection accuracy directly with practical utility in downstream systems. In fact, UQ is merely a trigger for subsequent action, not an end in itself; the ultimate goal of deploying UQ is to achieve substantive improvements in final outputs after intervention. Existing studies remain largely confined to static metrics such as error detection, evaluating UQ in isolation from downstream actions. To address this gap, we advocate situating UQ within a complete decision loop and re-evaluating its value from the perspective of intervention utility, measuring the net task gain produced from detection to action. We establish a unified orthogonal comparison protocol and propose a bounded balanced gain metric (S) to quantify intervention effectiveness fairly across varying baseline error rates. Furthermore, we introduce a lightweight, plug-and-play risk diagnosis module that identifies fine-grained input- and answer-side risks, translating high uncertainty into structured revision checklists. Experiments across six public benchmarks, five representa",
+              "title": "Uncertainty Quantification is a Means, Not an End: Evaluating and Enhancing Intervention Utility in Large Language Models",
+              "updated": "2026-12-08T03:06:17Z"
+            },
+            {
+              "authors": [
+                "Lizhong Chen"
+              ],
+              "categories": [
+                "math.CO"
+              ],
+              "id": "http://arxiv.org/abs/2611.05423v4",
+              "published": "2026-11-02T13:53:47Z",
+              "summary": "We prove that every finite simple graph $G$ with maximum degree $Δ\\ge750$ satisfies the Borodin--Kostochka inequality $χ(G)\\le\\max\\{ω(G),Δ-1\\}$, conjectured for all $Δ\\ge9$. Reed (1999) established the inequality for $Δ\\ge10^{14}$, and Liu, Sun, Wang and Zeng (2026) lowered the threshold to $5.3\\times10^6$. To extend a random partial colouring over large cliques, we find repeated colours using adaptively chosen vertex-disjoint stars and apply Hall's theorem to the available colour lists. We verify the required probability bounds by rational and interval arithmetic with directed rounding.",
+              "title": "The Borodin--Kostochka inequality from degree 750",
+              "updated": "2026-12-08T03:04:29Z"
             }
           ],
           "query": "proof complexity lower bounds algorithmic totality",
@@ -510,15 +468,15 @@
               "title": "Boolean satisfiability problem"
             },
             {
-              "canonical_url": "https://en.wikipedia.org/wiki/Circuit_satisfiability_problem",
-              "extract": "In theoretical computer science, the circuit satisfiability problem (also known as CIRCUIT-SAT, CircuitSAT, CSAT, etc.) is the decision problem of determining whether a given Boolean circuit has an assignment of its inputs that makes the output true. In other words, it asks whether the inputs to a given Boolean circuit can be consistently set to 1 or 0 such that the circuit outputs 1. If that is the case, the circuit is called satisfiable. Otherwise, the circuit is called unsatisfiable. In the figure to the right, the left circuit can be satisfied by setting both inputs to be 1, but the right circuit is unsatisfiable.\nCircuitSAT is closely related to the Boolean satisfiability problem (SAT), and likewise, has been proven to be NP-complete. It is a prototypical NP-complete problem; the Cook–Levin theorem is sometimes proved on CircuitSAT instead of on the SAT, and then CircuitSAT can be reduced to the other satisfiability problems to prove their NP-completeness. The satisfiability of a circuit containing m arbitrary binary gates can be decided in time O(20.4058m).\n\n",
-              "extract_sha256": "1f4772ec061aad68408c316b4870cabbdc05cb66713aa85887f70c309c145b2a",
-              "lastrevid": 1365516081,
-              "pageid": 34599223,
-              "parent_revision_id": 1351163450,
-              "revision_id": 1365516081,
-              "revision_timestamp": "2026-07-22T23:26:04Z",
-              "title": "Circuit satisfiability problem"
+              "canonical_url": "https://en.wikipedia.org/wiki/SAT_solver",
+              "extract": "In computer science and formal methods, a SAT solver is a computer program which aims to solve the Boolean satisfiability problem (SAT). On input a formula over Boolean variables, such as \"(x or y) and (x or not y)\", a SAT solver outputs whether the formula is satisfiable, meaning that there are possible values of x and y which make the formula true, or unsatisfiable, meaning that there are no such values of x and y. In this case, the formula is satisfiable when x is true, so the solver should return \"satisfiable\". Since the introduction of algorithms for SAT in the 1960s, modern SAT solvers have grown into complex software artifacts involving a large number of heuristics and program optimizations to work efficiently.\nBy a result known as the Cook–Levin theorem, Boolean satisfiability is an NP-complete problem in general. As a result, only algorithms with exponential worst-case complexity are known. In spite of this, efficient and scalable algorithms for SAT were developed during the 2000s, which have contributed to dramatic advances in the ability to automatically solve problem instances involving tens of thousands of variables and millions of constraints.\nSAT solvers often begin by converting a formula to conjunctive normal form. They are often based on core algorithms such as the DPLL algorithm, but incorporate a number of extensions and features. Most SAT solvers include time-outs, so they will terminate in reasonable time even if they cannot find a solution, with an output such as \"unknown\" in the latter case. Often, SAT solvers do not just provide an answer, but can provide further information including an example assignment (values for x, y, etc.) in case the formula is satisfiable or minimal set of unsatisfiable clauses if the formula is unsatisfiable.\nModern SA",
+              "extract_sha256": "b758f2418457a9cf2af5c90f97689ae627a6d92fc1cf6aa65291b953f89d7fee",
+              "lastrevid": 1388822531,
+              "pageid": 15409192,
+              "parent_revision_id": 1388582528,
+              "revision_id": 1388822531,
+              "revision_timestamp": "2026-11-30T07:46:12Z",
+              "title": "SAT solver"
             }
           ],
           "status": "PASS",
