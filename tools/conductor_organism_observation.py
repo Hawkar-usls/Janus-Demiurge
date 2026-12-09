@@ -124,6 +124,52 @@ def lifecycle_observation(observation):
             "learning": "UNKNOWN", "persistence": "UNKNOWN"}
 
 
+def discover_enrollment(manifest, read):
+    """Discover newly visible public repositories; never grant install authority."""
+    canonical = {v["repo"].lower(): k for k, v in manifest["members"].items()
+                 if isinstance(v, dict) and isinstance(v.get("repo"), str)
+                 and v.get("class") != "PRIVATE_GATED"}
+    seen = {}
+    complete = False
+    for page in range(1, 4):
+        rows = read(f"users/Hawkar-usls/repos?type=owner&per_page=100&page={page}")
+        if not isinstance(rows, list):
+            break
+        for row in rows:
+            if not isinstance(row, dict) or row.get("private") is not False:
+                continue
+            repo = row.get("full_name")
+            if isinstance(repo, str) and REPO.fullmatch(repo):
+                seen[repo.lower()] = row
+        if len(rows) < 100:
+            complete = True
+            break
+    proposals = []
+    for lower, row in sorted(seen.items()):
+        repo = row["full_name"]
+        key = canonical.get(lower)
+        if row.get("archived") is not False or row.get("fork") is not False:
+            state = "HOLD_ARCHIVE_OR_FORK"
+        elif key is None:
+            state = "HOLD_NOT_IN_BASE_MANIFEST"
+        else:
+            # Query contents, not a failed individual file lookup: only a
+            # successful directory enumeration can establish absence.
+            paths = read(f"repos/{repo}/contents/.github/workflows")
+            if not isinstance(paths, list) or len(paths) >= 1000:
+                state = "UNKNOWN_WORKFLOW_INVENTORY"
+            elif any(isinstance(p, dict) and p.get("name") == "conductor-repository-node.yml" for p in paths):
+                state = "NODE_FILE_PRESENT_UNVERIFIED"
+            elif lower == "hawkar-usls/janus-demiurge":
+                state = "ROOT_CONDUCTOR_PRESENT"
+            else:
+                state = "PROPOSE_NODE_PR"
+        proposals.append({"repository": repo, "organ_key": key, "state": state,
+                          "install_authorized": False, "authority_delta": 0})
+    return {"inventory_complete": complete, "public_repositories_observed": len(seen),
+            "entries": proposals, "automatic_install": False, "authority_delta": 0}
+
+
 def collect(read=gh_read):
     manifest, sha, digest = read_manifest(read)
     organs = {}
@@ -156,6 +202,7 @@ def collect(read=gh_read):
         "manifest_repository": ROOT, "manifest_sha": sha,
         "manifest_sha256": digest, "manifest_version": manifest.get("version"),
         "member_count": len(organs), "organs": organs, "controls": controls,
+        "enrollment": discover_enrollment(manifest, read),
         "observed_member_count": sum(
             x["observation"]["state"] == "RUN_HISTORY_OBSERVED" for x in organs.values()),
         "resource_policy": {"provider": "github_actions", "paid_allowed": False,
