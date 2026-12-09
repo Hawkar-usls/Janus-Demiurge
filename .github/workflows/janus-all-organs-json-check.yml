@@ -1,0 +1,82 @@
+name: JANUS all canonical organ JSON routing check
+on:
+  push:
+    branches: [research/organism-one-cycle-admission-r1]
+    paths: [.github/workflows/janus-all-organs-json-check.yml]
+permissions:
+  contents: read
+jobs:
+  all-members:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Check all public member manifests in one free GitHub cycle
+        run: |
+          python - <<'PY'
+          import concurrent.futures as cf,hashlib,json,os,pathlib,re,urllib.error,urllib.request
+          raw="https://raw.githubusercontent.com/"
+          pin="86639f53e80ba7ce3c03bcf81e2bd71ce0a93f6f"
+          branch_ok=re.compile(r"[A-Za-z0-9._/-]{1,150}")
+          repo_ok=re.compile(r"Hawkar-usls/[A-Za-z0-9._-]{1,100}",re.I)
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"JANUS-GitHub-organ-check"}),timeout=20) as s:
+                  b=s.read(2_000_001)
+              assert 0<len(b)<=2_000_000
+              return json.loads(b),hashlib.sha256(b).hexdigest()
+          meta,digest=get(raw+"Hawkar-usls/Janus/"+pin+"/organism/JANUS_ORGANISM_v1.json")
+          ecology,eco_hash=get(raw+"Hawkar-usls/Janus/"+pin+"/organism/JANUS_REPOSITORY_ECOLOGY_v1.4.json")
+          assert meta["organism_id"]==ecology["organism_id"]=="JANUS_FEDERATED_ORGANISM"
+          assert meta["design"]["cross_repo_write_default"]=="DENY"
+          members=dict(meta["members"])
+          promotion=ecology["promotion"]
+          members.setdefault(promotion["organ_key"],{"repo":promotion["repository"],"class":promotion["organ_class"],"role":promotion["role"],"authority":promotion["authority"]})
+          cycle=os.environ["GITHUB_RUN_ID"]
+          def check(pair):
+              key,m=pair; repo=m.get("repo")
+              row={"cycle_id":cycle,"organ":key,"class":m["class"],"role":m["role"],"executed_agent_task":False}
+              if m["class"]=="PRIVATE_GATED" or not repo:
+                  return {**row,"status":"HOLD_PRIVATE_SCOPE"}
+              if not repo_ok.fullmatch(repo):
+                  return {**row,"status":"HOLD_EXTERNAL_REPOSITORY"}
+              row["repo"]=repo
+              try:
+                  info,_=get("https://api.github.com/repos/"+repo)
+                  if info.get("private") is not False or str(info.get("full_name","")).casefold()!=repo.casefold():
+                      return {**row,"status":"HOLD_SCOPE_OR_RENAME"}
+                  ref=info["default_branch"]
+                  if not branch_ok.fullmatch(ref) or ".." in ref:
+                      return {**row,"status":"HOLD_INVALID_DEFAULT_REF"}
+                  link,h=get(raw+repo+"/"+ref+"/.janus/JANUS_ORGANISM_LINK.json")
+              except urllib.error.HTTPError as e:
+                  return {**row,"status":"HOLD_HTTP_"+str(e.code)}
+              except (OSError,ValueError,KeyError,AssertionError) as e:
+                  return {**row,"status":"HOLD_UNREADABLE","error_type":type(e).__name__}
+              if not (link.get("schema")=="janus.organism.member_link.v1"
+                      and link.get("organism_id")==meta["organism_id"]
+                      and str(link.get("member_repository","")).casefold()==repo.casefold()
+                      and link.get("organ_key")==key and link.get("authority_delta")==0
+                      and link.get("cross_repo_write_default")=="DENY"):
+                  return {**row,"status":"HOLD_LINK_CONTRACT_MISMATCH","organ_link_sha256":h}
+              consumes=link.get("consumes",m.get("consumes",[]))
+              emits=link.get("emits",m.get("emits",[]))
+              if not all(isinstance(v,list) and all(isinstance(t,str) and t for t in v) for v in (consumes,emits)):
+                  return {**row,"status":"HOLD_INVALID_TYPES","organ_link_sha256":h}
+              return {**row,"status":"PASS_READ_ONLY_JSON_CONTRACT","organ_link_sha256":h,
+                      "consumes":consumes,"emits":emits,"next_gate":"ADMITTED_RUNTIME_HANDLER_PER_MISSION"}
+          with cf.ThreadPoolExecutor(max_workers=6) as pool:
+              rows=list(pool.map(check,sorted(members.items())))
+          totals={s:sum(x["status"]==s for x in rows) for s in sorted({x["status"] for x in rows})}
+          assert len(rows)==len(members)
+          out={"schema":"janus.organism.all_routes.reference.v1","cycle_id":cycle,"manifest_sha256":digest,
+               "ecology_sha256":eco_hash,"member_count":len(rows),"counts":totals,"agent_tasks_executed":0,
+               "external_compute_calls":0,"organism_status":"HOLD","authority_delta":0,"members":rows,
+               "scope":"GitHub-only route discovery; a member contract is not an execution endpoint"}
+          pathlib.Path("all-organ-routes.json").write_text(json.dumps(out,indent=2)+"\n")
+          print("JANUS_ALL_ROUTE_CHECK "+json.dumps({k:v for k,v in out.items() if k!="members"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-all-organ-json-routes
+          path: all-organ-routes.json
+          if-no-files-found: error
+          retention-days: 14
