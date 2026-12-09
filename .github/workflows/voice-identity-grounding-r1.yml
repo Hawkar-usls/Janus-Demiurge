@@ -1,0 +1,17 @@
+name: JANUS voice identity grounding guard
+on:
+  push:
+    branches: [research/voice-identity-grounding-r1]
+    paths: [research/voice/identity_grounding.py, .github/workflows/voice-identity-grounding-r1.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test quoted, third-party, scoped and confirmed names
+        run: python3 research/voice/identity_grounding.py
