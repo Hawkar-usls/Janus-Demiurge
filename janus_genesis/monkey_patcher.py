@@ -39,6 +39,22 @@ def snapshot_emit(self, event_type, **payload):
     for handler in tuple(self._subscribers.get(event_type, ())):
         handler(**payload)
 
+def list_snapshot_emit(self, event_type, **payload):
+    for handler in list(self._subscribers.get(event_type, ())):
+        handler(**payload)
+
+def first_only_control(self, event_type, **payload):
+    """Deliberately limited negative control; never a production candidate."""
+    for handler in tuple(self._subscribers.get(event_type, ()))[:1]:
+        handler(**payload)
+
+PROBATION_CANDIDATES = {
+    PATCH_ID: snapshot_emit,
+    "event_bus_list_snapshot_r23": list_snapshot_emit,
+    "event_bus_first_only_negative_control": first_only_control,
+}
+NEGATIVE_CONTROL = "event_bus_first_only_negative_control"
+
 def git_blob(raw):
     return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
 
@@ -65,7 +81,7 @@ class MonkeyPatcher:
 
     @contextmanager
     def reviewed_event_patch(self, module, *, source_bytes, patch_id=PATCH_ID):
-        if patch_id != PATCH_ID or self._active:
+        if patch_id not in PROBATION_CANDIDATES or self._active:
             raise ValueError("PATCH_NOT_ADMITTED_OR_ALREADY_ACTIVE")
         if git_blob(source_bytes) != EVENT_BUS_BLOB:
             raise ValueError("TARGET_SOURCE_CHANGED")
@@ -80,7 +96,7 @@ class MonkeyPatcher:
         if "emit" in vars(module) or not inspect.isfunction(type(module).emit):
             raise ValueError("TARGET_ALREADY_PATCHED")
         original = type(module).emit
-        replacement = MethodType(snapshot_emit, module)
+        replacement = MethodType(PROBATION_CANDIDATES[patch_id], module)
         self._active = True
         module.emit = replacement
         try:
@@ -106,6 +122,45 @@ class MonkeyPatcher:
         if accepted:
             self.module_patch_log["EventBus"] = key
         return accepted
+
+    def record_candidate_trial(self, patch_id, trial, *, baseline, candidate, total, losses, rollback_exact):
+        if patch_id not in PROBATION_CANDIDATES or type(trial) is not int or trial < 0:
+            raise ValueError("UNKNOWN_CANDIDATE_OR_TRIAL")
+        if (any(type(x) is not int for x in (baseline,candidate,total,losses))
+                or not 0 <= baseline <= total or not 0 <= candidate <= total
+                or not 0 <= losses <= baseline or total <= 0 or type(rollback_exact) is not bool):
+            raise ValueError("INVALID_TRIAL")
+        row={"trial":trial,"baseline":baseline,"candidate":candidate,"total":total,
+             "losses":losses,"rollback_exact":rollback_exact}
+        history=self.patch_history.setdefault("r23_candidate_trials",{}).setdefault(patch_id,[])
+        if any(x["trial"]==trial for x in history):
+            raise ValueError("TRIAL_REPLAY")
+        history.append(row)
+
+    def select_candidate(self, forecaster_factory):
+        """Rank measured local trial history, not an external admission verdict."""
+        results=[]
+        history=self.patch_history.get("r23_candidate_trials",{})
+        for patch_id in sorted(PROBATION_CANDIDATES):
+            trials=history.get(patch_id,[])
+            if len(trials)<3:
+                results.append({"patch_id":patch_id,"eligible":False,"reason":"INSUFFICIENT_EXPERIENCE"})
+                continue
+            predictor=forecaster_factory()
+            forecasts=[]
+            for row in trials:
+                forecasts.append(predictor.step((row["candidate"]-row["baseline"])/row["total"],
+                                                row["losses"]/row["total"]))
+            safe=all(x["rollback_exact"] and x["losses"]==0 and x["candidate"]>x["baseline"] for x in trials)
+            eligible=safe and patch_id!=NEGATIVE_CONTROL
+            estimate=max(-1.0,min(1.0,forecasts[-1]["predicted_score"]))
+            results.append({"patch_id":patch_id,"eligible":eligible,"forecast_gain":estimate,
+                            "forecast":forecasts[-1],"trial_count":len(trials),
+                            "reason":"LOCAL_PROBATION_ONLY" if eligible else "RETENTION_OR_CONTROL_HOLD"})
+        eligible=[r for r in results if r["eligible"]]
+        best=min(eligible,key=lambda r:(-r["forecast_gain"],r["patch_id"]!=PATCH_ID,r["patch_id"])) if eligible else None
+        return {"status":"PROPOSAL_ONLY" if best else "HOLD","selected":best["patch_id"] if best else None,
+                "ranking":results,"production_admission":False,"authority_delta":0}
 
     def save_state(self):
         import copy
