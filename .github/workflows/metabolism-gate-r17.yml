@@ -1,0 +1,43 @@
+name: DEMIURGE R1.7 metabolism admission witness
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/autonomous-organ-reflex-r16]
+    paths: ['research/ancestral/metabolism_gate_r17.py', '.github/workflows/metabolism-gate-r17.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/autonomous-organ-metabolism-r17'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/ancestral/metabolism_gate_r17.py
+          sparse-checkout-cone-mode: false
+      - name: Observe durable SWARM receipt and completed scheduled run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/witness"
+          mkdir -p "$d"
+          head=$(gh api repos/Hawkar-usls/janus-distributed-ai-swarm/git/ref/heads/janus/reflex-r16-state --jq .object.sha)
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/Hawkar-usls/janus-distributed-ai-swarm/git/trees/$head" > "$d/tree.json"
+          marker=$(python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["truncated"] is False; print("present" if any(t["path"]=="reflex-r16-receipt.json" for t in x["tree"]) else "absent")' "$d/tree.json")
+          if [ "$marker" = present ]; then
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/Hawkar-usls/janus-distributed-ai-swarm/contents/reflex-r16-receipt.json?ref=$head" > "$d/receipt.json"
+            id=$(python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); print(int(x["target_run"]))' "$d/receipt.json")
+            gh api "repos/Hawkar-usls/janus-distributed-ai-swarm/actions/runs/$id" > "$d/run.json"
+          fi
+          python3 research/ancestral/metabolism_gate_r17.py "$d" metabolism-gate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metabolism-gate-r17
+          path: metabolism-gate.json
+          retention-days: 7
