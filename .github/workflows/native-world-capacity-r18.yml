@@ -1,0 +1,55 @@
+name: DEMIURGE R1.8 native world capacity stress
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/original-core-reunification-r1]
+    paths:
+      - 'research/stress/native_world_capacity_r18.py'
+      - '.github/workflows/native-world-capacity-r18.yml'
+permissions:
+  contents: read
+concurrency:
+  group: native-world-capacity-r18
+  cancel-in-progress: true
+jobs:
+  capacity:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/native-world-capacity-r18'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /*.py
+            /janus_genesis/
+            /janus_core/
+            /research/stress/native_world_capacity_r18.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU runtime only
+        run: |
+          python -m pip install --disable-pip-version-check numpy==1.26.4
+          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Native world capacity under network isolation
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/native-world-capacity" "$RUNNER_TEMP/native-world-home" "$RUNNER_TEMP/native-world-runtime"
+          PY="$(command -v python)"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env -i \
+            PATH="$PATH" HOME="$RUNNER_TEMP/native-world-home" \
+            JANUS_BASE_DIR="$RUNNER_TEMP/native-world-runtime" \
+            STRESS_OUT="$RUNNER_TEMP/native-world-capacity" \
+            PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
+            "$PY" research/stress/native_world_capacity_r18.py
+      - name: Upload result and largest completed population
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-world-capacity-r18
+          path: ${{ runner.temp }}/native-world-capacity/
+          retention-days: 7
+          if-no-files-found: warn
