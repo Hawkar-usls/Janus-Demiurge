@@ -1,6 +1,6 @@
 {
   "schema": "janus.demiurge.conductor_policy.v1",
-  "version": "1.4",
+  "version": "1.5",
   "enabled": true,
   "mode": "AUTONOMOUS_BOUNDED_ORCHESTRATION",
   "dispatch_ref": "main",
@@ -139,7 +139,11 @@
     "NO_UNRELATED_NATIVE_RUN_ADOPTION",
     "SHARED_MAIN_STATE_WRITER_QUEUE",
     "PHASE_SOURCE_REFRESH_REQUIRES_UNCHANGED_CODE_PINS",
-    "SENSE_COMPUTATION_BASE_DISTINCT_FROM_EVENT_SHA"
+    "SENSE_COMPUTATION_BASE_DISTINCT_FROM_EVENT_SHA",
+    "DURABLE_CAUSAL_TICKET_BEFORE_NATIVE_DISPATCH",
+    "CONDUCTOR_DISPATCH_ONLY_AFTER_SENSE_RELEASE_AND_EMPTY_QUEUE",
+    "NO_AUTOMATIC_RETRY_OF_CANCELLED_OR_UNKNOWN_NATIVE_RUN",
+    "NATIVE_CONSUMPTION_MUST_PERSIST_EXACT_TICKET"
   ],
   "law": "JANUS_MAY_CHOOSE_WHICH_BUTTON_TO_PRESS_NE_JANUS_MAY_BYPASS_THE_BUTTONS_OWN_LAWS",
   "startup_sequence": [
@@ -149,8 +153,8 @@
     "janus-outcome-learning.yml"
   ],
   "workflow_blob_pins": {
-    "janus-research-spine.yml": "5d7a38f64a65cfd2be3eb85865a99f9feb236f79",
-    "janus-native-model.yml": "75f08edc141e8aefff55ac6ba4878c087ab28ff3",
+    "janus-research-spine.yml": "2419303f9a2b1e560815c922c038f9ec7bf088c6",
+    "janus-native-model.yml": "8e6226e36ebb2939516d54b049bb3f004923b997",
     "janus-rex-lifecycle.yml": "855feaf37bbfc62f9b66350cdc1a3962e7391484",
     "janus-outcome-learning.yml": "2da512d953f587313002b603fb9164a9ef59a384"
   },
@@ -167,6 +171,15 @@
     "conductor_holds_writer_lock": false,
     "scheduled_sense_owner": "janus-demiurge-conductor.yml",
     "scope": "six_named_workflows_only",
-    "stale_guards_preserved": true
+    "stale_guards_preserved": true,
+    "causal_ticket": {
+      "schema": "janus.conductor.causal_ticket.v1",
+      "producer": "janus-research-spine.yml",
+      "consumer": "janus-native-model.yml",
+      "admission_owner": "janus-demiurge-conductor.yml",
+      "queue_wait_max_seconds": 180,
+      "automatic_cancellation_retry": false,
+      "persistent_consumption_required": true
+    }
   }
 }

@@ -365,3 +365,26 @@ def test_phase_source_refresh_rejects_changed_policy(monkeypatch):
     monkeypatch.setattr(c.subprocess,"check_output",fake)
     with pytest.raises(ValueError,match="CYCLE_POLICY_OR_CODE_CHANGED"):
         c.fresh_dispatch_source(src,"janus-native-model.yml",STARTUP_POLICY)
+
+
+def test_causal_ticket_contract_is_durable_and_no_retry():
+    sense=(ROOT/".github/workflows/janus-research-spine.yml").read_text()
+    native=(ROOT/".github/workflows/janus-native-model.yml").read_text()
+    assert "conductor_handoff:" in sense and "if: inputs.conductor_handoff != true" in sense
+    assert "janus.conductor.causal_ticket.v1" in sense and "native_handoff.v2" in sense
+    assert "git add -f \"demiurge/conductor/handoffs/" in sense
+    assert "CAUSAL_TICKET_ALREADY_CONSUMED" in native
+    assert "git add -f demiurge/conductor/handoffs/consumed" in native
+    assert "runtime/native-handoff-binding.json" in native
+    assert STARTUP_POLICY["synchronization"]["causal_ticket"]["automatic_cancellation_retry"] is False
+
+
+def test_cancelled_native_is_not_accepted_as_success():
+    import inspect
+    from tools import demiurge_conductor as c
+    code=inspect.getsource(c.follow_research_handoff)
+    assert 'result.get("conclusion")=="success"' in code
+    assert "DURABLE_CONSUMPTION_UNVERIFIED" in code
+    assert "WRITER_QUEUE_BUSY_HOLD" in code
+    assert code.count('["gh","workflow","run","janus-native-model.yml"')==1
+    assert "rerun" not in code

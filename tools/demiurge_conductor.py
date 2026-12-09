@@ -333,19 +333,19 @@ def follow_research_handoff(repo, source_sha, sense, policy):
             root=pathlib.Path(tmp)
             download(sid,f"research-native-handoff-{sid}-{sr['run_attempt']}",root/"sense",1000000)
             h=read_one(root/"sense","NATIVE_HANDOFF.json")
-            require(h["schema"]=="janus.research_spine.native_handoff.v1" and h["repository"]==repo
+            require(h["schema"]=="janus.research_spine.native_handoff.v2" and h["repository"]==repo
                     and h["sense_run_id"]==sid and h["sense_attempt"]==sr["run_attempt"]
-                    and h["sense_source_sha"]==dispatch_sha and h["authority_delta"]==0,
-                    "HANDOFF_IDENTITY_MISMATCH")
-            persisted=h["persisted_sha"]; context=h["context_sha256"]; tid=h["think_run_id"]
+                    and h["sense_source_sha"]==dispatch_sha and h["authority_delta"]==0
+                    and h["think_run_id"] is None,"HANDOFF_IDENTITY_MISMATCH")
+            persisted=h["persisted_sha"]; context=h["context_sha256"]
             computation_base=h["sense_computation_base_sha"]
-            require(re.fullmatch(r"[0-9a-f]{40}",persisted) and re.fullmatch(r"[0-9a-f]{64}",context)
-                    and re.fullmatch(r"[0-9a-f]{40}",computation_base)
-                    and type(tid) is int and tid>sid,"HANDOFF_FIELDS_INVALID")
-            tr=gh_json(f"repos/{repo}/actions/runs/{tid}")
-            require(tr["id"]==tid and tr["head_sha"]==persisted and tr["head_branch"]=="main"
-                    and tr["path"]==".github/workflows/janus-native-model.yml" and tr["event"]=="workflow_dispatch"
-                    and tr["head_repository"]["full_name"]==repo,"THINK_METADATA_MISMATCH")
+            name=f"{sid}-{sr['run_attempt']}"
+            ticket_path=f"demiurge/conductor/handoffs/{name}.json"
+            consumed_path=f"demiurge/conductor/handoffs/consumed/{name}.json"
+            hold["ticket_path"]=ticket_path
+            require(h["ticket_path"]==ticket_path and re.fullmatch(r"[0-9a-f]{40}",persisted)
+                    and re.fullmatch(r"[0-9a-f]{64}",context)
+                    and re.fullmatch(r"[0-9a-f]{40}",computation_base),"HANDOFF_FIELDS_INVALID")
             git("fetch","origin","main")
             git("merge-base","--is-ancestor",source_sha,dispatch_sha)
             git("merge-base","--is-ancestor",dispatch_sha,computation_base)
@@ -355,15 +355,58 @@ def follow_research_handoff(repo, source_sha, sense, policy):
                     policy["workflow_blob_pins"]["janus-native-model.yml"],"THINK_WORKFLOW_PIN_CHANGED")
             path="janus_model/state/JANUS_RESEARCH_SPINE.json"
             require(json.loads(git("show",persisted+":"+path))["context_sha256"]==context,"PERSISTED_CONTEXT_MISMATCH")
+            raw=subprocess.check_output(["git","show",persisted+":"+ticket_path],timeout=30)
+            ticket=json.loads(raw)
+            require(ticket=={k:v for k,v in h.items() if k not in {"persisted_sha","think_run_id","ticket_path","schema"}}|{"schema":"janus.conductor.causal_ticket.v1"},"DURABLE_TICKET_MISMATCH")
+            # The producer has exited; wait for an observed empty writer queue.
+            # No cancellation, retry, or unrelated run adoption is authorized.
+            group=policy["synchronization"]["writer_group"]
+            deadline=time.monotonic()+min(180,int(policy.get("wait_timeout_seconds",900)))
+            while True:
+                groups=gh_json(f"repos/{repo}/actions/runs/{sid}/concurrency_groups?per_page=100")
+                require(groups["total_count"]<=100,"QUEUE_INVENTORY_INCOMPLETE")
+                matching=[g for g in groups["concurrency_groups"] if g["group_name"].lower()==group.lower()]
+                require(len(matching)==1 and isinstance(matching[0]["group_members"],list),"QUEUE_MEMBERSHIP_UNVERIFIED")
+                if not matching[0]["group_members"]:
+                    break
+                require(time.monotonic()<deadline,"WRITER_QUEUE_BUSY_HOLD")
+                time.sleep(10)
+            fresh=fresh_dispatch_source(source_sha,"janus-native-model.yml",policy)
+            git("merge-base","--is-ancestor",persisted,fresh)
+            require(json.loads(git("show",fresh+":"+path))["context_sha256"]==context,"THINK_CONTEXT_SUPERSEDED_BEFORE_ADMISSION")
+            require(git("rev-parse",fresh+":"+ticket_path)==git("rev-parse",persisted+":"+ticket_path),"DURABLE_TICKET_REBOUND")
+            consumed=subprocess.run(["git","cat-file","-e",fresh+":"+consumed_path],capture_output=True,timeout=30)
+            require(consumed.returncode!=0,"CAUSAL_TICKET_ALREADY_CONSUMED")
+            inventory=json.loads(subprocess.check_output(["gh","run","list","--repo",repo,"--workflow","janus-native-model.yml","--branch","main","--limit","100","--json","databaseId,status"],text=True,timeout=30))
+            require(len(inventory)<100 and all(x["status"]=="completed" for x in inventory),"NATIVE_ACTIVE_OR_INVENTORY_INCOMPLETE")
+            child=subprocess.run(["gh","workflow","run","janus-native-model.yml","--repo",repo,"--ref","main","-f","mode=run","-f","handoff_ticket="+name],capture_output=True,text=True,timeout=60)
+            require(child.returncode==0,"THINK_DISPATCH_FAILED")
+            tid=exact_dispatch_id(repo,child.stdout)
+            require(type(tid) is int and tid>sid,"THINK_DISPATCH_ID_UNRESOLVED")
+            hold["run_id"]=tid
+            hold["sense_run_id"]=sid
+            hold["context_sha256"]=context
+            tr=gh_json(f"repos/{repo}/actions/runs/{tid}")
+            require(tr["id"]==tid and tr["head_sha"]==fresh and tr["head_branch"]=="main"
+                    and tr["path"]==".github/workflows/janus-native-model.yml" and tr["event"]=="workflow_dispatch"
+                    and tr["head_repository"]["full_name"]==repo,"THINK_METADATA_MISMATCH")
             result=wait_run(repo,tid,int(policy.get("wait_timeout_seconds",900)),int(policy.get("poll_interval_seconds",10)))
+            hold["observed_think_conclusion"]=result.get("conclusion")
             require(result.get("terminal") is True and result.get("conclusion")=="success"
-                    and result.get("headSha")==persisted,"THINK_NOT_SUCCESS")
+                    and result.get("headSha")==fresh,"THINK_NOT_SUCCESS")
             download(tid,f"janus-native-model-{tid}",root/"think",100000000)
+            binding=read_one(root/"think","native-handoff-binding.json")
+            require(binding["schema"]=="janus.conductor.causal_consumption.v1" and binding["ticket"]==name
+                    and binding["ticket_sha256"]==hashlib.sha256(raw).hexdigest()
+                    and binding["context_sha256"]==context and binding["think_run_id"]==tid
+                    and binding["authority_delta"]==0,"THINK_BINDING_MISMATCH")
             brain=read_one(root/"think","brain-base.json")
             brain_sha=brain["head_sha"]
             require(re.fullmatch(r"[0-9a-f]{40}",brain_sha),"THINK_BRAIN_SHA_INVALID")
             git("fetch","origin","main")
-            git("merge-base","--is-ancestor",persisted,brain_sha)
+            git("merge-base","--is-ancestor",fresh,brain_sha)
+            require(binding["brain_base_sha"]==brain_sha,"THINK_BRAIN_BINDING_MISMATCH")
+            require(json.loads(git("show","origin/main:"+consumed_path))==binding,"DURABLE_CONSUMPTION_UNVERIFIED")
             require(json.loads(git("show",brain_sha+":"+path))["context_sha256"]==context,"THINK_CONTEXT_SUPERSEDED")
             guard=read_one(root/"think","persist-guard.json")
             require(guard.get("status")=="FRESH_BRAIN_BASE" and guard.get("downstream_persisted") is True,
@@ -371,8 +414,8 @@ def follow_research_handoff(repo, source_sha, sense, policy):
             inference=list((root/"think").rglob("native-inference.txt"))
             require(len(inference)==1 and inference[0].stat().st_size>0,"THINK_INFERENCE_MISSING")
             return dict(hold,status="CAUSAL_HANDOFF_VERIFIED",conclusion="success",terminal=True,
-                        run_id=tid,sense_run_id=sid,child_head_sha=persisted,brain_base_sha=brain_sha,
-                        context_sha256=context,sense_computation_base_sha=computation_base,dispatch_origin="RESEARCH_SPINE",
+                        run_id=tid,sense_run_id=sid,child_head_sha=fresh,brain_base_sha=brain_sha,
+                        context_sha256=context,sense_computation_base_sha=computation_base,dispatch_origin="CONDUCTOR_AFTER_SENSE_RELEASE",
                         child_url=result.get("url"),authority_delta=0)
     except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
         return dict(hold,reason=str(exc)[:300])
@@ -429,6 +472,8 @@ def dispatch_and_wait(
     cmd = build_dispatch_command(
         row, repo, str(policy.get("dispatch_ref") or "main"), phase_source_sha, launcher_policy,
     )
+    if policy.get("startup_sequence") and workflow == "janus-research-spine.yml":
+        cmd = replace_input(cmd, "conductor_handoff", "true")
     if workflow == "janus-native-model.yml":
         cmd = replace_input(cmd, "mode", "run")
         cmd = replace_input(cmd, "prompt", "JANUS Conductor: choose and execute the next bounded system action; cycle state digest=" + hashlib.sha256(prompt.encode()).hexdigest()[:16])
