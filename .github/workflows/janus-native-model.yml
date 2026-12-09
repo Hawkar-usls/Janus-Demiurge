@@ -652,13 +652,20 @@ jobs:
           cp runtime/training-receipt.json "$DEST/training.json"
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
           # Byte-budgeted retention, no fixed attempt count; never evict history.
-          python -m janus_model.extensions.nimb_payload_durability stage --ledger timeline-ledger/research/living_timeline --dest "$DEST" --first runtime/temporal-first --final runtime/native-continuity
+          set +e
+          python -m janus_model.extensions.nimb_homeostasis --worktree timeline-ledger --dest "$DEST" --first runtime/temporal-first --final runtime/native-continuity | tee runtime/nimb-homeostasis.jsonl
+          NIMB_RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$NIMB_RC" != 0 ] && [ "$NIMB_RC" != 3 ]; then exit "$NIMB_RC"; fi
           git -C timeline-ledger config user.name janus-living-timeline
           git -C timeline-ledger config user.email janus-living-timeline@users.noreply.github.com
           git -C timeline-ledger add -f -- "research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          SPILL="research/nimb_overflow/r1/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          if [ -d "timeline-ledger/$SPILL" ]; then git -C timeline-ledger add -f -- "$SPILL"; fi
           git -C timeline-ledger commit -m "Record intellectual timeline $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
           git -C timeline-ledger push origin HEAD:refs/heads/$BRANCH
           echo "LIVING_TIMELINE_ARCHIVE=$(git -C timeline-ledger rev-parse HEAD)"
+          if [ "$NIMB_RC" = 3 ]; then echo NIMB_ALL_DURABLE_BUDGETS_HOLD; exit 3; fi
 
       - name: Upload native run evidence
         if: always()
@@ -676,6 +683,7 @@ jobs:
             runtime/native-continuity/
             runtime/temporal-first/
             runtime/living-timeline/
+            runtime/nimb-homeostasis.jsonl
             runtime/training-persist-guard.json
             runtime/helios-calibration.json
             runtime/native-inspect.json
