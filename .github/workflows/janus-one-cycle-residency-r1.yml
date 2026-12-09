@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
       - name: KEY gate and fetch pinned public sources from GitHub
         run: |
           python - <<'PY'
@@ -28,17 +31,21 @@ jobs:
           PY
           mkdir inputs
           pinned() {
+            local expected="$2" dest
             git init -q "$3"
             git -C "$3" -c protocol.file.allow=never fetch --quiet --depth 1 "https://github.com/Hawkar-usls/$1.git" "$2"
-            git -C "$3" checkout --quiet --detach FETCH_HEAD
-            test "$(git -C "$3" rev-parse HEAD)" = "$2"
+            dest="$3"
+            shift 3
+            git -C "$dest" sparse-checkout set --no-cone "$@"
+            git -C "$dest" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$dest" rev-parse HEAD)" = "$expected"
           }
-          pinned TOPA 874567de07bebeb8210918187a11b6f039c5c71e inputs/TOPA
-          pinned janus-distributed-ai-swarm b5a510f6d119bdd294eb54b65eea646a4a0f7977 inputs/SWARM
-          pinned Janus_Genesis de2b01be53fc39e26c0bad4d4021c6c429b30029 inputs/GENESIS
-          pinned Janus-Demiurge 9c0d8adae171ec91317e33b6a95e3d0de3db9a96 inputs/TOPA/_demiurge
-          pinned Janus-Demiurge 566f09ee78f935a71d2fbf59d2626182fe46ad1a inputs/SWARM/_demiurge
-          pinned Janus-Demiurge 566f09ee78f935a71d2fbf59d2626182fe46ad1a inputs/GENESIS/_demiurge
+          pinned TOPA 874567de07bebeb8210918187a11b6f039c5c71e inputs/TOPA research/demiurge-residence/ research/mathematics/p-vs-np/akinator_pf3_syntactic_shannon_probe.py
+          pinned janus-distributed-ai-swarm b5a510f6d119bdd294eb54b65eea646a4a0f7977 inputs/SWARM research/demiurge-residence/ tools/
+          pinned Janus_Genesis de2b01be53fc39e26c0bad4d4021c6c429b30029 inputs/GENESIS research/demiurge-residence/ tools/
+          pinned Janus-Demiurge 9c0d8adae171ec91317e33b6a95e3d0de3db9a96 inputs/TOPA/_demiurge janus_genesis/agent.py janus_genesis/inventory.py research/ancestral/
+          pinned Janus-Demiurge 566f09ee78f935a71d2fbf59d2626182fe46ad1a inputs/SWARM/_demiurge janus_genesis/agent.py janus_genesis/inventory.py research/ancestral/
+          pinned Janus-Demiurge 566f09ee78f935a71d2fbf59d2626182fe46ad1a inputs/GENESIS/_demiurge janus_genesis/agent.py janus_genesis/inventory.py research/ancestral/
       - name: Run all three original organ contracts in one offline resident cycle
         run: |
           mkdir -p receipts
