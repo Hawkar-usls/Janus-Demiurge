@@ -1,6 +1,6 @@
 {
   "schema": "janus.demiurge.conductor_policy.v1",
-  "version": "1.3",
+  "version": "1.4",
   "enabled": true,
   "mode": "AUTONOMOUS_BOUNDED_ORCHESTRATION",
   "dispatch_ref": "main",
@@ -135,7 +135,10 @@
     "STARTUP_DEPENDENCIES_MUST_SUCCEED",
     "NO_DUPLICATE_DISPATCH_OF_ACTIVE_WORKFLOW",
     "SENSE_THINK_EXACT_CAUSAL_HANDOFF",
-    "NO_UNRELATED_NATIVE_RUN_ADOPTION"
+    "NO_UNRELATED_NATIVE_RUN_ADOPTION",
+    "SHARED_MAIN_STATE_WRITER_QUEUE",
+    "PHASE_SOURCE_REFRESH_REQUIRES_UNCHANGED_CODE_PINS",
+    "SENSE_COMPUTATION_BASE_DISTINCT_FROM_EVENT_SHA"
   ],
   "law": "JANUS_MAY_CHOOSE_WHICH_BUTTON_TO_PRESS_NE_JANUS_MAY_BYPASS_THE_BUTTONS_OWN_LAWS",
   "startup_sequence": [
@@ -145,15 +148,24 @@
     "janus-outcome-learning.yml"
   ],
   "workflow_blob_pins": {
-    "janus-research-spine.yml": "5b0439a8af2f2c0d917687a1ced3adf74c1002a9",
-    "janus-native-model.yml": "fe84c2a5b805e2bfad7695724d2f5e7d494c22a5",
+    "janus-research-spine.yml": "5d7a38f64a65cfd2be3eb85865a99f9feb236f79",
+    "janus-native-model.yml": "75f08edc141e8aefff55ac6ba4878c087ab28ff3",
     "janus-rex-lifecycle.yml": "855feaf37bbfc62f9b66350cdc1a3962e7391484",
-    "janus-outcome-learning.yml": "b2c1794cbe4018ae3284c34c868e056a710f7b94"
+    "janus-outcome-learning.yml": "2da512d953f587313002b603fb9164a9ef59a384"
   },
   "resource_policy": {
     "runner": "github-hosted-linux-standard",
     "paid_provider_calls": false,
     "external_model_calls": false,
     "scope": "REVIEWED_LOCAL_BOOTSTRAP_ONLY"
+  },
+  "synchronization": {
+    "writer_group": "janus-main-state-writers-r1",
+    "queue": "max",
+    "cancel_in_progress": false,
+    "conductor_holds_writer_lock": false,
+    "scheduled_sense_owner": "janus-demiurge-conductor.yml",
+    "scope": "six_named_workflows_only",
+    "stale_guards_preserved": true
   }
 }

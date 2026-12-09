@@ -44,8 +44,9 @@ permissions:
   actions: write
 
 concurrency:
-  group: janus-keymaster-mechanism-composition-${{ github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'janus-main-state-writers-r1' || format('keymaster-composition-{0}', github.sha) }}
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   compose:
@@ -57,6 +58,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Synchronize main after writer admission
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          git fetch origin main
+          git switch -C main origin/main
+          echo "KEYMASTER_COMPOSITION_BASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -224,6 +232,7 @@ jobs:
 
           for TRY in 1 2 3; do
             git fetch origin main
+            test "$(git rev-parse origin/main)" = "$KEYMASTER_COMPOSITION_BASE" || { echo KEYMASTER_COMPOSITION_STALE_BASE; exit 23; }
             git reset --hard origin/main
             mkdir -p janus_model/state janus_model/receipts
             cp "$REPORT" janus_model/state/KEYMASTER_MECHANISM_COMPOSITION_LATEST.json

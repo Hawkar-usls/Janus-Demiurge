@@ -320,11 +320,12 @@ def follow_research_handoff(repo, source_sha, sense, policy):
         return json.loads(paths[0].read_text())
     try:
         sid=sense["run_id"]
-        require(sense.get("conclusion")=="success" and sense.get("child_head_sha")==source_sha
+        dispatch_sha=sense.get("dispatch_source_sha",source_sha)
+        require(sense.get("conclusion")=="success" and sense.get("child_head_sha")==dispatch_sha
                 and sense.get("dispatch_returncode")==0 and exact_dispatch_id(repo,sense.get("dispatch_stdout",""))==sid,
                 "SENSE_NOT_EXACT_DISPATCH")
         sr=gh_json(f"repos/{repo}/actions/runs/{sid}")
-        require(sr["id"]==sid and sr["head_sha"]==source_sha and sr["head_branch"]=="main"
+        require(sr["id"]==sid and sr["head_sha"]==dispatch_sha and sr["head_branch"]=="main"
                 and sr["path"]==".github/workflows/janus-research-spine.yml"
                 and sr["event"]=="workflow_dispatch" and sr["conclusion"]=="success"
                 and sr["head_repository"]["full_name"]==repo,"SENSE_METADATA_MISMATCH")
@@ -334,17 +335,22 @@ def follow_research_handoff(repo, source_sha, sense, policy):
             h=read_one(root/"sense","NATIVE_HANDOFF.json")
             require(h["schema"]=="janus.research_spine.native_handoff.v1" and h["repository"]==repo
                     and h["sense_run_id"]==sid and h["sense_attempt"]==sr["run_attempt"]
-                    and h["sense_source_sha"]==source_sha and h["authority_delta"]==0,
+                    and h["sense_source_sha"]==dispatch_sha and h["authority_delta"]==0,
                     "HANDOFF_IDENTITY_MISMATCH")
             persisted=h["persisted_sha"]; context=h["context_sha256"]; tid=h["think_run_id"]
+            computation_base=h["sense_computation_base_sha"]
             require(re.fullmatch(r"[0-9a-f]{40}",persisted) and re.fullmatch(r"[0-9a-f]{64}",context)
+                    and re.fullmatch(r"[0-9a-f]{40}",computation_base)
                     and type(tid) is int and tid>sid,"HANDOFF_FIELDS_INVALID")
             tr=gh_json(f"repos/{repo}/actions/runs/{tid}")
             require(tr["id"]==tid and tr["head_sha"]==persisted and tr["head_branch"]=="main"
                     and tr["path"]==".github/workflows/janus-native-model.yml" and tr["event"]=="workflow_dispatch"
                     and tr["head_repository"]["full_name"]==repo,"THINK_METADATA_MISMATCH")
             git("fetch","origin","main")
-            git("merge-base","--is-ancestor",source_sha,persisted)
+            git("merge-base","--is-ancestor",source_sha,dispatch_sha)
+            git("merge-base","--is-ancestor",dispatch_sha,computation_base)
+            git("merge-base","--is-ancestor",computation_base,persisted)
+            require(git("rev-parse",computation_base+":.github/workflows/janus-research-spine.yml")==policy["workflow_blob_pins"]["janus-research-spine.yml"],"SENSE_WORKFLOW_PIN_CHANGED")
             require(git("rev-parse",persisted+":.github/workflows/janus-native-model.yml")==
                     policy["workflow_blob_pins"]["janus-native-model.yml"],"THINK_WORKFLOW_PIN_CHANGED")
             path="janus_model/state/JANUS_RESEARCH_SPINE.json"
@@ -366,10 +372,27 @@ def follow_research_handoff(repo, source_sha, sense, policy):
             require(len(inference)==1 and inference[0].stat().st_size>0,"THINK_INFERENCE_MISSING")
             return dict(hold,status="CAUSAL_HANDOFF_VERIFIED",conclusion="success",terminal=True,
                         run_id=tid,sense_run_id=sid,child_head_sha=persisted,brain_base_sha=brain_sha,
-                        context_sha256=context,dispatch_origin="RESEARCH_SPINE",
+                        context_sha256=context,sense_computation_base_sha=computation_base,dispatch_origin="RESEARCH_SPINE",
                         child_url=result.get("url"),authority_delta=0)
     except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
         return dict(hold,reason=str(exc)[:300])
+
+
+def fresh_dispatch_source(source_sha: str, workflow: str, policy: dict[str, Any]) -> str:
+    """Refresh state at a phase boundary; never silently adopt changed execution policy."""
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True, timeout=90).strip()
+    git("fetch", "origin", "main")
+    fresh = git("rev-parse", "origin/main")
+    git("merge-base", "--is-ancestor", source_sha, fresh)
+    for path in ("demiurge/JANUS_CONDUCTOR_POLICY.json",
+                 "demiurge/DEMIURGE_LAUNCHER_POLICY.json",
+                 "tools/demiurge_conductor.py", "tools/demiurge_full_launcher.py"):
+        if git("rev-parse", source_sha + ":" + path) != git("rev-parse", fresh + ":" + path):
+            raise ValueError("CYCLE_POLICY_OR_CODE_CHANGED:" + path)
+    if git("rev-parse", fresh + ":.github/workflows/" + workflow) != policy["workflow_blob_pins"][workflow]:
+        raise ValueError("CHILD_WORKFLOW_PIN_CHANGED:" + workflow)
+    return fresh
 
 
 def dispatch_and_wait(
@@ -378,6 +401,10 @@ def dispatch_and_wait(
 ) -> dict[str, Any]:
     workflow = str(chosen["workflow"])
     if policy.get("startup_sequence"):
+        try:
+            phase_source_sha = fresh_dispatch_source(source_sha, workflow, policy)
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+            return {"workflow": workflow, "phase": chosen["phase"], "status": "PHASE_SOURCE_HOLD", "reason": str(exc)[:300], "conclusion": "unknown", "terminal": False}
         # A schedule or an upstream organ may already have started this exact workflow.
         # Observe instead of triggering a duplicate. This is not causal dispatch evidence.
         q = subprocess.run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, "--branch", "main", "--limit", "20", "--json", "databaseId,status,headSha"], text=True, capture_output=True, timeout=30)
@@ -387,18 +414,20 @@ def dispatch_and_wait(
         if len(active) > 1:
             return {"workflow": workflow, "phase": chosen["phase"], "status": "AMBIGUOUS_ACTIVE_RUN_HOLD", "conclusion": "unknown", "terminal": False}
         if active:
-            if active[0].get("headSha") != source_sha:
+            if active[0].get("headSha") != phase_source_sha:
                 return {"workflow": workflow, "phase": chosen["phase"], "status": "ACTIVE_OTHER_SOURCE_HOLD", "run_id": active[0]["databaseId"], "conclusion": "unknown", "terminal": False}
             rid = active[0]["databaseId"]
             result = wait_run(repo, rid, int(policy.get("wait_timeout_seconds", 900)), int(policy.get("poll_interval_seconds", 10)))
             return {"workflow": workflow, "phase": chosen["phase"], "status": "EXISTING_RUN_OBSERVED_NOT_DISPATCHED", "run_id": rid, "conclusion": result.get("conclusion"), "terminal": result.get("terminal") is True, "child_head_sha": result.get("headSha"), "child_url": result.get("url")}
+    else:
+        phase_source_sha = source_sha
     before = list_workflow_run_ids(repo, workflow)
     row = {
         "file": workflow,
         "declares_target_sha": chosen.get("declares_target_sha") is True,
     }
     cmd = build_dispatch_command(
-        row, repo, str(policy.get("dispatch_ref") or "main"), source_sha, launcher_policy,
+        row, repo, str(policy.get("dispatch_ref") or "main"), phase_source_sha, launcher_policy,
     )
     if workflow == "janus-native-model.yml":
         cmd = replace_input(cmd, "mode", "run")
@@ -409,6 +438,7 @@ def dispatch_and_wait(
         "workflow": workflow,
         "phase": chosen["phase"],
         "dispatch_started_at": started,
+        "dispatch_source_sha": phase_source_sha,
         "dispatch_command": cmd,
         "dispatch_returncode": p.returncode,
         "dispatch_stdout": p.stdout.strip()[-1000:],
@@ -424,6 +454,8 @@ def dispatch_and_wait(
         int(policy.get("wait_timeout_seconds", 900)),
         int(policy.get("poll_interval_seconds", 10)),
     )
+    if policy.get("startup_sequence") and result.get("headSha") != phase_source_sha:
+        return dict(base, status="DISPATCH_SOURCE_DRIFT_HOLD", run_id=run_id, child_head_sha=result.get("headSha"), conclusion="unknown", terminal=False)
     return dict(
         base,
         status="CHILD_TERMINAL" if result.get("terminal") else "CHILD_TIMEOUT",
