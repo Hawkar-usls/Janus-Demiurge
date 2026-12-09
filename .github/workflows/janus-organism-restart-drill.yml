@@ -134,7 +134,8 @@ jobs:
         run: |
           curl -fsS --max-time 25 https://raw.githubusercontent.com/Hawkar-usls/Janus/86639f53e80ba7ce3c03bcf81e2bd71ce0a93f6f/organism/JANUS_ORGANISM_v1.json -o canonical-organism.json
           test "$(sha256sum canonical-organism.json | cut -d " " -f1)" = 7e04a4e10b1ece763f615f49b6283004bb58d9480aaf53e12c0b36800f8d7923
-          python research/organism/demon_o.py --meta canonical-organism.json --public typed-routes/all-organ-routes.json --key cycle/key.json --cycle cycle/cursor.json --nimb cycle/nimb-memory.json --out cycle/demon-o-route-plan.json
+          jq -e '.cycle as $id | select(($id | type) == "string" and ($id | length) > 0) | . + {cycle_id: $id}' cycle/cursor.json > cycle/demon-o-cursor.json
+          python research/organism/demon_o.py --meta canonical-organism.json --public typed-routes/all-organ-routes.json --key cycle/key.json --cycle cycle/demon-o-cursor.json --nimb cycle/nimb-memory.json --out cycle/demon-o-route-plan.json
       - uses: actions/upload-artifact@v4
         with:
           name: resumed-organism-cursor
