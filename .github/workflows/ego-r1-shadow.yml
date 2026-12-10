@@ -18,16 +18,10 @@ jobs:
           persist-credentials: false
       - name: Original EGO contract tests (no production authority)
         run: python3 -m unittest discover -s research/ego -p 'test_*.py' -v
-      - name: Verify preserved founding baseline and bounded historical catch-up requirement
+      - name: Verify preserved founding baseline and complete history
         shell: bash
         run: |
           set -euo pipefail
           git merge-base --is-ancestor f63c8385688391dad17b01907413b190e4348461 HEAD
-          count=$(git rev-list --count f63c8385688391dad17b01907413b190e4348461..HEAD)
-          echo "Historical backlog: $count commits"
-          if [ "$count" -gt 256 ]; then
-            echo "EGO historical catch-up HOLD; original bound preserved"
-          else
-            echo "EGO historical catch-up still requires separate review"
-          fi
+          test "$(git rev-parse --is-shallow-repository)" = "false"
           test "$(git hash-object research/ego/founding_review.json)" = 05490689e07e0d8bbc9f396816050dda0142ff13

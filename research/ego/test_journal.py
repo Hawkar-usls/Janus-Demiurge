@@ -13,6 +13,45 @@ B="b"*40
 C="c"*40
 D="d"*40
 
+def fake_git_for_graph(order, parents):
+    def ancestors(sha):
+        found=set()
+        pending=[sha]
+        while pending:
+            current=pending.pop()
+            if current==journal.START or current in found:
+                continue
+            found.add(current)
+            pending.extend(parents.get(current,[]))
+        return found
+    def fake_git(*args):
+        if args[0]=="rev-parse":
+            return (b"false\n" if args[1]=="--is-shallow-repository"
+                    else (args[1].removesuffix("^{commit}")+"\n").encode())
+        if args[0]=="merge-base": return b""
+        if args[0]!="rev-list": raise AssertionError(args)
+        rev_range=args[-1]
+        if ".." not in rev_range:
+            start,end=journal.START,rev_range
+        else:
+            start,end=rev_range.split("..")
+        selected=ancestors(end)-ancestors(start)
+        ordered=[sha for sha in order if sha in selected]
+        if "--first-parent" in args:
+            path=[]
+            current=end
+            while current!=start and current in parents:
+                path.append(current)
+                current=parents[current][0]
+            if ".." not in rev_range:
+                return "\n".join([start,*reversed(path)]).encode()
+            if current!=start: raise AssertionError("cursor is not on first-parent chain")
+            return "\n".join(reversed(path)).encode()
+        if "--parents" in args:
+            return "\n".join(" ".join([sha,*parents.get(sha,[])]) for sha in ordered).encode()
+        return "\n".join(ordered).encode()
+    return fake_git
+
 class JournalTest(unittest.TestCase):
     def test_baseline(self):
         verify_baseline(Path(__file__).with_name("founding_review.json"))
@@ -48,73 +87,87 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(j,append(j,[]))
     def test_bounded_catch_up_resumes_without_losing_ancestry(self):
         chain=[A,B,C]
-        def fake_git(*args):
-            if args[0]=="rev-parse": return (args[1][:40]+"\n").encode()
-            if args[0]=="merge-base": return b""
-            if args[0]=="rev-list":
-                rev_range=args[-1]
-                start,end=rev_range.split("..")
-                if start==end: return b""
-                if start==journal.START: return "\n".join(chain[:chain.index(end)+1]).encode()
-                return "\n".join(chain[chain.index(start)+1:chain.index(end)+1]).encode()
-            raise AssertionError(args)
+        fake_git=fake_git_for_graph(
+            chain,{A:[journal.START],B:[A],C:[B]})
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"journal.json"
-            path.write_text(json.dumps(empty()))
+            initial=empty()
+            path.write_text(json.dumps(initial))
             with patch.object(journal,"git",side_effect=fake_git), \
                  patch.object(journal,"verify_baseline"), \
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
-                first=run(path,C,path,batch_size=2)
+                first=run(path,C,path,batch_size=2,expected_seal=initial["seal"])
                 self.assertEqual(first["cursor"],B)
+                self.assertEqual(first["generation"],1)
+                self.assertEqual(first["parent_seal"],initial["seal"])
                 self.assertFalse(first["catch_up"]["complete"])
                 self.assertEqual(first["catch_up"]["target"],C)
                 second=run(path,C,path,batch_size=2,expected_seal=first["seal"])
             self.assertEqual(second["cursor"],C)
+            self.assertEqual(second["generation"],2)
+            self.assertEqual(second["parent_seal"],first["seal"])
             self.assertTrue(second["catch_up"]["complete"])
             self.assertEqual([r["change_sha"] for r in second["records"]],chain)
             self.assertEqual(validate(second),set(chain))
-    def test_stale_compare_and_swap_is_rejected(self):
-        chain=[A,B]
-        def fake_git(*args):
-            if args[0]=="rev-parse": return (args[1][:40]+"\n").encode()
-            if args[0]=="merge-base": return b""
-            if args[0]=="rev-list":
-                start,end=args[-1].split("..")
-                if start==end: return b""
-                if start==journal.START: return "\n".join(chain[:chain.index(end)+1]).encode()
-                return "\n".join(chain[chain.index(start)+1:chain.index(end)+1]).encode()
-            raise AssertionError(args)
-        with tempfile.TemporaryDirectory() as tmp:
-            source=Path(tmp)/"source.json"
-            output=Path(tmp)/"output.json"
-            source.write_text(json.dumps(empty()))
             with patch.object(journal,"git",side_effect=fake_git), \
                  patch.object(journal,"verify_baseline"), \
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
-                first=run(source,B,output,batch_size=1)
-                with self.assertRaisesRegex(ValueError,"compare-and-swap"):
-                    run(source,B,output,batch_size=1)
-            self.assertEqual(json.loads(output.read_text())["seal"],first["seal"])
-    def test_concurrent_same_path_writers_are_serialized(self):
-        chain=[A,B,C,D]
-        def fake_git(*args):
-            if args[0]=="rev-parse": return (args[1][:40]+"\n").encode()
-            if args[0]=="merge-base": return b""
-            if args[0]=="rev-list":
-                start,end=args[-1].split("..")
-                if start==end: return b""
-                if start==journal.START: return "\n".join(chain[:chain.index(end)+1]).encode()
-                return "\n".join(chain[chain.index(start)+1:chain.index(end)+1]).encode()
-            raise AssertionError(args)
+                unchanged=run(path,C,path,batch_size=1,expected_seal=second["seal"])
+            self.assertEqual(unchanged,second)
+    def test_stale_compare_and_swap_is_rejected(self):
+        chain=[A,B]
+        fake_git=fake_git_for_graph(chain,{A:[journal.START],B:[A]})
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"journal.json"
-            path.write_text(json.dumps(empty()))
+            initial=empty()
+            path.write_text(json.dumps(initial))
+            with patch.object(journal,"git",side_effect=fake_git), \
+                 patch.object(journal,"verify_baseline"), \
+                 patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
+                first=run(path,B,path,batch_size=1,expected_seal=initial["seal"])
+                with self.assertRaisesRegex(ValueError,"compare-and-swap"):
+                    run(path,B,path,batch_size=1,expected_seal=initial["seal"])
+            self.assertEqual(json.loads(path.read_text())["seal"],first["seal"])
+    def test_concurrent_same_path_writers_are_serialized(self):
+        chain=[A,B,C,D]
+        fake_git=fake_git_for_graph(
+            chain,{A:[journal.START],B:[A],C:[B],D:[C]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.json"
+            initial=empty()
+            path.write_text(json.dumps(initial))
             with patch.object(journal,"git",side_effect=fake_git), \
                  patch.object(journal,"verify_baseline"), \
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
                 with ThreadPoolExecutor(max_workers=2) as pool:
-                    results=list(pool.map(lambda _:run(path,D,path,batch_size=2),range(2)))
+                    futures=[pool.submit(run,path,D,path,2,initial["seal"]) for _ in range(2)]
+                    successes=[f.result() for f in futures if not f.exception()]
+                    failures=[f.exception() for f in futures if f.exception()]
+                self.assertEqual(len(successes),1)
+                self.assertEqual(len(failures),1)
+                self.assertRegex(str(failures[0]),"compare-and-swap")
+                current=json.loads(path.read_text())
+                run(path,D,path,2,current["seal"])
             final=json.loads(path.read_text())
             self.assertEqual(final["cursor"],D)
             self.assertTrue(final["catch_up"]["complete"])
             self.assertEqual(len(final["records"]),4)
+    def test_merge_boundary_keeps_side_branch_for_resumption(self):
+        x,m,f,t="1"*40,"2"*40,"3"*40,"4"*40
+        order=[x,m,f,t]
+        parents={x:[journal.START],m:[x],f:[x],t:[m,f]}
+        fake_git=fake_git_for_graph(order,parents)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.json"
+            initial=empty()
+            path.write_text(json.dumps(initial))
+            with patch.object(journal,"git",side_effect=fake_git), \
+                 patch.object(journal,"verify_baseline"), \
+                 patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
+                first=run(path,t,path,batch_size=3,expected_seal=initial["seal"])
+                self.assertEqual(first["cursor"],m)
+                self.assertFalse(first["catch_up"]["complete"])
+                second=run(path,t,path,batch_size=3,expected_seal=first["seal"])
+            self.assertEqual(second["cursor"],t)
+            self.assertEqual({r["change_sha"] for r in second["records"]},set(order))
+            self.assertTrue(second["catch_up"]["complete"])

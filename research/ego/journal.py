@@ -18,9 +18,25 @@ START = "f63c8385688391dad17b01907413b190e4348461"
 MAX_RECORDS = 10000
 MAX_BYTES = 16 * 1024 * 1024
 MAX_BATCH = 256
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def git(*args):
-    return subprocess.check_output(["git", *args], stderr=subprocess.PIPE)
+    env = os.environ.copy()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return subprocess.check_output(["git", *args], cwd=REPO_ROOT, env=env,
+                                   stderr=subprocess.PIPE)
+
+def strict_json(data):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+    def reject_constant(value):
+        raise ValueError(f"invalid JSON number: {value}")
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=reject_constant)
 
 @contextlib.contextmanager
 def locked(path):
@@ -55,7 +71,7 @@ def atomic_write(path, payload):
 def verify_baseline(path):
     if git("hash-object", str(path)).decode().strip() != BASE_BLOB:
         raise ValueError("founding review differs from pinned Git blob")
-    obj = json.loads(path.read_bytes())
+    obj = strict_json(path.read_bytes())
     if obj["id"] != "EGO" or obj["baseline"]["overall"] != 3.6:
         raise ValueError("baseline schema mismatch")
 
@@ -86,15 +102,26 @@ def make_record(sha, previous, evidence):
     r["digest"] = seal(r)
     return r
 
-def validate(journal):
+def _validate(journal):
     required = {"schema","baseline","start","cursor","records","seal"}
-    if not isinstance(journal, dict) or set(journal) not in (required, required | {"catch_up"}):
+    legacy = {frozenset(required), frozenset(required | {"catch_up"})}
+    current = required | {"catch_up","generation","parent_seal"}
+    if not isinstance(journal, dict) or (
+            frozenset(journal) not in legacy and set(journal) != current):
         raise ValueError("journal schema")
-    if journal["schema"] != "janus.ego.journal.v1" or journal["baseline"] != BASELINE or journal["start"] != START:
+    expected_schema = "janus.ego.journal.v2" if "generation" in journal else "janus.ego.journal.v1"
+    if journal["schema"] != expected_schema or journal["baseline"] != BASELINE or journal["start"] != START:
         raise ValueError("baseline mismatch")
+    if "generation" in journal:
+        if (type(journal["generation"]) is not int or journal["generation"] < 1
+                or not isinstance(journal["parent_seal"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", journal["parent_seal"])):
+            raise ValueError("invalid journal lineage")
     if journal["seal"] != seal({k:v for k,v in journal.items() if k!="seal"}):
         raise ValueError("journal seal mismatch")
     prev, seen = None, set()
+    if not isinstance(journal["records"], list):
+        raise ValueError("invalid records")
     if len(journal["records"]) > MAX_RECORDS:
         raise ValueError("capacity")
     for r in journal["records"]:
@@ -108,16 +135,25 @@ def validate(journal):
     if "catch_up" in journal:
         status = journal["catch_up"]
         if (not isinstance(status, dict)
-                or set(status) != {"target","complete","batch_size"}
+                or set(status) not in ({"target","complete"},
+                                       {"target","complete","batch_size"})
                 or not isinstance(status["target"], str)
                 or not SHA.fullmatch(status["target"])
                 or type(status["complete"]) is not bool
-                or type(status["batch_size"]) is not int
-                or not 1 <= status["batch_size"] <= MAX_BATCH
                 or (status["complete"] and journal["cursor"] != status["target"])
                 or (not status["complete"] and journal["cursor"] == status["target"])):
             raise ValueError("invalid catch-up status")
+        if "batch_size" in status and (
+                type(status["batch_size"]) is not int
+                or not 1 <= status["batch_size"] <= MAX_BATCH):
+            raise ValueError("invalid catch-up batch size")
     return seen
+
+def validate(journal):
+    try:
+        return _validate(journal)
+    except (KeyError, TypeError, RecursionError) as exc:
+        raise ValueError("invalid journal structure") from exc
 
 def append(journal, items):
     seen = validate(journal)
@@ -154,9 +190,9 @@ def git_evidence(sha):
             if size > 262144:
                 result.append({"path":p,"blob":blob,"status":"OVERSIZE_UNKNOWN"})
                 continue
-            data = json.loads(git("cat-file","blob",blob))
+            data = strict_json(git("cat-file","blob",blob))
             result.append({"path":p,"blob":blob,"diagnostic":training_diagnostic(data)})
-        except (ValueError,subprocess.CalledProcessError):
+        except (ValueError,RecursionError,subprocess.CalledProcessError):
             result.append({"path":p,"status":"INVALID_OR_MISSING_UNKNOWN"})
     return result
 
@@ -164,50 +200,80 @@ def run(path, target, output, batch_size=MAX_BATCH, expected_seal=None):
     path, output = pathlib.Path(path), pathlib.Path(output)
     if type(batch_size) is not int or not 1 <= batch_size <= MAX_BATCH:
         raise ValueError("invalid catch-up batch size")
-    if expected_seal is not None and (not isinstance(expected_seal, str)
-                                      or not re.fullmatch(r"[0-9a-f]{64}", expected_seal)):
+    if not isinstance(expected_seal, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_seal):
         raise ValueError("invalid expected journal seal")
-    with locked(output):
+    if path.resolve() != output.resolve():
+        raise ValueError("journal CAS requires in-place update")
+    with locked(path.resolve()):
         verify_baseline(pathlib.Path(__file__).with_name("founding_review.json"))
+        if git("rev-parse","--is-shallow-repository").decode().strip() != "false":
+            raise ValueError("shallow Git history; catch-up HOLD")
         if not SHA.fullmatch(target) or git("rev-parse",target+"^{commit}").decode().strip()!=target:
             raise ValueError("target is not exact commit")
         if path.exists() and path.stat().st_size > MAX_BYTES:
             raise ValueError("journal byte capacity HOLD")
-        j = json.loads(path.read_bytes()) if path.exists() else empty()
+        j = strict_json(path.read_bytes()) if path.exists() else empty()
         seen = validate(j)
-        if expected_seal is not None and j["seal"] != expected_seal:
+        if j["seal"] != expected_seal:
             raise ValueError("journal compare-and-swap conflict")
-        if output.exists() and output.resolve() != path.resolve():
-            if output.stat().st_size > MAX_BYTES:
-                raise ValueError("journal byte capacity HOLD")
-            current = json.loads(output.read_bytes())
-            validate(current)
-            if current["seal"] != j["seal"]:
-                raise ValueError("journal compare-and-swap conflict")
-        # A journal is accepted only when its records exactly cover the Git range
-        # from START and every stored observation still matches the immutable Git object.
         git("merge-base","--is-ancestor",START,j["cursor"])
         covered = git("rev-list","--reverse","--topo-order",START+".."+j["cursor"]).decode().splitlines()
-        if covered != [r["change_sha"] for r in j["records"]]:
+        record_shas = [r["change_sha"] for r in j["records"]]
+        if set(covered) != set(record_shas) or len(covered) != len(record_shas):
             raise ValueError("journal ancestry coverage mismatch")
+        positions = {sha:index for index,sha in enumerate(record_shas)}
+        for line in git("rev-list","--parents",START+".."+j["cursor"]).decode().splitlines():
+            fields = line.split()
+            child = fields[0]
+            for parent in fields[1:]:
+                if parent in positions and positions[parent] >= positions[child]:
+                    raise ValueError("journal record order is not topological")
         for record in j["records"]:
             if record["evidence"] != git_evidence(record["change_sha"]):
                 raise ValueError("journal evidence differs from Git")
         git("merge-base","--is-ancestor",j["cursor"],target)
-        commits = git("rev-list","--reverse","--topo-order",j["cursor"]+".."+target).decode().splitlines()
-        selected, remaining = commits[:batch_size], commits[batch_size:]
-        if not remaining and commits and commits[-1]!=target:
-            raise ValueError("target ordering mismatch")
-        result=append(j,[(sha,git_evidence(sha)) for sha in selected if sha not in seen])
-        complete = not remaining
-        if complete and result["cursor"] != target:
-            raise ValueError("target ordering mismatch")
-        result["catch_up"] = {"target":target,"complete":complete,"batch_size":batch_size}
+        first_parent_history = git("rev-list","--first-parent",target).decode().splitlines()
+        if j["cursor"] != target and j["cursor"] not in first_parent_history:
+            raise ValueError("journal cursor is not on target first-parent history")
+        if j["cursor"] == target and j.get("catch_up", {}).get("complete") is True:
+            return j
+        first_parent = git("rev-list","--first-parent","--reverse",
+                           j["cursor"]+".."+target).decode().splitlines()
+        selected_cursor = j["cursor"]
+        selected = []
+        for boundary in first_parent:
+            closure = git("rev-list","--reverse","--topo-order",
+                          j["cursor"]+".."+boundary).decode().splitlines()
+            if len(closure) > batch_size:
+                break
+            selected_cursor, selected = boundary, closure
+        if first_parent and not selected:
+            raise ValueError("next ancestor-closed batch exceeds bound; catch-up HOLD")
+        complete = selected_cursor == target
+        if not selected and selected_cursor == j["cursor"]:
+            return j
+        if any(sha in seen for sha in selected):
+            raise ValueError("replayed Git commit in catch-up range")
+        result=append(j,[(sha,git_evidence(sha)) for sha in selected])
+        expected = git("rev-list","--reverse","--topo-order",
+                       START+".."+selected_cursor).decode().splitlines()
+        result_shas = [record["change_sha"] for record in result["records"]]
+        if set(expected) != set(result_shas) or len(expected) != len(result_shas):
+            raise ValueError("catch-up boundary is not ancestor-closed")
+        result["schema"] = "janus.ego.journal.v2"
+        result["generation"] = j.get("generation", 0) + 1
+        result["parent_seal"] = j["seal"]
+        result["cursor"] = selected_cursor
+        result["catch_up"] = {"target":target,"complete":complete}
         result["seal"] = seal({k:v for k,v in result.items() if k!="seal"})
         payload=(json.dumps(result,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n").encode()
         if len(payload)>MAX_BYTES:
             raise ValueError("journal byte capacity HOLD")
         atomic_write(output,payload)
+        readback = strict_json(output.read_bytes())
+        validate(readback)
+        if readback["seal"] != result["seal"] or readback != result:
+            raise ValueError("journal readback mismatch")
         return result
 
 if __name__ == "__main__":
@@ -216,6 +282,6 @@ if __name__ == "__main__":
     p.add_argument("--target",required=True)
     p.add_argument("--output",type=pathlib.Path,required=True)
     p.add_argument("--batch-size",type=int,default=MAX_BATCH)
-    p.add_argument("--expected-seal")
+    p.add_argument("--expected-seal",required=True)
     a=p.parse_args()
     run(a.journal,a.target,a.output,a.batch_size,a.expected_seal)

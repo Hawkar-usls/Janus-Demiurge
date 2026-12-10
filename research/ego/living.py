@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import urllib.request
 import urllib.error
 from critic import seal, EXAMS
@@ -68,10 +69,25 @@ def federation(read_head):
 def proposals(journal):
     validate(journal)
     # Baseline receipt precedes journal start; recover it separately from actual Git.
-    git("merge-base","--is-ancestor",START,journal["cursor"])
-    expected=git("rev-list","--reverse","--topo-order",START+".."+journal["cursor"]).decode().splitlines()
-    if expected != [r["change_sha"] for r in journal["records"]]:
+    try:
+        git("merge-base","--is-ancestor",START,journal["cursor"])
+        expected=git("rev-list","--reverse","--topo-order",START+".."+journal["cursor"]).decode().splitlines()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("journal cursor is not verifiable in Git history") from exc
+    records=[r["change_sha"] for r in journal["records"]]
+    if set(expected) != set(records) or len(expected) != len(records):
         raise ValueError("journal ancestry coverage mismatch")
+    positions={sha:index for index,sha in enumerate(records)}
+    try:
+        lineage=git("rev-list","--parents",START+".."+journal["cursor"]).decode().splitlines()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("journal ancestry cannot be verified") from exc
+    for line in lineage:
+        fields=line.split()
+        child=fields[0]
+        for parent in fields[1:]:
+            if parent in positions and positions[parent]>=positions[child]:
+                raise ValueError("journal record order is not topological")
     sources=[(TRAINING,git_evidence(TRAINING))]
     for r in journal["records"]:
         actual=git_evidence(r["change_sha"])
@@ -107,6 +123,7 @@ def report(journal,read_head):
     queue=proposals(journal)
     out={"schema":"janus.ego.living.shadow.v1","baseline_blob":BASE_BLOB,
          "journal_seal":journal["seal"],"target":journal["cursor"],"organs":rows,
+         "catch_up":journal.get("catch_up",{"target":None,"complete":None}),
          "queue":queue,"debt":{"open_diagnostics":len(queue),"independent_exam_unknown":len(EXAMS)},
          "forecast":None,"signed_exam_receipts":[],"new_score":None,
          "native_authority":False,"ego_tears":"LOCKED","paid_model_calls":0}
