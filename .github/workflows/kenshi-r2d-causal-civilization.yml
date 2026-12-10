@@ -1,0 +1,89 @@
+name: KENSHI R2D causal civilization
+on:
+  push:
+    branches: [research/kenshi-r2d-causal-civilization]
+    paths:
+      - 'tools/kenshi_r2d_causal_civilization.py'
+      - '.github/workflows/kenshi-r2d-causal-civilization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kenshi-r2d-causal-civilization
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/research/kenshi-r2d-causal-civilization' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 713b35a3e55b3aa01ae9a1bd2df8afc40f5a4efc
+          path: inputs/archive
+          sparse-checkout: research/nimb_neural_population/48500713221
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: 49481969ef6b092d40f423532d87da6c59230d02
+          path: inputs/swarm
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 996222e10ac7817e5580c8365d334de9722cc6ef
+          path: inputs/genesis
+          sparse-checkout: |
+            /janus_genesis/event_bus.py
+            /world_memory.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 3788c0e0f0605ec6968837ab2556445246b7ee8d
+          path: runtime/meta-registry
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 48513131540
+          name: kenshi-r2b-evidence-48513131540-1
+          path: inputs/evidence
+      - name: Rebuild pinned real knowledge corpus
+        run: python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Verify R2B evidence and precommit causal follow-up plan
+        run: python -m tools.kenshi_r2d_causal_civilization prepare --evidence inputs/evidence --archive inputs/archive/research/nimb_neural_population/48500713221 --corpus runtime/corpus --swarm inputs/swarm --genesis inputs/genesis --out runtime/kenshi-r2d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kenshi-r2d-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/kenshi-r2d/plan.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Replay real outcomes, open reactive world tasks and execute native peer training
+        run: python -m tools.kenshi_r2d_causal_civilization run --evidence inputs/evidence --archive inputs/archive/research/nimb_neural_population/48500713221 --corpus runtime/corpus --swarm inputs/swarm --genesis inputs/genesis --out runtime/kenshi-r2d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kenshi-r2d-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/kenshi-r2d/
+          retention-days: 30
+          if-no-files-found: warn
