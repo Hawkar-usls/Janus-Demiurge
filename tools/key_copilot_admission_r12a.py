@@ -21,13 +21,27 @@ def parse_usage(report,year,month):
     if report.get("timePeriod")!={"year":year,"month":month}:raise Hold("BILLING_PERIOD")
     rows=report.get("usageItems")
     if not isinstance(rows,list) or not rows:raise Hold("BILLING_ROWS_UNKNOWN")
-    gross=net=Decimal(0)
+    # Documented AI-credit API aliases plus separately metered Cloud Agent.
+    # Do not add credit pools or infer allowance from these accounting rows.
+    aliases={("Copilot","Copilot AI Credits"):"AI_CREDITS",
+             ("Copilot AI Credits","AI Credit"):"AI_CREDITS",
+             ("Copilot","Copilot Cloud Agent"):"CLOUD_AGENT"}
+    totals={}
     for r in rows:
-        if not isinstance(r,dict) or r.get("product")!="Copilot" or r.get("sku")!="Copilot AI Credits" or r.get("unitType") not in ("ai-credits","credits"):raise Hold("BILLING_UNIT")
+        if not isinstance(r,dict) or not isinstance(r.get("product"),str) or not isinstance(r.get("sku"),str):
+            raise Hold("BILLING_UNIT")
+        sku=aliases.get((r["product"],r["sku"]))
+        if sku is None or r.get("unitType") not in ("ai-credits","credits"):
+            raise Hold("BILLING_UNIT")
         g,n=number(r.get("grossQuantity")),number(r.get("netAmount"))
-        gross+=g;net+=n
+        old=totals.get(sku,(Decimal(0),Decimal(0)))
+        totals[sku]=(old[0]+g,old[1]+n)
+    # Preserve legacy fields only for a homogeneous AI-credit report.
+    gross=totals["AI_CREDITS"][0] if set(totals)=={"AI_CREDITS"} else None
+    net=sum((v[1] for v in totals.values()),Decimal(0))
     return {"account":"Hawkar-usls","period":{"year":year,"month":month},
-            "account_gross_credits":str(gross),"account_net_usd":str(net),
+            "account_gross_credits":str(gross) if gross is not None else None,"account_net_usd":str(net),
+            "sku_usage":{k:{"gross_credits":str(v[0]),"net_usd":str(v[1])} for k,v in sorted(totals.items())},
             "per_run_credits":None,"attribution":"ACCOUNT_TOTAL_ONLY",
             "remaining_included_credits":None,"overage_block_verified":False}
 
@@ -45,8 +59,33 @@ def reconcile_usage(before,after):
             raise Hold("BILLING_SNAPSHOT_PERIOD")
     if before["period"]!=after["period"]:
         raise Hold("BILLING_ROLLBACK_OR_PERIOD_CHANGE")
+    # A changed SKU set is unknown coverage, not zero usage.
+    bs,as_=before.get("sku_usage"),after.get("sku_usage")
+    if not isinstance(bs,dict) or not isinstance(as_,dict) or set(bs)!=set(as_) or not bs:
+        return unknown
+    if set(bs)-{"AI_CREDITS","CLOUD_AGENT"}:
+        raise Hold("BILLING_UNIT")
+    deltas={}
+    try:
+        for k in bs:
+            g0,g1=number(bs[k]["gross_credits"]),number(as_[k]["gross_credits"])
+            n0,n1=number(bs[k]["net_usd"]),number(as_[k]["net_usd"])
+            if g1<g0 or n1<n0:raise Hold("BILLING_ROLLBACK_OR_PERIOD_CHANGE")
+            deltas[k]={"delta_credits":str(g1-g0),"delta_net_usd":str(n1-n0)}
+        bn,an=number(before["account_net_usd"]),number(after["account_net_usd"])
+        if bn!=sum((number(v["net_usd"]) for v in bs.values()),Decimal(0)) or an!=sum((number(v["net_usd"]) for v in as_.values()),Decimal(0)):
+            raise Hold("BILLING_SNAPSHOT_TOTAL")
+    except (KeyError,TypeError):
+        raise Hold("BILLING_SNAPSHOT_FIELDS") from None
+    if set(bs)!={"AI_CREDITS"}:
+        return {"actual_session_credits":None,"account_delta_credits":None,
+                "account_delta_net_usd":str(an-bn),"sku_deltas":deltas,
+                "status":"HOLD_ACCOUNT_PAID_USAGE_OBSERVED" if an>0 else "SKU_DELTAS_NOT_SESSION_ATTRIBUTION",
+                "overage_block_verified":False}
     try:
         b,a=number(before["account_gross_credits"]),number(after["account_gross_credits"])
+        if b!=number(bs["AI_CREDITS"]["gross_credits"]) or a!=number(as_["AI_CREDITS"]["gross_credits"]):
+            raise Hold("BILLING_SNAPSHOT_TOTAL")
         bn,an=number(before["account_net_usd"]),number(after["account_net_usd"])
     except KeyError:
         raise Hold("BILLING_SNAPSHOT_FIELDS") from None
