@@ -8,7 +8,7 @@ from tools.beacon_external_receiver import seal,check
 N=6144
 SHARDS=3
 MEM=64*1024*1024
-MAX=120*1024*1024
+MAX=160*1024*1024
 ROOT=Path("shard")
 def digest(path):
     h=hashlib.sha256()
