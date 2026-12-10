@@ -186,6 +186,18 @@ jobs:
           path: runtime/DESERT_ROSE_FERTILE_PLAN.json
           if-no-files-found: error
           retention-days: 30
+      - name: ROOTS R2.1C — restore pinned previous candidate and freeze shadow route choice
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_roots_r14b --pilot-plan runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_ROOTS_PARENT.json runtime/VASCULAR_MEMORY_PRECOMMIT.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: vascular-memory-precommit-${{ github.run_id }}
+          path: runtime/VASCULAR_MEMORY_PRECOMMIT.json
+          if-no-files-found: error
+          retention-days: 30
       - name: DESERT ROSE FERTILE GROUND — measure bounded alternative routes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,6 +218,20 @@ jobs:
         with:
           name: desert-rose-roots-generation-${{ github.run_id }}
           path: runtime/DESERT_ROSE_ROOTS_GENERATION.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: ROOTS R2.1C — extend real previous candidate and evaluate frozen shadow policy
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_roots_r14b --pilot-exam runtime/DESERT_ROSE_ROOTS_PARENT.json runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json runtime/VASCULAR_MEMORY_PRECOMMIT.json runtime/DESERT_ROSE_ROOTS_G3.json runtime/VASCULAR_MEMORY_RESULT.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: vascular-memory-generation3-${{ github.run_id }}
+          path: |
+            runtime/DESERT_ROSE_ROOTS_G3.json
+            runtime/VASCULAR_MEMORY_RESULT.json
           if-no-files-found: error
           retention-days: 30
       - name: Read resource feedback without granting dispatch or training authority
