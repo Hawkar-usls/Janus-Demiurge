@@ -1,0 +1,39 @@
+name: KEY R3.6A bounded CPU circulation
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  execute:
+    if: github.repository == 'Hawkar-usls/Demi_Head' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/key-r36-circulation-exam' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: e6bd7576d302589698d03144d7524bfd5dd54b8b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m tools.key_resource_circulation --test
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-request-${{ github.run_id }}-${{ github.run_attempt }}
+          path: request
+      - name: Execute bounded CPU task inside isolated namespace
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/key-r36"
+          PY="$(command -v python)"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$RUNNER_TEMP" \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" \
+            GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            timeout 30s "$PY" -m tools.key_resource_circulation --request request/key-request.json --out "$RUNNER_TEMP/key-r36"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-cpu-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/key-r36
+          if-no-files-found: error
+          retention-days: 30
