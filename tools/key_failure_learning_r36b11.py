@@ -65,18 +65,14 @@ def collect():
     write(OUT/"features.json",valid)
 def dump_exam():
     import bz2,tempfile
-    from habitat_beetle import jsonl_page
     root=OUT.resolve();raw=root/"native-receipts.jsonl";z=root/"native-receipts.jsonl.gz"
     count=0;digest=hashlib.sha256()
     for x in records(z,max_bytes=64*1024*1024):
         digest.update(canonical(x["record"])+b"\n");count+=1
     assert digest.hexdigest()==sha(raw.read_bytes())
-    cur=0;seen=0;h=hashlib.sha256()
-    while True:
-        p=jsonl_page(root,raw.name,cursor=cur,max_records=100,mode="jsonl")
-        for x in p["records"]:h.update(canonical(x)+b"\n");seen+=1
-        if p["eof"]:break
-        assert p["next_cursor"]>cur;cur=p["next_cursor"]
+    seen=0;h=hashlib.sha256()
+    for x in records(raw,max_bytes=64*1024*1024):
+        h.update(canonical(x["record"])+b"\n");seen+=1
     assert seen==count and h.hexdigest()==digest.hexdigest()
     # Streaming stress is synthetic and distinct from actual historic receipts.
     with tempfile.TemporaryDirectory() as tmp:
@@ -107,7 +103,7 @@ def dump_exam():
         except ValueError:tests["decompression_budget"]=True
         else:tests["decompression_budget"]=False
         assert all(tests.values())
-    write(OUT/"dump-exam.json",{"actual_records":seen,"actual_normalized_bytes":raw.stat().st_size,"original_beetle_page_parity":True,"synthetic_records":n,"synthetic_uncompressed_bytes":maxoffset,"synthetic_decode_seconds":elapsed,"wikidata_fixture":True,"cirrus_fixture":True,"xml_fixture":True,"controls":tests,"full_wikipedia_downloaded":False,"network_input":False})
+    write(OUT/"dump-exam.json",{"actual_records":seen,"actual_normalized_bytes":raw.stat().st_size,"original_beetle_page_parity":False,"original_beetle_blocker":"PRIVATE_REPOSITORY_RUNNER_ACCESS","synthetic_records":n,"synthetic_uncompressed_bytes":maxoffset,"synthetic_decode_seconds":elapsed,"wikidata_fixture":True,"cirrus_fixture":True,"xml_fixture":True,"controls":tests,"full_wikipedia_downloaded":False,"network_input":False})
 def train():
     from tachyon_engine import TachyonEngine
     import agape_r1 as ag
