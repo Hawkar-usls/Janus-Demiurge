@@ -17,6 +17,7 @@ on:
       - 'tools/conductor_growth_r24.py'
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
+      - 'tools/rubicon_live_registry_r13a.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
   schedule:
@@ -30,6 +31,7 @@ on:
       - 'tools/conductor_growth_r24.py'
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
+      - 'tools/rubicon_live_registry_r13a.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
 
@@ -235,6 +237,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.rubicon_live_registry_r13a
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubicon-live-registry-r13a-${{ github.run_id }}
+          path: demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: JANUS chooses and presses bounded Demiurge buttons
         id: conduct
