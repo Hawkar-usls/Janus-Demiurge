@@ -1,0 +1,70 @@
+{
+  "schema": "janus.key.external_ai_routing.v1",
+  "state": "CANDIDATE_PARTIAL_MIGRATION",
+  "owner": "KEY",
+  "rowan_reservation": "required",
+  "paid_budget": 0,
+  "provider_credentials": "KEY_ONLY_TARGET_STATE",
+  "no_arbitrary_endpoint": true,
+  "external_response_authority": false,
+  "training_admission": false,
+  "scope": "all JANUS-controlled model consumers; not third-party fork internals",
+  "coverage_complete": false,
+  "routes": [
+    {
+      "repo": "Janus-Demiurge",
+      "path": "tools/key_cinema_gemini.py",
+      "status": "CENTRAL_GATE_CANDIDATE"
+    },
+    {
+      "repo": "Janus_Cinema",
+      "path": "cinema/gemini_intake.py",
+      "status": "ALREADY_CONSUMES_KEY_RECEIPTS"
+    },
+    {
+      "repo": "iNaiHR",
+      "path": "index.html; janus-synth-organ.js",
+      "status": "NATIVE_UPLINK_PR_36_EXTERNAL_ROUTE_HOLD"
+    },
+    {
+      "repo": "Janus_Genesis",
+      "path": "tools/golem_free_federation.py",
+      "status": "DIRECT_TRANSPORT_MIGRATION_REQUIRED"
+    },
+    {
+      "repo": "Janus_Genesis",
+      "path": "tools/golem_ai_horde_anonymous.py",
+      "status": "DIRECT_TRANSPORT_MIGRATION_REQUIRED"
+    },
+    {
+      "repo": "Janus_Genesis",
+      "path": "janus_genesis.py",
+      "status": "LEGACY_DIRECT_NARRATOR_DEBT"
+    },
+    {
+      "repo": "Janus_Genesis",
+      "path": "genesis_v18_7_ai.py",
+      "status": "EXISTING_ARMOR_DEFAULT_DENY_SCOPE_NOT_COMPLETE"
+    },
+    {
+      "repo": "Hrain",
+      "path": "browser/backend paths",
+      "status": "AUDIT_REQUIRED"
+    },
+    {
+      "repo": "clawdbot",
+      "path": "Janus bridge boundary",
+      "status": "AUDIT_REQUIRED"
+    }
+  ],
+  "migration_order": [
+    "CINEMA",
+    "INAIHR",
+    "GENESIS_GOLEM",
+    "HRAIN",
+    "AURA",
+    "OTHER_ORGANS",
+    "CLAWDBOT_BRIDGE"
+  ],
+  "external_providers_default": "HOLD_UNTIL_VERIFIED_FREE_BUDGET_AND_CENTRAL_DRIVER"
+}

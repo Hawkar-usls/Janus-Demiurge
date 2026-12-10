@@ -1,0 +1,30 @@
+name: KEY unified external AI egress R1
+on:
+  push:
+    branches: ['feature/key-unified-ai-egress-r1','main']
+    paths: ['tools/key_external_ai_egress.py','tools/key_cinema_gemini.py','protocol/KEY_EXTERNAL_AI_ROUTING.json','.github/workflows/key-external-ai-egress-r1.yml']
+  pull_request:
+    paths: ['tools/key_external_ai_egress.py','tools/key_cinema_gemini.py','protocol/KEY_EXTERNAL_AI_ROUTING.json','.github/workflows/key-external-ai-egress-r1.yml']
+permissions:
+  contents: read
+jobs:
+  offline-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest tools.key_external_ai_egress.Tests tools.key_cinema_gemini.Tests -v
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path("protocol/KEY_EXTERNAL_AI_ROUTING.json").read_text())
+          assert d["paid_budget"]==0 and not d["coverage_complete"]
+          assert "d=execute_cinema(" in Path("tools/key_cinema_gemini.py").read_text()
+          print("KEY_EGRESS_POLICY_CANDIDATE_PASS_NO_PROVIDER_CALLS")
+          PY

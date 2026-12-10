@@ -140,8 +140,8 @@ def main():
         name="cinema-gemini-e1-"+str(row["id"])
         # No retry after reservation, including uncertain outcomes.
         rec["reservation"]=write_once("reservations",name,{"schema":"janus.rowan.reservation.v1","provider":"gemini","film_id":row["id"],"run_id":rid,"max_calls":1,"paid_budget":0,"no_retry":True,"free_gate":rec["free_gate"]},token)
-        rec["provider_calls"]=1
-        d=generate(key,row,sentences)
+        from tools.key_external_ai_egress import execute_cinema
+        d=execute_cinema(row=row,sentences=sentences,rec=rec,key=key,oauth=oauth,token=token,slot=slot,name=name,read=lambda p:gh(p,token),generate=generate,billing=billing)
         rec["document"]={"id":"CINEMA_GEMINI_"+str(row["id"])+"_E1","film":{"catalog_id":row["id"],"title":row["title"],"year":row["year"],"director":row["director"]},"languages":["ru","en"],"sources":[{"id":"S01",**ev}],"abstract":d["abstract"],"plot":[{**x,"source_ids":["S01"]} for x in d["plot"]],"characters":d["characters"],"symbolism":d["symbolism"],"interpretive_tensions":d["interpretive_tensions"],"causal_relations":d["causal_relations"],"critical_counterreading":d["critical_counterreading"],"director_intent":{"ru":"Не установлено.","en":"Not established."},"janus_optional_analogies":{"status":"PROPOSED_NOT_IMPLEMENTED","entries":d["mechanisms"]},"review":{"mode":"SOURCE_STUDY","epoch":1,"full_film_viewed":False,"origin":"EXTERNAL_GEMINI_DRAFT__SEMANTIC_REVIEW_REQUIRED","experience_refs":["spiral:"+h]},"status":"STRUCTURAL_DRAFT__NOT_NATIVE_LEARNING"}
         rec["status"]="DRAFT_READY_FOR_SEMANTIC_REVIEW"
     except Hold as e:rec["reason"]=str(e)
