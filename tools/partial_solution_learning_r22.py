@@ -11,7 +11,7 @@ import torch.nn.functional as F
 from janus_core.convergence_engine import PartialSolutionMemory
 from spiral_evolution import SpiralLedger
 from trainer import AdaptiveTransformer
-from tools.cloud_ancestral_r21 import digest_state, make_data, train
+from tools.cloud_ancestral_r21 import digest_state, train
 
 def verify_donor(root):
     manifest=json.loads((root/"manifest.json").read_text())
@@ -21,6 +21,18 @@ def verify_donor(root):
         actual=hashlib.sha256(material).hexdigest() if len(expected)==64 else hashlib.sha1(material).hexdigest()
         if actual!=expected: raise ValueError("DONOR_BLOB_MISMATCH:"+name)
     return manifest
+
+def expanded_data():
+    # Enumerate unique initial states; fixed new split before downstream fitting.
+    rng=random.Random(4619)
+    starts=[(a,b) for a in range(32) for b in range(32)]
+    rng.shuffle(starts)
+    rows=[]
+    for a,b in starts[:832]:
+        seq=[a,b]
+        for _ in range(7): seq.append((seq[-1]+seq[-2])%32)
+        rows.append(seq)
+    return tuple(torch.tensor(x,dtype=torch.long) for x in (rows[:256],rows[256:464],rows[464:672],rows[672:752],rows[752:]))
 
 def fresh(state):
     m=AdaptiveTransformer(16,2,1,block_size=8).cpu()
@@ -125,11 +137,10 @@ def main():
     sys.path.insert(0,str((args.donor/"agape").resolve()))
     from protected_plasticity import init,train as agape_train,paramhash
     from value_learning import predict
-    fit,cal,test=make_data()
-    base,acquisition,transfer=fit[:96],fit[96:176],fit[176:]
+    base,acquisition,transfer,cal,test=expanded_data()
     sets=[set(map(tuple,t.tolist())) for t in (base,acquisition,transfer,cal,test)]
     assert all(not a&b for i,a in enumerate(sets) for b in sets[i+1:])
-    initial,parent_state=train({"lr":.001,"gain":1.,"temperature":1.},622,base,cal,steps=48)
+    initial,parent_state=train({"lr":.001,"gain":1.,"temperature":1.},622,base,cal,steps=192)
     parent=fresh(parent_state);parent_hash=digest_state(parent_state)
     old_test=loss_on(parent,test)
     train_pairs,audit_a=fragments(parent,acquisition,1000)
@@ -138,7 +149,7 @@ def main():
     def save():
         (args.out/"receipt.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
     if len(train_pairs)<8 or len(eval_pairs)<8:
-        report["status"]="HOLD_INSUFFICIENT_VERIFIED_FRAGMENTS";save();return
+        report["status"]="HOLD_INSUFFICIENT_VERIFIED_FRAGMENTS";save();print(report["status"]);return
     observed=[]
     for i,pair in enumerate(train_pairs):
         seed=5000+i
@@ -149,7 +160,7 @@ def main():
     y=np.array([z["label"] for z in observed],np.float32)
     report["paired_calibration"]=observed
     if len(set(y.tolist()))!=2:
-        report["status"]="HOLD_AGAPE_CLASS_SUPPORT";save();return
+        report["status"]="HOLD_AGAPE_CLASS_SUPPORT";save();print(report["status"]);return
     x=np.stack([z["features"] for z in train_pairs])
     pars=init(np.random.default_rng(622));h0=paramhash(pars)
     agape_train(pars,x,y,622,epochs=48)
