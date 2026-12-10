@@ -1,0 +1,59 @@
+name: BELL renewable idle Conductor guard
+on:
+  pull_request:
+    paths: ['tools/conductor_bell_renewal.py', '.github/workflows/conductor-bell-renewal.yml']
+  push:
+    branches: [main]
+    paths: ['tools/conductor_bell_renewal.py', '.github/workflows/conductor-bell-renewal.yml']
+  schedule:
+    - cron: '19,49 * * * *'
+  workflow_run:
+    workflows: ['JANUS Sentinel Cross-Repository Mesh Guardian', 'JANUS Native Intensive Wake']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bell-renewal-guard
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.conductor_bell_renewal --out runtime/bell-renewal.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JANUS_STOP: ${{ vars.JANUS_STOP }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-renewal-observation
+          path: runtime/bell-renewal.json
+          retention-days: 14
+  renew:
+    needs: observe
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.conductor_bell_renewal --execute --out runtime/bell-renewal.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JANUS_STOP: ${{ vars.JANUS_STOP }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-renewal-action
+          path: runtime/bell-renewal.json
+          retention-days: 30
