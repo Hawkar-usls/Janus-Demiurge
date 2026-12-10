@@ -1,0 +1,129 @@
+name: KEY R3.6B.3 - intelligence per credit custody
+on:
+  push:
+    branches: [experiment/key-r36b3-intelligence-per-credit]
+    paths: [.github/workflows/key-r36b3-intelligence-per-credit.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  custody:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/-Terminal-for-Janus
+          ref: c6174ee45e6d113aca3b413c661047738ffdfa79
+          path: original-autodidact
+          persist-credentials: false
+          sparse-checkout: tools/janus_autodidact_method_memory.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: original-nimb
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: original-ego
+          persist-credentials: false
+          sparse-checkout: research/ego
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 7b4decc2ed804d0897ff5911143955e1d85cb0e3
+          path: original-rowan
+          persist-credentials: false
+          sparse-checkout: tools/key_r25_resource_memory.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b2-precommit
+          run-id: 48582860016
+          github-token: ${{ github.token }}
+          path: evidence/forecast
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence/beacon
+      - name: Verify prior receipts and execute original custody organs
+        run: |
+          python - <<'PY'
+          import os,sys,json,hashlib,subprocess
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          from tools.key_resource_immunity import request_plan
+          from tools.key_intelligence_per_credit_r36b3 import assess
+          pins={"original-autodidact":"c6174ee45e6d113aca3b413c661047738ffdfa79","original-nimb":"1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696","original-ego":"0c774fa8ae44a30790f15df900ff7ccd9fb78f21","original-rowan":"7b4decc2ed804d0897ff5911143955e1d85cb0e3"}
+          for d,pin in pins.items(): assert subprocess.check_output(["git","-C",d,"rev-parse","HEAD"],text=True).strip()==pin
+          for p in ("original-autodidact/tools","original-nimb/tools","original-ego/research/ego","original-rowan/tools"): sys.path.insert(0,str(Path(p).resolve()))
+          import janus_autodidact_method_memory as memory
+          import critic
+          from nimb_r2 import Journal
+          from key_r25_resource_memory import reserve_transition,PROVIDERS
+          bp=Path("evidence/beacon/key-r36a1-beacon.json")
+          b=json.loads(bp.read_text());f=json.loads(Path("evidence/forecast/key-r36b2-precommit.json").read_text())
+          assert b["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          assert f["sha256"]=="59c69f401aa342cb06b027a064edd1f799c9fcea7526ef61822394695e7998c1"
+          r=check(b)["candidate"]; pred=check(f)
+          assert pred["source_beacon_sha256"]==b["sha256"] and pred["forecast_is_abstention"] is True
+          assert r["correctness"]=="PASS" and r["ai_credits_billing_verified"] is None
+          q=request_plan("module:KEY","code","intelligence-per-credit-r36b3");check(q)
+          assert q["status"]=="PLAN_ONLY" and q["execution_authority"] is False and q["paid_budget"]==0
+          # Original ROWAN transition cannot grant Copilot quota; it does not support that provider.
+          z={"schema":"janus.rowan.resource.v1","paid_budget_microusd":0,"remaining":dict.fromkeys(PROVIDERS,0),"reservations":{}}
+          try: reserve_transition(z,"copilot-unattested",{"copilot":1})
+          except ValueError: pass
+          else: raise AssertionError("UNAUTHORIZED_ROUTE")
+          assert not z["reservations"]
+          real=assess()
+          assert real["reason"]=="NO_MATCHED_WEIGHT_EXAM" and real["verified_intelligence_per_credit"] is None
+          # Tests of authored measurement rules only; these are not model outcomes.
+          rows=[{"id":"a","kind":"transfer","parent":False,"local":False,"teacher":True},{"id":"b","kind":"retention","parent":True,"local":True,"teacher":True}]
+          def edit(i,**kw): return [{**x,**kw} if j==i else dict(x) for j,x in enumerate(rows)]
+          cases={"positive_research_ratio_only":assess(rows,2)["research_ratio"]==.5,
+                 "never_promote":assess(rows,2)["status"]=="HOLD",
+                 "unknown_cost":assess(rows)["research_ratio"] is None,
+                 "zero_cost":assess(rows,0)["research_ratio"] is None,
+                 "retention_veto":assess(edit(1,teacher=False),2)["reason"]=="RETENTION_VETO",
+                 "local_control_veto":assess(edit(1,parent=False,teacher=False),2)["reason"]=="RETENTION_VETO",
+                 "no_incremental_gain":assess(edit(0,local=True),2)["reason"]=="NO_POSITIVE_INCREMENTAL_GAIN"}
+          for name,data,cost in [("replay",rows+rows[:1],2),("nan",rows,float("nan")),("missing_retention",rows[:1],2)]:
+              try: assess(data,cost)
+              except ValueError: cases[name]=True
+              else: cases[name]=False
+          assert all(cases.values()),cases
+          out=Path("intelligence-evidence");out.mkdir(exist_ok=False)
+          e={"source":{"repository":os.environ["GITHUB_REPOSITORY"],"commit":r["commit"],"blob":memory.gitblob(bp.read_bytes()),"path":"key-r36a1-beacon.json"},"run":r["run_id"],"scope":"EXTERNAL_ANSWER_ONLY_NOT_WEIGHT_EXAM","method":"copilot_cli_intake","skill":"arithmetic_json","model_family":"external_provider_unattested","parent":None,"candidate":None,"measurements":{"answer_correct":True,"acquired_native_gain":None,"session_nano_aiu":r["session_total_nano_aiu"],"billing_attested":False},"cost":memory.costs(wall_seconds=r["elapsed_ms"]/1000),"decision":"HOLD","decision_reason":"no matched native weight exam or billed-credit attestation"}
+          journal,added=memory.append([],e);assert added and memory.verify_chain(journal)==journal[-1]["event_sha256"]
+          repeat,added=memory.append(journal,e);assert not added and repeat==journal
+          (out/"autodidact-journal.jsonl").write_text("".join(memory.canon(x)+"\n" for x in journal))
+          review=critic.review(os.environ["GITHUB_SHA"],{"CONTINUAL_LEARNING":{"verdict":"UNKNOWN","receipt_sha256":b["sha256"],"change_sha":os.environ["GITHUB_SHA"]}})
+          assert review["results"]["CONTINUAL_LEARNING"]["verdict"]=="UNKNOWN" and not review["authority"]
+          j=Journal(out/"nimb.sqlite");state={"teacher_receipt":b["sha256"],"forecast":f["sha256"],"method_head":journal[-1]["event_sha256"],"ego_review":review["review_sha256"],"weight_candidate":None,"admission":"HOLD"}
+          sid=j.state(state);branch=j.fork(0,sid,nonce=r["run_id"]);assert Journal(out/"nimb.sqlite").state(state)==sid
+          report=seal({"schema":"janus.key.intelligence_per_credit.r36b3","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"source_beacon_sha256":b["sha256"],"source_forecast_sha256":f["sha256"],"original_pins":pins,"key_plan_sha256":q["sha256"],"real_assessment":real,"synthetic_formula_checks":cases,"autodidact_method_head":journal[-1]["event_sha256"],"ego":review,"nimb_state":sid,"nimb_branch":branch,"nimb_weights_preserved":False,"rowan_copilot_quota_supported":False,"agape_original_executed":False,"aifc_independent_exam":False,"snap_independent_exam":False,"native_optimizer_updates":0,"external_model_calls":0,"paid_budget":0,"execution_authority":False,"production_authority":False,"gs_delta":0})
+          check(report);(out/"report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b3-intelligence-evidence
+          path: intelligence-evidence/
+          if-no-files-found: error
+          retention-days: 30
