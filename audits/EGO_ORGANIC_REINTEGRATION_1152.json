@@ -21,18 +21,33 @@
     "research/ego/LIVING.md": "3d86696969b76fa54e3ad1c7d03e08f1edc6ea41"
   },
   "scope": "Exact original EGO R1-R1.3 critic, signed intake, journal, federation, original unit tests, founding review and historical docs, at canonical paths; no donor/teacher modules or write-authority workflow imported.",
-  "workflow": "Read-only PR unit tests; original production journal schedule not imported; bounded historical catch-up required before live wiring.",
-  "status": "SOURCE_RESTORED_CANDIDATE_ONLY__CI_PENDING__CUSTODY_HOLD",
+  "workflow": "Read-only PR unit tests; bounded journal catch-up remains local-only and is not wired to live NIMB persistence.",
+  "contract_extension": {
+    "schema": "janus.ego.exam_receipt.v2",
+    "tested_commit": "93e2b46284de6a8a3db9461dfae9173d046ea3ec",
+    "test_command": "python3 -m unittest discover -s research/ego -p 'test_*.py' -v",
+    "local_result": "55 tests passed",
+    "hosted_run": {
+      "run_id": 48663747054,
+      "conclusion": "action_required",
+      "jobs": 0,
+      "failed_job_logs": 0
+    },
+    "journal": "Ancestor-closed first-parent batches, maximum 256 new commits, externally expected-seal local CAS, generation/parent-seal and atomic readback; no remote CAS."
+  },
+  "status": "V2_CONTRACT_LOCAL_TESTS_PASS__HOSTED_ACTION_REQUIRED__CUSTODY_HOLD",
   "limitations": [
-    "Historical branch behind main by 462 at prior observation; original journal.run rejects backlog >256; retain cap and original START, implement verified bounded catch-up separately.",
-    "No actual independent custodian, native training, SNAP exam, live ledger or GS gain.",
+    "Historical catch-up requires full non-shallow ancestry; a batch that cannot fit to an ancestor-closed first-parent boundary holds.",
+    "The current hosted contract run is action_required with zero jobs; no job log explains the gate. Owner action is needed; no approval bypass.",
+    "No actual independent custodian, owner-pinned live trust root, native training, SNAP exam, NIMB persistence or GS gain.",
+    "Local file locking and expected-seal checks are not a remote compare-and-swap, rollback defense or independent durable lineage.",
     "Historical donor and evolution modules remain on #969; separate compatibility review required.",
     "Historical docs describe source generation, not current production state."
   ],
   "next": [
-    "Check exact blob equality and run authorized GitHub-hosted CI.",
-    "Extend original signed custody protocol under #1152; no fabricated live key.",
-    "Reconcile current graph and original journal with existing CONDUCTOR, no direct main or auto promotion."
+    "Owner must resolve Actions action_required and authorize an executable current-head hosted run without bypassing approvals.",
+    "Obtain owner-approved independent custodian enrollment through the documented process; until then no production key or exam PASS.",
+    "Review AIFC provenance and NIMB ancestry inputs independently before any consumer or CONDUCTOR integration."
   ],
   "authority": {
     "production": false,
