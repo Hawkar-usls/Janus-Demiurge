@@ -101,7 +101,7 @@ jobs:
           python -m pip install pytest
           python - <<'PY'
           import hashlib,json,os,pathlib,sqlite3,subprocess
-          from tools.conductor_ego_dormammu import _load_ego, EGO_COMMIT, SCOPE, intake
+          from tools.conductor_ego_dormammu import _load_ego, EGO_COMMIT, SCOPE, intake, verify_hold_feedback
           root=pathlib.Path.cwd()
           source=root/"ego-pinned/research/ego"
           assert subprocess.check_output(["git","-C",str(root/"ego-pinned"),"rev-parse","HEAD"],text=True).strip()==EGO_COMMIT
@@ -134,6 +134,9 @@ jobs:
           assert persisted["request"]["journal_seal"]==handoff["journal_seal"]
           assert persisted["request"]["target_sha"]==target
           assert persisted["provider_calls"]==persisted["dispatch_calls"]==0
+          feedback=verify_hold_feedback(ego_directory=source,repository=root,journal_path=path,previous_journal_path=previous_path,expected_parent_seal=previous["seal"],expected_current_seal=current["seal"],expected_target=target,expected_request=result["request"],database=args["database"])
+          assert feedback["status"]=="VERIFIED_LOCAL_HOLD__DIAGNOSTIC_REMAINS_OPEN"
+          assert feedback["repair_verified"] is False
           reread=j.strict_json(path.read_bytes())
           j.validate(reread)
           assert reread==current
@@ -144,6 +147,7 @@ jobs:
           assert any(q["id"]==diagnostic for q in after)
           assert all(r["new_score"] is None and r["ego_tears"]=="LOCKED" for r in reread["records"])
           evidence={"schema":"janus.dormammu.shadow_feedback.v1","target":target,"ego_source":EGO_COMMIT,"records":len(reread["records"]),"handoff_seal":handoff["seal"],"diagnostic_id":diagnostic,"hold_receipt_sha256":hashlib.sha256(raw.encode()).hexdigest(),"receipt":persisted,"original_critic_diagnostic_preserved":True,"status":"SHADOW_HOLD_FEEDBACK_PASS__NOT_REPAIR_CYCLE","native_authorship":False,"native_training":False,"independent_exam":False,"gs_delta":0,"ego_tears":"LOCKED"}
+          evidence["verified_local_feedback"]=feedback
           (out/"feedback.json").write_text(json.dumps(evidence,sort_keys=True)+"\n")
           print("DORMAMMU_SHADOW_FEEDBACK",json.dumps(evidence,sort_keys=True))
           with open(os.environ["GITHUB_ENV"],"a") as env:
