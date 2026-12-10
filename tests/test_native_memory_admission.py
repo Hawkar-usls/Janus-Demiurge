@@ -84,6 +84,23 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.corpus["records"]=[{"path":self.path,"split":"train"}]
         r,train,m=self.run_admit()
         self.assertEqual(r["admitted_count"],0)
+    def test_conflicting_or_duplicate_split_records_fail_closed(self):
+        for records in (
+            [{"path":self.path,"split":"holdout"},{"path":self.path,"split":"train"}],
+            [{"path":self.path,"split":"train"},{"path":self.path,"split":"holdout"}],
+            [{"path":self.path,"split":"train"},{"path":self.path,"split":"train"}],
+        ):
+            with self.subTest(records=records):
+                self.corpus["records"]=records
+                with self.assertRaisesRegex(ValueError,"CORPUS_SPLIT_LEDGER_DUPLICATE"):
+                    self.run_admit()
+    def test_previously_admitted_source_cannot_be_replayed(self):
+        receipt,train,manifest=self.run_admit()
+        self.assertEqual(receipt["admitted_count"],1)
+        self.train_text=train
+        self.corpus=manifest
+        with self.assertRaisesRegex(ValueError,"MEMORY_ADMISSION_REPLAY"):
+            self.run_admit()
     def test_tampered_source_refused_not_promoted(self):
         (self.root/self.path).write_bytes(b'{"injected":"fake"}')
         with self.assertRaisesRegex(ValueError,"SOURCE_BYTES_SHA_MISMATCH"):

@@ -97,14 +97,19 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
         raise ValueError("QUERY_SCHEDULE_DRIFT")
     if corpus_manifest.get("source_repository") != "Hawkar-usls/janus-meta-registry" or corpus_manifest.get("source_commit") != commit:
         raise ValueError("CORPUS_SOURCE_COMMIT_DRIFT")
+    if "memory_v2_admission" in corpus_manifest:
+        raise ValueError("MEMORY_ADMISSION_REPLAY")
     records = corpus_manifest.get("records")
     if not isinstance(records, list):
         raise ValueError("CORPUS_SPLIT_LEDGER_REQUIRED")
     assigned = {}
     for record in records:
-        if not isinstance(record, dict) or record.get("split") not in ("train","holdout"):
+        if (not isinstance(record, dict) or not isinstance(record.get("path"), str)
+                or not record["path"] or record.get("split") not in ("train","holdout")):
             raise ValueError("CORPUS_SPLIT_LEDGER_MALFORMED")
-        assigned[record.get("path")] = record.get("split")
+        if record["path"] in assigned:
+            raise ValueError("CORPUS_SPLIT_LEDGER_DUPLICATE")
+        assigned[record["path"]] = record["split"]
     eye = json.loads((registry/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json").read_text(encoding="utf-8"))
     exclusions = eye.get("corpus_contract",{})
     excluded_prefixes=exclusions.get("excluded_generated_prefixes")
