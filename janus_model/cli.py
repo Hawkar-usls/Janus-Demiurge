@@ -147,7 +147,13 @@ def main():
     ins.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     assimilation = sub.add_parser("semantic-assimilation", help="Run bounded source assimilation or offline shadow evaluation (no promotion)")
     assimilation.add_argument("mode", choices=["train", "exam"])
+    plasticity = sub.add_parser("protected-semantic", help="Run protected real-source adaptation or offline shadow exam")
+    plasticity.add_argument("mode", choices=["train", "exam"])
     a = ap.parse_args()
+    if a.cmd == "protected-semantic":
+        from janus_model.protected_semantic_plasticity import main as protected_main
+        protected_main([a.mode])
+        return
     if a.cmd == "semantic-assimilation":
         from janus_model.semantic_assimilation import main as assimilation_main
         assimilation_main([a.mode])
