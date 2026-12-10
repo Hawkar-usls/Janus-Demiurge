@@ -1,0 +1,58 @@
+{
+  "schema": "janus.demiurge.architectural_recovery.audit.v1",
+  "issue": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1135",
+  "reviewed_base": "82479ff82d965f40543106a46e4265a4cd3a52e1",
+  "tested_code_commit": "62fcaf2d63f034d2ec7c8e5b2e3a797c44a68598",
+  "reviewed_at_utc": "2026-12-10",
+  "status": "PARTIAL_HOLD",
+  "findings": {
+    "key": {
+      "status": "HOLD",
+      "evidence": [
+        "tools/key_universal_gateway.py",
+        "tools/key_external_ai_egress.py",
+        "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1114#issuecomment-7597478643"
+      ],
+      "result": "Repository Scout synthesis and its workflow preflight are disabled pending an authorized KEY route. The existing gateway has no approved Scout Copilot execution route. Mail research and other direct AI entrypoints remain outside this mitigation; complete gateway routing, quota, replay and provider accounting remain unverified."
+    },
+    "spiral": {
+      "status": "FAIL",
+      "evidence": ["tools/demiurge_scout_swarm.py"],
+      "result": "An isolated temporary-state probe accepted turn 99 with an incorrect parent after turn 4 and replaced the test head. Atomic compare-and-set, replay protection, legacy quarantine and crash recovery remain unimplemented."
+    },
+    "ascent": {
+      "status": "HOLD",
+      "evidence": ["tests/test_scout_model_preflight.py", "tools/demiurge_scout_snapshot_only.py"],
+      "result": "Initial and changed-SHA Scout snapshots are observation-only; unavailable targets and repeated snapshot-only reports are not ascent. Capability gain remains NOT_VERIFIED; a preregistered held-out gain and retention admission path is not implemented."
+    },
+    "documentation": {
+      "status": "HOLD",
+      "evidence": ["https://github.com/Hawkar-usls/Janus-Demiurge/pull/1134"],
+      "result": "Current main has a historical evidence-bound README pilot. Shared manifest generation and CI drift checking for README and PROJECT_STATUS are not established."
+    },
+    "heritage": {
+      "status": "HOLD",
+      "evidence": [
+        "janus_model/receipts/training-48634882153.json",
+        "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1117#issuecomment-7598580016"
+      ],
+      "result": "No native AUTODIDACT training integration, independent real-defect holdout, durable candidate receipt or teacher-disabled gain was established in this change. Champion promotion was not attempted."
+    }
+  },
+  "validation": {
+    "local_command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -v tests.test_scout_model_preflight tests.test_scout_observation_health tools.key_external_ai_egress",
+    "local_result": "18 tests passed; the added provider and workflow checks failed before mitigation, and the added observation checks failed before the ascent change",
+    "self_tests": ["tools/demiurge_scout_snapshot_only.py --self-test", "tools/demiurge_scout_swarm.py --self-test", "tools/scout_observation_health.py --self-test"],
+    "provider_calls": 0,
+    "resource_usage": "Local offline tests only; CPU time and memory not measured; no paid provider calls.",
+    "github_actions": [
+      {
+        "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48644361023",
+        "commit": "62fcaf2d63f034d2ec7c8e5b2e3a797c44a68598",
+        "conclusion": "action_required",
+        "note": "No jobs ran; this is not passing CI evidence."
+      }
+    ],
+    "independent_ego_snap_review": "NOT_ESTABLISHED"
+  }
+}
