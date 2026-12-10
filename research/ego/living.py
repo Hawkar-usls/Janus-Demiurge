@@ -118,6 +118,49 @@ def proposals(journal):
         raise ValueError("repair queue capacity HOLD")
     return list(entries.values())
 
+
+def prepare_dormammu_handoff(previous, current, *, expected_parent_seal,
+                            expected_current_seal, expected_target):
+    """Read-only NIMB consumer boundary; pins must come from trusted caller.
+    Checks one journal generation transition, not remote custody/authorization.
+    A complete diagnostic handoff never grants dispatch or training authority.
+    """
+    validate(previous)
+    validate(current)
+    if (not isinstance(expected_parent_seal, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_parent_seal)
+            or previous["seal"] != expected_parent_seal
+            or not isinstance(expected_current_seal, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_current_seal)
+            or current["seal"] != expected_current_seal):
+        raise ValueError("externally pinned journal seal mismatch")
+    if (current.get("schema") != "janus.ego.journal.v2"
+            or current.get("parent_seal") != expected_parent_seal
+            or current.get("generation") != previous.get("generation", 0) + 1
+            or current["records"][:len(previous["records"])] != previous["records"]):
+        raise ValueError("journal lineage mismatch")
+    if (not isinstance(expected_target, str) or not SHA.fullmatch(expected_target)
+            or current["cursor"] != expected_target
+            or current.get("catch_up", {}).get("target") != expected_target
+            or current.get("catch_up", {}).get("complete") is not True):
+        raise ValueError("complete pinned target required")
+    old_status = previous.get("catch_up", {})
+    if old_status.get("complete") is False and old_status.get("target") != expected_target:
+        raise ValueError("in-progress target changed")
+    # Re-read original Git evidence and preserve its diagnostic classification.
+    # No external model, assignment or issue creation happens here.
+    queue = proposals(current)
+    out = {"schema":"janus.ego.dormammu.handoff.v1",
+           "source":"research/ego/living.py:proposals",
+           "target":expected_target,"journal_seal":expected_current_seal,
+           "parent_seal":expected_parent_seal,"generation":current["generation"],
+           "queue":queue,"status":"HOLD_BROKER_ADMISSION_REQUIRED",
+           "remote_custody_verified":False,"dispatch_authority":False,
+           "training_authority":False,"provider_calls":0,
+           "ego_tears":"LOCKED","gs_delta":0}
+    out["seal"] = seal(out)
+    return out
+
 def report(journal,read_head):
     rows=federation(read_head)
     queue=proposals(journal)
