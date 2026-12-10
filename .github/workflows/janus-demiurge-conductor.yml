@@ -18,6 +18,8 @@ on:
       - 'tools/desert_rose_r12.py'
       - 'tools/desert_rose_bloom_r13.py'
       - 'tools/desert_rose_value_r14.py'
+      - 'tools/desert_rose_fertile_r14a.py'
+      - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
       - 'protocol/DESERT_ROSE_VALUE_R14.json'
       - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
@@ -49,6 +51,8 @@ on:
       - 'tools/desert_rose_r12.py'
       - 'tools/desert_rose_bloom_r13.py'
       - 'tools/desert_rose_value_r14.py'
+      - 'tools/desert_rose_fertile_r14a.py'
+      - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
       - 'protocol/DESERT_ROSE_VALUE_R14.json'
       - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
@@ -164,6 +168,30 @@ jobs:
         with:
           name: desert-rose-value-result-${{ github.run_id }}
           path: runtime/DESERT_ROSE_VALUE_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE FERTILE GROUND — validate pinned original AGAPE source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_fertile_r14a --self-test
+          python -m tools.desert_rose_fertile_r14a prepare-agape runtime/AGAPE_ORIGINAL_ADVISORY.py
+      - name: DESERT ROSE FERTILE GROUND — freeze availability and value plan
+        run: python -m tools.desert_rose_fertile_r14a plan runtime/DESERT_ROSE_R12.json runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/AGAPE_ORIGINAL_ADVISORY.py runtime/DESERT_ROSE_FERTILE_PLAN.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-fertile-plan-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_FERTILE_PLAN.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE FERTILE GROUND — measure bounded alternative routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_fertile_r14a evaluate runtime/DESERT_ROSE_R12.json runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/AGAPE_ORIGINAL_ADVISORY.py runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-fertile-result-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_FERTILE_RESULT.json
           if-no-files-found: error
           retention-days: 30
       - name: Read resource feedback without granting dispatch or training authority
