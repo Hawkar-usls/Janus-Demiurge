@@ -469,3 +469,28 @@ def test_sync_exact_handoff_with_lagged_event(monkeypatch, variant, verified):
     else:
         assert result["status"] == "CAUSAL_HANDOFF_HOLD"
         assert result["conclusion"] == "unknown"
+
+
+def test_blueprint_cycle_readiness_is_not_admission():
+    from tools.demiurge_conductor import blueprint_cycle_ready, RECEIPT_SCHEMA
+    good = {"schema": RECEIPT_SCHEMA, "authority_delta": 0, "final_phase": "COMPLETE",
+            "terminal_reason": "JANUS_SELECTED_COMPLETE", "dispatch_count": 4,
+            "child_runs": [{"terminal": True, "conclusion": "success"} for _ in range(4)]}
+    assert blueprint_cycle_ready(good)
+    for key, value in (("authority_delta", False), ("final_phase", "REMEMBER"),
+                       ("dispatch_count", 3), ("terminal_reason", "STEP_BUDGET_EXHAUSTED")):
+        assert not blueprint_cycle_ready(dict(good, **{key: value}))
+    bad = copy.deepcopy(good)
+    bad["child_runs"][0]["conclusion"] = "failure"
+    assert not blueprint_cycle_ready(bad)
+
+def test_blueprint_missing_transport_is_observation_hold(monkeypatch):
+    import subprocess
+    from tools.demiurge_conductor import blueprint_cycle_review
+    def fail(*args, **kwargs):
+        raise subprocess.TimeoutExpired("gh", 15)
+    monkeypatch.setattr(subprocess, "run", fail)
+    r = blueprint_cycle_review({"cycle_id": "test", "source_sha": "a"*40})
+    assert r["status"] == "HOLD" and r["invoked"] is False
+    assert r["authority_delta"] == r["provider_calls"] == 0
+    assert r["training_admission"] is r["production_admission"] is False
