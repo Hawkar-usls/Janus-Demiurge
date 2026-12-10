@@ -8,7 +8,9 @@ claim that a corpus is blind is not proof of that separation.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -119,8 +121,52 @@ def verify_audit(audit, incumbent_sha, candidate_sha):
             'CHAMPION_WINNER_NOT_PROVEN')
 
 
+def final_challenge_bytes(path, final, protected_paths, parent_sha, source_digest):
+    path = Path(path)
+    require(path.is_file() and 4096 <= path.stat().st_size <= 2_000_000,
+            'CHAMPION_FINAL_HOLDOUT_NOT_VERIFIABLE')
+    raw = path.read_bytes()
+    require(4096 <= len(raw) <= 2_000_000 and
+            final.get('schema') == 'janus.daddy_keymaster.blind_final.v1' and
+            final.get('training_excluded') is True and
+            final.get('selection_excluded') is True and
+            final.get('checkpoint_source_sha256') == parent_sha and
+            final.get('corpus_source_digest') == source_digest and
+            final.get('sha256') == digest(raw),
+            'CHAMPION_FINAL_HOLDOUT_NOT_VERIFIABLE')
+    for protected in protected_paths:
+        protected = Path(protected)
+        require(protected.is_file() and not path.samefile(protected) and
+                digest(raw) != hash_file(protected),
+                'CHAMPION_FINAL_HOLDOUT_OVERLAP')
+    return raw
+
+
+def require_independent_custody():
+    raise Hold('CHAMPION_INDEPENDENT_CUSTODY_NOT_AVAILABLE')
+
+
+def final_challenge_text(raw):
+    return io.StringIO(raw.decode('utf-8', errors='replace'), newline=None).read()
+
+
 def assess(root, candidate_path, audit_path, corpus_manifest_path,
            adaptive_holdout_path, final_holdout_path, final_manifest_path):
+    from janus_model.eval_contract import DEFAULT_ANCHOR
+    from janus_model.memory_admission import corpus_lock
+    paths = [Path(corpus_manifest_path), Path(adaptive_holdout_path),
+             Path(corpus_manifest_path).parent / 'train.txt',
+             Path(corpus_manifest_path).parent / 'registry_train.txt', DEFAULT_ANCHOR,
+             Path(final_holdout_path), Path(final_manifest_path)]
+    with ExitStack() as locks:
+        for directory in sorted({p.resolve().parent for p in paths}):
+            locks.enter_context(corpus_lock(directory, shared=True))
+        return _assess(root, candidate_path, audit_path, corpus_manifest_path,
+                       adaptive_holdout_path, final_holdout_path, final_manifest_path)
+
+
+def _assess(root, candidate_path, audit_path, corpus_manifest_path,
+            adaptive_holdout_path, final_holdout_path, final_manifest_path):
     """Recompute both original gates and a separate withheld final evaluation.
 
     Final manifest provenance must be established by the independent workflow,
@@ -129,8 +175,7 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
     from janus_model.eval_contract import (contract_identity, DEFAULT_ANCHOR,
                                            EVAL_BATCHES, EVAL_BATCH_SIZE,
                                            MIN_MEANINGFUL_IMPROVEMENT_FRACTION)
-    from janus_model.train_registry import (load_checkpoint, eval_loss,
-                                            tokens, promotion_gate)
+    from janus_model.memory_admission import validate_training_inputs, validate_training_publication
     state, parent_sha = authoritative_state(root)
     candidate_path = Path(candidate_path)
     require(candidate_path.is_file() and
@@ -140,8 +185,14 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
     audit = read_json(audit_path)
     verify_audit(audit, parent_sha, candidate_sha)
     corpus = read_json(corpus_manifest_path)
+    manifest_path = Path(corpus_manifest_path)
+    train_path = manifest_path.parent / 'train.txt'
+    validate_training_inputs(train_path, Path(adaptive_holdout_path), DEFAULT_ANCHOR, manifest_path, corpus)
+    validate_training_publication(train_path, manifest_path, corpus)
     contract = contract_identity()
     require(corpus.get('source_digest') == audit['source_digest'] and
+            corpus.get('corpus_inputs_manifest_sha256') == audit.get('corpus_inputs_manifest_sha256') and
+            corpus['corpus_inputs']['holdout_sha256'] == audit.get('holdout_sha256') and
             corpus.get('evaluation_contract_sha256') ==
             audit['evaluation_contract_sha256'] == contract['contract_sha256'] and
             corpus.get('anchor_is_training_source') is False,
@@ -151,22 +202,21 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
             adaptive_path.stat().st_size == corpus.get('holdout_bytes') and
             adaptive_path.stat().st_size >= 10000,
             'CHAMPION_ADAPTIVE_HOLDOUT_MISMATCH')
+    # Do not open a withheld challenge before its independent custody is authenticated.
+    require_independent_custody()
     final = read_json(final_manifest_path)
     path = Path(final_holdout_path)
-    require(final.get('schema') == 'janus.daddy_keymaster.blind_final.v1' and
-            final.get('adaptive_holdout_sha256') == hash_file(adaptive_path) and
+    require(final.get('adaptive_holdout_sha256') == hash_file(adaptive_path) and
             final.get('anchor_sha256') == hash_file(DEFAULT_ANCHOR) and
-            final.get('training_excluded') is True and
-            final.get('selection_excluded') is True and
-            final.get('checkpoint_source_sha256') == parent_sha and
-            final.get('corpus_source_digest') == corpus['source_digest'] and
-            bool(HEX64.fullmatch(str(final.get('sha256', '')))) and
-            path.is_file() and 4096 <= path.stat().st_size <= 2_000_000 and
-            hash_file(path) == final['sha256'] and
-            hash_file(path) != hash_file(adaptive_path) and
-            hash_file(path) != hash_file(DEFAULT_ANCHOR),
+            bool(HEX64.fullmatch(str(final.get('sha256', '')))),
             'CHAMPION_FINAL_HOLDOUT_NOT_VERIFIABLE')
-    # External CI provenance is required: self-asserted flags do not prove blindness.
+    final_raw = final_challenge_bytes(path, final,
+        [train_path, manifest_path.parent / 'registry_train.txt', adaptive_path, DEFAULT_ANCHOR],
+        parent_sha, corpus['source_digest'])
+    from janus_model.train_registry import (load_checkpoint, eval_loss,
+                                            tokens, promotion_gate)
+    import torch
+    from janus_model.model import ByteTokenizer
     incumbent, _ = load_checkpoint(root / CHECKPOINT)
     challenger, _ = load_checkpoint(candidate_path)
     require(challenger.config == incumbent.config and
@@ -174,7 +224,8 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
             'CHAMPION_INCOMPATIBLE_ARCHITECTURE')
     adaptive = tokens(adaptive_holdout_path)
     anchor = tokens(DEFAULT_ANCHOR)
-    final_tokens = tokens(path)
+    final_tokens = torch.tensor(ByteTokenizer.encode(final_challenge_text(final_raw),
+                                                     bos=True, eos=True), dtype=torch.long)
     sa, sb = contract['adaptive']['seed'], contract['anchor']['seed']
     fc = sb + 19_991
     a0 = eval_loss(incumbent, adaptive, EVAL_BATCHES, EVAL_BATCH_SIZE, sa)
@@ -188,8 +239,6 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
     final_ok = all(map(math.isfinite, (f0, f1))) and f0 > 0 and (
         f1 <= f0 * (1 - MIN_MEANINGFUL_IMPROVEMENT_FRACTION))
     require(gate['promote'] and final_ok, 'CHAMPION_NO_REPRODUCIBLE_BLIND_GAIN')
-    import torch
-    from janus_model.model import ByteTokenizer
     with torch.no_grad():
         torch.manual_seed(1729)
         challenger.generate(torch.tensor([ByteTokenizer.encode('JANUS:', bos=True)]),
@@ -245,7 +294,9 @@ def _require_local_preview_remote(root):
     local = Path(fetch_urls[0])
     require(local.is_absolute() and local.is_dir() and (local / 'HEAD').is_file(),
             'CHAMPION_REAL_REMOTE_PUBLISH_FORBIDDEN')
-    require(git(local, 'rev-parse', '--is-bare-repository') == 'true',
+    bare = subprocess.run(['git', '--git-dir', str(local), 'rev-parse', '--is-bare-repository'],
+                          check=False, capture_output=True, text=True)
+    require(bare.returncode == 0 and bare.stdout.strip() == 'true',
             'CHAMPION_REAL_REMOTE_PUBLISH_FORBIDDEN')
 
 

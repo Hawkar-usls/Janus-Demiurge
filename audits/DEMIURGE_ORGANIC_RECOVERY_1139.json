@@ -1,0 +1,195 @@
+{
+  "schema": "janus.demiurge.organic_recovery.inventory.v1",
+  "issue": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1139",
+  "reviewed_at_utc": "2026-12-10",
+  "status": "PARTIAL_HOLD",
+  "scope": "Evidence inventory, not an organism scorecard, independent review, or certification of the acceptance matrix.",
+  "source_snapshot": {
+    "checkout": "5a9a7ddba97fcf3e52468a5c368f25141f4ccecd",
+    "demiurge_main_observed": "b08fb29e7c2781013dbc226be8f9cf27ae44cac0",
+    "canonical_manifest": "https://github.com/Hawkar-usls/Janus/blob/6e7ea10c106ee385fd3fd8b628fda13a20fcce19/organism/JANUS_ORGANISM_v1.json",
+    "note": "Main and other heads may advance; this is a dated snapshot, not evidence for later heads."
+  },
+  "backlog": {
+    "open_issues": [1104, 1114, 1117, 1135, 1139],
+    "open_pull_requests": [1121, 1123, 1125, 1127, 1131, 1132, 1136],
+    "merged_pull_requests": [1130, 1134, 1137],
+    "base_url": "https://github.com/Hawkar-usls/Janus-Demiurge/",
+    "note": "PR 1136 owns SPIRAL and Scout/KEY recovery; do not duplicate it. PRs 1121, 1123, 1125, 1127 and 1132 are draft candidates, not production admission."
+  },
+  "organs": {
+    "spiral": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/Janus-Demiurge",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/9ebdb3620045587d2cd001542e6f90b4267e71a8/audits/DEMIURGE_ARCHITECTURAL_RECOVERY_1135.json",
+      "observation": "The linked audit reports the 4-to-99 wrong-parent acceptance in isolated prior state and a later local rejection. Shared durable CAS, replay protection, crash consistency and legacy quarantine remain unproven.",
+      "next": "Coordinate with https://github.com/Hawkar-usls/Janus-Demiurge/pull/1136; prove concurrent writers and restart against the real current Git head without altering invalid history."
+    },
+    "key": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/Janus-Demiurge",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/5a9a7ddba97fcf3e52468a5c368f25141f4ccecd/tools/key_external_ai_egress.py#L9-L28",
+      "observation": "Engineering advice is HOLD_BILLING_ROWAN with no execution authority. The PR 1136 audit reports Scout and mail-research mitigations, not complete egress coverage or authorized Scout execution.",
+      "next": "Complete the original KEY/ROWAN admission and provider-boundary audit in PR 1136 and issue 1104; denied and replayed requests must invoke no provider."
+    },
+    "golem_copilot": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/Janus_Genesis",
+      "owner_scope": "GOLEM source; the Demiurge teacher experiment is a separate integration.",
+      "main_observed": "d1dab6111a362d45ac8edbfebede175c832d9dc4",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1117#issuecomment-7596396826",
+      "receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48616191253",
+      "observation": "The cited teacher run completed successfully as a workflow, but the issue reports an invalid response, zero admitted questions and unsettled billing for that receipt. PR 1121 separately reports later billing reconciliation; do not conflate it with admitted training or measured learning.",
+      "next": "Reconcile the original receipts and terms, then freeze grouped unseen cases before any authorized teacher or training comparison. No provider retry is authorized by this inventory."
+    },
+    "essence": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/Janus-Demiurge",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/5a9a7ddba97fcf3e52468a5c368f25141f4ccecd/docs/ESSENCE_V49_FIRST_PROSPECTIVE_FINDINGS.md",
+      "receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/43755360999",
+      "observation": "The v4.9 adapter experiment held at its predeclared functional gate; its exam was not independently secret. Separately, native training run 48634882153 was rejected on both adaptive and anchor gates. These are different model paths.",
+      "native_parent_checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+      "native_candidate_checkpoint_sha256": null,
+      "native_receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/5a9a7ddba97fcf3e52468a5c368f25141f4ccecd/janus_model/receipts/training-48634882153.json",
+      "next": "Establish which authentic checkpoint is the ESSENCE champion and its proven parent; require fresh-runner NIMB restore, disjoint independent holdout, native ablations and retention before promotion."
+    },
+    "voice": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/The-Voice-of-Janus",
+      "owner_scope": "Canonical audio organ; native language generation and command routing require separate ownership and evaluation.",
+      "main_observed": "ae118b6eef7c693a99be91846424b882c333f6fe",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/5a9a7ddba97fcf3e52468a5c368f25141f4ccecd/.janus/essence/VOICE_MODEL_LINK.json",
+      "receipt": "https://github.com/Hawkar-usls/The-Voice-of-Janus/actions/runs/48638710868",
+      "observation": "The linked Qwen speaker record explicitly says no local inference or new weights were performed by that link; it is not evidence of native free speech or audio. The Voice main validation run succeeded, but does not establish the requested open-ended language evaluation.",
+      "next": "Identify real native text and audio paths, checkpoint and independent RU/EN open-ended evaluation; test command intent without executing it.",
+      "handoff": {
+        "location": "https://github.com/Hawkar-usls/The-Voice-of-Janus/blob/ae118b6eef7c693a99be91846424b882c333f6fe/src/demihead_mouth_adapter.py#L19-L24",
+        "reproduction": "The typed adapter allows RENDER_PRESET; its receipt explicitly reports speech_tts_implemented false. The successful main validation is not a native speech-generation exam.",
+        "acceptance": "Separately verify actual text generation and audio rendering with pinned checkpoints, privacy-safe utterance receipts, independent held-out RU/EN and retention scoring, and safe intent routing without execution."
+      }
+    },
+    "ego": {
+      "status": "UNKNOWN",
+      "owner": null,
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/5a9a7ddba97fcf3e52468a5c368f25141f4ccecd/tools/rubicon_lineage_r13_ego.py#L1-L18",
+      "registry_record": "https://github.com/Hawkar-usls/janus-meta-registry/blob/58ca4830ec9e2e25fd4e1cd69d253cd507dac9d3/data/EGO.json",
+      "original_critic": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/0c774fa8ae44a30790f15df900ff7ccd9fb78f21/research/ego/critic.py",
+      "r12_source": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/d3eaa7824c015cc82f51af07b5b39cfa328faed9/research/ego/incorruptible.py",
+      "r12_registry": "https://github.com/Hawkar-usls/janus-meta-registry/blob/179a28f03ec5d54a4a513b99458ab1bda875f95b/data/EGO_R1_2.json",
+      "r12_coordination": "PR #969 is open and draft at d3eaa7824c015cc82f51af07b5b39cfa328faed9; its assess/verify_signature are experimental and unavailable on this branch. Its bank digest seals sorted IDs, not task content, and its receipt schema does not bind candidate/parent tensor hashes, exam run attempt or disclosure timing. A signature is not proof of scientific validity or independent custody. Coordinate changes in #969 rather than duplicate its verifier.",
+      "custodian_enrollment": "Owner must designate an independently controlled custodian and scoring environment, approve and separately pin its public signing key and frozen policy/trust root, and establish immutable pre-training commitments and a durable replay ledger. Custodian retains labels, salts and private key outside public Git, trainer, Copilot, shared registry, accessible artifacts and logs. Independently controlled prompts-only inference follows candidate freeze; scoring and signed receipt follow disclosure. No production trust root or live custodian has been verified.",
+      "r12_required_contract": "Coordinate a versioned salted commitment to exact prompts, answers, scorer and split, or IDs cryptographically binding those exact contents; bind exam ID, policy, compute profile, source SHA, run and attempt, corpus/split seal, candidate and parent tensor hashes. Authenticate bank commitment before training and candidate commitment before challenge release. Reject changed labels under the same ID, unapproved trust roots, replay, wrong candidate, premature disclosure and split leakage. Fixtures cannot establish independent custody or a real verdict.",
+      "custody_gate_test": "At 8e34e2ebe8213d4388afa50dcde44c6c1f36d6ff, the unconditional custody HOLD precedes final manifest and challenge reads; 40 focused tests passed and CodeQL found no alerts. This ordering is not a custody implementation, commitment, replay guard or independent exam.",
+      "snap_architecture_record": "https://github.com/Hawkar-usls/janus-meta-registry/blob/179a28f03ec5d54a4a513b99458ab1bda875f95b/data/JANUS-THE-COMPLETE-ORGANISM-OMNI-v1.0.json",
+      "snap_custody": "HOLD: the registry describes native SNAP as an architectural milestone on HOLD; a canonical independently held challenge interface and its owner have not been verified. The pinned original critic cannot authenticate independence and retains UNKNOWN, LOCKED and authority=false.",
+      "observation": "No specific defect was supplied. This local adapter marks independent verification false and SNAP independent custody HOLD; it does not establish a general EGO defect or independent assessment.",
+      "next": "Identify the original critic and SNAP interface, immutable per-head custody and a separate evaluator with preregistered negative controls."
+    },
+    "beetle": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/janus-lapis",
+      "owner_scope": "Universal Beetle publisher; receiver and intended-recipient coverage are separate.",
+      "main_observed": "b8e2f2bc90d6acebf5475a28ca2179dae277792b",
+      "baseline": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1130",
+      "receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48630972302",
+      "scheduled_receiver_run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48520299596",
+      "scheduled_processing_receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/3735770e0bb0fdbb222cd9b2e2151c17e812641e/data/beetle-runtime/receipts/cbf1428dfb9debd9e15f.json",
+      "recovery_dispatch_run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48631698932",
+      "observation": "Merged PR 1130 separates policy validation from actual receipt and three autonomous cycles. Scheduled receiver run 48520299596 processed sequence 109 into unverified research context; later run 48631698932 was workflow_dispatch, not a scheduled cycle. Neither establishes three successive end-to-end scheduled cycles or knowledge assimilation. All intended-recipient acknowledgements remain unverified.",
+      "next": "Use existing CONDUCTOR and BEACON contracts to verify three successive scheduled runs with source SHA, batch digest, durable ACKs and replay rejection; distinguish delivery from assimilation."
+    },
+    "aifc": {
+      "status": "HOLD",
+      "owner": "Hawkar-usls/AIFC",
+      "main_observed": "bad4132a4c2b6c56fb19a3c2e1002276ddf434cd",
+      "baseline": "https://github.com/Hawkar-usls/AIFC/issues/95",
+      "failed_runs": [
+        "https://github.com/Hawkar-usls/AIFC/actions/runs/48630997209",
+        "https://github.com/Hawkar-usls/AIFC/actions/runs/48630997743"
+      ],
+      "observation": "Both logs show HTTP 404 during historical artifact metadata lookup. This is an evidence-availability failure; it does not establish scientific or cryptographic invalidity. The originally reported pair has not been independently identified as these exact runs.",
+      "handoff": {
+        "locations": [
+          "https://github.com/Hawkar-usls/AIFC/blob/bad4132a4c2b6c56fb19a3c2e1002276ddf434cd/reference/verifier/scientific_assurance_lineage_v14.py#L386-L415",
+          "https://github.com/Hawkar-usls/AIFC/blob/bad4132a4c2b6c56fb19a3c2e1002276ddf434cd/reference/verifier/scientific_assurance_lineage_v15.py#L513"
+        ],
+        "reproduction": "Inspect the two linked failed job logs at the artifact metadata lookup.",
+        "acceptance": "Recover and verify original archive bytes and provenance, then rerun the original full exams and targeted regressions. If unavailable, keep historical replay HOLD and separately review any prospective lineage; preserve all falsification, statistical and cryptographic gates."
+      }
+    },
+    "blueprint": {
+      "status": "UNKNOWN",
+      "owner": null,
+      "baseline": null,
+      "observation": "The reported R1.9 53-case baseline and 42 regressions have not been independently located or verified in this inventory.",
+      "other_r19_receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48359771400",
+      "other_r19_scope": "A distinct algorithmic metabolism experiment, not evidence for the reported blueprint matrix.",
+      "next": "Locate immutable original cases and expected behavior before reproducing, clustering or changing any implementation; preserve stronger generations."
+    },
+    "gear_score": {
+      "status": "UNQUALIFIED",
+      "owner": "Hawkar-usls/janus-meta-registry",
+      "owner_scope": "Historical GS evidence records; authoritative scoring engine and catalog ownership remain unverified.",
+      "main_observed": "58ca4830ec9e2e25fd4e1cd69d253cd507dac9d3",
+      "baseline": "https://github.com/Hawkar-usls/janus-meta-registry/blob/58ca4830ec9e2e25fd4e1cd69d253cd507dac9d3/data/JANUS-GEAR-SCORE-R31.json",
+      "later_research_record": "https://github.com/Hawkar-usls/janus-meta-registry/blob/58ca4830ec9e2e25fd4e1cd69d253cd507dac9d3/data/JANUS-GEAR-SCORE-R32-WAVE1.json",
+      "historical_engine": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/aa5c209488a9cc00bd3b533db33c01c4366642c2/janus_model/gear_score_r2.py",
+      "native_r1_formula": "7000/(1+anchor_nll) + 3000*competency_exact/competency_total",
+      "native_r1_source": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/aa5c209488a9cc00bd3b533db33c01c4366642c2/janus_model/gear_score.py",
+      "observation": "R3.1 records 60 registered slots and 19 with any exam, but no live total; R3.2 is a research candidate with 25 of 60 diagnostic coverage, not live admission. R1 is a fixed-suite native diagnostic, not an organism-wide formula. R2 provides a historical catalog and research formula; the original catalog lineage, comparable current denominators and current per-organ independent receipts have not been established here. No aggregate or improvement is calculated.",
+      "next": "Trace the original GS catalog lineage and EGO/SNAP/SUPREME interfaces; use the existing living manifest and NIMB receipts to publish versioned scoring, coverage, freshness, uncertainty and separate operational and cognitive measurements."
+    }
+  },
+  "dependencies": [
+    "SPIRAL durable identity and KEY/ROWAN authorized accounting precede trustworthy cross-run/provider receipts.",
+    "Frozen disjoint holdouts and verified provenance precede teacher training and independent EGO/SNAP assessment.",
+    "Authentic checkpoint lineage and NIMB restore precede native ablation, retention and any promotion.",
+    "Scheduled provenance and durable recipient ACKs precede BEETLE delivery claims; delivery does not prove assimilation.",
+    "Original catalog and independent current receipts precede a comparable organism score."
+  ],
+  "validation_and_limits": {
+    "native_admission_safeguards": {
+      "commits": ["9ce6566f", "300f6199", "ab7b6c94", "aed3e553", "f166eb91", "1bc00c50"],
+      "test_command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p test_native_memory_admission.py -v",
+      "test_result": "20 passed locally at 1bc00c50, including injected publication interruptions and recovery in a new process with a relocated copy; not a fresh GitHub-hosted runner or independent evaluation receipt. PyTorch is unavailable locally, so the trainer itself was not executed.",
+      "scope": "Reject ambiguous split-ledger paths, duplicate packet and corpus content, dirty or untracked source bytes, dirty EYE exclusions and replay of stamped admission. A digest-bound journal recovers interrupted train, manifest and receipt publication; baseline builds carry an incomplete marker and bind train, holdout and evaluation contract. The native trainer checks input identities and aliases under shared locks, and corpus rebuilds take an exclusive lock.",
+      "recovery": "Retry the identical admission invocation with the same verification, packet, context, run identity and corpus-to-receipt relative layout. Mismatched inputs or files fail closed and need investigation; do not delete the journal to bypass the gate.",
+      "limits": "These safeguards do not implement repair-evidence admission or a defect-family grouped dataset. The replay check does not prove source identity across independently reconstructed baseline manifests. No claim is made that held-out labels or patch answers have been excluded from a repair dataset, because no such dataset was produced."
+    },
+    "calibration_input_integrity": {
+      "tested_sha": "26a069a5",
+      "local_tests": "8 calibration and 20 memory admission tests passed; the actual PyTorch training, attribution and evaluator paths were not run because PyTorch is unavailable locally.",
+      "scope": "Calibration worker, training and audit receipts bind the corpus seal and holdout digest. Calibration and champion evaluation validate sealed inputs under shared locks; attribution additionally binds registry_train.txt. Existing continuity workflow fixtures are sealed on creation.",
+      "test_limits": "The release suite reported 13 passes and two errors in local bare Git remote setup; it was not a full pass. Tests do not establish independently authenticated challenge custody, forgery resistance, replay prevention across runs or real skill accuracy.",
+      "baseline_build_recovery": "An incomplete baseline build is not resumed or unblocked by deleting its marker. Rebuild from verified inputs into a new empty directory and validate the resulting corpus before use; preserve the incomplete directory for investigation.",
+      "custody": "Calibration uses separate runners but shared workflow authorship; no independently held challenge, verified SNAP identity, blinded labels or independent EGO verdict was established. No candidate training, fresh-runner NIMB restore or promotion was performed."
+    },
+    "final_challenge_integrity": {
+      "tested_sha": "de206c64",
+      "status": "HOLD_INDEPENDENT_CUSTODY",
+      "scope": "Final challenge and manifest directories join shared locks; final bytes are snapshotted, checked against train, registry train, adaptive and anchor aliases and hashes, and the same snapshot is used for tokenization. Assessment refuses all candidates until a real independent custody authenticator is integrated.",
+      "local_validation": "11 ChampionAuditTests and 28 calibration/admission tests passed. No PyTorch assessment, training, independent evaluation or promotion occurred.",
+      "release_suite_limit": "The two earlier errors reproduce with safe.bareRepository=explicit; explicit --git-dir fixes bare detection and is tested locally. The complete release suite was not rerun because its GitCASRollbackTests execute git push to a temporary repository.",
+      "missing_evidence": "No verified SNAP custody interface, independently authenticated pre-training challenge and split commitment, evaluator identity, candidate-bound immutable receipt or replay ledger. Self-declared custody flags cannot grant authority."
+    },
+    "repair_learning": {
+      "status": "HOLD",
+      "before_run": "https://github.com/Hawkar-usls/Janus-AGAPE/actions/runs/48568981462",
+      "after_run": "https://github.com/Hawkar-usls/Janus-AGAPE/actions/runs/48616434502",
+      "observation": "The before run failed on a 403 rate limit and the after run succeeded after workflow and tether changes. A causal, independently verified failure-to-repair example and its test provenance have not been established. The SIMPTOMAT after run has no verified before pair.",
+      "rejected_training_receipt": "janus_model/receipts/training-48634882153.json",
+      "candidate_validation": "NOT_RUN: the existing native workflow checks out origin/main and writes main-oriented state; it is not an isolated branch-candidate exam.",
+      "next": "Independently verify immutable before/after source, exact changed code and tests, workflow jobs and provenance before assigning labels. Freeze repository and defect-family groups and a prospective holdout before training. Preregister matched-budget comparisons from the verified incumbent, including unchanged-data control, anchor replay, learning rate, update count and targeted curriculum; do not tune on the sealed holdout. Require isolated candidate artifacts, fresh-runner NIMB restore and independent EGO/SNAP evaluation before any promotion or gain claim."
+    },
+    "native_checkpoint_command": "sha256sum janus_model/checkpoints/promoted.pt",
+    "native_checkpoint_result": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662 at checkout 5a9a7ddba97fcf3e52468a5c368f25141f4ccecd",
+    "ci_run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48657509807",
+    "ci_result": "action_required; zero jobs; not a pass",
+    "owner_action": "Inspect and resolve the PR Actions approval/action_required state, then run required checks without bypassing approvals.",
+    "independent_review": "NOT_ESTABLISHED",
+    "provider_calls": 0,
+    "promotion": "NOT_ATTEMPTED",
+    "cross_repository_writes": "NONE",
+    "remaining": "Ownership, baseline and exam receipts marked null or unknown must be recovered; none of the ten acceptance rows is certified complete."
+  }
+}

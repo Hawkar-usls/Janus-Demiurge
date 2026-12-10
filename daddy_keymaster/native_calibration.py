@@ -8,6 +8,7 @@ checkpoint mutation or external model replaces JANUS's canonical trained one.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import math
@@ -18,7 +19,8 @@ import subprocess
 import sys
 
 from daddy_keymaster.broker import canonical, sha
-from janus_model.eval_contract import contract_identity, sha256_file
+from janus_model.eval_contract import DEFAULT_ANCHOR, contract_identity, sha256_file
+from janus_model.memory_admission import corpus_lock, validate_training_inputs, validate_training_publication
 
 PROFILES = {
     "X64": {"steps": 32, "batch_size": 8, "lr": 0.00010, "seed": 4321},
@@ -58,7 +60,22 @@ def canonical_checkpoint(root):
     return real_sha
 
 
+@contextmanager
+def locked_corpus(root):
+    directory = root / "runtime/corpus"
+    with ExitStack() as locks:
+        paths = [directory / name for name in ("train.txt", "holdout.txt", "corpus_manifest.json")]
+        for path in sorted({item.resolve().parent for item in [*paths, DEFAULT_ANCHOR]}):
+            locks.enter_context(corpus_lock(path, shared=True))
+        yield
+
+
 def corpus_identity(root):
+    with locked_corpus(root):
+        return _corpus_identity(root)
+
+
+def _corpus_identity(root):
     corpus = json.loads((root / "runtime/corpus/corpus_manifest.json").read_text())
     contract = contract_identity()
     if (corpus.get("source_repository") != "Hawkar-usls/janus-meta-registry" or
@@ -69,10 +86,25 @@ def corpus_identity(root):
         (root / "runtime/corpus/train.txt").stat().st_size < 50000 or
         (root / "runtime/corpus/holdout.txt").stat().st_size < 10000):
         raise ValueError("NATIVE_SWARM_CORPUS_INVALID")
+    directory = root / "runtime/corpus"
+    validate_training_inputs(directory / "train.txt", directory / "holdout.txt",
+                             DEFAULT_ANCHOR, directory / "corpus_manifest.json", corpus)
+    validate_training_publication(directory / "train.txt", directory / "corpus_manifest.json", corpus)
     return corpus, contract
 
 
+def verify_receipt_corpus(receipt, corpus):
+    if (receipt.get("corpus_inputs_manifest_sha256") != corpus["corpus_inputs_manifest_sha256"] or
+        receipt.get("holdout_sha256") != corpus["corpus_inputs"]["holdout_sha256"]):
+        raise ValueError("NATIVE_SWARM_CORPUS_RECEIPT_MISMATCH")
+
+
 def worker(root, env):
+    with locked_corpus(root):
+        return _worker(root, env)
+
+
+def _worker(root, env):
     if env.get("RUNNER_OS") != "Linux" or env.get("RUNNER_ARCH") not in PROFILES:
         raise ValueError("NATIVE_SWARM_UNADMITTED_WORKER")
     check_source(root, env)
@@ -114,6 +146,7 @@ def worker(root, env):
     if p.returncode not in (0, 2) or not receipt_file.is_file():
         raise RuntimeError("NATIVE_SWARM_TRAINING_ENGINE_ERROR")
     receipt = json.loads(receipt_file.read_text())
+    verify_receipt_corpus(receipt, corpus)
     status = receipt.get("status")
     if status not in ("PROMOTED", "REJECTED") or (status == "PROMOTED") != (p.returncode == 0):
         raise ValueError("NATIVE_SWARM_WORKER_TRAINING_VERDICT")
@@ -138,6 +171,8 @@ def worker(root, env):
         "worker_receipt_sha256": sha(receipt),
         "source_digest": corpus["source_digest"],
         "evaluation_contract_sha256": contract["contract_sha256"],
+        "corpus_inputs_manifest_sha256": corpus["corpus_inputs_manifest_sha256"],
+        "holdout_sha256": corpus["corpus_inputs"]["holdout_sha256"],
         "authority_delta": 0, "auto_write_main": False, "paid_resources_used": False,
         "external_model_used": False,
     }
@@ -147,6 +182,11 @@ def worker(root, env):
 
 
 def evaluate_independent(root, env, sources):
+    with locked_corpus(root):
+        return _evaluate_independent(root, env, sources)
+
+
+def _evaluate_independent(root, env, sources):
     check_source(root, env)
     parent_sha = canonical_checkpoint(root)
     corpus, contract = corpus_identity(root)
@@ -154,7 +194,7 @@ def evaluate_independent(root, env, sources):
     from janus_model.train_registry import (
         load_checkpoint, eval_loss, tokens, promotion_gate
     )
-    from janus_model.eval_contract import EVAL_BATCHES, EVAL_BATCH_SIZE, DEFAULT_ANCHOR
+    from janus_model.eval_contract import EVAL_BATCHES, EVAL_BATCH_SIZE
     torch.set_num_threads(2)
     baseline, _ = load_checkpoint(root / CANONICAL)
     holdout = tokens(root / "runtime/corpus/holdout.txt")
@@ -172,6 +212,8 @@ def evaluate_independent(root, env, sources):
             raise ValueError("NATIVE_SWARM_INPUT_TOO_BIG")
         worker_receipt = json.loads((folder / "WORKER.json").read_text())
         training_receipt = json.loads((folder / "TRAINING.json").read_text())
+        verify_receipt_corpus(worker_receipt, corpus)
+        verify_receipt_corpus(training_receipt, corpus)
         body = {k:v for k,v in worker_receipt.items() if k != "receipt_sha256"}
         arch = worker_receipt.get("architecture")
         if (arch not in PROFILES or arch in seen or
@@ -243,6 +285,8 @@ def evaluate_independent(root, env, sources):
         "incumbent_anchor_loss": baseline_anchor,
         "source_digest": corpus["source_digest"],
         "evaluation_contract_sha256": contract["contract_sha256"],
+        "corpus_inputs_manifest_sha256": corpus["corpus_inputs_manifest_sha256"],
+        "holdout_sha256": corpus["corpus_inputs"]["holdout_sha256"],
         "workers": sorted(evaluated, key=lambda x:x["architecture"]),
         "winner": ({"architecture": winner[2], "candidate_checkpoint_sha256": winner[3],
                     "adaptive_loss": winner[0], "anchor_loss": winner[1]} if winner else None),

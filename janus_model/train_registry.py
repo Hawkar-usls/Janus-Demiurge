@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+from contextlib import ExitStack
 from pathlib import Path
 
 import torch
@@ -23,6 +24,7 @@ from janus_model.eval_contract import (
     sha256_file,
 )
 from janus_model.checkpoint_admission import preflight as checkpoint_preflight, checked_config
+from janus_model.memory_admission import corpus_lock, validate_training_inputs, validate_training_publication
 from janus_model.model import (
     ByteTokenizer,
     JanusModelConfig,
@@ -306,6 +308,19 @@ def main():
     ap.add_argument("--resume-seal")
     ap.add_argument("--stop-after", type=int)
     a = ap.parse_args()
+    with ExitStack() as locks:
+        train = Path(a.train)
+        holdout = Path(a.holdout)
+        anchor = Path(a.anchor)
+        manifest_path = Path(a.corpus_manifest)
+        for directory in sorted({path.resolve().parent for path in (train,holdout,anchor,manifest_path)}):
+            locks.enter_context(corpus_lock(directory, shared=True))
+        corpus = json.loads(manifest_path.read_text())
+        validate_training_inputs(train, holdout, anchor, manifest_path, corpus)
+        validate_training_publication(train, manifest_path, corpus)
+        _train(a)
+
+def _train(a):
     if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
         raise SystemExit("CONTINUITY_DIR_REQUIRED")
     if a.continuity_dir:
@@ -520,6 +535,8 @@ def main():
         "source_digest": corpus["source_digest"],
         "registry_source_digest": corpus.get("registry_source_digest"),
         "evaluation_contract_sha256": local_contract["contract_sha256"],
+        "corpus_inputs_manifest_sha256": corpus["corpus_inputs_manifest_sha256"],
+        "holdout_sha256": corpus["corpus_inputs"]["holdout_sha256"],
         "parent_checkpoint_sha256": parent_sha,
         "candidate_checkpoint_sha256": checkpoint_sha,
         "incumbent_eval_loss": incumbent_loss,

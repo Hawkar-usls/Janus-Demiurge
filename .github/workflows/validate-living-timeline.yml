@@ -40,6 +40,7 @@ jobs:
           import hashlib,json,subprocess
           from janus_model.corpus import iter_source_files,scrub
           from janus_model.eval_contract import contract_identity
+          from janus_model.memory_admission import seal_corpus_inputs
           out=Path('result/corpus');out.mkdir(parents=True,exist_ok=True)
           streams={'train':bytearray(),'holdout':bytearray()}
           root=Path('registry')
@@ -58,7 +59,9 @@ jobs:
               assert len(b)>=10000
               (out/(k+'.txt')).write_text(b.decode('utf-8',errors='ignore'))
           d=hashlib.sha256((out/'train.txt').read_bytes()+(out/'holdout.txt').read_bytes()).hexdigest()
-          (out/'manifest.json').write_text(json.dumps({'source_repository':'Hawkar-usls/janus-meta-registry','source_commit':'2eedfefa4d3fd089d414321079041c123496829d','source_digest':d,'registry_source_digest':d,'evaluation_contract_sha256':contract_identity()['contract_sha256'],'anchor_is_training_source':False,'scope':'BOUNDED_CONTINUITY_EXAM_SUBSET'}))
+          manifest={'source_repository':'Hawkar-usls/janus-meta-registry','source_commit':'2eedfefa4d3fd089d414321079041c123496829d','source_digest':d,'registry_source_digest':d,'evaluation_contract_sha256':contract_identity()['contract_sha256'],'anchor_is_training_source':False,'scope':'BOUNDED_CONTINUITY_EXAM_SUBSET'}
+          seal_corpus_inputs(manifest,(out/'train.txt').read_bytes(),(out/'holdout.txt').read_bytes())
+          (out/'manifest.json').write_text(json.dumps(manifest))
           PY
       - name: Compare uninterrupted and resumed actual native training
         shell: bash
