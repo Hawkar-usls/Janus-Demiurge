@@ -1,0 +1,56 @@
+name: RUBICON R1.2B main causal routing
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rubicon-main-causal-routing-r12b.yml','tools/rubicon_main_causal_r12b.py']
+permissions:
+  contents: read
+jobs:
+  causal-route:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Preserve last passing KEY generation
+        run: |
+          git merge-base --is-ancestor 13152fdc8ef9a7800bf40027b4187390cc1fffb7 HEAD
+          git diff --exit-code 13152fdc8ef9a7800bf40027b4187390cc1fffb7 HEAD -- tools/key_smartkeyring.py tools/key_external_ai_egress.py tools/key_resource_immunity.py tools/key_copilot_admission_r12a.py protocol/KEY_RESOURCE_IMMUNITY_R35.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: a8cddb32a6c0098b49647af5329f3338494fa8b9
+          path: inputs/rubicon
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            contracts
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 59211b8c836a1fbce014a516ca50f080cb9aa383
+          path: inputs/registry-renaissance
+          sparse-checkout: /data/RENAISSANCE.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d55e64a13b7f27150e0de1ba3373235a00dde5b8
+          path: inputs/registry-glow
+          sparse-checkout: /data/NIMB_GLOW_RUBICON.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: node inputs/rubicon/tools/renaissance_rubicon_shadow.cjs inputs r12-rubicon.json
+      - run: python3 -m tools.rubicon_main_causal_r12b
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12b-main-causal-routing
+          path: |
+            r12-rubicon.json
+            r12-main-routing.json
+          if-no-files-found: error
+          retention-days: 7
