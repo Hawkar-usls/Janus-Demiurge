@@ -15,6 +15,9 @@ on:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_living_readme_r11.py'
+      - 'tools/desert_rose_r12.py'
+      - 'protocol/DESERT_ROSE_R12.json'
+      - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
       - 'tools/conductor_resource_learning_r36b5.py'
       - 'tools/conductor_resource_economy_r36b6.py'
@@ -39,6 +42,9 @@ on:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_living_readme_r11.py'
+      - 'tools/desert_rose_r12.py'
+      - 'protocol/DESERT_ROSE_R12.json'
+      - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
       - 'tools/conductor_resource_learning_r36b5.py'
       - 'tools/conductor_resource_economy_r36b6.py'
@@ -98,6 +104,18 @@ jobs:
         with:
           name: living-readme-review-queue-${{ github.run_id }}
           path: runtime/LIVING_README_REVIEW_QUEUE.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: DESERT ROSE — read-only documentation homeostasis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_r12 --self-test
+          python -m tools.desert_rose_r12 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json runtime/DESERT_ROSE_R12.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-r12-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_R12.json
           if-no-files-found: error
           retention-days: 14
       - name: Read resource feedback without granting dispatch or training authority
