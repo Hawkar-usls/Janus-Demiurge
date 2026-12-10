@@ -15,6 +15,8 @@ on:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_living_readme_r11.py'
+      - 'tools/living_readme_local_publish.py'
+      - 'protocol/JANUS_LIVING_README_MIT_STYLE.json'
       - 'tools/desert_rose_r12.py'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
@@ -42,6 +44,8 @@ on:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_living_readme_r11.py'
+      - 'tools/living_readme_local_publish.py'
+      - 'protocol/JANUS_LIVING_README_MIT_STYLE.json'
       - 'tools/desert_rose_r12.py'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
@@ -90,6 +94,8 @@ jobs:
         run: |
           python -m pip install pytest
           python -m pytest -q tests/test_demiurge_conductor.py tests/test_conductor_resource_routing_r36b4.py tests/test_conductor_resource_learning_r36b5.py tests/test_conductor_resource_economy_r36b6.py tests/test_conductor_resource_adaptive_r36b7.py
+      - name: Verify scoped README publisher controls
+        run: python -m tools.living_readme_local_publish --self-test
       - name: Observe real canonical organism and current GitHub runs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -466,3 +472,26 @@ jobs:
           [[ "$pending" == 0 ]] || { echo 'CONDUCTOR_RELAY_EXISTING_SUCCESSOR'; exit 0; }
           child=$(gh workflow run janus-demiurge-conductor.yml -R "$GITHUB_REPOSITORY" --ref main -f "relay_remaining=$((RELAY_REMAINING-1))")
           printf 'CONDUCTOR_RELAY_DISPATCH=%s\n' "$child"
+
+  living-readme-publish:
+    # Local documentation maintenance, not a new dispatcher.
+    # Exclude pull requests and the currently running cycle.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Refresh only existing local README status block
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.living_readme_local_publish --self-test
+          python -m tools.living_readme_local_publish
