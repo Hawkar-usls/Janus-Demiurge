@@ -31,6 +31,8 @@ on:
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
+      - 'tools/key_copilot_admission_r12a.py'
+      - 'tests/test_key_copilot_admission_r12a.py'
       - 'tools/rubicon_live_registry_r13a.py'
       - 'tools/rubicon_organic_failure_intake_r13c.py'
       - 'tests/test_demiurge_conductor.py'
@@ -60,6 +62,8 @@ on:
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
+      - 'tools/key_copilot_admission_r12a.py'
+      - 'tests/test_key_copilot_admission_r12a.py'
       - 'tools/rubicon_live_registry_r13a.py'
       - 'tools/rubicon_organic_failure_intake_r13c.py'
       - 'tests/test_demiurge_conductor.py'
@@ -154,7 +158,7 @@ jobs:
               env.write("JANUS_EGO_TEST_SOURCE="+str(source)+"\nJANUS_EGO_TEST_JOURNAL="+str(path)+"\nJANUS_EGO_TEST_PREVIOUS="+str(previous_path)+"\n")
           PY
       - name: Run required real-history broker tests
-        run: python -m pytest -q -rs tests/test_conductor_ego_dormammu.py
+        run: python -m pytest -q -rs tests/test_conductor_ego_dormammu.py tests/test_key_copilot_admission_r12a.py
       - uses: actions/upload-artifact@v4
         with:
           name: dormammu-shadow-feedback-${{ github.run_id }}-${{ github.run_attempt }}
