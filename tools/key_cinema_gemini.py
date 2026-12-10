@@ -135,13 +135,8 @@ def main():
         if not robot.can_fetch("JANUS-CINEMA-R14",row["source_url"]):raise Hold("ROBOTS_DENIED")
         ev,sentences=extract(row,get(row["source_url"]));rec["source"]=ev;rec["source_sentence_count"]=len(sentences)
         key=os.environ.get("GEMINI_API_KEY","");oauth=os.environ.get("GEMINI_BILLING_READ_TOKEN","")
-        rec["free_gate"]=billing(key,oauth)
-        rec["daily_reservation"]=write_once("reservations",slot,{"schema":"janus.rowan.cinema.daily.v1","utc_day":day,"film_id":row["id"],"run_id":rid,"max_calls":1,"paid_budget":0},token)
-        name="cinema-gemini-e1-"+str(row["id"])
-        # No retry after reservation, including uncertain outcomes.
-        rec["reservation"]=write_once("reservations",name,{"schema":"janus.rowan.reservation.v1","provider":"gemini","film_id":row["id"],"run_id":rid,"max_calls":1,"paid_budget":0,"no_retry":True,"free_gate":rec["free_gate"]},token)
-        rec["provider_calls"]=1
-        d=generate(key,row,sentences)
+        from tools.key_smartkeyring import dispatch_cinema
+        d=dispatch_cinema(rec=rec,row=row,sentences=sentences,slot=slot,token=token,key=key,oauth=oauth,billing=billing,generate=generate)
         rec["document"]={"id":"CINEMA_GEMINI_"+str(row["id"])+"_E1","film":{"catalog_id":row["id"],"title":row["title"],"year":row["year"],"director":row["director"]},"languages":["ru","en"],"sources":[{"id":"S01",**ev}],"abstract":d["abstract"],"plot":[{**x,"source_ids":["S01"]} for x in d["plot"]],"characters":d["characters"],"symbolism":d["symbolism"],"interpretive_tensions":d["interpretive_tensions"],"causal_relations":d["causal_relations"],"critical_counterreading":d["critical_counterreading"],"director_intent":{"ru":"Не установлено.","en":"Not established."},"janus_optional_analogies":{"status":"PROPOSED_NOT_IMPLEMENTED","entries":d["mechanisms"]},"review":{"mode":"SOURCE_STUDY","epoch":1,"full_film_viewed":False,"origin":"EXTERNAL_GEMINI_DRAFT__SEMANTIC_REVIEW_REQUIRED","experience_refs":["spiral:"+h]},"status":"STRUCTURAL_DRAFT__NOT_NATIVE_LEARNING"}
         rec["status"]="DRAFT_READY_FOR_SEMANTIC_REVIEW"
     except Hold as e:rec["reason"]=str(e)
