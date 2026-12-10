@@ -447,9 +447,28 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             if aid in reports:
                 raise ValueError("SCOUT_DUPLICATE_AGENT_RECEIPT:" + str(aid))
             reports[aid] = obj
+    state_dir = ROOT / "scout_swarm" / "state" / "agents"
+    for aid, obj in reports.items():
+        path = state_dir / f"{aid}.json"
+        previous = None
+        if path.exists():
+            try:
+                previous = json.loads(path.read_text(encoding="utf-8"))
+                previous_spiral = previous["spiral"]
+                if (not isinstance(previous, dict) or previous.get("agent_id") != aid or
+                    previous.get("target") != obj["target"] or not isinstance(previous_spiral, dict) or
+                    type(previous_spiral.get("turn")) is not int or previous_spiral["turn"] < 0):
+                    raise ValueError("invalid head")
+            except (OSError, ValueError, TypeError, KeyError):
+                raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + aid) from None
+        spiral = obj.get("spiral")
+        expected_turn = 0 if previous is None else previous_spiral["turn"] + 1
+        expected_parent = None if previous is None else canonical_hash(previous)
+        if (not isinstance(spiral, dict) or "parent_report_sha256" not in spiral or type(spiral.get("turn")) is not int or
+            spiral["turn"] != expected_turn or spiral.get("parent_report_sha256") != expected_parent):
+            raise ValueError("SCOUT_SPIRAL_HEAD_MISMATCH:" + aid)
     run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
-    state_dir = ROOT / "scout_swarm" / "state" / "agents"
     state_dir.mkdir(parents=True, exist_ok=True)
     for aid, obj in sorted(reports.items()):
         (run_dir / f"{aid}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

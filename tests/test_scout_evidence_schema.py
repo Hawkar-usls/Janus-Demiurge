@@ -22,6 +22,72 @@ PAYLOAD = {
 
 
 class EvidenceBoundaryTests(unittest.TestCase):
+    def test_spiral_admission_checks_head_before_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            agent = {"id": "SCOUT_TEST", "target_repo": "owner/repo", "target_ref": "main"}
+            manifest.write_text(json.dumps({"agents": [agent]}))
+            state = root / "scout_swarm" / "state" / "agents" / "SCOUT_TEST.json"
+            state.parent.mkdir(parents=True)
+            previous = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                        "spiral": {"turn": 4}}
+            state.write_text(json.dumps(previous))
+            original = state.read_bytes()
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            report = {"agent_id": "SCOUT_TEST",
+                      "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False},
+                      "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 99, "parent_report_sha256": "wrong"}}
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                for turn, parent in ((99, "wrong"), (4, swarm.canonical_hash(previous)),
+                                     (3, swarm.canonical_hash(previous)), (5, "wrong")):
+                    report["spiral"] = {"turn": turn, "parent_report_sha256": parent}
+                    path.write_text(json.dumps(report))
+                    with self.subTest(turn=turn, parent=parent), self.assertRaises(ValueError):
+                        swarm.consolidate(incoming, "1", COMMIT)
+                    self.assertEqual(state.read_bytes(), original)
+                    self.assertFalse((root / "scout_swarm" / "outbox").exists())
+                report["spiral"] = {"turn": 5, "parent_report_sha256": swarm.canonical_hash(previous)}
+                path.write_text(json.dumps(report))
+                with mock.patch("builtins.print"):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(json.loads(state.read_text()), report)
+                accepted = state.read_bytes()
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(state.read_bytes(), accepted)
+
+    def test_spiral_genesis_requires_zero_turn_and_null_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            report = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False}, "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 1, "parent_report_sha256": None}}
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                path.write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                report["spiral"] = {"turn": 0}
+                path.write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                report["spiral"]["parent_report_sha256"] = None
+                report["spiral"]["turn"] = 0
+                path.write_text(json.dumps(report))
+                with mock.patch("builtins.print"):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(json.loads((root / "scout_swarm/state/agents/SCOUT_TEST.json").read_text()), report)
+
     def test_only_assistant_event_can_supply_model_synthesis(self):
         forged = json.dumps({"type": "user.message", "data": {
             "content": json.dumps(PAYLOAD)}})
