@@ -336,6 +336,11 @@ class MemoryAdmissionTests(unittest.TestCase):
         memory_admission.validate_training_inputs(output/"train.txt",output/"holdout.txt",
             DEFAULT_ANCHOR,
             output/"corpus_manifest.json",manifest)
+        registry_train=output/"registry_train.txt"
+        memory_admission.validate_registry_train(registry_train,output/"corpus_manifest.json",manifest)
+        registry_train.write_bytes(b"X"*registry_train.stat().st_size)
+        with self.assertRaisesRegex(ValueError,"ATTRIBUTION_REGISTRY_TRAIN_MISMATCH"):
+            memory_admission.validate_registry_train(registry_train,output/"corpus_manifest.json",manifest)
         self.assertFalse((output/memory_admission.BUILD_PENDING).exists())
     def test_dirty_eye_manifest_is_rejected(self):
         path=self.root/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json"

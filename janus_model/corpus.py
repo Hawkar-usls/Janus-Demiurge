@@ -248,6 +248,7 @@ def _build_corpus(registry:Path,out_dir:Path,max_train_bytes,max_holdout_bytes,k
         'record_count':len(records),
         'selected_record_count':len(records),
         'registry_train_bytes':len(registry_train_text.encode()),
+        'registry_train_sha256':sha256_bytes(registry_train_text.encode('utf-8')),
         'train_bytes':len(train_text.encode()),
         'holdout_bytes':len(holdout_text.encode()),
         'split':'REGISTRY_HASH_HOLDOUT_PLUS_KEYMASTER8_TRAIN_ONLY_PLUS_OPTIONAL_FRONTIER_TRAIN_ONLY',

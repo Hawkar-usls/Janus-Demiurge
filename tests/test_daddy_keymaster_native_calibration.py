@@ -27,16 +27,16 @@ class NativeSwarmAdmissionTests(TestCase):
             manifest.write_text(json.dumps(obj))
             with self.assertRaisesRegex(ValueError,"CORPUS_INPUT_BINDING_REQUIRED"):
                 corpus_identity(root)
-                receipt={"corpus_inputs_manifest_sha256":obj["corpus_inputs_manifest_sha256"],
-                         "holdout_sha256":obj["corpus_inputs"]["holdout_sha256"]}
-                verify_receipt_corpus(receipt,obj)
-                for key in receipt:
-                    forged=dict(receipt); forged[key]="0"*64
-                    with self.assertRaisesRegex(ValueError,"CORPUS_RECEIPT_MISMATCH"):
-                        verify_receipt_corpus(forged,obj)
             seal_corpus_inputs(obj,train.read_bytes(),holdout.read_bytes())
             manifest.write_text(json.dumps(obj))
             corpus_identity(root)
+            receipt={"corpus_inputs_manifest_sha256":obj["corpus_inputs_manifest_sha256"],
+                     "holdout_sha256":obj["corpus_inputs"]["holdout_sha256"]}
+            verify_receipt_corpus(receipt,obj)
+            for key in receipt:
+                forged=dict(receipt); forged[key]="0"*64
+                with self.assertRaisesRegex(ValueError,"CORPUS_RECEIPT_MISMATCH"):
+                    verify_receipt_corpus(forged,obj)
             holdout.write_bytes(b"z"*10001)
             with self.assertRaisesRegex(ValueError,"CORPUS_INPUT_DIGEST_MISMATCH"):
                 corpus_identity(root)

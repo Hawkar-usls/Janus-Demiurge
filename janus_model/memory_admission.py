@@ -82,6 +82,11 @@ def validate_training_inputs(train: Path, holdout: Path, anchor: Path, manifest_
     if manifest.get("evaluation_contract_sha256") != contract_identity(anchor)["contract_sha256"]:
         raise ValueError("EVALUATION_CONTRACT_MISMATCH")
 
+def validate_registry_train(path: Path, manifest_path: Path, manifest: dict) -> None:
+    if (path.resolve() != (manifest_path.parent / "registry_train.txt").resolve()
+            or raw_sha(path.read_bytes()) != manifest.get("registry_train_sha256")):
+        raise ValueError("ATTRIBUTION_REGISTRY_TRAIN_MISMATCH")
+
 @contextmanager
 def corpus_lock(corpus: Path, *, shared: bool):
     fd = os.open(corpus, os.O_RDONLY)
