@@ -149,6 +149,10 @@ def bounded_signal(path: str) -> dict[str, Any]:
             raw = local.read_bytes()
     if raw is None:
         return {"path": path, "state": "MISSING"}
+    return summarize_signal(path, raw)
+
+
+def summarize_signal(path: str, raw: bytes) -> dict[str, Any]:
     try:
         obj = json.loads(raw.decode("utf-8"))
     except Exception:
@@ -170,6 +174,64 @@ def bounded_signal(path: str) -> dict[str, Any]:
 def refresh_signals(policy: dict[str, Any]) -> list[dict[str, Any]]:
     subprocess.run(["git", "fetch", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return [bounded_signal(str(path)) for path in policy.get("state_inputs") or []]
+
+
+class ExactSignalCache:
+    """Only reuse parsed summaries of identical immutable Git blobs; no stale fallback."""
+    def __init__(self):
+        self.cache = {}
+        self.hits = 0
+        self.misses = 0
+        self.source_sha = None
+
+    def read(self, head, paths):
+        if not re.fullmatch(r"[0-9a-f]{40}", head):
+            raise RuntimeError("SIGNAL_HEAD_UNKNOWN")
+        paths = list(paths)
+        if len(paths) > 64 or len(set(paths)) != len(paths):
+            raise RuntimeError("SIGNAL_PATH_BOUND")
+        listing = subprocess.check_output(["git", "ls-tree", "-z", head, "--", *paths], timeout=30)
+        entries = {}
+        for line in listing.split(b"\0"):
+            if not line:
+                continue
+            info, path = line.split(b"\t", 1)
+            mode, kind, blob = info.decode("ascii").split()
+            path = path.decode("utf-8")
+            if path not in paths or path in entries or kind != "blob" or mode not in ("100644", "100755") or not re.fullmatch(r"[0-9a-f]{40}", blob):
+                raise RuntimeError("SIGNAL_TREE_ENTRY_INVALID")
+            entries[path] = blob
+        result = []
+        for path in paths:
+            blob = entries.get(path)
+            if blob is None:
+                self.cache.pop(path, None)
+                result.append({"path": path, "state": "MISSING"})
+                self.misses += 1
+                continue
+            previous = self.cache.get(path)
+            if previous is not None and previous[0] == blob:
+                self.hits += 1
+                result.append(previous[1])
+                continue
+            size = int(subprocess.check_output(["git", "cat-file", "-s", blob], timeout=30))
+            if not 0 <= size <= 8*1024*1024:
+                raise RuntimeError("SIGNAL_BLOB_BOUND")
+            raw = subprocess.check_output(["git", "cat-file", "blob", blob], timeout=30)
+            if len(raw) != size or hashlib.sha1(("blob %d" % size).encode()+b"\0"+raw).hexdigest()!=blob:
+                raise RuntimeError("SIGNAL_BLOB_MISMATCH")
+            row = summarize_signal(path, raw)
+            self.cache[path] = (blob, row)
+            self.misses += 1
+            result.append(row)
+        self.cache = {k:v for k,v in self.cache.items() if k in paths}
+        self.source_sha = head
+        return result
+
+    def refresh(self, policy):
+        subprocess.run(["git","fetch","--no-tags","origin","main"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        head = subprocess.check_output(["git","rev-parse","origin/main"], text=True, timeout=30).strip()
+        return self.read(head, [str(x) for x in policy.get("state_inputs") or []])
 
 
 def decision_prompt(
@@ -232,6 +294,17 @@ def native_select(
         prompt, candidates, lambda p, c: continuation_avg_nll(model, p, c),
         current_phase=current_phase, history=history, policy=policy,
     )
+
+
+def select_admitted_transition(checkpoint, prompt, candidates, *, current_phase, history, policy):
+    """Do not pretend a forced policy transition was chosen by neural inference."""
+    if not candidates:
+        raise RuntimeError("CONDUCTOR_NO_ADMITTED_BUTTONS")
+    if len(candidates) == 1:
+        chosen = candidates[0]
+        return chosen, [dict(chosen, raw_nll=None, policy_penalty_nll=None, adjusted_nll=None)], "POLICY_SINGLETON"
+    chosen, scores = native_select(checkpoint, prompt, candidates, current_phase=current_phase, history=history, policy=policy)
+    return chosen, scores, "NATIVE_MULTI_CHOICE"
 
 
 def replace_input(cmd: list[str], key: str, value: str) -> list[str]:
@@ -481,9 +554,21 @@ def run_cycle(
     decisions: list[dict[str, Any]] = []
     max_steps = int(policy["max_steps_per_cycle"])
     terminal_reason = "STEP_BUDGET_EXHAUSTED"
+    # Keep the original full checkpoint admission even if every choice is forced.
+    from janus_model.train_registry import load_checkpoint
+    checkpoint_sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    load_checkpoint(checkpoint, expected_sha256=checkpoint_sha)
+    signal_cache = ExactSignalCache()
+    metrics = {"singleton_transitions":0,"native_multichoice_transitions":0,"signal_refresh_ns":0,"decision_ns":0}
 
     for step in range(max_steps):
-        signals = refresh_signals(policy)
+        started = time.perf_counter_ns()
+        try:
+            signals = signal_cache.refresh(policy)
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+            terminal_reason = "SIGNAL_REFRESH_UNKNOWN__STOP_FAIL_CLOSED"
+            break
+        metrics["signal_refresh_ns"] += time.perf_counter_ns()-started
         candidates = admitted_buttons(
             policy, launcher_policy, workflow_dir, active_rows,
             current_phase, used, step,
@@ -498,11 +583,16 @@ def run_cycle(
             source_sha=source_sha, current_phase=current_phase,
             step_count=step, history=history, signals=signals, candidates=candidates,
         )
-        chosen, scores = native_select(
+        started = time.perf_counter_ns()
+        chosen, scores, method = select_admitted_transition(
             checkpoint, prompt, candidates,
             current_phase=current_phase, history=history, policy=policy,
         )
+        metrics["decision_ns"] += time.perf_counter_ns()-started
+        metrics["singleton_transitions" if method=="POLICY_SINGLETON" else "native_multichoice_transitions"] += 1
         decision = {
+            "selection_method": method,
+            "signal_source_sha": signal_cache.source_sha,
             "step": step + 1,
             "current_phase": current_phase,
             "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
@@ -542,14 +632,18 @@ def run_cycle(
     else:
         terminal_reason = "STEP_BUDGET_EXHAUSTED"
 
+    if hashlib.sha256(checkpoint.read_bytes()).hexdigest()!=checkpoint_sha:
+        terminal_reason="CHECKPOINT_CHANGED__STOP_FAIL_CLOSED"
+    metrics.update(signal_cache_hits=signal_cache.hits, signal_cache_misses=signal_cache.misses)
     authority = policy["authority"]
     receipt = {
+        "metabolism_metrics": metrics,
         "schema": RECEIPT_SCHEMA,
         "cycle_id": cycle_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "repository": repo,
         "source_sha": source_sha,
-        "native_checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        "native_checkpoint_sha256": checkpoint_sha,
         "policy_sha256": canonical_sha(policy),
         "launcher_policy_sha256": canonical_sha(launcher_policy),
         "decision_count": len(decisions),

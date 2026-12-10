@@ -365,3 +365,64 @@ def test_phase_source_refresh_rejects_changed_policy(monkeypatch):
     monkeypatch.setattr(c.subprocess,"check_output",fake)
     with pytest.raises(ValueError,match="CYCLE_POLICY_OR_CODE_CHANGED"):
         c.fresh_dispatch_source(src,"janus-native-model.yml",STARTUP_POLICY)
+
+
+def test_r31_singleton_no_inference_and_no_fabricated_scores(monkeypatch):
+    from tools import demiurge_conductor as c
+    row={"kind":"COMPLETE","workflow":None,"phase":"COMPLETE","score_text":"COMPLETE"}
+    def forbidden(*args,**kw):
+        raise AssertionError("singleton must not run neural selection")
+    monkeypatch.setattr(c,"native_select",forbidden)
+    chosen,scores,method=c.select_admitted_transition(None,"p",[row],current_phase="REMEMBER",history=[],policy=POLICY)
+    assert chosen==row and method=="POLICY_SINGLETON"
+    assert scores[0]["raw_nll"] is scores[0]["adjusted_nll"] is scores[0]["policy_penalty_nll"] is None
+    with pytest.raises(RuntimeError,match="NO_ADMITTED"):
+        c.select_admitted_transition(None,"p",[],current_phase="REMEMBER",history=[],policy=POLICY)
+
+
+def test_r31_multichoice_original_selector_preserved(monkeypatch):
+    from tools import demiurge_conductor as c
+    a={"workflow":"a","phase":"THINK"};b={"workflow":"b","phase":"BUILD"}
+    monkeypatch.setattr(c,"native_select",lambda *args,**kw:(b,[b,a]))
+    chosen,scores,method=c.select_admitted_transition(None,"p",[a,b],current_phase="SENSE",history=[],policy=POLICY)
+    assert chosen==b and scores==[b,a] and method=="NATIVE_MULTI_CHOICE"
+
+
+def test_r31_exact_git_cache_real_tree_and_changes(tmp_path,monkeypatch):
+    import subprocess
+    from tools import demiurge_conductor as c
+    monkeypatch.chdir(tmp_path)
+    def git(*args):
+        return subprocess.check_output(["git",*args],text=True).strip()
+    git("init","-q")
+    git("config","user.name","exam");git("config","user.email","exam@example.invalid")
+    (tmp_path/"a.json").write_text('{"schema":"a","status":"READY"}')
+    (tmp_path/"b.json").write_text('{"status":"READY"}')
+    git("add",".");git("commit","-qm","first");first=git("rev-parse","HEAD")
+    cache=c.ExactSignalCache()
+    paths=["a.json","b.json"]
+    baseline=[c.summarize_signal(p,(tmp_path/p).read_bytes()) for p in paths]
+    assert cache.read(first,paths)==baseline
+    assert cache.read(first,paths)==baseline
+    assert (cache.hits,cache.misses)==(2,2)
+    (tmp_path/"a.json").write_text('{"schema":"a","status":"NEW"}')
+    git("add",".");git("commit","-qm","second");second=git("rev-parse","HEAD")
+    out=cache.read(second,paths)
+    assert out[0]["summary"]["status"]=="NEW" and out[1]==baseline[1]
+    assert (cache.hits,cache.misses)==(3,3)
+    git("rm","b.json");git("commit","-qm","third")
+    assert cache.read(git("rev-parse","HEAD"),paths)[1]=={"path":"b.json","state":"MISSING"}
+    assert cache.read(first,paths)==baseline
+    with pytest.raises(RuntimeError,match="SIGNAL_HEAD"):
+        cache.read("main",paths)
+
+
+def test_r31_fetch_failure_does_not_return_cached_signals(monkeypatch):
+    import subprocess
+    from tools import demiurge_conductor as c
+    cache=c.ExactSignalCache()
+    def denied(*args,**kw):
+        raise subprocess.CalledProcessError(1,args[0])
+    monkeypatch.setattr(subprocess,"run",denied)
+    with pytest.raises(subprocess.CalledProcessError):
+        cache.refresh(POLICY)
