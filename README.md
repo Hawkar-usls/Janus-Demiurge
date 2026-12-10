@@ -110,3 +110,17 @@ Machine-readable state: [`PROJECT_STATUS.json`](PROJECT_STATUS.json)
 ## License
 
 MIT.
+
+
+<!-- JANUS-LIVING-README:BEGIN -->
+## Living README — evidence-bound status (R1 pilot)
+
+The original description above is preserved as the architectural contract, not as a live runtime attestation.
+
+- Fleet contract and census: [Meta Registry LIVING README R1](https://github.com/Hawkar-usls/janus-meta-registry/pull/944) (pilot under review).
+- Last inspected source revision: [31debf0](https://github.com/Hawkar-usls/Janus-Demiurge/commit/31debf0c9c64a7b64d783a22a976671425f5c6ec).
+- Persisted Scout receipt, observed 2026-12-10T14:51:13Z: 17/17 repository snapshots; 0/17 successful model syntheses. [Exact receipt](https://github.com/Hawkar-usls/Janus-Demiurge/blob/31debf0c9c64a7b64d783a22a976671425f5c6ec/scout_swarm/state/SCOUT_SWARM_STATUS-v1.json), [run 48572460791](https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48572460791). This is a historical observation, not proof of current availability or neural improvement.
+- Operational surfaces: [CONDUCTOR](.github/workflows/janus-demiurge-conductor.yml), [Native Model](.github/workflows/janus-native-model.yml), [Research Spine](.github/workflows/janus-research-spine.yml), [Outcome Learning](.github/workflows/janus-outcome-learning.yml), [BEACON receiver](.github/workflows/beacon-external-receiver.yml), [KEY Universal Gateway](.github/workflows/key-universal-gateway-r34.yml). Presence does not establish independent runtime success.
+- Current execution evidence: [GitHub Actions](https://github.com/Hawkar-usls/Janus-Demiurge/actions). Machine-readable historical project declaration: [PROJECT_STATUS.json](PROJECT_STATUS.json).
+- Full capability attestation, cross-repository writeback and automatic README refresh remain HOLD pending evidence admission.
+<!-- JANUS-LIVING-README:END -->
