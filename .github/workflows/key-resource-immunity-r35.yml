@@ -1,0 +1,64 @@
+name: KEY universal resource immunity R3.5
+on:
+  push:
+    branches: ['feature/key-r35-resource-immunity','main']
+    paths: ['tools/key_resource_immunity.py','protocol/KEY_RESOURCE_IMMUNITY_R35.json','tools/conductor_organism_observation.py','tests/test_key_resource_immunity.py','.github/workflows/key-resource-immunity-r35.yml']
+  pull_request:
+    paths: ['tools/key_resource_immunity.py','protocol/KEY_RESOURCE_IMMUNITY_R35.json','tools/conductor_organism_observation.py','tests/test_key_resource_immunity.py','.github/workflows/key-resource-immunity-r35.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v tests.test_key_resource_immunity tests.test_key_smartkeyring tests.test_key_universal_gateway tools.key_external_ai_egress.Tests
+      - name: Observe selected known egress surfaces without executing sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,base64
+          from pathlib import Path
+          from tools.conductor_organism_observation import read_manifest,gh_read
+          from tools.key_resource_immunity import observation,scan_text
+          from tools.beacon_external_receiver import seal
+          m,head,_=read_manifest()
+          paths={
+            "Janus_Genesis":["tools/golem_free_federation.py","tools/golem_ai_horde_anonymous.py","genesis_v18_7_ai.py","janus_genesis.py"],
+            "iNaiHR":["index.html","janus-synth-organ.js","janus-native-uplink.js"],
+            "Hrain":["index.html"],"Janus-Demiurge":["tools/key_external_ai_egress.py","tools/key_cinema_gemini.py","tools/key_universal_gateway.py"],
+            "clawdbot":["README.md"]}
+          results=[]
+          for repo,files in paths.items():
+              h=gh_read("repos/Hawkar-usls/"+repo+"/commits/main")
+              rev=h.get("sha") if isinstance(h,dict) else None
+              for path in files:
+                  d=gh_read("repos/Hawkar-usls/"+repo+"/contents/"+path+"?ref="+rev) if rev else None
+                  try:
+                      raw=base64.b64decode("".join(d["content"].split()),validate=True)
+                      import hashlib
+                      assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==d["sha"]
+                      item=scan_text(path,raw.decode("utf-8"))
+                  except (ValueError,TypeError,KeyError,AssertionError):
+                      item={"path":path,"status":"UNKNOWN_READ","indicators":[]}
+                  results.append({"repo":repo,"commit":rev,**item})
+          doc=seal({"schema":"janus.key.r35.static.audit","inventory":observation(m["members"],head),"selected_surfaces":results,"coverage_complete":False,"provider_calls":0,"paid_calls":0})
+          Path("key-r35-audit.json").write_text(json.dumps(doc,sort_keys=True)+"\n")
+          print("KEY_R35_AUDIT",json.dumps({"inventory":doc["inventory"]["inventory"]["inventory_count"],"surfaces":len(results),"review":sum(x["status"]=="REVIEW_REQUIRED" for x in results),"unknown":sum(x["status"]=="UNKNOWN_READ" for x in results)},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r35-audit-${{ github.run_id }}
+          path: key-r35-audit.json
+          if-no-files-found: error
+          retention-days: 30

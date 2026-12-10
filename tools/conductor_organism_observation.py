@@ -194,6 +194,8 @@ def collect(read=gh_read):
                          "lifecycle": lifecycle_observation(observation),
                          "proposed_dependencies": DEPENDENCIES[key],
                          "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
+    from tools.key_resource_immunity import observation
+    key_immunity = observation(manifest["members"], sha)
     # Workflow success, even at a real SHA, cannot satisfy dependency receipts.
     # The native choice / dispatch path is not expanded by this shadow audit.
     return {
@@ -203,6 +205,7 @@ def collect(read=gh_read):
         "manifest_sha256": digest, "manifest_version": manifest.get("version"),
         "member_count": len(organs), "organs": organs, "controls": controls,
         "enrollment": discover_enrollment(manifest, read),
+        "key_resource_immunity": key_immunity,
         "observed_member_count": sum(
             x["observation"]["state"] == "RUN_HISTORY_OBSERVED" for x in organs.values()),
         "resource_policy": {"provider": "github_actions", "paid_allowed": False,
