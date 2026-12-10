@@ -1,0 +1,144 @@
+name: KEY R3.6B.6 - cache-aware native knowledge gap
+on:
+  push:
+    branches: [experiment/key-r36b6-adaptive-gap]
+    paths: [.github/workflows/key-r36b6-adaptive-gap.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b6-gap-cache
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-worker:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  seed-cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/cache/restore@v4
+        id: existing
+        with:
+          path: gap-cache
+          key: key-gap-v1-linux-py311-fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81
+      - uses: actions/download-artifact@v4
+        if: steps.existing.outputs.cache-hit != 'true'
+        with:
+          name: key-r36b4-exam
+          run-id: 48584502159
+          github-token: ${{ github.token }}
+          path: incoming
+      - name: Verify exact receipt hashes and select only public experimental candidate files
+        if: steps.existing.outputs.cache-hit != 'true'
+        run: |
+          python - <<'PY'
+          import json,hashlib,shutil
+          from pathlib import Path
+          src=Path("incoming");dst=Path("gap-cache");dst.mkdir(exist_ok=False)
+          for n in ("exam.json","train.json","plan.json","C.pt"):
+              p=src/n
+              assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<5_000_000
+              shutil.copyfile(p,dst/n)
+          def verify(name,expected=None):
+              r=json.loads((dst/name).read_text());s=r.pop("sha256")
+              assert hashlib.sha256(json.dumps(r,sort_keys=True,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()).hexdigest()==s
+              if expected:assert s==expected
+              return r,s
+          e,eh=verify("exam.json","fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81")
+          t,th=verify("train.json","72bd548d0bc216869ec79772865679d32465768d49bc15b5c62659dd72a8c5ea")
+          p,ph=verify("plan.json")
+          assert e["train_receipt"]==th and t["plan_sha256"]==ph
+          assert p["run"]=="48584502159"
+          assert hashlib.sha256((dst/"C.pt").read_bytes()).hexdigest()==t["arms"]["C"]["file_sha256"]
+          PY
+      - name: Guard cache quota before save (fail closed on unknown)
+        if: steps.existing.outputs.cache-hit != 'true'
+        id: quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          allowed=false
+          if usage=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            size=$(du -sb gap-cache | cut -f1)
+            if [[ "$usage" =~ ^[0-9]+$ ]] && [ "$size" -lt 10000000 ] && [ "$((usage+size))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.quota.outputs.allowed == 'true'
+        with:
+          path: gap-cache
+          key: key-gap-v1-linux-py311-fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81
+  diagnosis:
+    needs: seed-cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: cf85edb2b45f06335636493b6b5b7e8d5356e325
+          path: pinned-worker
+          sparse-checkout: research/mcp_orchestrator/r2
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU dependencies (no unbounded dependency cache)
+        run: |
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check numpy==2.2.6
+      - run: date +%s%N > "$RUNNER_TEMP/gap-start"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: gap-cache
+          key: key-gap-v1-linux-py311-fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: key-r36b4-exam
+          run-id: 48584502159
+          github-token: ${{ github.token }}
+          path: incoming
+      - name: Fallback uses source artifact, never retrains or trusts unknown cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p gap-cache
+          cp incoming/{exam.json,train.json,plan.json,C.pt} gap-cache/
+      - name: Verify candidate bytes, reload weights and measure fresh gaps
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          export CACHE_SECONDS=$(python -c 'import os,time;from pathlib import Path;print((time.time_ns()-int((Path(os.environ["RUNNER_TEMP"])/"gap-start").read_text()))/1e9)')
+          python -m tools.key_adaptive_gap_r36b6 verify
+          python -m tools.key_adaptive_gap_r36b6 exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b6-gap-diagnostic
+          path: gap-evidence/
+          if-no-files-found: error
+          retention-days: 30
