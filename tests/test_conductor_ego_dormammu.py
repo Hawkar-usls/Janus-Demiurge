@@ -65,6 +65,7 @@ class RealHistoryTests(unittest.TestCase):
         self.assertEqual(result["request"]["receipt_blob"], "e0a9290f699a9c7f351f086b853a04cf760476d1")
         self.assertEqual(result["request"]["metrics"], ["adaptive", "anchor"])
         self.assertIn("NOT_DEPLOYED", result["request"]["finding"])
+        self.assertEqual(result["request"]["frozen_regressions"]["status"], "NOT_YET_VERIFIED")
         self.assertNotEqual(result["request"]["prior_review_sha256"],
                             result["request"]["current_review_sha256"])
         self.assertEqual(result["key_preflight"]["status"], "HOLD_BILLING_ROWAN")
