@@ -1,0 +1,125 @@
+name: KEY R3.6B persistent circulation exam
+on:
+  push:
+    branches: [feature/key-r36b-persistent-circulation]
+    paths: ['.github/workflows/key-persistent-circulation-r36b.yml','tools/key_persistent_circulation.py']
+permissions:
+  contents: read
+jobs:
+  seed:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seed: ${{ steps.seed.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: seed
+        run: python3 -m tools.key_persistent_circulation seed
+  contenders:
+    needs: seed
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        peer: [a,b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SEED: ${{ needs.seed.outputs.seed }}
+      PEER: ${{ matrix.peer }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.key_persistent_circulation claim "$PEER"
+  compute:
+    needs: [seed,contenders]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SEED: ${{ needs.seed.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.key_persistent_circulation compute
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b-result
+          path: cpu-result.json
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: [seed,compute]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SEED: ${{ needs.seed.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b-result
+          path: incoming
+      - run: python3 -m tools.key_persistent_circulation publish
+  verify:
+    needs: [seed,publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SEED: ${{ needs.seed.outputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.key_persistent_circulation verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b-report
+          path: key-r36b-report.json
+          if-no-files-found: error
+          retention-days: 30
