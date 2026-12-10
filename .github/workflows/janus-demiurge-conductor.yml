@@ -231,6 +231,11 @@ jobs:
           print('JANUS_CONDUCTOR_AUTHORITY_MEMBRANE=PASS')
           PY
 
+      - name: RUBICON live Meta Registry audit using current real records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.rubicon_live_registry_r13a
+
       - name: JANUS chooses and presses bounded Demiurge buttons
         id: conduct
         shell: bash
