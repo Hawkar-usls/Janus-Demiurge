@@ -302,12 +302,16 @@ def normalize_analysis(obj: Dict[str, Any], commit: str) -> Dict[str, Any]:
     }
 
 
-def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any], analysis: Dict[str, Any]) -> str:
+def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any], analysis: Dict[str, Any], *, analysis_observed: bool = True) -> str:
+    if not snapshot.get("target_commit") or snapshot.get("snapshot_error"):
+        return "NO_ASCENT"
     if previous is None:
-        return "ASCENDED_INITIAL"
+        return "OBSERVATION_ONLY"
     prior_snapshot = previous.get("repository_snapshot") if isinstance(previous.get("repository_snapshot"), dict) else {}
     if snapshot.get("target_commit") and snapshot.get("target_commit") != prior_snapshot.get("target_commit"):
-        return "ASCENDED_NEW_EVIDENCE"
+        return "OBSERVATION_ONLY"
+    if not analysis_observed:
+        return "NO_ASCENT"
     prior_analysis = previous.get("analysis") if isinstance(previous.get("analysis"), dict) else {}
     current_signal = {
         "observations": analysis.get("observations", []),
@@ -368,7 +372,7 @@ def run_agent(agent_id: str, output: Path) -> None:
             model_error = snapshot["snapshot_error"]
             status = "DEGRADED_TARGET_UNAVAILABLE"
 
-    ascent_status = classify_ascent(previous, snapshot, analysis)
+    ascent_status = classify_ascent(previous, snapshot, analysis, analysis_observed=status == "OBSERVED_REPOSITORY_STATE")
     retained_lessons = spiral_context["retained_lessons"]
     new_lessons = analysis.get("lessons", [])
     report = {
@@ -391,6 +395,7 @@ def run_agent(agent_id: str, output: Path) -> None:
             "retained_constraints": spiral_context["retained_constraints"],
             "new_lessons": new_lessons,
             "ascent_status": ascent_status,
+            "capability_gain": "NOT_VERIFIED",
             "logical_ring": False,
         },
         "model_error": model_error,

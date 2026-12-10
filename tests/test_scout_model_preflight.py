@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from scout_model_preflight import classify
 from demiurge_scout_snapshot_only import build_report
-from demiurge_scout_swarm import call_copilot
+from demiurge_scout_swarm import call_copilot, classify_ascent
 
 
 def event(kind, content):
@@ -53,6 +53,20 @@ class ScoutModelPreflightTests(unittest.TestCase):
         self.assertFalse(report["model_preflight"]["model_call_attempted_by_this_scout"])
         self.assertFalse(report["evidence_gate"]["model_output_is_independent_confirmation"])
         self.assertEqual(report["synthesis_failure_reason"], "policy_hold")
+        self.assertEqual(report["spiral"]["capability_gain"], "NOT_VERIFIED")
+
+    def test_scout_observation_is_not_capability_gain(self):
+        previous = {"repository_snapshot": {"target_commit": "a"},
+                    "analysis": {"lessons": ["same"]}}
+        self.assertEqual(classify_ascent(None, {"target_commit": "a"}, {}), "OBSERVATION_ONLY")
+        self.assertEqual(classify_ascent(previous, {"target_commit": "b"}, {}), "OBSERVATION_ONLY")
+        self.assertEqual(classify_ascent(previous, {"target_commit": "a"},
+                                         {"lessons": ["same"]}), "NO_ASCENT")
+        self.assertEqual(classify_ascent(previous, {"snapshot_error": "offline"},
+                                         {"lessons": ["failure"]}), "NO_ASCENT")
+        self.assertEqual(classify_ascent(previous, {"target_commit": "a"},
+                                         {"lessons": ["preflight blocked"]},
+                                         analysis_observed=False), "NO_ASCENT")
 
     def test_synthesis_cannot_invoke_provider_without_key_route(self):
         agent = {"agent_file": "unused", "focus": "read-only"}

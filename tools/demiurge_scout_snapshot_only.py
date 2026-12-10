@@ -64,7 +64,7 @@ def build_report(
         }
         model_error = str(snapshot.get("snapshot_error") or "TARGET_UNAVAILABLE")[:2000]
 
-    ascent_status = engine.classify_ascent(previous, snapshot, analysis)
+    ascent_status = engine.classify_ascent(previous, snapshot, analysis, analysis_observed=False)
     return {
         "schema": "janus.demiurge.scout_agent.report.v2.spiral",
         "agent_id": agent["id"],
@@ -85,6 +85,7 @@ def build_report(
             "retained_constraints": spiral_context["retained_constraints"],
             "new_lessons": analysis["lessons"],
             "ascent_status": ascent_status,
+            "capability_gain": "NOT_VERIFIED",
             "logical_ring": False,
         },
         "model_error": model_error,
