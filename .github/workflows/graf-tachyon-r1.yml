@@ -1,0 +1,48 @@
+name: GRAF R1 Tachyon prospective update exam
+on:
+  pull_request:
+    paths: ['tools/graf_tachyon.py', '.github/workflows/graf-tachyon-r1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  forecast:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      JANUS_BASE_DIR: ${{ runner.temp }}/graf-isolated
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - run: python -m pip install --disable-pip-version-check scikit-learn==1.7.2
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48493812010
+          name: conductor-r3-metabolism-full-first-48493812010
+          path: evidence/full
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48493812010
+          name: conductor-r3-metabolism-shallow-first-48493812010
+          path: evidence/shallow
+      - name: Bind real prior cell and precommit candidate forecast
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.graf_tachyon --full evidence/full --shallow evidence/shallow --out runtime/GRAF_TACHYON.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graf-tachyon-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/GRAF_TACHYON.json
+          retention-days: 30
+          if-no-files-found: error
