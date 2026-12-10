@@ -30,23 +30,15 @@ jobs:
             tools
             janus_model/receipts
             janus_model/state
-      - uses: actions/checkout@v4
-        with:
-          repository: Hawkar-usls/janus-io
-          ref: 54c13b04a186cf5d11570b7e6ad98193abd35987
-          path: original-beetle
-          persist-credentials: false
-          sparse-checkout: habitat/gate
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check defusedxml==0.7.1
       - name: Collect actual historical receipts from pinned Git tree
         run: python -m tools.key_failure_learning_r36b11 collect
-      - name: Original BEETLE paged parity and bounded compressed dump tests
+      - name: Public adapter plain/compressed parity and bounded dump tests
         run: |
-          test "$(git -C original-beetle rev-parse HEAD)" = 54c13b04a186cf5d11570b7e6ad98193abd35987
-          PYTHONPATH="$PWD/original-beetle/habitat/gate:$PWD" python -m tools.key_failure_learning_r36b11 dump
+          python -m tools.key_failure_learning_r36b11 dump
           cat failure-evidence/collection.json failure-evidence/dump-exam.json
       - name: Exact manifest and cache key; check quota before save
         id: digest
