@@ -1,0 +1,57 @@
+name: JANUS GS R4.0B RUBICON cold intervention
+on:
+  push:
+    branches: [feature/rubicon-r40-cold-intervention]
+    paths: ['tools/rubicon_r40_cold_intervention.py','.github/workflows/rubicon-r40-cold-intervention.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 376d8a26334a7cb93922c294a573a7a30319d5d5
+          path: original-monkey
+          sparse-checkout: janus_genesis
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: c95d346145d5b29ca061d2d3374c56391d6f765c
+          path: original-rubicon
+          sparse-checkout: tools
+          persist-credentials: false
+      - name: Restore exact sealed weight archive, extract weights only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16449013849/zip" -o "$RUNNER_TEMP/weights.zip"
+          echo "090af78718d81a71f8c61d37bf17f5e5e2f6c68bad89a9161ac91276c8208514  $RUNNER_TEMP/weights.zip" | sha256sum -c -
+          mkdir cold-input
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"])/"weights.zip") as z:
+              for name in ("warm.json","cold.json"):
+                  assert z.namelist().count(name)==1
+                  Path("cold-input",name).write_bytes(z.read(name))
+          PY
+          rm "$RUNNER_TEMP/weights.zip"
+      - name: Execute selected interventions with network namespace isolated
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cold-home"
+          sudo -n unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$RUNNER_TEMP/cold-home" PYTHONPATH=. python3 -m tools.rubicon_r40_cold_intervention
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r40-rubicon-cold-intervention
+          path: cold-result/
+          if-no-files-found: error
+          retention-days: 90
