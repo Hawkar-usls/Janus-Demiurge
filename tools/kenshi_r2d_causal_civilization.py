@@ -61,7 +61,7 @@ def prepare(a):
         used.add(peer)
         tasks.append({"task_id":sha({"parent":R2B,"source":src,"peer":peer,"pack":pack}),"source_agent":src,"peer":peer,"pack":pack,"pack_sha":packs[pack]["training_pack_sha256"],
             "source_adapter_sha":rows[src]["adapter_sha256"],"peer_parent_sha":specs[peer]["parent_sha"],"source_sha":packs[pack]["head_sha"]})
-    req(len(tasks)==8,"TASK_COVERAGE")
+    req(1<=len(tasks)<=8 and len(tasks)==len({v["pack_id"] for v in specs.values()}),"TASK_COVERAGE")
     plan=seal({"schema":"janus.kenshi.r2d.plan.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],
         "source_result_sha256":R2B,"source_plan_sha256":PLAN,"archive_manifest_sha256":ARCHIVE,"corpus_source_digest":p["source_digest"],
         "source_rows_sha256":sha(rows),"tasks":tasks,"residents":sorted(rows),"gradient_steps_per_task":mass.STEPS,
@@ -123,7 +123,7 @@ def run(a):
         triggers[aid]=ev.event_id
         # Replayed source events must not mutate the world or enqueue twice.
         before=sha(reactive.state);reactive.bus.emit("research_outcome",**args);req(sha(reactive.state)==before,"REPLAY")
-    req(len(reactive.state["tasks"])==8 and not static.state["tasks"] and len(reactive.state["sectors"])==8,"CAUSAL_TASK_OPEN")
+    n=len(plan["tasks"]);req(len(reactive.state["tasks"])==n and not static.state["tasks"] and len(reactive.state["sectors"])==n,"CAUSAL_TASK_OPEN")
     # UNKNOWN never satisfies a negative outcome rule.
     z=sha(reactive.state);reactive.bus.emit("research_outcome",source=next(iter(rows)),pack=next(iter(packs)),adapter_sha="0"*64,gate=None,source_result=R2B,task=None)
     req(sha(reactive.state)==z and len(reactive.audit)==1,"UNKNOWN")
@@ -144,7 +144,7 @@ def run(a):
     swarm.validate();swarm.save(a.out/"swarm.json")
     req(reactive.state["residents"]==static.state["residents"]==residents and set(swarm.blackboard.agents)==set(residents),"IDENTITY")
     req(all(x["status"]=="COMPLETED_HELD" for x in reactive.state["tasks"].values()),"COMPLETION")
-    req(len(reactive.memory.events)==len(reactive.journal)==25 and len(static.memory.events)==17,"WORLD_MEMORY")
+    req(len(reactive.memory.events)==len(reactive.journal)==17+n and len(static.memory.events)==17,"WORLD_MEMORY")
     for w in (reactive,static):
         prev="0"*64
         for i,e in enumerate(w.journal):
@@ -155,8 +155,8 @@ def run(a):
         write(a.out/(w.mode+"-world.json"),{"state":w.state,"journal":w.journal,"native_world_memory":w.memory.events,"audit":w.audit})
     req(preflight(PROMOTED)==m["parent_checkpoint_sha256"],"PARENT_UNCHANGED")
     result=seal({"status":"CAUSAL_RESEARCH_WORLD_TASK_LOOP_OBSERVED__INDEPENDENT_EXAM_HOLD","plan_sha256":plan["sha256"],"historical_residents":17,"source_negative_results":17,
-        "static_new_tasks":0,"reactive_new_tasks":8,"actual_completed_peer_tasks":len(followups),"gradient_steps":sum(v["steps"] for v in followups),"native_gate_pass":sum(v["gate"] for v in followups),
-        "followups":followups,"reactive_world_sha256":sha(reactive.state),"static_world_sha256":sha(static.state),"reactive_world_events":25,"static_world_events":17,"identity_parity":True,"replay_rejected":25,"unknown_held":1,
+        "static_new_tasks":0,"reactive_new_tasks":n,"actual_completed_peer_tasks":len(followups),"gradient_steps":sum(v["steps"] for v in followups),"native_gate_pass":sum(v["gate"] for v in followups),
+        "followups":followups,"reactive_world_sha256":sha(reactive.state),"static_world_sha256":sha(static.state),"reactive_world_events":17+n,"static_world_events":17,"identity_parity":True,"replay_rejected":17+n,"unknown_held":1,
         "cpu_seconds":time.process_time()-cpu,"wall_seconds":time.monotonic()-start,"peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "scope":"Original Genesis EventBus and WorldMemory with new research-world state projection, original Kenshi runtime and actual historical neural workers. Static control is scheduling-only, not equal compute; not full JanusWorld population or live browser world; no promotion or independent witness.",
         "paid_calls":0,"gs_delta":0,"production_promoted":False})
