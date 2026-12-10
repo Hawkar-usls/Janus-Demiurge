@@ -1,0 +1,78 @@
+name: ASCENDED DEMON R1B-A original organ symbiosis
+on:
+  pull_request:
+    paths:
+      - 'restored/ascended_demon_r1b.py'
+      - '.github/workflows/ascended-demon-r1b.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-organs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            restored
+            tools
+            tachyon_engine.py
+            config.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 4cd53c6543dbb5df1661ab2e60b36929e71cada0
+          path: _sources/meta
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 217b14b3448b739fbe494ff909c655781343a258
+          path: _sources/demihead
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/AIFC
+          ref: bad4132a4c2b6c56fb19a3c2e1002276ddf434cd
+          path: _sources/aifc
+          persist-credentials: false
+      - name: Original DemiHead memory search and AIFC terminal boundary
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/ascended-r1b
+          OUT=runtime/ascended-r1b
+          ENGINE=_sources/meta/experiments/unified-memory-v2/janus_unified_memory.py
+          python "$ENGINE" build --registry-root _sources/meta --db "$RUNNER_TEMP/ascended-index.sqlite" > "$OUT/memory-build.json"
+          python "$ENGINE" verify --registry-root _sources/meta --db "$RUNNER_TEMP/ascended-index.sqlite" > "$OUT/memory-verify.json"
+          C=$(python -c 'import json;print(json.load(open("runtime/ascended-r1b/memory-verify.json"))["source_commit"])')
+          M=$(python -c 'import json;print(json.load(open("runtime/ascended-r1b/memory-verify.json"))["source_manifest_sha256"])')
+          python _sources/demihead/tools/unified_memory_v2_bridge.py --index "$RUNNER_TEMP/ascended-index.sqlite" --query Maxwell --limit 8 --expected-source-commit "$C" --expected-manifest-sha256 "$M" --output "$OUT/demihead-packet.json"
+          python _sources/aifc/reference/verifier/aifc_internal_terminal_handoff_v1.py > "$OUT/aifc-terminal.txt"
+      - name: Fetch pinned real BEETLE files
+        run: |
+          git init beetle-history
+          git -C beetle-history remote add origin https://github.com/Hawkar-usls/Janus-Demiurge.git
+          git -C beetle-history sparse-checkout init --cone
+          git -C beetle-history sparse-checkout set data/beetle-inbox data/beetle-runtime
+          git -C beetle-history fetch --depth=1 --filter=blob:none origin c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f
+          git -C beetle-history checkout --detach FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU-only original engine dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy scikit-learn joblib
+      - name: Learn actual conservation outcomes and freeze predictions
+        run: python -m restored.ascended_demon_r1b
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ascended-r1b-a-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/ascended-r1b/
+          retention-days: 30
+          if-no-files-found: warn
