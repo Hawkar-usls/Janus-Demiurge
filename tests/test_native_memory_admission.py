@@ -345,6 +345,14 @@ class MemoryAdmissionTests(unittest.TestCase):
         from janus_model.corpus import load_eye_exclusions
         with self.assertRaisesRegex(ValueError,"SOURCE_GIT_BLOB_MISMATCH"):
             load_eye_exclusions(self.root)
+    def test_missing_and_symlinked_eye_are_rejected(self):
+        path=self.root/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json"
+        path.unlink()
+        with self.assertRaisesRegex(ValueError,"SOURCE_SIZE_OR_MISSING_HOLD"):
+            self.run_admit()
+        path.symlink_to(self.root/self.path)
+        with self.assertRaisesRegex(ValueError,"SOURCE_SYMLINK_HOLD"):
+            self.run_admit()
     def test_origin_drift_or_context_tamper_fails_closed(self):
         self.verification["source_commit"]="f"*40
         with self.assertRaisesRegex(ValueError,"REGISTRY_GIT_COMMIT_DRIFT"):

@@ -191,12 +191,12 @@ def choose_topic(run_id: str, event: str) -> str:
         raise ValueError("UNKNOWN_EVENT_HOLD")
     return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
 
-def _source(root: Path, rel: str, expected_sha: str, commit: str, max_bytes: int = MAX_DOC_SOURCE_BYTES) -> bytes:
+def _source(root: Path, rel: str, expected_sha: str | None, commit: str, max_bytes: int = MAX_DOC_SOURCE_BYTES) -> bytes:
     if not isinstance(rel, str) or not rel.endswith(".json") or DENY_NAME.search(Path(rel).name):
         raise ValueError("SOURCE_FILENAME_HOLD")
     if "\\" in rel or "?" in rel or "#" in rel or any(part in ("", ".", "..") for part in rel.split("/")):
         raise ValueError("SOURCE_TRAVERSAL_HOLD")
-    if not SHA256.fullmatch(str(expected_sha)):
+    if expected_sha is not None and not SHA256.fullmatch(str(expected_sha)):
         raise ValueError("SOURCE_SHA_REQUIRED")
     base = root.resolve(strict=True)
     path = base.joinpath(*rel.split("/"))
@@ -205,7 +205,7 @@ def _source(root: Path, rel: str, expected_sha: str, commit: str, max_bytes: int
     if not path.is_file() or path.stat().st_size > max_bytes:
         raise ValueError("SOURCE_SIZE_OR_MISSING_HOLD")
     raw = path.read_bytes()
-    if raw_sha(raw) != expected_sha:
+    if expected_sha is not None and raw_sha(raw) != expected_sha:
         raise ValueError("SOURCE_BYTES_SHA_MISMATCH")
     entry = subprocess.check_output(
         ["git", "-C", str(base), "--literal-pathspecs", "ls-tree", "-z", commit, "--", rel]
@@ -231,8 +231,7 @@ def _clean(text: str) -> str:
 
 def verified_eye(registry: Path, commit: str) -> dict:
     rel = "EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json"
-    path = registry / rel
-    raw = _source(registry, rel, raw_sha(path.read_bytes()), commit, max_bytes=1024*1024)
+    raw = _source(registry, rel, None, commit, max_bytes=1024*1024)
     return json.loads(raw)
 
 def admit(registry: Path, verification: dict, packet: dict, context: dict,
