@@ -1,0 +1,36 @@
+name: KEY R3.6B.19 - teacher ingress regression
+on:
+  push:
+    branches: [feature/key-r36b19-teacher-ingress]
+    paths: [.github/workflows/key-r36b19-teacher-ingress.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            tests/fixtures
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-credit-metabolism-receipt
+          run-id: 48616191253
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Verify original teacher receipt and repair partial structural ingestion
+        run: |
+          (cd prior && sha256sum -c manifest.sha256)
+          python -m tools.key_teacher_ingress_r36b19
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b19-ingress-exam
+          path: teacher-ingress/
+          if-no-files-found: error
+          retention-days: 30
