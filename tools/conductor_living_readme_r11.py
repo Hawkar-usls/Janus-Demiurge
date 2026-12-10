@@ -10,7 +10,7 @@ from urllib.parse import quote
 from tools.conductor_organism_observation import gh_read
 
 REPO = re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]+")
-SHA = re.compile(r"[0-9a-f]{40}")
+SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 BEGIN = b"<!-- JANUS-LIVING-README:BEGIN -->"
 END = b"<!-- JANUS-LIVING-README:END -->"
 LIMIT = 100
@@ -40,7 +40,9 @@ def propose(repo, organ, read):
     if not isinstance(repo,str) or not REPO.fullmatch(repo):
         return {"status":"HOLD_INVALID_REPOSITORY","authority_delta":0,"write_authorized":False}
     meta=read("repos/"+repo)
-    if not isinstance(meta,dict) or meta.get("private") is not False or meta.get("fork") is not False or meta.get("archived") is not False or meta.get("full_name","").lower()!=repo.lower():
+    if not isinstance(meta,dict) or meta.get("private") is not False or meta.get("full_name","").lower()!=repo.lower():
+        return {"status":"HOLD_METADATA","authority_delta":0,"write_authorized":False}
+    if meta.get("fork") is not False or meta.get("archived") is not False:
         return dict(row,status="HOLD_METADATA")
     branch=meta.get("default_branch")
     if not isinstance(branch,str) or not branch:
@@ -58,7 +60,8 @@ def propose(repo, organ, read):
         if len(raw)>262144:
             raise ValueError("SIZE")
         raw.decode("utf-8")
-        if hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!=doc["sha"]:
+        algo = hashlib.sha1 if len(doc["sha"]) == 40 else hashlib.sha256
+        if algo(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!=doc["sha"]:
             raise ValueError("BLOB_MISMATCH")
         runs=organ.get("observation",{}).get("runs",[])
         exact=sorted({r["id"] for r in runs if isinstance(r,dict) and r.get("head_sha")==sha and type(r.get("id")) is int and r["id"]>0})
@@ -127,7 +130,15 @@ def self_test():
     body=row["candidate_block"].encode().split(b"\n",1)[1].rsplit(b"\n",1)[0]
     updated=patch(raw,body)
     assert updated.startswith(raw) and digest(updated)==row["candidate_sha256"] and patch(updated,body)==updated
-    assert propose(repo,{},lambda p: {"private":True})["status"]=="HOLD_METADATA"
+    private=propose(repo,{},lambda p: {"private":True})
+    assert private["status"]=="HOLD_METADATA" and "repository" not in private
+    h256="a"*64
+    b256=hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+    def mock256(p):
+        if "/commits/" in p: return {"sha":h256}
+        if "/readme?" in p: return {"path":"README.md","sha":b256,"encoding":"base64","content":base64.b64encode(raw).decode()}
+        return mock(p)
+    assert propose(repo,{},mock256)["status"]=="REVIEW_REQUIRED"
     for bad in (BEGIN,END,END+BEGIN,BEGIN+BEGIN+END+END):
         try: patch(bad,b"x")
         except ValueError: pass
