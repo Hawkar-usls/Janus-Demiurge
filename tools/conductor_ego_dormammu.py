@@ -195,3 +195,111 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
                 except sqlite3.IntegrityError as exc:
                     raise ValueError("DUPLICATE_OR_CYCLE_CAP") from exc
             return receipt
+
+
+def verify_hold_feedback(*, ego_directory, repository, journal_path,
+                         previous_journal_path, expected_parent_seal,
+                         expected_current_seal, expected_target,
+                         expected_request, database):
+    """Read back and verify the real HOLD against original EGO and central KEY.
+
+    This read-only function validates local evidence, not native authorship,
+    remote custody, a repair or authorization. A HOLD remains an open defect.
+    """
+    root = Path(repository).resolve(strict=True)
+    database = Path(database)
+    paths = [Path(journal_path), Path(previous_journal_path), database]
+    if any(p.is_symlink() or not p.is_file() for p in paths):
+        raise ValueError("FEEDBACK_PATH")
+    if database.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("FEEDBACK_DATABASE_BOUND")
+    if (not isinstance(expected_request, dict)
+            or not isinstance(expected_request.get("diagnostic_id"), str)
+            or not HEX64.fullmatch(expected_request["diagnostic_id"])
+            or not isinstance(expected_target, str)
+            or not SHA.fullmatch(expected_target)
+            or _git(root, "rev-parse", "HEAD") != expected_target):
+        raise ValueError("FEEDBACK_TARGET")
+    diagnostic = expected_request["diagnostic_id"]
+    with _IMPORT_LOCK:
+        j, living = _load_ego(ego_directory, root)
+        with j.locked(paths[0]):
+            if any(p.stat().st_size > j.MAX_BYTES for p in paths[:2]):
+                raise ValueError("FEEDBACK_JOURNAL_BOUND")
+            current = j.strict_json(paths[0].read_bytes())
+            previous = j.strict_json(paths[1].read_bytes())
+            handoff = living.prepare_dormammu_handoff(
+                previous, current, expected_parent_seal=expected_parent_seal,
+                expected_current_seal=expected_current_seal,
+                expected_target=expected_target)
+            found = [q for q in handoff["queue"] if q["id"] == diagnostic]
+            if len(found) != 1:
+                raise ValueError("FEEDBACK_UNKNOWN_DIAGNOSTIC")
+            q = found[0]
+            review = current["records"][-1]["shadow"]
+            bindings = {
+                "target_sha": expected_target, "journal_seal": expected_current_seal,
+                "parent_journal_seal": expected_parent_seal,
+                "handoff_seal": handoff["seal"], "journal_generation": handoff["generation"],
+                "source_commit": q["source_commit"], "receipt_blob": q["receipt_blob"],
+                "receipt_path": q["receipt_path"], "metrics": q["metrics"],
+                "finding": q["finding"], "scope": list(SCOPE),
+                "current_review_sha256": review["review_sha256"],
+                "prior_review_sha256": review["parent_review_sha256"],
+                "ego_source_commit": EGO_COMMIT, "authority": False,
+            }
+            if any(expected_request.get(k) != v for k, v in bindings.items()):
+                raise ValueError("FEEDBACK_REQUEST_BINDING")
+            identity = {k: expected_request[k] for k in
+                        ("diagnostic_id", "target_sha", "current_review_sha256", "scope")}
+            repair_id = hashlib.sha256(json.dumps(
+                identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+            if expected_request.get("repair_id") != repair_id:
+                raise ValueError("FEEDBACK_REPAIR_ID")
+            with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as db:
+                objects = db.execute("SELECT type, name, sql FROM sqlite_master "
+                                     "WHERE name NOT LIKE 'sqlite_%'").fetchall()
+                if objects != [("table", "hold_receipts", _TABLE)]:
+                    raise ValueError("FEEDBACK_SCHEMA")
+                rows = db.execute("SELECT cycle, receipt FROM hold_receipts WHERE diagnostic_id=?",
+                                  (diagnostic,)).fetchall()
+            if len(rows) != 1 or rows[0][0] != "001":
+                raise ValueError("FEEDBACK_RECEIPT_MISSING")
+            raw = rows[0][1]
+            if not isinstance(raw, str) or len(raw.encode()) > 180000:
+                raise ValueError("FEEDBACK_RECEIPT_BOUND")
+            persisted = j.strict_json(raw)
+            expected_key = prepare_engineering_advice("RUBICON", "dormammu-001", expected_request)
+            if (expected_key.get("execution_authority") is not False
+                    or expected_key.get("provider_calls") != 0
+                    or expected_key.get("paid_budget") != 0
+                    or expected_key.get("status") != "HOLD_BILLING_ROWAN"):
+                raise ValueError("FEEDBACK_KEY_NOT_HOLD")
+            expected_receipt = {
+                "schema": "janus.conductor.ego.dormammu.hold.v1",
+                "request": expected_request, "key_preflight": expected_key,
+                "status": "HOLD_BILLING_ROWAN_AND_UNAUTHENTICATED_NATIVE_AUTHORSHIP",
+                "provider_calls": 0, "dispatch_calls": 0,
+                "independent_custody": "HOLD", "ego_tears": "LOCKED",
+                "journal_trust": "LOCAL_SEAL_NOT_INDEPENDENT_CUSTODY",
+                "nimb_custody": "HOLD_TRUSTED_READBACK_NOT_CONFIGURED",
+                "inquiry": "HOLD_ORIGINAL_AKINATOR_INTERFACE_NOT_ADMITTED",
+            }
+            if persisted != expected_receipt:
+                raise ValueError("FEEDBACK_RECEIPT_MISMATCH")
+            if _git(root, "rev-parse", "HEAD") != expected_target:
+                raise ValueError("FEEDBACK_STALE_TARGET")
+            result = {
+                "schema": "janus.dormammu.hold_feedback.v1",
+                "target_sha": expected_target, "diagnostic_id": diagnostic,
+                "repair_id": repair_id, "handoff_seal": handoff["seal"],
+                "receipt_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+                "status": "VERIFIED_LOCAL_HOLD__DIAGNOSTIC_REMAINS_OPEN",
+                "repair_verified": False, "native_authorship": False,
+                "independent_custody": False, "provider_calls": 0,
+                "dispatch_calls": 0, "training_authority": False,
+                "gs_delta": 0, "ego_tears": "LOCKED",
+            }
+            result["feedback_sha256"] = hashlib.sha256(json.dumps(
+                result, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+            return result
