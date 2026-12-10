@@ -1,0 +1,21 @@
+name: FLOW I0 adaptive wave shadow
+on:
+  pull_request:
+    paths:
+      - 'tools/flow_i0*'
+      - 'tools/i0_measurement_adapter.py'
+      - 'tests/test_flow_i0*'
+      - 'protocol/FLOW_I0_ADAPTIVE_WAVE_R1.json'
+      - '.github/workflows/flow-i0-wave.yml'
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p 'test_flow_i0*.py' -v
