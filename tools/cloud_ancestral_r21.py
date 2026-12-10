@@ -123,6 +123,24 @@ def main():
     core=SimpleNamespace(alpha=active["lr"]*100,gamma=min(.999,max(.8,active["gain"])),epsilon=min(.9,max(.01,active["temperature"]-.7)))
     _,improved=evo.evolve(core,None,None)
     calls["AutoEvolution"]={"status":"EXECUTED","promoted_in_donor":improved,"history":evo.history}
+    def cache_probe():
+        from tools.cloud_ancestral_cache_probe import CacheProbe
+        import time
+        probe=CacheProbe(interval=.05,size_mb=1)
+        try:
+            deadline=time.monotonic()+4.
+            while time.monotonic()<deadline:
+                stats=probe.get_metrics()
+                if stats["elapsed"]>0 and stats["baseline"] is not None: break
+                time.sleep(.05)
+            assert stats["elapsed"]>0 and stats["baseline"]>0
+            return {k:float(v) for k,v in stats.items()}
+        finally:
+            probe.stop()
+            probe._thread.join(timeout=2.)
+            assert not probe._thread.is_alive()
+    cache=optional(calls,"CacheProbe",cache_probe)
+    cache_metrics={"cache_ratio":cache["result"]["ratio"]} if cache["status"]=="EXECUTED" else None
     # Original EvolutionaryMemory receives measured outcomes in an isolated state directory.
     def evolutionary_memory():
         from memory import EvolutionaryMemory
@@ -130,7 +148,7 @@ def main():
         for t in list(trials):
             c={**t["config"],"n_embd":16,"n_head":2,"n_layer":1}
             em.commit(c,float(t["score"]),False,{"val_loss":t["validation"]["loss"]})
-        cfg,mutated,_=em.propose(max_attempts=3)
+        cfg,mutated,_=em.propose(current_metrics=cache_metrics,max_attempts=3)
         if cfg is not None:
             value=evaluate(cfg,"EvolutionaryMemory")
             em.commit({**bounded(cfg),"n_embd":16,"n_head":2,"n_layer":1},value,bool(mutated))
