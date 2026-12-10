@@ -31,12 +31,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: Hawkar-usls/Janus-AGAPE
-          ref: 9acd0415e31836ce7f6e885b84aa0dc88e87b1c07dad47acee725add77e9d412
-          path: _agape
-          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -47,7 +41,7 @@ jobs:
       - name: Run donor integration on real candidate weights
         run: |
           export JANUS_BASE_DIR="$RUNNER_TEMP/ancestral-isolated"
-          python tools/cloud_ancestral_r21.py --out "$RUNNER_TEMP/ancestral-report" --agape _agape
+          python tools/cloud_ancestral_r21.py --out "$RUNNER_TEMP/ancestral-report" --agape heritage/agape_snapshot
       - uses: actions/upload-artifact@v4
         if: always()
         with:
