@@ -451,6 +451,23 @@ jobs:
           print(json.dumps({'candidate_count':len(candidates),'external_action_candidates':len(candidates)-1},indent=2))
           PY
 
+      - name: R2.5C freeze original task and knowledge context before native decision
+        id: r25c_pre
+        if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
+        continue-on-error: true
+        run: |
+          python -m janus_model.extensions.knowledge_utility_observer freeze --mode NATIVE_DECISION --candidates runtime/repair-candidates.json --research janus_model/state/JANUS_RESEARCH_SPINE.json --outcomes janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json --checkpoint janus_model/checkpoints/promoted.pt --organ-context runtime/organ-context.json --out runtime/r25c/pre.json
+      - name: R2.5C publish immutable pre-decision receipt
+        id: r25c_pre_artifact
+        if: steps.r25c_pre.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: r25c-native-pre-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r25c/pre.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Native bounded repair decision
         id: repair_decision
         if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
@@ -504,6 +521,12 @@ jobs:
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
           echo "JANUS_NATIVE_REPAIR_DECISION=$STATUS:$SELECTED"
+
+      - name: R2.5C bind actual native decision to prospective receipt
+        if: steps.r25c_pre_artifact.outcome == 'success' && steps.repair_decision.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python -m janus_model.extensions.knowledge_utility_observer observe --pre runtime/r25c/pre.json --candidates runtime/repair-candidates.json --decision runtime/native-repair-decision.json --out runtime/r25c/observation.json
 
       - name: Read optional independently admitted HELIOS adapter
         if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
@@ -696,6 +719,7 @@ jobs:
             runtime/organ-context.json
             runtime/repair-candidates.json
             runtime/native-repair-decision.json
+            runtime/r25c/
             runtime/reflection-summary.json
             runtime/persist-guard.json
             janus_model/outbox/reflection-*.json
