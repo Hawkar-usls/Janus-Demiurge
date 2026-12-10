@@ -172,5 +172,33 @@
     },
     "resource_usage": "Local offline tests and one checkpoint digest; CPU and memory not measured; no provider calls.",
     "independent_review": "NOT_ESTABLISHED"
+  },
+  "follow_up_r14": {
+    "tested_code_commit": "a30fbe9433ddd79825f35dec872eae5f5cdc392e",
+    "verdict": "HOLD",
+    "finding_matrix": {
+      "key": "HOLD",
+      "spiral": "HOLD",
+      "ascent": "HOLD",
+      "documentation": "HOLD",
+      "heritage": "HOLD"
+    },
+    "spiral": {
+      "observed": "A missing agent head now rejects genesis when a same-agent outbox receipt exists; the shared previous-state loader also rejects it during report generation. The original receipt and summary are unchanged on rejection. A receipt for another agent does not prevent genesis.",
+      "failing_before": "python -m unittest discover -s tests -p test_scout_evidence_schema.py -k missing_head failed: SCOUT_MISSING_HEAD_WITH_HISTORY was not raised.",
+      "passing_after": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -q tests.test_scout_evidence_schema tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_observation_health: 26 tests passed locally. PYTHONDONTWRITEBYTECODE=1 python tools/demiurge_scout_swarm.py --self-test: PASS.",
+      "remaining": "Sequential outbox, head and summary writes are not crash-atomic. Interrupted-run recovery, complete staged-byte verification, concurrent local writers, independent-clone non-fast-forward tests, distributed compare-and-set, report-ID uniqueness and legacy quarantine remain unimplemented or unverified. A partial run can still block retry. This guard does not validate historical lineage or guarantee that all legacy receipts are present.",
+      "follow_up": "Migrate consumers to a single committed immutable generation or an equivalent crash-consistent transaction, reconcile interrupted staging without exposing partial outputs, then test every publication boundary and competing writers locally and across independent Git checkouts."
+    },
+    "ci": {
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48648880398",
+      "commit": "a30fbe9433ddd79825f35dec872eae5f5cdc392e",
+      "conclusion": "action_required",
+      "jobs": 0,
+      "reason": "GitHub API did not expose a more specific cause. No exact-head independent CI result is established.",
+      "owner_action": "Inspect PR Actions approval controls and repository policy or billing restrictions, resolve the action_required block, then rerun exact-head checks."
+    },
+    "independent_ego_snap_review": "NOT_ESTABLISHED",
+    "resources": "Local offline tests; CPU and memory not measured; no provider calls."
   }
 }
