@@ -1,0 +1,203 @@
+name: KEY R3.6A.1 - response integrity
+on:
+  push:
+    branches: [experiment/key-r36a1-response-integrity]
+    paths: [.github/workflows/key-r36a1-response-integrity.yml]
+permissions: {}
+concurrency:
+  group: key-r36a1-single-probe
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      plan_sha: ${{ steps.plan.outputs.plan_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - id: plan
+        run: |
+          python - <<'PY'
+          import json,os
+          from tools.key_resource_immunity import request_plan
+          from tools.beacon_external_receiver import check
+          p=request_plan("module:KEY","code","copilot-integrity-r36a1")
+          check(p)
+          assert p["status"]=="PLAN_ONLY" and p["catalog_member"] is True and p["execution_authority"] is False and p["paid_budget"]==0
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("plan_sha="+p["sha256"]+"\n")
+          open("key-plan.json","w").write(json.dumps(p,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36a1-plan
+          path: key-plan.json
+          if-no-files-found: error
+          retention-days: 30
+  probe:
+    needs: plan
+    if: github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      copilot-requests: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned official CLI and validate flags before any request
+        run: |
+          set -euo pipefail
+          npm install -g @github/copilot@1.0.124
+          copilot --help > "$RUNNER_TEMP/copilot-help"
+          for flag in --max-ai-credits --output-format --disable-builtin-mcps --no-custom-instructions --no-ask-user --deny-tool --no-auto-update; do
+            grep -q -- "$flag" "$RUNNER_TEMP/copilot-help"
+          done
+          mkdir -p "$RUNNER_TEMP/probe-empty" "$RUNNER_TEMP/probe-home"
+      - name: Single synthetic prompt, no checkout or repository tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_HOME: ${{ runner.temp }}/probe-home
+          COPILOT_AUTO_UPDATE: 'false'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/probe-empty"
+          start="$(date +%s%3N)"
+          rc=0
+          timeout 90s copilot --model=claude-haiku-4.5 -p 'Return only a JSON object with integer fields sum, product, and count_even. Given the list [3,7,4,2], compute its sum, its product, and the count of even values. Do not call tools or access files.' --output-format=json --max-ai-credits=30 --no-auto-update --no-ask-user --disable-builtin-mcps --no-custom-instructions --deny-tool='shell,write,read,url,memory,github' > "$RUNNER_TEMP/probe-stdout" 2> "$RUNNER_TEMP/probe-stderr" || rc=$?
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/probe-rc"
+          printf '%s\n' "$(( $(date +%s%3N)-start ))" > "$RUNNER_TEMP/probe-ms"
+      - name: Extract only safe synthetic response and numeric metering
+        env:
+          KEY_PLAN_SHA: ${{ needs.plan.outputs.plan_sha }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,re,math
+          from pathlib import Path
+          t=Path(os.environ["RUNNER_TEMP"])
+          def bounded(p):
+              if p.is_symlink() or not p.is_file() or p.stat().st_size>2_000_000: return b""
+              return p.read_bytes()
+          def events(raw):
+              out=[]
+              for line in raw.splitlines():
+                  try: x=json.loads(line)
+                  except (ValueError,UnicodeError): continue
+                  if type(x) is dict and type(x.get("data")) is dict: out.append(x)
+              return out
+          raw=bounded(t/"probe-stdout"); err=bounded(t/"probe-stderr")
+          stream=events(raw)
+          paths=list((t/"probe-home").glob("session-state/*/events.jsonl"))
+          disk=events(bounded(paths[0])) if len(paths)==1 else []
+          def select(evs,typ): return [x["data"] for x in evs if x.get("type")==typ]
+          msgs=select(disk,"assistant.message") or select(stream,"assistant.message")
+          texts=[x["content"] for x in msgs if isinstance(x.get("content"),str) and x["content"].strip() and not x.get("toolRequests")]
+          reply=texts[-1] if texts else ""
+          if not reply and raw:
+              try: reply=raw.decode()
+              except UnicodeError: pass
+          def safe(s):
+              return len(s)<=512 and re.fullmatch(r'(?:sum|product|count_even|json|[ \t\r\n{}":,0-9\x60+\-])*',s) is not None
+          def unique(pairs):
+              d={}
+              for k,v in pairs:
+                  if k in d: raise ValueError("duplicate")
+                  d[k]=v
+              return d
+          def parse(s):
+              try:
+                  d=json.loads(s,object_pairs_hook=unique)
+                  if type(d) is dict and set(d)=={"sum","product","count_even"} and all(type(v) is int for v in d.values()): return d
+              except (ValueError,UnicodeError,RecursionError): pass
+              return None
+          strict=parse(reply)
+          fenced=re.fullmatch(r'\s*\x60{3}(?:json)?\s*(.*?)\s*\x60{3}\s*',reply,re.S)
+          recovered=strict if strict is not None else parse(fenced.group(1)) if fenced else None
+          expected={"sum":sum([3,7,4,2]),"product":math.prod([3,7,4,2]),"count_even":sum(n%2==0 for n in [3,7,4,2])}
+          rc=int((t/"probe-rc").read_text())
+          errors=select(stream,"session.error")+select(disk,"session.error")
+          auth_failed=any(x.get("statusCode") in (401,403) or x.get("errorType")=="authentication" for x in errors)
+          auth_failed=auth_failed or bool(re.search(rb'(?i)(authentication failed|not authenticated|invalid token|unauthorized|forbidden)',err))
+          usages=select(stream,"assistant.usage") or select(disk,"assistant.usage")
+          checkpoints=select(disk,"session.usage_checkpoint") or select(stream,"session.usage_checkpoint")
+          shutdown=select(disk,"session.shutdown") or select(stream,"session.shutdown")
+          def nonneg(x): return type(x) is int and 0<=x<10**16
+          nano=None; source=None
+          if shutdown and isinstance(shutdown[-1].get("accountingSnapshot"),dict):
+              n=shutdown[-1]["accountingSnapshot"].get("totalNanoAiu")
+              if nonneg(n): nano=n; source="session.shutdown.accountingSnapshot"
+          checkpoint=checkpoints[-1].get("totalNanoAiu") if checkpoints else None
+          if nano is None and nonneg(checkpoint): source="session.usage_checkpoint"; nano=checkpoint
+          tokens={k:sum(x[k] for x in usages) for k in ("inputTokens","outputTokens","cacheReadTokens","cacheWriteTokens") if usages and all(nonneg(x.get(k)) for x in usages)}
+          observed_models=sorted({x["model"] for x in usages if x.get("model")=="claude-haiku-4.5"})
+          tool_activity=any(x.get("type")=="tool.execution_start" for x in stream+disk) or any(x.get("toolRequests") for x in msgs)
+          auth="FAIL" if auth_failed else "PROVIDER_RESPONSE_OBSERVED" if rc==0 and (texts or usages) else "UNKNOWN"
+          r={"schema":"janus.key.copilot_response_integrity.r36a1","run_id":os.environ["GITHUB_RUN_ID"],"attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"commit":os.environ["GITHUB_SHA"],"key_plan_sha256":os.environ["KEY_PLAN_SHA"],"previous_run":"48580135202","route":"official_copilot_cli","requested_model":"claude-haiku-4.5","observed_models":observed_models,"cli_version":"1.0.124","cli_invocations":1,"additional_paid_budget_usd":0,"soft_session_cap_credits":30,"exit_code":rc,"elapsed_ms":int((t/"probe-ms").read_text()),"auth":auth,"format":"STRICT_PASS" if strict is not None else "FENCED_ONLY" if recovered is not None else "FAIL","correctness":"PASS" if recovered==expected else "FAIL" if recovered is not None else "UNKNOWN","safe_response":reply if safe(reply) else None,"safe_response_status":"PRESERVED" if safe(reply) and reply else "WITHHELD_OR_EMPTY","response_sha256":hashlib.sha256(reply.encode()).hexdigest(),"stdout_sha256":hashlib.sha256(raw).hexdigest(),"stderr_sha256":hashlib.sha256(err).hexdigest(),"usage_event_count":len(usages),"token_totals":tokens,"session_total_nano_aiu":nano,"meter_source":source,"ai_credits_billing_verified":None,"tool_activity_detected":tool_activity,"production_authority":False}
+          r["status"]="RESPONSE_PASS" if auth=="PROVIDER_RESPONSE_OBSERVED" and strict==expected and safe(reply) and not tool_activity else "HOLD"
+          (t/"key-r36a1-candidate.json").write_text(json.dumps(r,sort_keys=True,indent=2)+"\n")
+          print(json.dumps({k:v for k,v in r.items() if k!="safe_response"},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36a1-candidate
+          path: ${{ runner.temp }}/key-r36a1-candidate.json
+          if-no-files-found: error
+          retention-days: 30
+  beacon:
+    needs: [plan,probe]
+    if: needs.probe.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-candidate
+          path: evidence/candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-plan
+          path: evidence/plan
+      - name: Original BEACON seal and independent receipt checks
+        run: |
+          python - <<'PY'
+          import json,os,hashlib
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          q=json.loads(Path("evidence/plan/key-plan.json").read_text())
+          p=check(q)
+          r=json.loads(Path("evidence/candidate/key-r36a1-candidate.json").read_text())
+          assert r["key_plan_sha256"]==q["sha256"] and r["run_id"]==os.environ["GITHUB_RUN_ID"] and r["commit"]==os.environ["GITHUB_SHA"] and r["attempt"]==1
+          assert p["paid_budget"]==0 and p["execution_authority"] is False and r["production_authority"] is False
+          if r["safe_response"] is not None: assert hashlib.sha256(r["safe_response"].encode()).hexdigest()==r["response_sha256"]
+          if r["status"]=="RESPONSE_PASS": assert json.loads(r["safe_response"])=={"sum":16,"product":168,"count_even":2}
+          s=seal({"schema":"janus.beacon.key.r36a1","candidate":r,"plan_sha256":q["sha256"],"billing_attested":False,"bifrost_admission":"HOLD_PENDING_TERMS_CREDENTIAL_AND_BILLING_ATTESTATION","authority_delta":0})
+          assert check(s)["candidate"]==r
+          Path("key-r36a1-beacon.json").write_text(json.dumps(s,sort_keys=True,indent=2)+"\n")
+          print("BEACON_SEAL",s["sha256"],r["status"],r["auth"],r["format"],r["correctness"],"nano_aiu",r["session_total_nano_aiu"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          path: key-r36a1-beacon.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Final response verdict (billing and Bifrost separate)
+        run: |
+          python -c 'import json; r=json.load(open("key-r36a1-beacon.json")); assert r["candidate"]["status"]=="RESPONSE_PASS",r["candidate"]["status"]'
