@@ -11,6 +11,7 @@ BRANCH="agape/r37-causal-metabolism"
 TRIAL="AGAPE-R37-GENESIS-E94-FEEDBACK-20261210-01"
 OWNER="Hawkar-usls/"
 OUT=Path("r37-output")
+net.OUT=OUT
 REPOS={"genesis":"Janus_Genesis","conductor":"Janus-Demiurge","agape":"Janus-AGAPE","closure":"Janus-Demiurge"}
 PARENT="c036f3125c065d63d9cfc079d313548007a7588a"
 CPIN="620186a650a33c10fa30a1f3b2b26f8b1c889f0b"
@@ -200,7 +201,7 @@ def agape():
     for k,m in models.items():policies["mlp_"+k]=lambda r,m=m:predict(m,r)>.5
     validation={k:evaluate(va,v) for k,v in policies.items()}
     selected=min(validation,key=lambda k:validation[k]["replayed_ns"])
-    freeze={"selected":selected,"models":models,"validation":validation,"mask_statistic":bymask}
+    freeze={"selected":selected,"models":models,"validation":validation,"mask_statistic":{str(k):v for k,v in bymask.items()}}
     frozen_sha=digest(freeze)
     test={k:evaluate(te,v) for k,v in policies.items()}
     # Replay measured cost, not end-to-end latency; all timing labels came in same packet.
@@ -218,6 +219,7 @@ def closure():
     assert ag["payload"]["source_experience_sha256"]==g["payload"]["experience"]["rows_sha256"]
     assert ag["payload"]["summary"]["historical_negative_training_allowed"] is False
     assert ag["payload"]["summary"]["prior_weight_sets_verified"]==6
+    assert digest(ag["payload"]["freeze"])==ag["payload"]["freeze_sha256"]
     assert "VERIFY" in p["phase_graph"]["THINK"] and "REMEMBER" in p["phase_graph"]["VERIFY"]
     # Append-only exact input identity; second application is idempotent, conflict holds.
     journal={}
