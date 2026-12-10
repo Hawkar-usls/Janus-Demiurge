@@ -38,6 +38,32 @@ def canonical_sha(obj: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def inspect_scout_protocol_replay(summary: dict[str, Any], manifest: dict[str, Any]) -> dict[str, Any]:
+    """Validate replay accounting for later integration; never admit work."""
+    agents = manifest.get("agents")
+    if not isinstance(agents, list) or not all(isinstance(a, dict) and isinstance(a.get("id"), str) for a in agents):
+        raise ValueError("SCOUT_REPLAY_MANIFEST_INVALID")
+    expected = [a["id"] for a in agents]
+    if len(expected) != 17 or len(set(expected)) != 17:
+        raise ValueError("SCOUT_REPLAY_MANIFEST_INVALID")
+    ids, missing = summary.get("agent_ids"), summary.get("agents_missing")
+    if (summary.get("schema") != "janus.demiurge.scout_protocol_replay.v1"
+            or summary.get("status") != "HOLD_UPSTREAM_ADAPTER"
+            or summary.get("forecast_utility") != "HOLD_NO_REAL_OUTCOMES"
+            or summary.get("scientific_authority") is not False
+            or type(summary.get("agents_expected")) is not int
+            or summary["agents_expected"] != len(expected)
+            or not isinstance(ids, list) or not all(isinstance(x, str) for x in ids)
+            or len(ids) != len(set(ids)) or not set(ids).issubset(expected)
+            or type(summary.get("agents_received")) is not int
+            or summary["agents_received"] != len(ids)
+            or missing != [x for x in expected if x not in ids]):
+        raise ValueError("SCOUT_REPLAY_SUMMARY_INVALID")
+    return {"status": "HOLD_UPSTREAM_ADAPTER", "forecast_utility": "HOLD_NO_REAL_OUTCOMES",
+            "agents_received": len(ids), "agents_expected": len(expected),
+            "replay_is_evidence": False, "dispatch_authority": False}
+
+
 def validate_policy(policy: dict[str, Any]) -> None:
     if policy.get("schema") != POLICY_SCHEMA or policy.get("enabled") is not True:
         raise RuntimeError("CONDUCTOR_POLICY_DISABLED_OR_UNSUPPORTED")
