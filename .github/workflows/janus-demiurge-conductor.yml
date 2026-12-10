@@ -119,11 +119,13 @@ jobs:
               assert previous["seal"]!=current["seal"]
           else:
               raise ValueError("incomplete historical replay")
+          previous_path=out/"previous-journal.json"
+          previous_path.write_text(json.dumps(previous,sort_keys=True)+"\n")
           handoff=l.prepare_dormammu_handoff(previous,current,expected_parent_seal=previous["seal"],expected_current_seal=current["seal"],expected_target=target)
           diagnostic="42faa7a9754411ead75ea547cd8ca3556ce5bfd4cfc40dbff7ed4271b7b8ba22"
           assert any(q["id"]==diagnostic for q in handoff["queue"])
           assert handoff["provider_calls"]==0 and handoff["dispatch_authority"] is False
-          args=dict(ego_directory=source,repository=root,journal_path=path,journal_seal=current["seal"],target_sha=target,proposal_id=diagnostic,paths=SCOPE,database=out/"hold.sqlite")
+          args=dict(ego_directory=source,repository=root,journal_path=path,journal_seal=current["seal"],previous_journal_path=previous_path,previous_journal_seal=previous["seal"],target_sha=target,proposal_id=diagnostic,paths=SCOPE,database=out/"hold.sqlite")
           result=intake(**args)
           with sqlite3.connect(args["database"]) as db:
               raw=db.execute("SELECT receipt FROM hold_receipts WHERE diagnostic_id=?",(diagnostic,)).fetchone()[0]
@@ -145,7 +147,7 @@ jobs:
           (out/"feedback.json").write_text(json.dumps(evidence,sort_keys=True)+"\n")
           print("DORMAMMU_SHADOW_FEEDBACK",json.dumps(evidence,sort_keys=True))
           with open(os.environ["GITHUB_ENV"],"a") as env:
-              env.write("JANUS_EGO_TEST_SOURCE="+str(source)+"\nJANUS_EGO_TEST_JOURNAL="+str(path)+"\n")
+              env.write("JANUS_EGO_TEST_SOURCE="+str(source)+"\nJANUS_EGO_TEST_JOURNAL="+str(path)+"\nJANUS_EGO_TEST_PREVIOUS="+str(previous_path)+"\n")
           PY
       - name: Run required real-history broker tests
         run: python -m pytest -q -rs tests/test_conductor_ego_dormammu.py

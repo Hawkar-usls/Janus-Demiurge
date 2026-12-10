@@ -72,7 +72,7 @@ def _load_ego(directory, root):
 
 
 def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
-           proposal_id, paths, database):
+           proposal_id, paths, database, previous_journal_path=None, previous_journal_seal=None):
     """Write one locally durable HOLD record, never a provider request or assignment."""
     root = Path(repository).resolve(strict=True)
     journal_path = Path(journal_path)
@@ -85,6 +85,11 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
         raise ValueError("EXACT_ID_REQUIRED")
     if not isinstance(paths, (tuple, list)) or tuple(paths) != SCOPE:
         raise ValueError("UNSCOPED_PROPOSAL")
+    if previous_journal_path is None or not isinstance(previous_journal_seal, str) or not HEX64.fullmatch(previous_journal_seal):
+        raise ValueError("PREDECESSOR_PIN_REQUIRED")
+    previous_path = Path(previous_journal_path)
+    if previous_path.is_symlink() or previous_path.resolve() == journal_path.resolve():
+        raise ValueError("PREDECESSOR_PATH")
     if (_git(root, "rev-parse", "--show-toplevel") != str(root)
             or _git(root, "rev-parse", "--is-shallow-repository") != "false"
             or _git(root, "rev-parse", "HEAD") != target_sha):
@@ -96,13 +101,18 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
         with journal.locked(journal_path):
             if not journal_path.is_file() or journal_path.stat().st_size > journal.MAX_BYTES:
                 raise ValueError("JOURNAL_MISSING_OR_OVERSIZE")
+            if not previous_path.is_file() or previous_path.stat().st_size > journal.MAX_BYTES:
+                raise ValueError("PREDECESSOR_MISSING_OR_OVERSIZE")
+            previous = journal.strict_json(previous_path.read_bytes())
             current = journal.strict_json(journal_path.read_bytes())
-            journal.validate(current)
             if (current["seal"] != journal_seal or current["cursor"] != target_sha
                     or current.get("catch_up", {}).get("complete") is not True
                     or current["catch_up"].get("target") != target_sha):
                 raise ValueError("STALE_JOURNAL")
-            found = [row for row in living.proposals(current) if row["id"] == proposal_id]
+            handoff = living.prepare_dormammu_handoff(
+                previous, current, expected_parent_seal=previous_journal_seal,
+                expected_current_seal=journal_seal, expected_target=target_sha)
+            found = [row for row in handoff["queue"] if row["id"] == proposal_id]
             if len(found) != 1:
                 raise ValueError("UNVERIFIED_DIAGNOSTIC")
             proposal = found[0]
@@ -122,6 +132,9 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
                 "diagnostic_id": proposal_id,
                 "target_sha": target_sha,
                 "journal_seal": journal_seal,
+                "parent_journal_seal": previous_journal_seal,
+                "handoff_seal": handoff["seal"],
+                "journal_generation": handoff["generation"],
                 "prior_review_sha256": review["parent_review_sha256"],
                 "current_review_sha256": review["review_sha256"],
                 "source_commit": proposal["source_commit"],
@@ -143,6 +156,10 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
                 "ego_source_commit": EGO_COMMIT,
                 "authority": False,
             }
+            identity = {key: request[key] for key in
+                        ("diagnostic_id", "target_sha", "current_review_sha256", "scope")}
+            request["repair_id"] = hashlib.sha256(json.dumps(
+                identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
             preflight = prepare_engineering_advice("RUBICON", "dormammu-001", request)
             if (preflight.get("status") != "HOLD_BILLING_ROWAN"
                     or preflight.get("execution_authority") is not False
@@ -158,6 +175,8 @@ def intake(*, ego_directory, repository, journal_path, journal_seal, target_sha,
                 "independent_custody": "HOLD",
                 "ego_tears": "LOCKED",
                 "journal_trust": "LOCAL_SEAL_NOT_INDEPENDENT_CUSTODY",
+                "nimb_custody": "HOLD_TRUSTED_READBACK_NOT_CONFIGURED",
+                "inquiry": "HOLD_ORIGINAL_AKINATOR_INTERFACE_NOT_ADMITTED",
             }
             raw = json.dumps(receipt, sort_keys=True, separators=(",", ":"), allow_nan=False)
             if _git(root, "rev-parse", "HEAD") != target_sha:

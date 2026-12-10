@@ -29,6 +29,7 @@ class ScopeTests(unittest.TestCase):
         from tools.demiurge_conductor import main
         args = ["conductor", "--ego-shadow-outbox", "--ego-source-dir", "/ego",
                 "--ego-journal", "/journal", "--ego-journal-seal", "a" * 64,
+                "--ego-previous-journal", "/previous", "--ego-previous-journal-seal", "c" * 64,
                 "--ego-proposal-id", DIAGNOSTIC, "--ego-database", "/outbox",
                 "--source-sha", "b" * 40]
         with patch.object(sys, "argv", args), \
@@ -39,7 +40,8 @@ class ScopeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("JANUS_EGO_TEST_SOURCE") and
-                     os.environ.get("JANUS_EGO_TEST_JOURNAL"),
+                     os.environ.get("JANUS_EGO_TEST_JOURNAL") and
+                     os.environ.get("JANUS_EGO_TEST_PREVIOUS"),
                      "requires the pinned original EGO checkout and a real current-head journal")
 class RealHistoryTests(unittest.TestCase):
     def setUp(self):
@@ -47,9 +49,12 @@ class RealHistoryTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.journal = Path(os.environ["JANUS_EGO_TEST_JOURNAL"])
         state = json.loads(self.journal.read_text())
+        previous = Path(os.environ["JANUS_EGO_TEST_PREVIOUS"])
         self.args = dict(
             ego_directory=os.environ["JANUS_EGO_TEST_SOURCE"], repository=ROOT,
             journal_path=self.journal, journal_seal=state["seal"],
+            previous_journal_path=previous,
+            previous_journal_seal=json.loads(previous.read_text())["seal"],
             target_sha=state["cursor"], proposal_id=DIAGNOSTIC, paths=SCOPE,
             database=Path(self.tmp.name) / "hold.sqlite",
         )
@@ -61,6 +66,9 @@ class RealHistoryTests(unittest.TestCase):
         self.assertEqual(result["provider_calls"], 0)
         self.assertEqual(result["dispatch_calls"], 0)
         self.assertEqual(result["ego_tears"], "LOCKED")
+        self.assertEqual(result["nimb_custody"], "HOLD_TRUSTED_READBACK_NOT_CONFIGURED")
+        self.assertEqual(result["inquiry"], "HOLD_ORIGINAL_AKINATOR_INTERFACE_NOT_ADMITTED")
+        self.assertEqual(len(result["request"]["repair_id"]), 64)
         self.assertEqual(result["request"]["source_commit"], "3ebc161efece7a4d8b4dee609f576ce04f64fb60")
         self.assertEqual(result["request"]["receipt_blob"], "e0a9290f699a9c7f351f086b853a04cf760476d1")
         self.assertEqual(result["request"]["metrics"], ["adaptive", "anchor"])
@@ -79,6 +87,7 @@ class RealHistoryTests(unittest.TestCase):
         for update, error in (
             ({"target_sha": "a" * 40}, "STALE"),
             ({"journal_seal": "b" * 64}, "STALE_JOURNAL"),
+            ({"previous_journal_seal": "d" * 64}, "externally pinned"),
             ({"proposal_id": "c" * 64}, "UNVERIFIED_DIAGNOSTIC"),
             ({"paths": ["janus_model/train_registry.py", "tests/test_critic.py"]}, "UNSCOPED"),
         ):
@@ -93,6 +102,21 @@ class RealHistoryTests(unittest.TestCase):
             intake(**self.args)
         with sqlite3.connect(self.args["database"]) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM hold_receipts").fetchone()[0], 0)
+
+    def test_resealed_or_truncated_predecessor_cannot_replace_the_pin(self):
+        state = json.loads(self.args["previous_journal_path"].read_text())
+        state["records"] = state["records"][:-1]
+        state["cursor"] = state["records"][-1]["change_sha"]
+        body = {key: value for key, value in state.items() if key != "seal"}
+        import hashlib
+        state["seal"] = hashlib.sha256(json.dumps(
+            body, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+            allow_nan=False).encode()).hexdigest()
+        path = Path(self.tmp.name) / "truncated.json"
+        path.write_text(json.dumps(state))
+        with self.assertRaises(ValueError):
+            intake(**(self.args | {"previous_journal_path": path}))
+        self.assertFalse(self.args["database"].exists())
 
     def test_modified_original_and_fake_key_receipt_cannot_enter_outbox(self):
         source = Path(self.tmp.name) / "ego"
