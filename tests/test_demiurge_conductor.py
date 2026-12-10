@@ -469,3 +469,56 @@ def test_sync_exact_handoff_with_lagged_event(monkeypatch, variant, verified):
     else:
         assert result["status"] == "CAUSAL_HANDOFF_HOLD"
         assert result["conclusion"] == "unknown"
+
+
+def test_r38_organic_policy_refuses_authority_escalation():
+    p = copy.deepcopy(STARTUP_POLICY)
+    assert p["organic_metabolism"]["enabled"] is True
+    for field in ("training_admission", "external_dispatch", "paid_allowed"):
+        bad = copy.deepcopy(p)
+        bad["organic_metabolism"][field] = True
+        with pytest.raises(RuntimeError, match="ORGANIC_METABOLISM_AUTHORITY_HOLD"):
+            validate_policy(bad)
+
+
+def test_r38_cursor_replay_conflict_rollback_and_new():
+    from tools.conductor_agape_metabolism_r38 import transition
+    prev = {"sequence": 514, "run_id": 1, "run_attempt": 1, "receipt_sha256": "a"*64}
+    assert transition(None, prev) == "NEW_OBSERVATION"
+    assert transition(prev, dict(prev)) == "IDEMPOTENT"
+    assert transition(prev, dict(prev, receipt_sha256="b"*64)) == "HOLD_CONFLICT"
+    assert transition(prev, dict(prev, sequence=513)) == "HOLD_SEQUENCE_ROLLBACK"
+    assert transition(prev, dict(prev, sequence=515)) == "HOLD_REPLAY"
+    assert transition(prev, dict(prev, sequence=515, run_id=2)) == "NEW_OBSERVATION"
+
+
+def test_r38_hold_preserves_cursor_and_no_training(monkeypatch):
+    from tools import conductor_agape_metabolism_r38 as m
+    old = {"sequence": 514, "run_id": 1, "run_attempt": 1, "receipt_sha256": "a"*64}
+    historical = {"selected_candidate_id": "mask_statistic"}
+    previous = {"schema": m.SCHEMA, "r37": historical, "home_cursor": old}
+    monkeypatch.setattr(m, "home", lambda read: dict(old, sequence=513))
+    monkeypatch.setattr(m, "import_r37", lambda read: pytest.fail("historical repeat"))
+    result = m.collect(previous, read=lambda _: None)
+    assert result["home_result"] == "HOLD_SEQUENCE_ROLLBACK"
+    assert result["home_cursor"] == old
+    assert result["r37_result"] == "ALREADY_IMPORTED_NO_RETRAIN"
+    assert result["new_training_count"] == result["training_eligible_count"] == result["dispatch_count"] == 0
+    assert m.signal(result)["summary"]["last_training_status"] == "HOLD_NO_ADMITTED_FRESH_OUTCOME"
+
+
+def test_r38_unknown_source_is_not_negative_training():
+    from tools import conductor_agape_metabolism_r38 as m
+    result = m.collect(read=lambda _: None)
+    assert result["status"] == "HOLD"
+    assert result["r37"] is None and result["home_cursor"] is None
+    assert result["training_eligible_count"] == result["new_training_count"] == 0
+    assert result["paid_allowed"] is False
+
+
+def test_r38_uses_existing_cycle_and_no_new_dispatcher():
+    source = (ROOT / "tools/demiurge_conductor.py").read_text()
+    assert "signals.append(signal(organic_feedback))" in source
+    assert 'state["organic_feedback"] = organic_feedback' in source
+    assert "organic_feedback=feedback" in source
+    assert STARTUP_POLICY["organic_metabolism"]["external_dispatch"] is False
