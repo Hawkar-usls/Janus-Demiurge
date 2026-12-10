@@ -11,7 +11,7 @@ from daddy_keymaster.champion_release import (
     Hold, CHECKPOINT, STATE, ROLLBACK, authoritative_state,
     digest, journaled_state, rollback_latest, source_preflight,
     verify_audit, publish,
-    final_challenge_bytes, require_independent_custody, _require_local_preview_remote,
+    final_challenge_bytes, final_challenge_text, require_independent_custody, _require_local_preview_remote,
 )
 
 
@@ -53,6 +53,9 @@ class ChampionAuditTests(unittest.TestCase):
     def test_no_self_asserted_custody_grants_authority(self):
         with self.assertRaisesRegex(Hold,'INDEPENDENT_CUSTODY_NOT_AVAILABLE'):
             require_independent_custody()
+
+    def test_final_text_uses_same_newline_rules_as_training(self):
+        self.assertEqual(final_challenge_text(b'a\r\nb\rc\n'), 'a\nb\nc\n')
 
     def test_assessment_holds_even_with_forged_custody_flag(self):
         from daddy_keymaster.champion_release import _assess
@@ -100,6 +103,12 @@ class ChampionAuditTests(unittest.TestCase):
             run('git','init',str(repo))
             run('git','remote','add','origin',str(remote),cwd=repo)
             _require_local_preview_remote(repo)
+            run('git','remote','set-url','origin',str(repo),cwd=repo)
+            with self.assertRaisesRegex(Hold,'REAL_REMOTE_PUBLISH_FORBIDDEN'):
+                _require_local_preview_remote(repo)
+            run('git','remote','set-url','origin','../remote.git',cwd=repo)
+            with self.assertRaisesRegex(Hold,'REAL_REMOTE_PUBLISH_FORBIDDEN'):
+                _require_local_preview_remote(repo)
 
     def audit(self):
         c = 'a' * 64

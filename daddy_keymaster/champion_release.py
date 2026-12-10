@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from contextlib import ExitStack
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -145,6 +146,10 @@ def require_independent_custody():
     raise Hold('CHAMPION_INDEPENDENT_CUSTODY_NOT_AVAILABLE')
 
 
+def final_challenge_text(raw):
+    return io.StringIO(raw.decode('utf-8', errors='replace'), newline=None).read()
+
+
 def assess(root, candidate_path, audit_path, corpus_manifest_path,
            adaptive_holdout_path, final_holdout_path, final_manifest_path):
     from janus_model.eval_contract import DEFAULT_ANCHOR
@@ -219,7 +224,7 @@ def _assess(root, candidate_path, audit_path, corpus_manifest_path,
             'CHAMPION_INCOMPATIBLE_ARCHITECTURE')
     adaptive = tokens(adaptive_holdout_path)
     anchor = tokens(DEFAULT_ANCHOR)
-    final_tokens = torch.tensor(ByteTokenizer.encode(final_raw.decode('utf-8', errors='replace'),
+    final_tokens = torch.tensor(ByteTokenizer.encode(final_challenge_text(final_raw),
                                                      bos=True, eos=True), dtype=torch.long)
     sa, sb = contract['adaptive']['seed'], contract['anchor']['seed']
     fc = sb + 19_991
