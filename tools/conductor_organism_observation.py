@@ -196,13 +196,17 @@ def collect(read=gh_read):
                          "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
     # Workflow success, even at a real SHA, cannot satisfy dependency receipts.
     # The native choice / dispatch path is not expanded by this shadow audit.
+    from tools.conductor_resource_routing_r36b4 import observe as resource_observe
+    enrollment = discover_enrollment(manifest, read)
+    resource_feedback = resource_observe(manifest, enrollment, read)
     return {
         "schema": "janus.demiurge.conductor_organism_observation.v2",
         "observed_at": datetime.now(timezone.utc).isoformat(),
         "manifest_repository": ROOT, "manifest_sha": sha,
         "manifest_sha256": digest, "manifest_version": manifest.get("version"),
         "member_count": len(organs), "organs": organs, "controls": controls,
-        "enrollment": discover_enrollment(manifest, read),
+        "enrollment": enrollment,
+        "resource_routing_r36b4": resource_feedback,
         "observed_member_count": sum(
             x["observation"]["state"] == "RUN_HISTORY_OBSERVED" for x in organs.values()),
         "resource_policy": {"provider": "github_actions", "paid_allowed": False,
