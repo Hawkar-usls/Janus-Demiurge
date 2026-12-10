@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.conductor_ego_dormammu import SCOPE, intake
+from tools.conductor_ego_dormammu import SCOPE, intake, verify_hold_feedback
 
 ROOT = Path(__file__).resolve().parents[1]
 DIAGNOSTIC = "42faa7a9754411ead75ea547cd8ca3556ce5bfd4cfc40dbff7ed4271b7b8ba22"
@@ -82,6 +82,39 @@ class RealHistoryTests(unittest.TestCase):
         self.assertEqual(json.loads(row[0]), result)
         with self.assertRaisesRegex(ValueError, "DUPLICATE_OR_CYCLE_CAP"):
             intake(**self.args)
+
+
+    def test_feedback_readback_rejects_mutated_receipt_and_wrong_request(self):
+        result = intake(**self.args)
+        args = dict(ego_directory=self.args["ego_directory"], repository=ROOT,
+                    journal_path=self.args["journal_path"],
+                    previous_journal_path=self.args["previous_journal_path"],
+                    expected_parent_seal=self.args["previous_journal_seal"],
+                    expected_current_seal=self.args["journal_seal"],
+                    expected_target=self.args["target_sha"],
+                    expected_request=result["request"], database=self.args["database"])
+        feedback = verify_hold_feedback(**args)
+        self.assertEqual(feedback["status"], "VERIFIED_LOCAL_HOLD__DIAGNOSTIC_REMAINS_OPEN")
+        self.assertFalse(feedback["repair_verified"])
+        self.assertEqual(feedback["provider_calls"], 0)
+        self.assertEqual(feedback["ego_tears"], "LOCKED")
+        wrong = dict(result["request"], repair_id="f"*64)
+        with self.assertRaisesRegex(ValueError, "FEEDBACK_REPAIR_ID"):
+            verify_hold_feedback(**(args | {"expected_request": wrong}))
+        for mutation in ("paid", "dispatch", "hash", "result"):
+            changed = json.loads(json.dumps(result))
+            if mutation == "paid":
+                changed["key_preflight"]["paid_budget"] = 1
+            elif mutation == "dispatch":
+                changed["dispatch_calls"] = 1
+            elif mutation == "hash":
+                changed["key_preflight"]["payload_sha256"] = "f"*64
+            else:
+                changed["status"] = "PASS"
+            with sqlite3.connect(self.args["database"]) as db:
+                db.execute("UPDATE hold_receipts SET receipt=?", (json.dumps(changed),))
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "FEEDBACK_RECEIPT_MISMATCH"):
+                verify_hold_feedback(**args)
 
     def test_stale_unverified_and_unscoped_inputs_fail_closed(self):
         for update, error in (
