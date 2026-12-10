@@ -1,0 +1,69 @@
+name: KEY RUBICON R1.2C one-shot live resource
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/key-copilot-live-r12c.yml']
+permissions: {}
+concurrency:
+  group: rubicon-copilot-first-r12c
+  cancel-in-progress: false
+jobs:
+  reserve:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12b-main-causal-routing
+          run-id: 48608533122
+          github-token: ${{ github.token }}
+          path: inputs/r12
+      - name: Reserve once in existing KEY history and verify readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.key_copilot_live_r12c reserve
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12c-dispatch
+          path: dispatch.json
+          if-no-files-found: error
+          retention-days: 7
+  live:
+    needs: reserve
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      copilot-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12c-dispatch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install previously observed official Copilot CLI
+        run: npm install -g @github/copilot@1.0.124
+      - name: One central KEY advisory invocation; no retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m tools.key_copilot_live_r12c dispatch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r12c-live-receipt
+          path: r12c-live-receipt.json
+          if-no-files-found: warn
+          retention-days: 30
