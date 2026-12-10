@@ -28,6 +28,21 @@ def require(ok,reason):
 def head(path):
     return subprocess.check_output(["git","-C",str(path),"rev-parse","HEAD"],text=True,timeout=15).strip()
 
+def token_ranges(train, start, key_end, memory_start):
+    # The existing tokenizer reads UTF-8 in universal-newline mode. Compute
+    # source attribution in that exact coordinate system, without modifying
+    # the original byte corpus or its cryptographic receipt.
+    bounds=(0,start,key_end,memory_start,len(train))
+    require(tuple(sorted(bounds))==bounds,"SOURCE_RANGE_ORDER")
+    def normalized(raw):
+        return raw.decode("utf-8").replace("\r\n","\n").replace("\r","\n").encode("utf-8")
+    pieces=[normalized(train[a:b]) for a,b in zip(bounds,bounds[1:])]
+    require(b"".join(pieces)==normalized(train),"TOKEN_RANGE_BOUNDARY")
+    offsets=[1]
+    for piece in pieces:
+        offsets.append(offsets[-1]+len(piece))
+    return {"registry":offsets[0:2],"keymaster":offsets[1:3],"memory":offsets[3:5]}
+
 def pretrain():
     O.mkdir(parents=True,exist_ok=True)
     m=read(R/"corpus/corpus_manifest.json")
@@ -51,6 +66,8 @@ def pretrain():
     start=m["registry_train_bytes"]
     require(train[start:start+len(key)]==key and len(key)==m["keymaster_training_bytes"],"KEYMASTER_BYTES")
     require(sha256_file(R/"corpus/holdout.txt")==sha256_file(O/"holdout-before.txt"),"HOLDOUT_MUTATED")
+    ranges=token_ranges(train,start,start+len(key),len(base))
+    require(tokens(R/"corpus/train.txt").numel()==ranges["memory"][1]+1,"TOKEN_STREAM_SIZE")
     p=portable.seal({"schema":"janus.live.cognitive.pretrain.v1","run":os.environ["GITHUB_RUN_ID"],
         "source_sha":head(Path(".")),"registry_commit":m["source_commit"],"demihead_commit":head(R/"demihead-provider"),
         "self_memory_commit":head(R/"janus-self-memory"),"parent":preflight(PROMOTED),"parent_state":sha256_file(PROMOTED_STATE),
@@ -58,7 +75,7 @@ def pretrain():
         "corpus":sha256_file(R/"corpus/corpus_manifest.json"),"source_digest":m["source_digest"],
         "memory_admission":a["receipt_sha256"],"memory_documents":a["admitted_count"],
         "keymaster_contributors":m["keymaster_contributors"],"organ_context":c["context_sha256"],
-        "ranges":{"registry":[1,1+start],"keymaster":[1+start,1+start+len(key)],"memory":[1+len(base),1+len(train)]},
+        "ranges":ranges,
         "authority_delta":0,"external_model_calls":0})
     write(O/"PRETRAIN.json",p)
     print("LIVE_PRETRAIN",json.dumps({k:p[k] for k in ("registry_commit","demihead_commit","memory_documents","sha256")},sort_keys=True))
