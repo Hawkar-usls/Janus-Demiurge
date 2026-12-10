@@ -1,0 +1,198 @@
+name: KEY R3.6B.13 - distributed semantic intelligence
+on:
+  push:
+    branches: [experiment/key-r36b13-distributed-semantic]
+    paths: [.github/workflows/key-r36b13-distributed-semantic.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b13-semantic
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  index:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 6c9259c43d89569b11351bf8579a3775025fa2f0
+          path: projection
+          sparse-checkout: assets/hrain-registry-index.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - run: python -m tools.key_distributed_semantic_r36b13 seed ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b13-shard-${{ matrix.shard }}
+          path: semantic-shard/
+          if-no-files-found: error
+          retention-days: 30
+  exam:
+    needs: index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      key: ${{ steps.cache.outputs.key }}
+      sha: ${{ steps.cache.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 6c9259c43d89569b11351bf8579a3775025fa2f0
+          path: projection
+          sparse-checkout: assets/hrain-registry-index.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e4ae91372babf8206b2dfed07ff8f1d85d2626d4
+          path: hrain
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/iNaiHR
+          ref: 132e6f7e11f716cffd63fde57720e47d6907c6dd
+          path: inaihr
+          sparse-checkout: .janus/JANUS_PUBLIC_JSON_CONSTELLATION_SEMANTIC_LENS_V1.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 13c098dd5fa2ad536aa1b719eee0e2491e95a27e
+          path: original-graf
+          sparse-checkout: |
+            tools
+            janus_model
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r36b13-shard-*
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b12-graph
+          run-id: 48589747961
+          github-token: ${{ github.token }}
+          path: previous
+      - name: Verify prior distributed memory and delivered index bytes
+        run: |
+          test "$(git -C inaihr rev-parse HEAD)" = 132e6f7e11f716cffd63fde57720e47d6907c6dd
+          test "$(git -C original-graf rev-parse HEAD)" = 13c098dd5fa2ad536aa1b719eee0e2491e95a27e
+          PYTHONPATH="$PWD/original-graf" python -P - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.graf_predictive_memory_cache import hashfile
+          import tools.graf_predictive_memory_cache as g
+          assert Path(g.__file__).resolve()==Path("original-graf/tools/graf_predictive_memory_cache.py").resolve()
+          for i in range(3):
+              p=Path(f"shards/r36b13-shard-{i}");r=json.loads((p/"receipt.json").read_bytes())
+              assert hashfile(p/"rows.json")==r["rows_sha256"]
+              assert hashfile(p/"vectors.npy")==r["vectors_sha256"]
+          print("GRAF_SOURCE_DELIVERY_INTEGRITY=PASS")
+          PY
+          python - <<'PY'
+          from tools.beacon_external_receiver import check
+          import json
+          from pathlib import Path
+          r=json.loads(Path("previous/report.json").read_bytes())
+          assert r["sha256"]=="aa05ce7c054825ec005a6b31b94c1e5eb4b12eea9da5bb987628720342a698ac"
+          assert check(r)["resume_verified"]==3
+          PY
+      - name: Fit latent index and compare source retrieval and pointer extraction
+        run: python -m tools.key_distributed_semantic_r36b13 exam
+      - name: Exact cache manifest and quota guard
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir semantic-cache
+          cp -r shards semantic-exam semantic-cache/
+          cd semantic-cache
+          find shards semantic-exam -type f -print0 | sort -z | xargs -0 sha256sum > manifest.sha256
+          sha=$(sha256sum manifest.sha256 | cut -d' ' -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=key-r36b13-semantic-$GITHUB_RUN_ID-$sha" >> "$GITHUB_OUTPUT"
+          size=$(du -sb . | cut -f1)
+          allowed=false
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$size" -lt 16000000 ] && [ "$((used+size+1048576))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.allowed == 'true'
+        with:
+          path: semantic-cache/
+          key: ${{ steps.cache.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b13-semantic-index
+          path: semantic-cache/
+          if-no-files-found: error
+          retention-days: 30
+  recall:
+    needs: exam
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: semantic-cache/
+          key: ${{ needs.exam.outputs.key }}
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: r36b13-semantic-index
+          path: semantic-cache/
+      - name: Restore immutable semantic index without rebuilding
+        env:
+          EXPECTED: ${{ needs.exam.outputs.sha }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          cd semantic-cache
+          echo "$EXPECTED  manifest.sha256" | sha256sum -c -
+          sha256sum -c manifest.sha256
+          printf 'SEMANTIC_INDEX_RECALL_PASS cache_hit=%s\n' "$CACHE_HIT"
