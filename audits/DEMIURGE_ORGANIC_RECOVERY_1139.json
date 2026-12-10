@@ -140,9 +140,9 @@
   ],
   "validation_and_limits": {
     "native_admission_safeguards": {
-      "commits": ["9ce6566f", "300f6199", "ab7b6c94", "aed3e553", "f166eb91"],
+      "commits": ["9ce6566f", "300f6199", "ab7b6c94", "aed3e553", "f166eb91", "1bc00c50"],
       "test_command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p test_native_memory_admission.py -v",
-      "test_result": "19 passed locally at f166eb91, including injected publication interruptions and recovery in a new process with a relocated copy; not a fresh GitHub-hosted runner or independent evaluation receipt. PyTorch is unavailable locally, so the trainer itself was not executed.",
+      "test_result": "20 passed locally at 1bc00c50, including injected publication interruptions and recovery in a new process with a relocated copy; not a fresh GitHub-hosted runner or independent evaluation receipt. PyTorch is unavailable locally, so the trainer itself was not executed.",
       "scope": "Reject ambiguous split-ledger paths, duplicate packet and corpus content, dirty or untracked source bytes, dirty EYE exclusions and replay of stamped admission. A digest-bound journal recovers interrupted train, manifest and receipt publication; baseline builds carry an incomplete marker and bind train, holdout and evaluation contract. The native trainer checks input identities and aliases under shared locks, and corpus rebuilds take an exclusive lock.",
       "recovery": "Retry the identical admission invocation with the same verification, packet, context, run identity and corpus-to-receipt relative layout. Mismatched inputs or files fail closed and need investigation; do not delete the journal to bypass the gate.",
       "limits": "These safeguards do not implement repair-evidence admission or a defect-family grouped dataset. The replay check does not prove source identity across independently reconstructed baseline manifests. No claim is made that held-out labels or patch answers have been excluded from a repair dataset, because no such dataset was produced."
