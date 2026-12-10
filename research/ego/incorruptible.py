@@ -313,15 +313,19 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
     losses=sum(row["before"] and not row["after"] for row in rows)
     verdict=("PASS" if losses==0 and after*10000>=threshold*n
              and (after-before)*10000>=gain*n and (after-control)*10000>=gain*n else "FAIL")
-    return {"exam":receipt["exam"],"exam_id":receipt["exam_id"],
+    result={"exam":receipt["exam"],"exam_id":receipt["exam_id"],
             "run_attempt":receipt["run_attempt"],
             "verdict":"TEST_ONLY" if test_only else verdict,
-            "diagnostic_verdict":verdict,
             "receipt_sha256":seal(receipt),"policy_sha256":pinned_policy_sha,
             "target":target,"parent_checkpoint_sha256":parent,"n":n,
             "before":before,"after":after,"control":control,
             "protected_losses":losses,"new_score":None,"authority":False,
             "claim_ceiling":"SIGNED_CUSTODY_DIAGNOSTIC_NOT_SCIENTIFIC_VALIDITY"}
+    if test_only:
+        result["test_fixture_gate"]="TEST_ONLY_ACCEPTED" if verdict=="PASS" else "TEST_ONLY_REJECTED"
+    else:
+        result["verdict"]=verdict
+    return result
 
 def shadow_plan(verified, budget=0):
     # This is advisory only: no dispatch, training, or mutation.

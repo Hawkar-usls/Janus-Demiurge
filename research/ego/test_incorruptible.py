@@ -179,9 +179,10 @@ class SignedExamTest(unittest.TestCase):
     def test_v2_test_fixture_is_never_a_pass(self):
         result=self.check_v2()
         self.assertEqual(result["verdict"],"TEST_ONLY")
-        self.assertEqual(result["diagnostic_verdict"],"PASS")
+        self.assertEqual(result["test_fixture_gate"],"TEST_ONLY_ACCEPTED")
         self.assertFalse(result["authority"])
         self.assertIsNone(result["new_score"])
+        self.assertNotIn("PASS",result.values())
     def test_v2_rejects_task_commitment_tampering(self):
         fixture=self.v2_fixture()
         fixture[0]["commitments"]["task"]["commitment_sha256"]="9"*64
@@ -234,12 +235,12 @@ class SignedExamTest(unittest.TestCase):
         fixture=self.v2_fixture()
         fixture[0]["evaluator_id"]="OTHER_EVALUATOR"
         with self.assertRaisesRegex(ValueError,"binding"): self.check_v2(fixture)
-    def test_v2_insufficient_gains_and_protected_regression_fail(self):
+    def test_v2_insufficient_gains_and_protected_regression_reject(self):
         fixture=self.v2_fixture()
         for row in fixture[0]["rows"]:
             row["after"]=row["before"]
-        self.assertEqual(self.check_v2(fixture)["diagnostic_verdict"],"FAIL")
+        self.assertEqual(self.check_v2(fixture)["test_fixture_gate"],"TEST_ONLY_REJECTED")
         fixture=self.v2_fixture()
         fixture[0]["rows"][0]["after"]=False
         fixture[0]["rows"][3]["after"]=True
-        self.assertEqual(self.check_v2(fixture)["diagnostic_verdict"],"FAIL")
+        self.assertEqual(self.check_v2(fixture)["test_fixture_gate"],"TEST_ONLY_REJECTED")
