@@ -1,0 +1,42 @@
+name: Mass Entity R1.1 native resident learning
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_mass_entity_r11_native_exam.py'
+      - '.github/workflows/mass-entity-r11-native-exam.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mass-entity-r11-native-exam
+  cancel-in-progress: false
+jobs:
+  native-cohort:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mass-entity-r11-native-population' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Fetch actual registry and build original EYE and KEYMASTER corpus
+        run: |
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Bounded native training and original checkpoint gate
+        run: python -m tools.demiurge_mass_entity_r11_native_exam --corpus runtime/corpus --out runtime/mass-entity-native
+      - name: Retain candidate weights and measured receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mass-entity-r11-native-candidates
+          path: runtime/mass-entity-native/
+          if-no-files-found: warn
+          retention-days: 7
