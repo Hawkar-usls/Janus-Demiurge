@@ -54,9 +54,13 @@ def load_previous_agent_state(agent_id: str) -> Optional[Dict[str, Any]]:
         return None
     try:
         obj = json.loads(path.read_text(encoding="utf-8"))
-        return obj if isinstance(obj, dict) else None
-    except Exception:
-        return None
+        if (not isinstance(obj, dict) or obj.get("agent_id") != agent_id or
+            not isinstance(obj.get("spiral"), dict) or
+            type(obj["spiral"].get("turn")) is not int or obj["spiral"]["turn"] < 0):
+            raise ValueError("invalid head")
+        return obj
+    except (OSError, ValueError, TypeError):
+        raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + agent_id) from None
 
 
 def inherited_spiral_context(previous: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -420,6 +424,11 @@ def run_agent(agent_id: str, output: Path) -> None:
 
 
 def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
+    if not re.fullmatch(r"[0-9]+", str(run_id)):
+        raise ValueError("SCOUT_INVALID_RUN_ID")
+    run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
+    if run_dir.exists():
+        raise ValueError("SCOUT_RUN_ALREADY_EXISTS:" + str(run_id))
     manifest = load_manifest()
     expected = [a["id"] for a in manifest["agents"]]
     reports: Dict[str, Dict[str, Any]] = {}
@@ -429,12 +438,12 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             try:
                 obj = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                continue
+                raise ValueError("SCOUT_INVALID_REPORT") from None
             if not isinstance(obj, dict):
-                continue
+                raise ValueError("SCOUT_INVALID_REPORT")
             aid = obj.get("agent_id")
             if aid not in expected:
-                continue
+                raise ValueError("SCOUT_UNKNOWN_AGENT_RECEIPT")
             expected_target = manifest_agents[aid]
             target = obj.get("target") if isinstance(obj.get("target"), dict) else {}
             authority = obj.get("authority") if isinstance(obj.get("authority"), dict) else {}
@@ -467,8 +476,7 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
         if (not isinstance(spiral, dict) or "parent_report_sha256" not in spiral or type(spiral.get("turn")) is not int or
             spiral["turn"] != expected_turn or spiral.get("parent_report_sha256") != expected_parent):
             raise ValueError("SCOUT_SPIRAL_HEAD_MISMATCH:" + aid)
-    run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir.mkdir(parents=True, exist_ok=False)
     state_dir.mkdir(parents=True, exist_ok=True)
     for aid, obj in sorted(reports.items()):
         (run_dir / f"{aid}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

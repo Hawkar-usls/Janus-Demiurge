@@ -22,6 +22,60 @@ PAYLOAD = {
 
 
 class EvidenceBoundaryTests(unittest.TestCase):
+    def test_existing_run_receipt_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": []}))
+            run = root / "scout_swarm/outbox/runs/42"
+            run.mkdir(parents=True)
+            summary = run / "SWARM_SUMMARY.json"
+            summary.write_bytes(b"existing receipt\n")
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                with self.assertRaisesRegex(ValueError, "SCOUT_RUN_ALREADY_EXISTS"):
+                    swarm.consolidate(root / "incoming", "42", COMMIT)
+            self.assertEqual(summary.read_bytes(), b"existing receipt\n")
+
+    def test_unreadable_previous_head_is_not_genesis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "scout_swarm/state/agents/SCOUT_TEST.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"{broken")
+            with mock.patch.object(swarm, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "SCOUT_INVALID_LEGACY_HEAD"):
+                    swarm.load_previous_agent_state("SCOUT_TEST")
+            self.assertEqual(path.read_bytes(), b"{broken")
+
+    def test_persistence_never_rebases_validated_lineage(self):
+        workflow = (ROOT / ".github/workflows/janus-demiurge-scout-swarm.yml").read_text()
+        persistence = workflow.split("- name: Persist Demiurge spiral lineage", 1)[1]
+        self.assertIn("git push origin HEAD:main", persistence)
+        self.assertNotIn("git pull", persistence)
+        self.assertNotIn("--force", persistence)
+
+    def test_invalid_agent_or_report_rejects_batch_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            state = root / "scout_swarm/state"
+            state.mkdir(parents=True)
+            summary = state / "SCOUT_SWARM_STATUS-v1.json"
+            summary.write_bytes(b"last good summary\n")
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                for content in ('{"agent_id": "OTHER"}', "{broken", "[]"):
+                    with self.subTest(content=content):
+                        path.write_text(content)
+                        with self.assertRaises(ValueError):
+                            swarm.consolidate(incoming, "42", COMMIT)
+                        self.assertEqual(summary.read_bytes(), b"last good summary\n")
+                        self.assertFalse((root / "scout_swarm/outbox").exists())
+
     def test_spiral_admission_checks_head_before_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -43,7 +97,8 @@ class EvidenceBoundaryTests(unittest.TestCase):
                       "evidence_gate": {"world_truth": False},
                       "spiral": {"turn": 99, "parent_report_sha256": "wrong"}}
             with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
-                for turn, parent in ((99, "wrong"), (4, swarm.canonical_hash(previous)),
+                for turn, parent in ((99, "wrong"), (True, swarm.canonical_hash(previous)),
+                                     (4, swarm.canonical_hash(previous)),
                                      (3, swarm.canonical_hash(previous)), (5, "wrong")):
                     report["spiral"] = {"turn": turn, "parent_report_sha256": parent}
                     path.write_text(json.dumps(report))
