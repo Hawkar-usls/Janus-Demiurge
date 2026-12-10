@@ -1,0 +1,61 @@
+name: KEY request port R3.5
+on:
+  workflow_call:
+    inputs:
+      capability:
+        type: string
+        required: true
+      task_id:
+        type: string
+        required: true
+      component:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  request-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 5699cbc03f96b1d9900547d3d47f318c3a84e277
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create bounded resource request without provider secret
+        env:
+          CAPABILITY: ${{ inputs.capability }}
+          TASK_ID: ${{ inputs.task_id }}
+          COMPONENT: ${{ inputs.component }}
+          CALLER_REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          from tools.key_resource_immunity import request_plan,policy
+          from tools.beacon_external_receiver import seal
+          p=policy()
+          caller=os.environ["CALLER_REPO"]
+          assert re.fullmatch(r"Hawkar-usls/[A-Za-z0-9_.-]+",caller,re.I)
+          matches=[k for k,v in p["members"].items() if (v["repository"] or "").lower()==caller.lower()]
+          rid="repo:"+caller.lower()
+          requested=os.environ["COMPONENT"]
+          # A logical component is only a declaration, not verified ownership.
+          if requested and requested not in matches and requested!=rid:
+              raise ValueError("KEY_CALLER_COMPONENT_BINDING")
+          component=requested or (matches[0] if len(matches)==1 else rid)
+          q=request_plan(component,os.environ["CAPABILITY"],os.environ["TASK_ID"])
+          receipt=seal({"schema":"janus.key.request_port.r35","request":q,"caller_repository":caller,"caller_run":os.environ["GITHUB_RUN_ID"],"caller_commit":os.environ["GITHUB_SHA"],"repository_matches_catalog":bool(matches or rid in p["historical_ids"]),"execution_authority":False,"provider_calls":0,"paid_budget":0})
+          Path("key-request.json").write_text(json.dumps(receipt,sort_keys=True)+"\n")
+          print("KEY_REQUEST_PORT",json.dumps({"component":component,"status":q["status"],"sha256":receipt["sha256"]}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-request-${{ github.run_id }}-${{ github.run_attempt }}
+          path: key-request.json
+          retention-days: 30
+          if-no-files-found: error
