@@ -1,0 +1,38 @@
+name: ASCENDED DEMON R1D hereditary intelligence
+on:
+  pull_request:
+    paths:
+      - 'restored/ascended_demon_hereditary.py'
+      - 'restored/ascended_demon/r1c-inherited-policy.json'
+      - '.github/workflows/ascended-demon-r1d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hereditary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            restored
+            janus_model/extensions
+      - name: Fetch exact historical source
+        run: |
+          git init beetle-history
+          git -C beetle-history remote add origin https://github.com/Hawkar-usls/Janus-Demiurge.git
+          git -C beetle-history sparse-checkout init --cone
+          git -C beetle-history sparse-checkout set data/beetle-inbox data/beetle-runtime
+          git -C beetle-history fetch --depth=1 --filter=blob:none origin c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f
+          git -C beetle-history checkout --detach FETCH_HEAD
+      - name: Restore parent and evaluate statistical descendant
+        run: python3 -m restored.ascended_demon_hereditary
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ascended-r1d-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/ascended-r1d/
+          retention-days: 30
+          if-no-files-found: error
