@@ -78,6 +78,41 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Hold):
             reconcile_usage(a,dict(b,account_net_usd="0"))
 
+    def test_readonly_usage_observation(self):
+        from datetime import datetime, timezone
+        from unittest.mock import Mock
+        from tools.key_copilot_admission_r12a import observe_current_usage
+        from tools.beacon_external_receiver import check
+        now=datetime(2026,12,11,tzinfo=timezone.utc)
+        env={"GITHUB_REPOSITORY":"Hawkar-usls/Janus-Demiurge",
+             "GITHUB_REF":"refs/heads/main","GITHUB_RUN_ATTEMPT":"1","GITHUB_RUN_ID":"42",
+             "KEY_BILLING_READ_TOKEN":"fixture"}
+        report={"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},
+                "usageItems":[{"product":"Copilot AI Credits","sku":"AI Credit",
+                               "unitType":"ai-credits","grossQuantity":"12","netAmount":"0"}]}
+        read=Mock(return_value=report)
+        r=observe_current_usage(env=env,read=read,now=now)
+        check(r)
+        read.assert_called_once_with("fixture",2026,12)
+        self.assertTrue(r["usage_observed"])
+        self.assertFalse(r["paid_usage_observed"])
+        self.assertIsNone(r["remaining_included_credits"])
+        self.assertFalse(r["hard_zero_overage_verified"])
+        self.assertFalse(r["execution_authority"])
+        self.assertEqual(r["provider_calls"],0)
+        self.assertNotIn("fixture",str(r))
+        read.reset_mock()
+        r=observe_current_usage(env=dict(env,GITHUB_REF="refs/pull/1/merge"),read=read,now=now)
+        read.assert_not_called()
+        self.assertEqual(r["reason"],"RUNTIME_SCOPE")
+        r=observe_current_usage(env=dict(env,KEY_BILLING_READ_TOKEN=""),read=read,now=now)
+        read.assert_not_called()
+        self.assertEqual(r["reason"],"BILLING_READ_CREDENTIAL_UNAVAILABLE")
+        read.side_effect=Hold("BILLING_HTTP_403")
+        r=observe_current_usage(env=env,read=read,now=now)
+        self.assertEqual(r["reason"],"BILLING_HTTP_403")
+        self.assertFalse(r["execution_authority"])
+
     def test_hold(self):
         r=prepare();check(r)
         self.assertEqual(r["status"],"HOLD_BILLING_AND_ROWAN")
