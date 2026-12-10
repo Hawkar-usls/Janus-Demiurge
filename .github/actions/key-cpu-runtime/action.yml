@@ -47,7 +47,7 @@ runs:
         if [[ "$HIT" != true ]]; then
           rm -rf "$v"
           python -m venv "$v"
-          "$v/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          "$v/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu
           "$v/bin/python" -m pip install --disable-pip-version-check --no-cache-dir pytest==9.2.0
           "$v/bin/python" -m pip freeze --all | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > "$v/.janus-freeze-sha256"
         fi
@@ -61,6 +61,26 @@ runs:
         echo "elapsed=$elapsed" >> "$GITHUB_OUTPUT"
         echo "fingerprint=$digest" >> "$GITHUB_OUTPUT"
         printf 'KEY_RUNTIME_PREPARATION_MS=%s HIT=%s FINGERPRINT=%s\n' "$elapsed" "$HIT" "$digest"
+    - name: Inherit CPU dependency constraint into downstream steps
+      shell: bash
+      run: |
+        set -euo pipefail
+        v="$GITHUB_WORKSPACE/.key-runtime-venv"
+        "$v/bin/python" - <<'PY'
+        import importlib.metadata as md
+        import torch
+        assert torch.__version__ == "2.15.0+cpu" and torch.version.cuda is None
+        names = [str(d.metadata["Name"]).lower().replace("_","-") for d in md.distributions()]
+        assert not any(n.startswith(("nvidia-","cuda-")) or n == "triton" for n in names), "KEY_CPU_GPU_DEPENDENCY_REJECTED"
+        PY
+        constraint="$RUNNER_TEMP/key-runtime-cpu-constraint.txt"
+        if [[ -n "${PIP_CONSTRAINT:-}" && "$PIP_CONSTRAINT" != "$constraint" ]]; then
+          echo KEY_CPU_EXISTING_CONSTRAINT_REQUIRES_REVIEW
+          exit 1
+        fi
+        printf '%s\n' 'torch==2.15.0+cpu' > "$constraint"
+        printf 'PIP_CONSTRAINT=%s\nPIP_NO_CACHE_DIR=1\n' "$constraint" >> "$GITHUB_ENV"
+        echo KEY_CPU_DOWNSTREAM_CONSTRAINT_ARMED
     - name: Check cache quota
       id: budget
       if: inputs.save-cache == 'true' && steps.prepare.outputs.hit != 'true' && github.event.repository.private == false
