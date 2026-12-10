@@ -24,12 +24,19 @@
   "workflow": "Read-only PR unit tests; bounded journal catch-up remains local-only and is not wired to live NIMB persistence.",
   "contract_extension": {
     "schema": "janus.ego.exam_receipt.v2",
-    "tested_commit": "dc1f8d8882f72ad8323625bd24007d60d21f3014",
+    "tested_commit": "c9fe0f978b20847dbd9b2dd0a40a2b34d05cb6d3",
     "test_command": "python3 -m unittest discover -s research/ego -p 'test_*.py' -v",
-    "local_result": "60 tests passed",
+    "local_result": "62 tests passed",
+    "local_historical_replay": {
+      "target": "c9fe0f978b20847dbd9b2dd0a40a2b34d05cb6d3",
+      "commits": 473,
+      "batch_record_counts": [256, 473],
+      "complete": true,
+      "scope": "Temporary local journal only; no remote CAS or hosted attestation."
+    },
     "hosted_run": {
-      "run_id": 48664613625,
-      "tested_commit": "dc1f8d8882f72ad8323625bd24007d60d21f3014",
+      "run_id": 48665644325,
+      "tested_commit": "c9fe0f978b20847dbd9b2dd0a40a2b34d05cb6d3",
       "conclusion": "action_required",
       "jobs": 0,
       "failed_job_logs": 0
@@ -39,6 +46,8 @@
   "status": "V2_CONTRACT_LOCAL_TESTS_PASS__HOSTED_ACTION_REQUIRED__CUSTODY_HOLD",
   "limitations": [
     "Historical catch-up requires full non-shallow ancestry; a batch that cannot fit to an ancestor-closed first-parent boundary holds.",
+    "Sealed offset replay for a merge closure larger than 256 commits, fresh-checkout remote recovery and authoritative distributed CAS remain unimplemented.",
+    "Candidate and challenge pins are caller-supplied; checkpoint bytes, freeze provenance, scorer provenance and atomic consumption of exam identities are not independently verified here. Non-test v2 verdicts remain HOLD.",
     "The hosted contract run for the tested code SHA is action_required with zero jobs; no job log explains the gate. Owner action is needed; no approval bypass.",
     "No actual independent custodian, owner-pinned live trust root, native training, SNAP exam, NIMB persistence or GS gain.",
     "Local file locking and expected-seal checks are not a remote compare-and-swap, rollback defense or independent durable lineage.",
