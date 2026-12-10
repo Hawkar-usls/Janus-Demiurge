@@ -65,16 +65,20 @@ def observe(c,read):
     raw=read(endpoint)
     elapsed=time.monotonic_ns()-t
     eligible=[]
-    if isinstance(raw,dict) and isinstance(raw.get("workflow_runs"),list):
+    response_valid=isinstance(raw,dict) and isinstance(raw.get("workflow_runs"),list)
+    if response_valid:
         for r in raw["workflow_runs"]:
             if not isinstance(r,dict):continue
+            owner=r.get("head_repository")
+            if not isinstance(owner,dict) or not isinstance(owner.get("full_name"),str):continue
             if (r.get("head_sha")==head and r.get("path")==".github/workflows/"+wf
-                and r.get("head_repository",{}).get("full_name","").lower()==repo.lower()
+                and owner["full_name"].lower()==repo.lower()
                 and r.get("status")=="completed" and type(r.get("id")) is int and r["id"]>0
                 and r.get("conclusion") in ("success","failure","cancelled","timed_out","skipped","neutral","action_required")):
                 eligible.append(r)
     best=max(eligible,key=lambda r:(str(r.get("updated_at","")),r["id"]),default=None)
     return {"id":c["id"],"state":"NEW_CI_OBSERVATION" if best else "UNKNOWN",
+            "lookup_state":"EXACT_MATCH" if best else "BOUNDED_NO_MATCH" if response_valid else "UNKNOWN_TRANSPORT_OR_RESPONSE",
             "resolved":int(best is not None),"run_id":best["id"] if best else None,
             "conclusion":best["conclusion"] if best else None,"requests":1,"elapsed_ns":elapsed,
             "runtime_attested":False,"intellectual_utility":None}
@@ -115,7 +119,16 @@ def self_test():
     o=evaluate(r,p,mock)
     assert len(calls)==o["actual_queries"]<=6 and o["ranked"]["resolved"]==3 and o["gs_delta"]==0
     assert all(x["run_id"]==8 and not x["runtime_attested"] for x in o["outcomes"])
-    assert evaluate(r,p,lambda e:None)["ranked"]["resolved"]==0
+    unavailable=evaluate(r,p,lambda e:None)
+    assert unavailable["ranked"]["resolved"]==0
+    assert all(x["lookup_state"]=="UNKNOWN_TRANSPORT_OR_RESPONSE" for x in unavailable["outcomes"])
+    empty=evaluate(r,p,lambda e:{"workflow_runs":[]})
+    assert all(x["lookup_state"]=="BOUNDED_NO_MATCH" for x in empty["outcomes"])
+    def malformed(endpoint):
+        valid=mock(endpoint)["workflow_runs"][-1]
+        return {"workflow_runs":[None,dict(valid,head_repository=None),dict(valid,head_repository=[]),dict(valid,head_repository={"full_name":123}),valid]}
+    recovered=evaluate(r,p,malformed)
+    assert all(x["lookup_state"]=="EXACT_MATCH" and x["run_id"]==8 for x in recovered["outcomes"])
     try:evaluate(r,dict(p,max_unique_queries=100),mock)
     except ValueError:pass
     else:raise AssertionError("TAMPER_ACCEPTED")
