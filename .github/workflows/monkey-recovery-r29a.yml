@@ -1,0 +1,25 @@
+name: JANUS Monkey Patcher R2.9A real component utility exploration
+on:
+  pull_request:
+    paths:
+      - 'tools/monkey_recovery_r29a_exam.py'
+      - '.github/workflows/monkey-recovery-r29a.yml'
+permissions:
+  contents: read
+jobs:
+  measured-exploration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          timeout 30s python3 tools/monkey_recovery_r29a_exam.py --out "$RUNNER_TEMP/r29a/result.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r29a-exploration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r29a/result.json
+          retention-days: 30
+          if-no-files-found: error

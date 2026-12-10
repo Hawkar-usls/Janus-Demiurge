@@ -1,0 +1,181 @@
+name: JANUS Monkey Patcher R2 runtime probation
+on:
+  pull_request:
+    paths:
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/monkey_patcher_r2_exam.py'
+      - 'tools/monkey_patcher_r25_memory_exam.py'
+      - 'tools/monkey_patcher_beetle_intake.py'
+      - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
+      - '.github/workflows/monkey-patcher-r2.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/monkey_patcher_r2_exam.py'
+      - 'tools/monkey_patcher_r25_memory_exam.py'
+      - 'tools/monkey_patcher_beetle_intake.py'
+      - 'demiurge/MONKEY_PATCHER_R2_LINEAGE.json'
+      - '.github/workflows/monkey-patcher-r2.yml'
+permissions:
+  contents: read
+jobs:
+  probation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run exact legacy EventBus before, during and after runtime patch
+        run: |
+          set -euo pipefail
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --out "$RUNNER_TEMP/monkey-r2/seed41.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r2-first-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r2/seed41.json
+          retention-days: 30
+          if-no-files-found: error
+  independent-readback:
+    needs: probation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: monkey-r2-first-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/first
+      - name: Reproduce exact receipt, then exercise separate seed
+        run: |
+          set -euo pipefail
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --out "$RUNNER_TEMP/monkey-r2/seed41.json" --compare "$RUNNER_TEMP/first/seed41.json"
+          timeout 20s python3 tools/monkey_patcher_r2_exam.py --seed 83 --out "$RUNNER_TEMP/monkey-r2/seed83.json"
+          cd "$RUNNER_TEMP/monkey-r2"
+          sha256sum seed41.json seed83.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r2-reproduced-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r2/
+          retention-days: 30
+          if-no-files-found: error
+  cross-run-causal-memory:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 9f0af4de65a103a360e8ca7f69a698c4fc19361d
+          path: causal-registry
+          sparse-checkout: data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 48424630536
+          name: monkey-r2-reproduced-48424630536-1
+          path: ${{ runner.temp }}/r24-original
+      - name: Restore durable experience in new workflow without acquiring trials
+        run: |
+          set -euo pipefail
+          timeout 30s python3 tools/monkey_patcher_r25_memory_exam.py --registry causal-registry --source-artifact "$RUNNER_TEMP/r24-original" --out "$RUNNER_TEMP/monkey-r25/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-r25-cross-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-r25/receipt.json
+          retention-days: 30
+          if-no-files-found: error
+  beetle-recovery-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: beetle-memory
+          path: beetle-evidence
+          persist-credentials: false
+          sparse-checkout: |
+            data/beetle-inbox
+            data/beetle-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-lapis
+          ref: 904d7c0624d2b81ecf0028be0c8428b7933bbfb8
+          path: recovery-direction
+          persist-credentials: false
+          sparse-checkout: data/beetle/directions.json
+          sparse-checkout-cone-mode: false
+      - name: Fetch exact original AGAPE advisory code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape/conductor.py?ref=9acd0415e31836ce7f6e885b84aa0dc88e87b1c07dad47acee725add77e9d412' --jq .content | base64 -d > "$RUNNER_TEMP/agape_conductor.py"
+      - name: Validate and replay original Beetle evidence and original AGAPE advisory
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/monkey-beetle"
+          timeout 90s python3 tools/monkey_patcher_beetle_intake.py --memory beetle-evidence --direction-config recovery-direction/data/beetle/directions.json --agape-source "$RUNNER_TEMP/agape_conductor.py" --out "$RUNNER_TEMP/monkey-beetle/intake.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monkey-beetle-intake-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monkey-beetle/intake.json
+          retention-days: 30
+          if-no-files-found: error
+  archive:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: independent-readback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: monkey-r2-evidence-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: monkey-r2-reproduced-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified
+      - name: Append bounded evidence to isolated Git branch
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/verified" && sha256sum -c SHA256SUMS)
+          branch=janus/monkey-patcher-evidence
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git fetch origin "$branch"
+            git switch -C "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          dest="evidence/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test ! -e "$dest"
+          mkdir -p "$dest"
+          cp "$RUNNER_TEMP/verified/"{seed41.json,seed83.json,SHA256SUMS} "$dest/"
+          printf '%s\n' "$GITHUB_SHA" > "$dest/source-sha.txt"
+          git add "$dest"
+          git config user.name janus-monkey-evidence
+          git config user.email janus-monkey-evidence@users.noreply.github.com
+          git commit -m "Archive isolated Monkey Patcher R2 exam $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git push origin HEAD:"$branch"
