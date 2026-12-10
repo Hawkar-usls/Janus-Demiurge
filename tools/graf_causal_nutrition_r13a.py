@@ -4,7 +4,7 @@ Only one predeclared batch row per step differs: optional admitted real source
 content versus ordinary corpus. Both arms use the original checkpoint, trainer,
 evaluation contract and common random stream. No promotion or utility training.
 """
-import hashlib, inspect, json, math, os, re, sys, time
+import hashlib, inspect, json, math, os, re, struct, sys, time
 from pathlib import Path
 from janus_model.extensions.temporal_address import seal, verified
 from daddy_keymaster import broker
@@ -76,6 +76,14 @@ def plan():
     req(verified(p) and p["run_id"]==os.environ["GITHUB_RUN_ID"] and p["run_attempt"]==os.environ["GITHUB_RUN_ATTEMPT"] and p["head"]==os.environ["GITHUB_SHA"],"PRECOMMIT")
     req(p["inputs"]=={k:h(v) for k,v in files().items()},"INPUT_DRIFT")
     return p
+def tensor_bytes(t):
+    # Preserve canonical little-endian int64 token bytes without requiring NumPy.
+    # All native token batches are torch.int64; reject unexpected types.
+    import torch
+    req(t.dtype == torch.int64 and t.device.type == "cpu", "TOKEN_TRACE_TYPE")
+    flat = t.detach().contiguous().view(-1).tolist()
+    return struct.pack("<" + "q"*len(flat), *flat)
+
 def arm(name):
     policy(); p=plan(); req(p["eligible"] and name in p["arms"],"ARM")
     import torch
@@ -97,11 +105,11 @@ def arm(name):
             return original_batch(stream,batch_size,context,g)
         req(context==128 and batch_size==BATCH,"TRAIN_SHAPE")
         x,y=original_batch(base,batch_size,context,g)
-        common.update(x[1:].numpy().tobytes()); common.update(y[1:].numpy().tobytes())
+        common.update(tensor_bytes(x[1:])); common.update(tensor_bytes(y[1:]))
         if name=="knowledge":
             s=starts[int(torch.randint(0,len(starts),(1,),generator=gsrc).item())]
             x[0]=enriched[s:s+context]; y[0]=enriched[s+1:s+context+1]
-            trace.update(x[0].numpy().tobytes()); trace.update(y[0].numpy().tobytes())
+            trace.update(tensor_bytes(x[0])); trace.update(tensor_bytes(y[0]))
             exposure+=context
         count+=1
         return x,y
