@@ -1,0 +1,151 @@
+name: KEY R3.6B.11 - failure learning and massive memory
+on:
+  push:
+    branches: [experiment/key-r36b11-failure-memory]
+    paths: [.github/workflows/key-r36b11-failure-memory.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b11-failure-memory
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  collect:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      cache_key: ${{ steps.digest.outputs.key }}
+      manifest_sha: ${{ steps.digest.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            janus_model/receipts
+            janus_model/state
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-io
+          ref: 54c13b04a186cf5d11570b7e6ad98193abd35987
+          path: original-beetle
+          persist-credentials: false
+          sparse-checkout: habitat/gate
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check defusedxml==0.7.1
+      - name: Collect actual historical receipts from pinned Git tree
+        run: python -m tools.key_failure_learning_r36b11 collect
+      - name: Original BEETLE paged parity and bounded compressed dump tests
+        run: |
+          test "$(git -C original-beetle rev-parse HEAD)" = 54c13b04a186cf5d11570b7e6ad98193abd35987
+          PYTHONPATH="$PWD/original-beetle/habitat/gate:$PWD" python -m tools.key_failure_learning_r36b11 dump
+          cat failure-evidence/collection.json failure-evidence/dump-exam.json
+      - name: Exact manifest and cache key; check quota before save
+        id: digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd failure-evidence
+          sha256sum collection.json dump-exam.json native-receipts.jsonl native-receipts.jsonl.gz features.json > manifest.sha256
+          digest=$(sha256sum manifest.sha256 | cut -d' ' -f1)
+          echo "sha=$digest" >> "$GITHUB_OUTPUT"
+          echo "key=key-r36b11-memory-$GITHUB_SHA-$digest" >> "$GITHUB_OUTPUT"
+          allowed=false
+          size=$(du -sb . | cut -f1)
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$size" -le 16000000 ] && [ "$((used+size+1048576))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.digest.outputs.allowed == 'true'
+        with:
+          path: failure-evidence/
+          key: ${{ steps.digest.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b11-receipt-corpus
+          path: failure-evidence/
+          retention-days: 30
+          if-no-files-found: error
+  learn:
+    needs: collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          ref: fdaac330d5671f50f26e9f11be94b9f14adaf69d
+          path: original-tachyon
+          persist-credentials: false
+          sparse-checkout: |
+            tachyon_engine.py
+            config.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: failure-evidence/
+          key: ${{ needs.collect.outputs.cache_key }}
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: key-r36b11-receipt-corpus
+          path: failure-evidence/
+      - name: Verify restored evidence before reading any labels
+        env:
+          EXPECTED: ${{ needs.collect.outputs.manifest_sha }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          cd failure-evidence
+          echo "$EXPECTED  manifest.sha256" | sha256sum -c -
+          sha256sum -c manifest.sha256
+          printf 'CACHE_HIT=%s\n' "$CACHE_HIT"
+      - name: CPU-only pinned dependencies
+        run: |
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check numpy==2.2.6 scikit-learn==1.6.1 joblib==1.4.2
+      - name: Fetch and verify original AGAPE source bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir original-agape
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape_r1.py?ref=742ac4e1c415ff6c616fdba026b7e14e3c307db70fc30242c62c1d58af9ad472' > agape-source.json
+          python - <<'PY'
+          import hashlib,base64,json,pathlib
+          j=json.loads(pathlib.Path("agape-source.json").read_bytes());raw=base64.b64decode(j["content"])
+          assert hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==j["sha"]=="581f03475ba3c617cac257532ce40684ebfd6fa68a8a0740e4c632992cc48d8d"
+          pathlib.Path("original-agape/agape_r1.py").write_bytes(raw)
+          PY
+      - name: Fit original TACHYON and AGAPE only if diverse history permits
+        run: |
+          test "$(git -C original-tachyon rev-parse HEAD)" = fdaac330d5671f50f26e9f11be94b9f14adaf69d
+          export JANUS_BASE_DIR="$RUNNER_TEMP/key-r36b11"
+          export PYTHONPATH="$PWD/original-tachyon:$PWD/original-agape:$PWD"
+          python -m tools.key_failure_learning_r36b11 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b11-failure-weights-and-exam
+          path: |
+            failure-evidence/prediction.json
+            failure-evidence/tachyon.joblib
+            failure-evidence/agape-weights.json
+          retention-days: 30
+          if-no-files-found: error
