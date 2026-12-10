@@ -303,3 +303,101 @@ def verify_hold_feedback(*, ego_directory, repository, journal_path,
             result["feedback_sha256"] = hashlib.sha256(json.dumps(
                 result, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
             return result
+
+
+def observe_homeostasis(read, run_id, *, fallback_receipt=None):
+    """Existing CONDUCTOR's read-only status check; never restart by dispatching.
+    Native fallback means using admitted local diagnostic work, not authorizing
+    an arbitrary patch. Unavailable evidence is not completion.
+    """
+    from tools.beacon_external_receiver import check, seal
+    if not isinstance(run_id, str) or not re.fullmatch(r"[0-9]{1,20}", run_id):
+        raise ValueError("CONDUCTOR_RUN_ID")
+    repo = "Hawkar-usls/Janus-Demiurge"
+    pr = read("repos/" + repo + "/pulls/1157")
+    head = None
+    if isinstance(pr, dict) and pr.get("number") == 1157:
+        h = pr.get("head") or {}
+        b = pr.get("base") or {}
+        if (isinstance(h, dict) and isinstance(b, dict)
+                and isinstance(h.get("repo"), dict) and isinstance(b.get("repo"), dict)
+                and h["repo"].get("full_name") == repo
+                and b["repo"].get("full_name") == repo
+                and isinstance(h.get("sha"), str) and SHA.fullmatch(h["sha"])):
+            head = h["sha"]
+    workflow = "janus-demiurge-conductor.yml"
+    active, completed = [], []
+    observation = "UNKNOWN"
+    if head:
+        response = read("repos/" + repo + "/actions/workflows/" + workflow +
+                        "/runs?head_sha=" + head + "&per_page=10")
+        if isinstance(response, dict) and isinstance(response.get("workflow_runs"), list):
+            observation = "OBSERVED"
+            for row in response["workflow_runs"][:10]:
+                if (not isinstance(row, dict) or row.get("head_sha") != head
+                        or row.get("path") != ".github/workflows/" + workflow
+                        or type(row.get("id")) is not int or row["id"] <= 0):
+                    continue
+                if row.get("status") in ("queued","in_progress","requested","waiting","pending"):
+                    active.append(row["id"])
+                elif row.get("status") == "completed":
+                    outcome = row.get("conclusion")
+                    completed.append({"id":row["id"],"conclusion":outcome if outcome in
+                                      ("success","failure","cancelled","action_required","skipped","timed_out","neutral","stale") else "UNKNOWN"})
+    plan = prepare_engineering_advice("RUBICON", "dormammu-homeostasis-" + run_id,
+                                     {"observed_pr":1157,"head":head,"purpose":"READ_ONLY_RECOVERY_CHECK"})
+    if plan.get("execution_authority") is not False or plan.get("provider_calls") != 0:
+        raise ValueError("UNEXPECTED_KEY_AUTHORITY")
+    local = {"status":"HOLD_CURRENT_NATIVE_INTAKE_NOT_OBSERVED"}
+    if isinstance(fallback_receipt, dict):
+        try:
+            check(fallback_receipt)
+            if (fallback_receipt.get("schema") != "janus.rubicon.organic_failure.r13c.v1"
+                    or fallback_receipt.get("run_id") != run_id
+                    or fallback_receipt.get("production_authority") is not False
+                    or fallback_receipt.get("provider_calls") != 0):
+                raise ValueError("NATIVE_RECEIPT_SCOPE")
+            local = {"status":"CURRENT_NATIVE_DIAGNOSTIC_INTAKE_OBSERVED",
+                     "receipt_sha256":fallback_receipt["sha256"],
+                     "selected_count":fallback_receipt.get("selected_count"),
+                     "target_specific_repair_verified":False}
+        except (ValueError, TypeError, KeyError):
+            local = {"status":"HOLD_NATIVE_RECEIPT_INVALID_OR_STALE"}
+    return seal({"schema":"janus.dormammu.conductor_homeostasis.v1",
+                 "run_id":run_id,"observed_pr_head":head,"workflow_observation":observation,
+                 "active_run_ids":sorted(set(active)),"completed_runs":completed,
+                 "key_status":plan["status"],"key_request_sha256":plan["payload_sha256"],
+                 "status":"HOLD_FULL_REPAIR_NOT_ATTESTED",
+                 "recovery":"OBSERVE_ACTIVE_NO_DUPLICATE" if active else "RECHECK_NATIVE_DIAGNOSTIC_ON_EXISTING_CONDUCTOR",
+                 "fallback_route":["RUBICON","MonkeyPatcher","AUTODIDACT"],
+                 "native_fallback":local,"provider_calls":0,"dispatch_calls":0,
+                 "execution_authority":False,"production_authority":False,
+                 "gs_delta":0,"ego_tears":"LOCKED"})
+
+
+def homeostasis_cli():
+    import sys
+    from tools.conductor_organism_observation import gh_read
+    from tools.beacon_external_receiver import check
+    if len(sys.argv) != 2 or sys.argv[1] != "--homeostasis":
+        raise SystemExit("use --homeostasis")
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    if os.environ.get("GITHUB_REPOSITORY") != "Hawkar-usls/Janus-Demiurge":
+        raise SystemExit("REPOSITORY_SCOPE")
+    path = Path("demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json")
+    receipt = None
+    if path.is_file() and not path.is_symlink() and path.stat().st_size <= 2_000_000:
+        try:
+            receipt = json.loads(path.read_bytes())
+        except (ValueError, OSError):
+            pass
+    result = observe_homeostasis(gh_read, run_id, fallback_receipt=receipt)
+    check(result)
+    out = Path("runtime/DORMAMMU_HOMEOSTASIS.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, sort_keys=True) + "\n")
+    print("DORMAMMU_HOMEOSTASIS", json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    homeostasis_cli()
