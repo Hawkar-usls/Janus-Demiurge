@@ -1,0 +1,184 @@
+name: GRAF adaptive plasticity homeostasis R1.1
+on:
+  push:
+    branches: ['research/graf-adaptive-plasticity-r11']
+    paths: ['tools/graf_adaptive_plasticity_r11.py', '.github/workflows/graf-adaptive-plasticity-r11.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: graf-adaptive-plasticity-r11
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a6bfca1de055c936142efdc69d07b947f48c0cbd
+          path: runtime/meta-registry
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 217b14b3448b739fbe494ff909c655781343a258
+          path: runtime/demihead-provider
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: 49481969ef6b092d40f423532d87da6c59230d02
+          path: inputs/swarm
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Original native corpus and verified GRAF memory admission
+        id: prepare
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/graf-r13a runtime/memory-v2
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          cp runtime/corpus/train.txt runtime/graf-r13a/baseline-train.txt
+          cp runtime/corpus/corpus_manifest.json runtime/graf-r13a/baseline-manifest.json
+          ENGINE=runtime/meta-registry/experiments/unified-memory-v2/janus_unified_memory.py
+          python "$ENGINE" build --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/build.json
+          python "$ENGINE" verify --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/verify.json
+          TOPIC=$(python -c 'import os; from janus_model.memory_admission import choose_topic; print(choose_topic(os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_EVENT_NAME"]))')
+          SOURCE=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_commit"])')
+          MANIFEST=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_manifest_sha256"])')
+          python runtime/demihead-provider/tools/unified_memory_v2_bridge.py --index runtime/memory-v2/index.sqlite --query "$TOPIC" --expected-source-commit "$SOURCE" --expected-manifest-sha256 "$MANIFEST" --limit 8 --output runtime/memory-v2/demihead-packet.json
+          python tools/demiurge_unified_memory_v2_consumer.py --packet runtime/memory-v2/demihead-packet.json --expect-source-commit "$SOURCE" --expect-manifest-sha256 "$MANIFEST" --output runtime/memory-v2/demiurge-context.json
+          python -m janus_model.memory_admission --registry runtime/meta-registry --verification runtime/memory-v2/verify.json --packet runtime/memory-v2/demihead-packet.json --context runtime/memory-v2/demiurge-context.json --corpus-dir runtime/corpus --run-id "$GITHUB_RUN_ID" --event "$GITHUB_EVENT_NAME" --output runtime/graf-r13a/admission.json
+          python -m tools.graf_causal_nutrition_r13a prepare
+      - name: Seal matched experiment before training
+        run: python -m tools.graf_adaptive_plasticity_r11 prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed/contract.json
+          if-no-files-found: error
+          retention-days: 30
+      - run: python -m pip install --disable-pip-version-check scikit-learn==1.7.2
+      - name: Train fixed and adaptive protected LoRA
+        env:
+          JANUS_BASE_DIR: ${{ runner.temp }}/graf-r11-isolated
+        run: python -m tools.graf_adaptive_plasticity_r11 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed/
+          if-no-files-found: error
+          retention-days: 30
+  exam:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed
+      - name: Independent runner restore and protected evaluation
+        run: python -m tools.graf_adaptive_plasticity_r11 exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/result.json
+          if-no-files-found: error
+          retention-days: 30
+  preserve:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/research/graf-adaptive-plasticity-r11'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation
+      - name: Preserve bounded NIMB adapter lineage without touching main
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-graf-assimilation-r11
+          git worktree add --detach "$RUNNER_TEMP/nimb-archive" FETCH_HEAD
+          python - <<'PY'
+          import os,json,hashlib,shutil
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import verified,seal
+          root=Path("runtime/assimilation");src=root/"sealed"
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          r=json.loads((root/"result.json").read_text());s=json.loads((src/"training.json").read_text());p=json.loads((src/"contract.json").read_text())
+          assert verified(r) and verified(s) and verified(p)
+          assert r["run_id"]==os.environ["GITHUB_RUN_ID"]==p["run_id"] and r["training_sha256"]==sha(src/"training.json") and r["plan"]==p["sha256"]
+          assert len(r["rows"])==9 and not r["production_promoted"] and all(x["restored"] for x in r["rows"])
+          files={n:src/n for n in ["contract.json","training.json","swarm.json","tachyon-weights.json","tachyon-fit-boundary.json","tachyon-observations.json"]}
+          files["result.json"]=root/"result.json"
+          for row in r["rows"]:
+              name=f'{row["seed"]}-{row["arm"]}-adapter.json'
+              assert sha(src/name)==row["adapter_sha256"]
+              files[name]=src/name
+          ledger=Path(os.environ["RUNNER_TEMP"])/"nimb-archive"/"research/nimb_graf_assimilation"
+          dest=ledger/(p["run_id"]+"-"+p["attempt"])
+          assert not dest.exists() and all(x.is_file() and not x.is_symlink() for x in files.values())
+          existing=sum(x.stat().st_size for x in ledger.rglob("*") if x.is_file())
+          needed=sum(x.stat().st_size for x in files.values())
+          assert needed<=16*1024*1024 and existing+needed<=64*1024*1024
+          dest.mkdir(parents=True)
+          for n,x in files.items():shutil.copyfile(x,dest/n);assert sha(dest/n)==sha(x)
+          (dest/"manifest.json").write_text(json.dumps(seal({"parent":p["parent"],"source_commit":p["head"],"run_id":p["run_id"],"attempt":p["attempt"],"files":{n:sha(x) for n,x in files.items()},"production_promoted":False}),sort_keys=True)+"\n")
+          PY
+          L="$RUNNER_TEMP/nimb-archive"
+          git -C "$L" config user.name janus-nimb-graf
+          git -C "$L" config user.email janus-nimb-graf@users.noreply.github.com
+          git -C "$L" add -f -- research/nimb_graf_assimilation
+          git -C "$L" commit -m "Archive adaptive LoRA candidates $GITHUB_RUN_ID"
+          git -C "$L" push origin HEAD:refs/heads/janus/nimb-graf-assimilation-r11
+          SHA=$(git -C "$L" rev-parse HEAD)
+          test "$SHA" = "$(git -C "$L" ls-remote origin refs/heads/janus/nimb-graf-assimilation-r11 | cut -f1)"
+          echo "NIMB_ADAPTIVE_ARCHIVE_COMMIT=$SHA"
