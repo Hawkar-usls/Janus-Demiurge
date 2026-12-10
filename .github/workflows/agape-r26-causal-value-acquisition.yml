@@ -1,0 +1,184 @@
+name: AGAPE R2.6 causal value acquisition
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/agape_r26_causal_value_acquisition.py'
+      - '.github/workflows/agape-r26-causal-value-acquisition.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: agape-r26-causal-value-acquisition
+  cancel-in-progress: false
+jobs:
+  fit:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agape-r26-causal-value-acquisition' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: c0c857a6cebc5919a8a444a7806b3e69b3bfd099
+          path: inputs/legacy
+          sparse-checkout: |
+            /janus_genesis/monkey_patcher.py
+            /janus_genesis/module_integrator.py
+            /restored/metric_trend_forecaster.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 47073ec4f11b50ce8b58f30c817065eb3aa5e49d
+          path: inputs/registry
+          sparse-checkout: |
+            /data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-001-2026-12-10.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-002-2026-12-10.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-003-2026-12-10.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Fetch pinned original AGAPE code, parent weights and BEETLE packet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape_r1.py?ref=742ac4e1c415ff6c616fdba026b7e14e3c307db70fc30242c62c1d58af9ad472' > inputs/agape-source.json
+          python3 - <<'PY'
+          import base64,hashlib,json
+          from pathlib import Path
+          j=json.loads(Path("inputs/agape-source.json").read_bytes())
+          raw=base64.b64decode(j["content"])
+          assert hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==j["sha"]=="581f03475ba3c617cac257532ce40684ebfd6fa68a8a0740e4c632992cc48d8d"
+          Path("inputs/agape_r1.py").write_bytes(raw)
+          PY
+          gh run download 48404400395 --repo Hawkar-usls/Janus-AGAPE --name tether-r16-evidence --dir inputs/agape
+          curl --fail --silent --show-error --max-time 45 'https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f/data/beetle-inbox/batches/14730d6d137df7c40c5f.json' > inputs/beetle.json
+      - name: Train original AGAPE clone from measured paired interventions and seal forecast
+        run: python3 -m tools.agape_r26_causal_value_acquisition fit --inputs inputs --out runtime/r26-pre
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r26-precommitted-forecast
+          path: runtime/r26-pre/
+          retention-days: 7
+          if-no-files-found: error
+  exam:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: c0c857a6cebc5919a8a444a7806b3e69b3bfd099
+          path: inputs/legacy
+          sparse-checkout: |
+            /janus_genesis/monkey_patcher.py
+            /janus_genesis/module_integrator.py
+            /restored/metric_trend_forecaster.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 47073ec4f11b50ce8b58f30c817065eb3aa5e49d
+          path: inputs/registry
+          sparse-checkout: |
+            /data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-001-2026-12-10.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-002-2026-12-10.json
+            /data/JANUS-LEGACY-PC-RECOVERY-R1-BATCH-003-2026-12-10.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Fetch pinned original AGAPE code, parent weights and BEETLE packet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape_r1.py?ref=742ac4e1c415ff6c616fdba026b7e14e3c307db70fc30242c62c1d58af9ad472' > inputs/agape-source.json
+          python3 - <<'PY'
+          import base64,hashlib,json
+          from pathlib import Path
+          j=json.loads(Path("inputs/agape-source.json").read_bytes())
+          raw=base64.b64decode(j["content"])
+          assert hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==j["sha"]=="581f03475ba3c617cac257532ce40684ebfd6fa68a8a0740e4c632992cc48d8d"
+          Path("inputs/agape_r1.py").write_bytes(raw)
+          PY
+          gh run download 48404400395 --repo Hawkar-usls/Janus-AGAPE --name tether-r16-evidence --dir inputs/agape
+          curl --fail --silent --show-error --max-time 45 'https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f/data/beetle-inbox/batches/14730d6d137df7c40c5f.json' > inputs/beetle.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: inputs/ego
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r26-precommitted-forecast
+          path: runtime/r26-pre
+      - name: Execute prospective heldout paired outcomes on separate runner
+        run: python3 -m tools.agape_r26_causal_value_acquisition exam --inputs inputs --pre runtime/r26-pre --out runtime/r26-exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r26-causal-outcomes
+          path: runtime/r26-exam/
+          retention-days: 7
+          if-no-files-found: error
+  preserve:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agape-r26-causal-value-acquisition'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: r26-precommitted-forecast
+          path: ${{ runner.temp }}/pre
+      - uses: actions/download-artifact@v4
+        with:
+          name: r26-causal-outcomes
+          path: ${{ runner.temp }}/exam
+      - name: Retain bounded evidence and original-architecture AGAPE candidate weights
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-agape-r26
+          git worktree add --detach "$RUNNER_TEMP/ledger" FETCH_HEAD
+          python3 - <<'PY'
+          import os,json,hashlib,shutil
+          from pathlib import Path
+          t=Path(os.environ["RUNNER_TEMP"]);pre=t/"pre";exam=t/"exam"
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          r=json.loads((exam/"report.json").read_text());f=json.loads((pre/"forecast.json").read_text())
+          assert r["run_id"]==f["run_id"]==os.environ["GITHUB_RUN_ID"] and r["forecast_sha256"]==sha(pre/"forecast.json")
+          assert r["weights_file_sha256"]==sha(pre/"weights.json") and r["pairs"]==64 and r["parent_unchanged"] is True
+          assert r["gs"] is None and r["production_admitted"] is False
+          sources={**{"pre/"+n:pre/n for n in ("weights.json","forecast.json","training.json","validation.json","journal.json")},**{"exam/"+n:exam/n for n in ("journal.json","report.json","rows.json")}}
+          assert all(p.is_file() and not p.is_symlink() for p in sources.values()) and sum(p.stat().st_size for p in sources.values())<=8*1024*1024
+          dest=t/"ledger"/"research/agape_r26"/r["run_id"];assert not dest.exists()
+          for n,p in sources.items():
+              d=dest/n;d.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,d)
+          (dest/"manifest.json").write_text(json.dumps({n:sha(p) for n,p in sources.items()},sort_keys=True)+"\n")
+          PY
+          L="$RUNNER_TEMP/ledger"
+          git -C "$L" add -f -- "research/agape_r26/$GITHUB_RUN_ID"
+          git -C "$L" config user.name janus-nimb-agape
+          git -C "$L" config user.email janus-nimb-agape@users.noreply.github.com
+          git -C "$L" commit -m "Preserve AGAPE R2.6 prospective paired causal acquisition $GITHUB_RUN_ID"
+          git -C "$L" push origin HEAD:refs/heads/janus/nimb-agape-r26
+          SHA=$(git -C "$L" rev-parse HEAD)
+          test "$SHA" = "$(git -C "$L" ls-remote origin refs/heads/janus/nimb-agape-r26 | cut -f1)"
+          echo "R26_DURABLE_COMMIT=$SHA"
