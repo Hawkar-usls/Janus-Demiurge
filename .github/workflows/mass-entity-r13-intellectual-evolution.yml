@@ -1,0 +1,143 @@
+name: Mass Entity R1.3 intellectual evolution
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/mass_entity_r13_intellectual_evolution.py'
+      - '.github/workflows/mass-entity-r13-intellectual-evolution.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mass-entity-r13-intellectual-evolution
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mass-entity-r13-intellectual-evolution' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 99418de614f77b3c064ed8d4a117c82964ce583b
+          path: inputs/archive
+          sparse-checkout: research/nimb_neural_population
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Build real source corpus
+        run: |
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Diagnose 256 previous candidates and train matched arms
+        run: |
+          python -m tools.mass_entity_r13_intellectual_evolution train --corpus runtime/corpus --archive inputs/archive/research/nimb_neural_population/48500713221 --previous inputs/archive/research/nimb_neural_population/r12-48502342319 --out runtime/r13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13-training-sealed
+          path: runtime/r13/
+          retention-days: 7
+          if-no-files-found: error
+  exam:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 713b35a3e55b3aa01ae9a1bd2df8afc40f5a4efc
+          path: inputs/archive
+          sparse-checkout: research/nimb_neural_population/48500713221
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: inputs/ego
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13-training-sealed
+          path: runtime/r13
+      - name: Open frozen final split on separate runner and original EGO shadow review
+        run: |
+          python -m tools.mass_entity_r13_intellectual_evolution exam --input runtime/r13 --archive inputs/archive/research/nimb_neural_population/48500713221 --ego inputs/ego --out runtime/r13-exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13-exam
+          path: runtime/r13-exam/
+          retention-days: 7
+          if-no-files-found: error
+  preserve:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mass-entity-r13-intellectual-evolution'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13-training-sealed
+          path: ${{ runner.temp }}/r13
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13-exam
+          path: ${{ runner.temp }}/r13-exam
+      - name: Preserve all bounded candidates and negative evidence without changing main
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-neural-population-r12
+          git worktree add --detach "$RUNNER_TEMP/ledger" FETCH_HEAD
+          python - <<'PY'
+          import os,json,hashlib,shutil,re
+          from pathlib import Path
+          temp=Path(os.environ["RUNNER_TEMP"]);src=temp/"r13";exam=temp/"r13-exam"
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          r=json.loads((exam/"report.json").read_text());s=json.loads((src/"selection.json").read_text())
+          assert r["run_id"]==os.environ["GITHUB_RUN_ID"]==s["run_id"] and r["selection_sha256"]==sha(src/"selection.json") and r["contract_sha256"]==sha(src/"contract.json")
+          assert r["candidate_count"]==12 and r["production_admitted"] is False and r["gs_measured"] is False
+          assert r["ego_shadow"]["new_score"] is None
+          dest=temp/"ledger"/"research/nimb_neural_population"/("r13-"+r["run_id"])
+          assert not dest.exists();dest.mkdir(parents=True)
+          sources={"report.json":exam/"report.json","selection.json":src/"selection.json","contract.json":src/"contract.json"}
+          for row in s["rows"]:
+              name=row["id"]+"-"+row["arm"]+".pt";assert re.fullmatch(r"SCOUT_[A-Z0-9_]+-(norm|lora|full)\.pt",name)
+              p=src/"weights"/name;assert sha(p)==row["checkpoint_sha256"];sources["weights/"+name]=p
+          for p in (src/"lora").glob("*.json"):sources["lora/"+p.name]=p
+          assert len(sources)==19 and sum(p.stat().st_size for p in sources.values())<=32*1024*1024
+          for name,p in sources.items():
+              assert p.is_file() and not p.is_symlink();d=dest/name;d.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,d)
+          (dest/"archive-manifest.json").write_text(json.dumps({k:sha(p) for k,p in sources.items()},sort_keys=True)+"\n")
+          PY
+          L="$RUNNER_TEMP/ledger"
+          git -C "$L" add -f -- "research/nimb_neural_population/r13-$GITHUB_RUN_ID"
+          git -C "$L" config user.name janus-nimb-population
+          git -C "$L" config user.email janus-nimb-population@users.noreply.github.com
+          git -C "$L" commit -m "Retain R1.3 matched learning candidates $GITHUB_RUN_ID"
+          git -C "$L" push origin HEAD:refs/heads/janus/nimb-neural-population-r12
+          SHA=$(git -C "$L" rev-parse HEAD)
+          test "$SHA" = "$(git -C "$L" ls-remote origin refs/heads/janus/nimb-neural-population-r12 | cut -f1)"
+          echo "R13_DURABLE_COMMIT=$SHA"
