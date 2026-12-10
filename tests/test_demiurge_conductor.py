@@ -617,3 +617,15 @@ def test_dynamic_feedback_no_stale_fetch(monkeypatch):
     r=c.refresh_signals({"state_inputs":[c.NATIVE_FEEDBACK_PATH]})
     assert r[0]["state"]=="UNKNOWN_NATIVE_FEEDBACK"
     assert c.feedback_suffix(r)=="|LEARN=UNKNOWN"
+
+
+def test_dynamic_feedback_reads_real_git_snapshot():
+    import subprocess
+    from tools import demiurge_conductor as c
+    head = subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+    sig = c.native_feedback_at(head)
+    assert sig["state"] in ("NATIVE_FEEDBACK_OBSERVED","NATIVE_FEEDBACK_PARTIAL")
+    assert sig["summary"]["latest"] is not None
+    assert sig["summary"]["record_count"] + sig["summary"]["unresolved_count"] == sig["summary"]["window_count"]
+    assert sig["summary"]["training_eligible_count"] == 0
+    assert sig["authority_delta"] == 0
