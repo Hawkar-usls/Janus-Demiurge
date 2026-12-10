@@ -469,3 +469,54 @@ def test_sync_exact_handoff_with_lagged_event(monkeypatch, variant, verified):
     else:
         assert result["status"] == "CAUSAL_HANDOFF_HOLD"
         assert result["conclusion"] == "unknown"
+
+
+def test_key_metabolic_feedback_exact_context(monkeypatch):
+    from tools import demiurge_conductor as c
+    import subprocess
+    from pathlib import Path
+    raw = Path(c.METABOLIC_FEEDBACK_PATH).read_bytes()
+    p = json.loads(Path("demiurge/JANUS_CONDUCTOR_POLICY.json").read_bytes())
+    c.validate_policy(p)
+    assert p["state_inputs"].count(c.METABOLIC_FEEDBACK_PATH) == 1
+    assert p["resource_policy"]["external_model_calls"] is False
+    assert len(p["startup_sequence"]) == 4
+    monkeypatch.setattr(c.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, stdout=raw))
+    sig = c.bounded_signal(c.METABOLIC_FEEDBACK_PATH)
+    assert sig["state"] == "HISTORICAL_VERIFIED_OBSERVATION"
+    assert sig["summary"]["training_eligible_count"] == 0
+    assert sig["summary"]["copilot_balance"] is None
+    assert sig["summary"]["candidate"] == "REJECTED_RESEARCH_ONLY"
+    candidates = [{"phase":"THINK","workflow":"janus-native-model.yml","score_text":"THINK"}]
+    prompt = c.decision_prompt(source_sha="a"*40, current_phase="SENSE", step_count=1,
+                               history=[], signals=[sig], candidates=candidates)
+    payload = json.loads(prompt.split("|", 1)[1].rsplit("|", 1)[0])
+    assert payload["signals"] == [sig]
+    assert payload["choices"] == [{"phase":"THINK","button":"janus-native-model.yml"}]
+    chosen, scores = c.select_with_scorer(prompt, candidates, lambda p, x: .25,
+                                          current_phase="SENSE", history=[], policy=p)
+    assert chosen["workflow"] == candidates[0]["workflow"]
+
+
+@pytest.mark.parametrize("mutation", ["tamper", "reseal", "wrong_run", "bad_json", "oversize"])
+def test_key_metabolic_feedback_rejects_untrusted(mutation):
+    from tools import demiurge_conductor as c
+    from tools.beacon_external_receiver import seal
+    from pathlib import Path
+    raw = Path(c.METABOLIC_FEEDBACK_PATH).read_bytes()
+    r = json.loads(raw)
+    if mutation == "bad_json":
+        raw = b"{"
+    elif mutation == "oversize":
+        raw = b" " * 200001
+    else:
+        if mutation == "wrong_run":
+            r["run_id"] = "1"
+        else:
+            r["rowan_copilot_balance"] = 1500
+        if mutation != "tamper":
+            r = seal({k:v for k,v in r.items() if k!="sha256"})
+        raw = json.dumps(r).encode()
+    signal = c.metabolic_feedback_signal(raw)
+    assert signal["state"] == "HOLD_UNVERIFIED_METABOLIC_FEEDBACK"
+    assert "summary" not in signal

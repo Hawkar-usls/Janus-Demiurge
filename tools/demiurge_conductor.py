@@ -138,6 +138,49 @@ def admitted_buttons(
     return rows
 
 
+METABOLIC_FEEDBACK_PATH = "demiurge/conductor/state/KEY_METABOLIC_FEEDBACK_R36B9.json"
+METABOLIC_FEEDBACK_SHA = "d6ccd64eaf2b8bfc81234d68886f8e2f1e41c420da70df6240825680b8abcb44"
+
+
+def metabolic_feedback_signal(raw: bytes) -> dict[str, Any]:
+    """Historical KEY feedback only. No runtime admission or dispatch authority."""
+    digest = hashlib.sha256(raw).hexdigest()
+    invalid = {"path": METABOLIC_FEEDBACK_PATH, "sha256": digest,
+               "state": "HOLD_UNVERIFIED_METABOLIC_FEEDBACK"}
+    if len(raw) > 200000:
+        return invalid
+    try:
+        from tools.beacon_external_receiver import check
+        obj = json.loads(raw)
+        if obj.get("sha256") != METABOLIC_FEEDBACK_SHA:
+            return invalid
+        r = check(obj)
+        if (r["schema"] != "janus.key.metabolic_homeostasis.r36b8"
+                or r["run_id"] != "48586545475"
+                or r["controls_passed"] != 9
+                or r["production_authority"] is not False
+                or r["live_dispatch"] is not False
+                or r["external_model_calls"] != 0
+                or r["new_optimizer_updates"] != 0
+                or r["rowan_copilot_balance"] is not None
+                or r["actual_decisions"]["candidate"]["state"] != "REJECTED_RESEARCH_ONLY"
+                or r["actual_decisions"]["knowledge"] != "REUSE_VERIFIED_KNOWLEDGE"
+                or r["actual_decisions"]["teacher"] != "HOLD_NO_PROVEN_UTILITY"):
+            return invalid
+        return {"path": METABOLIC_FEEDBACK_PATH, "sha256": digest,
+                "state": "HISTORICAL_VERIFIED_OBSERVATION",
+                "summary": {"status": "HOLD_NO_ATTESTED_GAIN",
+                            "state": "REUSE_VERIFIED_KNOWLEDGE_LOCAL_CURRICULUM_PROPOSAL",
+                            "training_eligible_count": 0, "record_count": 1,
+                            "source_run": r["run_id"],
+                            "copilot_balance": None,
+                            "current_forecast": "UNKNOWN",
+                            "candidate": "REJECTED_RESEARCH_ONLY",
+                            "authority_delta": 0}}
+    except (ValueError, TypeError, KeyError, AttributeError, ImportError):
+        return invalid
+
+
 def bounded_signal(path: str) -> dict[str, Any]:
     raw: bytes | None = None
     p = subprocess.run(["git", "show", f"origin/main:{path}"], capture_output=True)
@@ -149,6 +192,8 @@ def bounded_signal(path: str) -> dict[str, Any]:
             raw = local.read_bytes()
     if raw is None:
         return {"path": path, "state": "MISSING"}
+    if path == METABOLIC_FEEDBACK_PATH:
+        return metabolic_feedback_signal(raw)
     try:
         obj = json.loads(raw.decode("utf-8"))
     except Exception:
