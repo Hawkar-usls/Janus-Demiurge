@@ -58,7 +58,7 @@ class ChampionAuditTests(unittest.TestCase):
         self.assertEqual(final_challenge_text(b'a\r\nb\rc\n'), 'a\nb\nc\n')
 
     def test_assessment_holds_even_with_forged_custody_flag(self):
-        from daddy_keymaster.champion_release import _assess
+        from daddy_keymaster.champion_release import _assess, read_json
         from janus_model.eval_contract import DEFAULT_ANCHOR, contract_identity
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
@@ -87,12 +87,19 @@ class ChampionAuditTests(unittest.TestCase):
                        'independent_custody':True}
             for name,obj in (('audit.json',audit),('corpus.json',corpus),('final.json',challenge)):
                 (root/name).write_text(json.dumps(obj))
+            def no_final_manifest(path):
+                if Path(path) == root/'final.json':
+                    self.fail('withheld manifest read before custody authentication')
+                return read_json(path)
             with mock.patch('daddy_keymaster.champion_release.authoritative_state',return_value=({},parent)), \
+                 mock.patch('daddy_keymaster.champion_release.read_json',side_effect=no_final_manifest), \
+                 mock.patch('daddy_keymaster.champion_release.final_challenge_bytes') as read_final, \
                  mock.patch('janus_model.memory_admission.validate_training_inputs'), \
                  mock.patch('janus_model.memory_admission.validate_training_publication'):
                 with self.assertRaisesRegex(Hold,'INDEPENDENT_CUSTODY_NOT_AVAILABLE'):
                     _assess(root,candidate,root/'audit.json',root/'corpus.json',
                             holdout,final,root/'final.json')
+                read_final.assert_not_called()
 
     def test_bare_remote_detection_with_explicit_git_dir(self):
         with tempfile.TemporaryDirectory() as td:

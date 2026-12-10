@@ -202,6 +202,8 @@ def _assess(root, candidate_path, audit_path, corpus_manifest_path,
             adaptive_path.stat().st_size == corpus.get('holdout_bytes') and
             adaptive_path.stat().st_size >= 10000,
             'CHAMPION_ADAPTIVE_HOLDOUT_MISMATCH')
+    # Do not open a withheld challenge before its independent custody is authenticated.
+    require_independent_custody()
     final = read_json(final_manifest_path)
     path = Path(final_holdout_path)
     require(final.get('adaptive_holdout_sha256') == hash_file(adaptive_path) and
@@ -211,8 +213,6 @@ def _assess(root, candidate_path, audit_path, corpus_manifest_path,
     final_raw = final_challenge_bytes(path, final,
         [train_path, manifest_path.parent / 'registry_train.txt', adaptive_path, DEFAULT_ANCHOR],
         parent_sha, corpus['source_digest'])
-    # External CI provenance is required: self-asserted flags do not prove blindness.
-    require_independent_custody()
     from janus_model.train_registry import (load_checkpoint, eval_loss,
                                             tokens, promotion_gate)
     import torch
