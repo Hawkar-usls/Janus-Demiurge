@@ -1,0 +1,59 @@
+name: RUBICON R1.3D.5 engineering plasticity
+on:
+  push:
+    branches: [feature/rubicon-r13d5-plasticity]
+    paths: ['tools/rubicon_plasticity_r13d5.py','.github/workflows/rubicon-r13d5-plasticity.yml','research/rubicon/r13d4/**']
+permissions:
+  contents: read
+jobs:
+  learn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 376d8a26334a7cb93922c294a573a7a30319d5d5
+          path: original-monkey
+          sparse-checkout: janus_genesis
+          persist-credentials: false
+      - run: python3 -m tools.rubicon_plasticity_r13d5 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d5-repair-heads
+          path: plasticity/
+          if-no-files-found: error
+  evaluate:
+    needs: learn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 376d8a26334a7cb93922c294a573a7a30319d5d5
+          path: original-monkey
+          sparse-checkout: janus_genesis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: c95d346145d5b29ca061d2d3374c56391d6f765c
+          path: original-rubicon
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d5-repair-heads
+          path: plasticity
+      - run: python3 -m tools.rubicon_plasticity_r13d5 evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d5-exam
+          path: plasticity/
+          if-no-files-found: error
+          retention-days: 30
