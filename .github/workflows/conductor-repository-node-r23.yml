@@ -1,6 +1,11 @@
 name: JANUS Conductor repository node R2.3
 on:
   workflow_call:
+    inputs:
+      receipt_handoff_on_cache_pressure:
+        description: Transfer the small observation via job outputs if the cache has no headroom
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -10,6 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     outputs:
+      transport: ${{ steps.node.outputs.transport }}
+      receipt: ${{ steps.node.outputs.receipt }}
       key: ${{ steps.node.outputs.key }}
       sha: ${{ steps.node.outputs.sha }}
     steps:
@@ -17,6 +24,7 @@ jobs:
         id: node
         env:
           GH_TOKEN: ${{ github.token }}
+          ALLOW_HANDOFF: ${{ inputs.receipt_handoff_on_cache_pressure }}
         shell: bash
         run: |
           set -euo pipefail
@@ -60,14 +68,30 @@ jobs:
                   "dispatch_count":0,"authority_delta":0,"paid_allowed":False}
           p=pathlib.Path(os.environ["RUNNER_TEMP"])/"conductor-node-r23"/"state.json"
           p.write_text(json.dumps(report,sort_keys=True)+"\n")
-          sha=hashlib.sha256(p.read_bytes()).hexdigest()
           used=read(f"repos/{repo}/actions/cache/usage")["active_caches_size_in_bytes"]
-          assert type(used) is int and used>=0 and used+p.stat().st_size+1048576<=9000000000
+          if type(used) is not int or used < 0:
+              raise ValueError("CACHE_USAGE_UNKNOWN")
+          transport="cache"
+          if used + p.stat().st_size + 1048576 > 9000000000:
+              if os.environ["ALLOW_HANDOFF"] != "true":
+                  raise ValueError("CACHE_BUDGET_EXHAUSTED")
+              transport="job_output"
+              report["receipt_transport"]=transport
+              report["cache_used_bytes"]=used
+              p.write_text(json.dumps(report,sort_keys=True)+"\n")
+          raw=p.read_bytes()
+          sha=hashlib.sha256(raw).hexdigest()
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write(f"transport={transport}\n")
+              if transport == "job_output":
+                  if len(raw) > 4096:
+                      raise ValueError("NODE_RECEIPT_TOO_LARGE")
+                  f.write("receipt="+base64.b64encode(raw).decode("ascii")+"\n")
               f.write(f"sha={sha}\nkey=conductor-node-r23-{report['run_id']}-{report['run_attempt']}-{sha}\n")
           print("CONDUCTOR_NODE_CANONICAL_BINDING=PASS",key,repo)
           PY
-      - uses: actions/cache/save@v4
+      - if: steps.node.outputs.transport == 'cache'
+        uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/conductor-node-r23
           key: ${{ steps.node.outputs.key }}
@@ -78,14 +102,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/cache/restore@v4
+      - if: needs.seed.outputs.transport == 'cache'
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/conductor-node-r23
           key: ${{ needs.seed.outputs.key }}
           fail-on-cache-miss: true
+      - name: Receive bounded node receipt
+        if: needs.seed.outputs.transport == 'job_output'
+        env:
+          RECEIPT: ${{ needs.seed.outputs.receipt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/conductor-node-r23"
+          printf '%s' "$RECEIPT" | base64 --decode > "$RUNNER_TEMP/conductor-node-r23/state.json"
       - name: Verify exact local state on a second runner
         env:
           EXPECTED: ${{ needs.seed.outputs.sha }}
+          TRANSPORT: ${{ needs.seed.outputs.transport }}
         shell: bash
         run: |
           set -euo pipefail
@@ -100,11 +135,12 @@ jobs:
           assert r["run_attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
           assert r["authority_delta"]==r["dispatch_count"]==0
           assert r["connection"]=="UNKNOWN"
-          print("CONDUCTOR_LOCAL_NODE_SECOND_RUNNER=PASS",r["organ_key"])
+          assert r.get("receipt_transport", "cache")==os.environ["TRANSPORT"]
+          print("CONDUCTOR_LOCAL_NODE_SECOND_RUNNER=PASS",r["organ_key"],os.environ["TRANSPORT"])
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: conductor-node-r23-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.seed.outputs.transport == 'job_output' && 'conductor-node-handoff' || 'conductor-node-r23' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/conductor-node-r23/state.json
           retention-days: 14
           if-no-files-found: error
