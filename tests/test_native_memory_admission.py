@@ -76,20 +76,20 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.assertFalse(receipt["candidate_promoted"])
         self.assertEqual((self.root/self.path).read_bytes(),self.raw)
     def test_evaluation_holdout_and_already_trained_are_never_duplicated(self):
-        self.corpus["records"]=[{"path":self.path,"split":"holdout"}]
+        self.corpus["records"]=[{"path":self.path,"split":"holdout","sha256":self.sha}]
         r,train,m=self.run_admit()
         self.assertEqual(r["admitted_count"],0)
         self.assertEqual(train,self.train_text)
         self.assertEqual(m["source_digest"],self.corpus["source_digest"])
         self.assertEqual(m["memory_v2_admission"]["refused"][0]["reason"],"HASH_HOLDOUT_PROTECTED")
-        self.corpus["records"]=[{"path":self.path,"split":"train"}]
+        self.corpus["records"]=[{"path":self.path,"split":"train","sha256":self.sha}]
         r,train,m=self.run_admit()
         self.assertEqual(r["admitted_count"],0)
     def test_conflicting_or_duplicate_split_records_fail_closed(self):
         for records in (
-            [{"path":self.path,"split":"holdout"},{"path":self.path,"split":"train"}],
-            [{"path":self.path,"split":"train"},{"path":self.path,"split":"holdout"}],
-            [{"path":self.path,"split":"train"},{"path":self.path,"split":"train"}],
+            [{"path":self.path,"split":"holdout","sha256":self.sha},{"path":self.path,"split":"train","sha256":self.sha}],
+            [{"path":self.path,"split":"train","sha256":self.sha},{"path":self.path,"split":"holdout","sha256":self.sha}],
+            [{"path":self.path,"split":"train","sha256":self.sha},{"path":self.path,"split":"train","sha256":self.sha}],
         ):
             with self.subTest(records=records):
                 self.corpus["records"]=records
@@ -120,6 +120,27 @@ class MemoryAdmissionTests(unittest.TestCase):
         (self.root/self.path).write_bytes(b'{"injected":"fake"}')
         with self.assertRaisesRegex(ValueError,"SOURCE_BYTES_SHA_MISMATCH"):
             self.run_admit()
+    def test_self_consistent_dirty_or_untracked_source_is_refused(self):
+        for untracked in (False,True):
+            with self.subTest(untracked=untracked):
+                path="data/untracked.json" if untracked else self.path
+                raw=b'{"title":"SCOBY changed"}'
+                (self.root/path).write_bytes(raw)
+                self.packet["matches"][0].update(path=path,sha256=raw_sha(raw),
+                    url=PREFIX.replace(COMMIT,self.commit)+path)
+                self._rehash()
+                self.context=project(self.packet,source_commit=self.commit,manifest_sha256=MANIFEST)
+                with self.assertRaisesRegex(ValueError,"SOURCE_NOT_COMMITTED" if untracked else "SOURCE_GIT_BLOB_MISMATCH"):
+                    self.run_admit()
+    def test_identical_corpus_content_under_another_path_is_not_admitted(self):
+        for split in ("train","holdout"):
+            with self.subTest(split=split):
+                self.corpus["records"]=[{"path":"data/other.json","split":split,"sha256":self.sha}]
+                receipt,train,manifest=self.run_admit()
+                self.assertEqual(receipt["admitted_count"],0)
+                self.assertEqual(train,self.train_text)
+                self.assertEqual(manifest["memory_v2_admission"]["refused"][0]["reason"],
+                    "HASH_HOLDOUT_PROTECTED" if split=="holdout" else "ALREADY_IN_TRAINING_CORPUS")
     def test_origin_drift_or_context_tamper_fails_closed(self):
         self.verification["source_commit"]="f"*40
         with self.assertRaisesRegex(ValueError,"REGISTRY_GIT_COMMIT_DRIFT"):

@@ -52,7 +52,7 @@ def choose_topic(run_id: str, event: str) -> str:
         raise ValueError("UNKNOWN_EVENT_HOLD")
     return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
 
-def _source(root: Path, rel: str, expected_sha: str) -> bytes:
+def _source(root: Path, rel: str, expected_sha: str, commit: str) -> bytes:
     if not isinstance(rel, str) or not rel.endswith(".json") or DENY_NAME.search(Path(rel).name):
         raise ValueError("SOURCE_FILENAME_HOLD")
     if "\\" in rel or "?" in rel or "#" in rel or any(part in ("", ".", "..") for part in rel.split("/")):
@@ -68,6 +68,21 @@ def _source(root: Path, rel: str, expected_sha: str) -> bytes:
     raw = path.read_bytes()
     if raw_sha(raw) != expected_sha:
         raise ValueError("SOURCE_BYTES_SHA_MISMATCH")
+    entry = subprocess.check_output(
+        ["git", "-C", str(base), "--literal-pathspecs", "ls-tree", "-z", commit, "--", rel]
+    )
+    fields = entry.rstrip(b"\0").split(b"\t", 1)
+    if len(fields) != 2 or fields[1] != rel.encode("utf-8"):
+        raise ValueError("SOURCE_NOT_COMMITTED")
+    metadata = fields[0].split()
+    if len(metadata) != 3 or metadata[0] not in (b"100644", b"100755") or metadata[1] != b"blob":
+        raise ValueError("SOURCE_NOT_COMMITTED")
+    size = int(subprocess.check_output(["git", "-C", str(base), "cat-file", "-s", metadata[2].decode("ascii")]))
+    if size != len(raw):
+        raise ValueError("SOURCE_GIT_BLOB_MISMATCH")
+    committed = subprocess.check_output(["git", "-C", str(base), "cat-file", "blob", metadata[2].decode("ascii")])
+    if committed != raw:
+        raise ValueError("SOURCE_GIT_BLOB_MISMATCH")
     return raw
 
 def _clean(text: str) -> str:
@@ -107,13 +122,16 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
     if not isinstance(records, list):
         raise ValueError("CORPUS_SPLIT_LEDGER_REQUIRED")
     assigned = {}
+    assigned_hashes = {}
     for record in records:
         if (not isinstance(record, dict) or not isinstance(record.get("path"), str)
-                or not record["path"] or record.get("split") not in ("train","holdout")):
+                or not record["path"] or record.get("split") not in ("train","holdout")
+                or not isinstance(record.get("sha256"), str) or not SHA256.fullmatch(record["sha256"])):
             raise ValueError("CORPUS_SPLIT_LEDGER_MALFORMED")
         if record["path"] in assigned:
             raise ValueError("CORPUS_SPLIT_LEDGER_DUPLICATE")
         assigned[record["path"]] = record["split"]
+        assigned_hashes.setdefault(record["sha256"], set()).add(record["split"])
     eye = json.loads((registry/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json").read_text(encoding="utf-8"))
     exclusions = eye.get("corpus_contract",{})
     excluded_prefixes=exclusions.get("excluded_generated_prefixes")
@@ -133,17 +151,17 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
         # Resolve every eligible source before deciding its training split.
         # A forged SHA halts the entire admission instead of silently skipping.
         try:
-            raw = _source(registry,rel,hit["sha256"])
+            raw = _source(registry,rel,hit["sha256"],commit)
         except ValueError as exc:
             if str(exc) == "SOURCE_SIZE_OR_MISSING_HOLD":
                 refused.append({"path":rel,"reason":str(exc)})
                 continue
             raise
         verified_hits.append(hit)
-        if assigned.get(rel)=="holdout" or int(hit["sha256"][:8],16)%10 == 0:
+        if assigned.get(rel)=="holdout" or "holdout" in assigned_hashes.get(hit["sha256"], set()) or int(hit["sha256"][:8],16)%10 == 0:
             refused.append({"path":rel,"reason":"HASH_HOLDOUT_PROTECTED"})
             continue
-        if assigned.get(rel)=="train":
+        if assigned.get(rel)=="train" or "train" in assigned_hashes.get(hit["sha256"], set()):
             refused.append({"path":rel,"reason":"ALREADY_IN_TRAINING_CORPUS"})
             continue
         if len(admitted)>=MAX_DOCS or used>=MAX_SUPPLEMENT_BYTES:
