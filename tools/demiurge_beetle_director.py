@@ -129,12 +129,6 @@ def main() -> int:
     d=load(args.directives); status=load(args.status); desires=load_optional(args.desires); model=extract_model(args.model_output)
     base={str(k): float(v) for k,v in d.get('base_priorities',{}).items()}
     boosts={k:0.0 for k in base}; reasons={k:[] for k in base}
-    asc=status.get('agent_ascent_status',{}); amap=d.get('agent_to_direction_boosts',{})
-    for agent, state in asc.items():
-        if state == 'ASCENDED_NEW_EVIDENCE':
-            for direction in amap.get(agent,[]):
-                if direction in boosts:
-                    boosts[direction]+=12.0; reasons[direction].append(f'{agent}:ASCENDED_NEW_EVIDENCE')
     allowed_dirs=set(base); allow_repos=set(d.get('allowed_target_repositories',[]))
 
     desire_focus=clean_focus(desires.get('focus',[]),allowed_dirs,'JANUS_DESIRES')

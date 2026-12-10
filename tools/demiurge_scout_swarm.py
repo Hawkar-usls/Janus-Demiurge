@@ -322,7 +322,7 @@ def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any]
     }
     prior_signal = {k: prior_analysis.get(k, []) for k in current_signal}
     if canonical_hash(current_signal) != canonical_hash(prior_signal):
-        return "INTEGRATED_LESSON"
+        return "OBSERVATION_ONLY"
     return "NO_ASCENT"
 
 

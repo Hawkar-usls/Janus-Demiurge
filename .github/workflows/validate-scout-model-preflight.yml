@@ -7,6 +7,9 @@ on:
       - 'tools/scout_model_preflight.py'
       - 'tools/demiurge_scout_swarm.py'
       - 'tests/test_scout_model_preflight.py'
+      - 'tests/test_scout_ascent_consumers.py'
+      - 'tools/janus_git_life.py'
+      - 'tools/demiurge_beetle_director.py'
       - 'tools/demiurge_scout_snapshot_only.py'
       - '.github/workflows/janus-demiurge-scout-swarm.yml'
       - '.github/workflows/validate-scout-model-preflight.yml'
@@ -16,6 +19,9 @@ on:
       - 'tools/scout_model_preflight.py'
       - 'tools/demiurge_scout_swarm.py'
       - 'tests/test_scout_model_preflight.py'
+      - 'tests/test_scout_ascent_consumers.py'
+      - 'tools/janus_git_life.py'
+      - 'tools/demiurge_beetle_director.py'
       - 'tools/demiurge_scout_snapshot_only.py'
       - '.github/workflows/janus-demiurge-scout-swarm.yml'
       - '.github/workflows/validate-scout-model-preflight.yml'
@@ -35,7 +41,7 @@ jobs:
       - name: Self-test snapshot-only preflight fallback
         run: python tools/demiurge_scout_snapshot_only.py --self-test
       - name: Test strict JSON assistant preflight and scoped model canary
-        run: python -m unittest -v tests/test_scout_model_preflight.py
+        run: python -m unittest -v tests.test_scout_model_preflight tests.test_scout_ascent_consumers
       - name: Compile Scout fallback, preflight and canonical engine
         run: python -m py_compile tools/demiurge_scout_snapshot_only.py tools/demiurge_scout_swarm.py tools/scout_model_preflight.py
       - name: Check workflow holds model access and preserves snapshots

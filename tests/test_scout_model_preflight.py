@@ -62,6 +62,8 @@ class ScoutModelPreflightTests(unittest.TestCase):
         self.assertEqual(classify_ascent(previous, {"target_commit": "b"}, {}), "OBSERVATION_ONLY")
         self.assertEqual(classify_ascent(previous, {"target_commit": "a"},
                                          {"lessons": ["same"]}), "NO_ASCENT")
+        self.assertEqual(classify_ascent(previous, {"target_commit": "a"},
+                                         {"lessons": ["changed"]}), "OBSERVATION_ONLY")
         self.assertEqual(classify_ascent(previous, {"snapshot_error": "offline"},
                                          {"lessons": ["failure"]}), "NO_ASCENT")
         self.assertEqual(classify_ascent(previous, {"target_commit": "a"},
