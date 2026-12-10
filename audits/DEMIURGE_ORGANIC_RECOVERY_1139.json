@@ -139,6 +139,22 @@
     "Original catalog and independent current receipts precede a comparable organism score."
   ],
   "validation_and_limits": {
+    "native_admission_safeguards": {
+      "commits": ["9ce6566f", "300f6199"],
+      "test_command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p test_native_memory_admission.py -v",
+      "test_result": "10 passed locally; this is not a hosted training or independent evaluation receipt.",
+      "scope": "Reject duplicate or conflicting split-ledger paths, a stamped prior admission, and duplicate paths or content hashes within a memory search packet.",
+      "limits": "These safeguards do not implement repair-evidence admission or a defect-family grouped dataset. The marker-based replay check does not prove source identity across reconstructed manifests; train and manifest replacement is not crash-atomic. No claim is made that held-out labels or patch answers have been excluded from a repair dataset, because no such dataset was produced."
+    },
+    "repair_learning": {
+      "status": "HOLD",
+      "before_run": "https://github.com/Hawkar-usls/Janus-AGAPE/actions/runs/48568981462",
+      "after_run": "https://github.com/Hawkar-usls/Janus-AGAPE/actions/runs/48616434502",
+      "observation": "The before run failed on a 403 rate limit and the after run succeeded after workflow and tether changes. A causal, independently verified failure-to-repair example and its test provenance have not been established. The SIMPTOMAT after run has no verified before pair.",
+      "rejected_training_receipt": "janus_model/receipts/training-48634882153.json",
+      "candidate_validation": "NOT_RUN: the existing native workflow checks out origin/main and writes main-oriented state; it is not an isolated branch-candidate exam.",
+      "next": "Independently verify immutable before/after source, exact changed code and tests, workflow jobs and provenance before assigning labels. Freeze repository and defect-family groups and a prospective holdout before training. Preregister matched-budget comparisons from the verified incumbent, including unchanged-data control, anchor replay, learning rate, update count and targeted curriculum; do not tune on the sealed holdout. Require isolated candidate artifacts, fresh-runner NIMB restore and independent EGO/SNAP evaluation before any promotion or gain claim."
+    },
     "native_checkpoint_command": "sha256sum janus_model/checkpoints/promoted.pt",
     "native_checkpoint_result": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662 at checkout 5a9a7ddba97fcf3e52468a5c368f25141f4ccecd",
     "ci_run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48646836573",
