@@ -5,14 +5,14 @@ BEGIN=b"<!-- JANUS-RUN-STATUS:BEGIN -->"
 END=b"<!-- JANUS-RUN-STATUS:END -->"
 SAFE=re.compile(r"[A-Za-z0-9_.-]+")
 PRIMARY={"Hawkar-usls/Janus-Demiurge":"janus-demiurge-conductor.yml"}
-def render(repo, runs, now=None):
+def render(repo, runs, now=None, default_branch="main"):
     now=now or datetime.now(timezone.utc)
     primary=PRIMARY.get(repo)
     valid=[]
     for r in runs:
         if not isinstance(r,dict) or type(r.get("id")) is not int or r["id"]<=0:continue
         p=str(r.get("path","")).removeprefix(".github/workflows/")
-        if not SAFE.fullmatch(p) or (primary and p!=primary) or r.get("event") not in ("schedule","workflow_dispatch","push","repository_dispatch","workflow_run"):continue
+        if r.get("head_branch")!=default_branch or not SAFE.fullmatch(p) or (primary and p!=primary) or r.get("event") not in ("schedule","workflow_dispatch","push","repository_dispatch","workflow_run"):continue
         try:
             t=datetime.fromisoformat(r["updated_at"].replace("Z","+00:00"))
             if t.tzinfo is None or t>now:continue
@@ -33,6 +33,8 @@ def render(repo, runs, now=None):
                   "| Scope | "+("Designated primary workflow" if primary else "Latest eligible repository workflow; primary organ launch not designated")+" |"]
     else:
         lines += ["| Execution observation | UNKNOWN |","| Last status update (UTC) | UNKNOWN |","| Last status update (Kyiv) | UNKNOWN |","| Source | No eligible observed run |","| Scope | "+("Designated primary workflow" if primary else "Primary organ launch not designated")+" |"]
+    if primary:
+        lines += ["| GitHub workflow badge | [![Workflow status](https://github.com/"+repo+"/actions/workflows/"+primary+"/badge.svg?branch="+default_branch+")](https://github.com/"+repo+"/actions/workflows/"+primary+") |"]
     lines += ["| Independent organ liveness | UNKNOWN |","", "Snapshot only; workflow execution is not proof of organ liveness. Freshness window: 48 hours at observation. [Current Actions](https://github.com/"+repo+"/actions).", ""]
     return "\n".join(lines).encode()
 def kyiv(t):
@@ -58,7 +60,7 @@ def insert(raw,body):
 def self_test():
     from datetime import datetime,timezone
     n=datetime(2026,12,10,22,tzinfo=timezone.utc)
-    r={"id":1,"path":".github/workflows/janus-demiurge-conductor.yml","event":"schedule","status":"completed","conclusion":"success","updated_at":"2026-12-10T21:00:00Z"}
+    r={"id":1,"path":".github/workflows/janus-demiurge-conductor.yml","event":"schedule","head_branch":"main","status":"completed","conclusion":"success","updated_at":"2026-12-10T21:00:00Z"}
     b=render("Hawkar-usls/Janus-Demiurge",[r,dict(r,id=2,event="pull_request")],n)
     assert b"run 1" in b and b"run 2" not in b and b"UNKNOWN" in b and b"23:00:00" in b
     raw=b"# Original\n\n## Method\nText.\n"

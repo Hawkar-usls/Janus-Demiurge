@@ -20,7 +20,7 @@
 | Evidence | [CONDUCTOR run 48648328251](https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48648328251) |
 | Independent organ liveness | UNKNOWN |
 
-Snapshot only. The [live workflow badge](https://github.com/Hawkar-usls/Janus-Demiurge/actions/workflows/janus-demiurge-conductor.yml) and [Actions](https://github.com/Hawkar-usls/Janus-Demiurge/actions) expose current GitHub execution evidence. CI is not organ liveness.
+Snapshot only. The [![CONDUCTOR workflow status](https://github.com/Hawkar-usls/Janus-Demiurge/actions/workflows/janus-demiurge-conductor.yml/badge.svg?branch=main)](https://github.com/Hawkar-usls/Janus-Demiurge/actions/workflows/janus-demiurge-conductor.yml) and [Actions](https://github.com/Hawkar-usls/Janus-Demiurge/actions) expose current GitHub execution evidence. CI is not organ liveness.
 <!-- JANUS-RUN-STATUS:END -->
 
 

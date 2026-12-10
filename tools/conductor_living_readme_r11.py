@@ -76,12 +76,13 @@ def propose(repo, organ, read):
           "- [Fleet documentation census](https://github.com/Hawkar-usls/janus-meta-registry/actions/workflows/janus-contour-inventory-health.yml)\n\n"
           "CI success alone does not establish runtime capability, learning, neural improvement, or independent attestation."
         ).encode()
-        updated=insert_status(patch(raw,body),render_status(repo,runs))
+        status_body=render_status(repo,runs,default_branch=branch)
+        updated=insert_status(patch(raw,body),status_body)
         row.update(readme_blob_sha=doc["sha"],readme_sha256=digest(raw),candidate_sha256=digest(updated),
                    exact_head_run_ids=exact,capability_attestation="UNKNOWN",
                    status="NO_CHANGE" if raw==updated else "REVIEW_REQUIRED",
                    candidate_block=None if raw==updated else (BEGIN+b"\n"+body+b"\n"+END).decode(),
-                   operational_status_block=render_status(repo,runs).decode(),
+                   operational_status_block=status_body.decode(),
                    publication_format="MIT_INSPIRED_RESEARCH_STATUS_V1")
     except (ValueError,TypeError,KeyError,AttributeError):
         row["status"]="HOLD_README_INTEGRITY"
