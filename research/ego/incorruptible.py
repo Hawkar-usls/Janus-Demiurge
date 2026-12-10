@@ -200,7 +200,8 @@ def validate_enrollment(enrollment, approval, key, now, pinned_approval_sha,
 
 def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
               approval, now, target, parent, seen_exam_runs,
-              pinned_replay_registry_sha256,
+              pinned_replay_registry_sha256, expected_evidence,
+              pinned_evidence_sha256,
               revoked_fingerprints=(), test_only=False):
     required={"schema","baseline","policy_sha256","custodian_id","evaluator_id",
               "target","parent_checkpoint_sha256","parent_tensor_sha256",
@@ -289,6 +290,17 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
             or freeze["checkpoint_sha256"]!=receipt["candidate_checkpoint_sha256"]
             or freeze["tensor_sha256"]!=receipt["candidate_tensor_sha256"]):
         raise ValueError("candidate freeze mismatch")
+    evidence_fields={"candidate_freeze","release_sha256","response_sha256",
+                     "scoring_evidence_sha256"}
+    if (not isinstance(expected_evidence,dict)
+            or set(expected_evidence)!=evidence_fields
+            or not _digest(pinned_evidence_sha256)
+            or seal(expected_evidence)!=pinned_evidence_sha256
+            or expected_evidence["candidate_freeze"]!=freeze
+            or expected_evidence["release_sha256"]!=challenge["release_sha256"]
+            or expected_evidence["response_sha256"]!=challenge["response_sha256"]
+            or expected_evidence["scoring_evidence_sha256"]!=receipt["scoring_evidence_sha256"]):
+        raise ValueError("independent evidence pin mismatch")
     bank_registered=_utc(receipt["bank_registered_at"])
     training_started=_utc(receipt["training_started_at"])
     frozen=_utc(freeze["frozen_at"])
@@ -341,7 +353,7 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
              and (after-before)*10000>=gain*n and (after-control)*10000>=gain*n else "FAIL")
     result={"exam":receipt["exam"],"exam_id":receipt["exam_id"],
             "run_attempt":receipt["run_attempt"],
-            "verdict":"TEST_ONLY" if test_only else verdict,
+            "verdict":"TEST_ONLY" if test_only else "HOLD",
             "receipt_sha256":seal(receipt),"policy_sha256":pinned_policy_sha,
             "replay_registry_sha256":replay_pin,
             "target":target,"parent_checkpoint_sha256":parent,"n":n,
@@ -351,7 +363,7 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
     if test_only:
         result["test_fixture_gate"]="TEST_ONLY_ACCEPTED" if verdict=="PASS" else "TEST_ONLY_REJECTED"
     else:
-        result["verdict"]=verdict
+        result["hold_reason"]="AUTHORITATIVE_REPLAY_CONSUMPTION_AND_PROVENANCE_REQUIRED"
     return result
 
 def shadow_plan(verified, budget=0):

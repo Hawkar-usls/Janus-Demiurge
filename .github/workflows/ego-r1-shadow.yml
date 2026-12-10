@@ -25,3 +25,38 @@ jobs:
           git merge-base --is-ancestor f63c8385688391dad17b01907413b190e4348461 HEAD
           test "$(git rev-parse --is-shallow-repository)" = "false"
           test "$(git hash-object research/ego/founding_review.json)" = 05490689e07e0d8bbc9f396816050dda0142ff13
+      - name: Replay checked-out history in a temporary local journal
+        env:
+          PYTHONPATH: research/ego
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import subprocess
+          import tempfile
+          import journal
+          import living
+
+          target = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          count = int(subprocess.check_output(
+              ["git", "rev-list", "--count", journal.START + ".." + target], text=True))
+          print("Historical replay target:", target, "commits:", count, flush=True)
+          with tempfile.TemporaryDirectory() as tmp:
+              path = pathlib.Path(tmp) / "journal.json"
+              current = journal.empty()
+              path.write_text(json.dumps(current))
+              for _ in range(journal.MAX_RECORDS + 1):
+                  previous = current["seal"]
+                  current = journal.run(path, target, path, expected_seal=previous)
+                  print("Recorded:", len(current["records"]),
+                        "complete:", current["catch_up"]["complete"], flush=True)
+                  if current["catch_up"]["complete"]:
+                      living.proposals(current)
+                      if len(current["records"]) != count:
+                          raise ValueError("historical replay count mismatch")
+                      break
+                  if current["seal"] == previous:
+                      raise ValueError("historical replay made no progress")
+              else:
+                  raise ValueError("historical replay exceeded batch limit")
+          PY

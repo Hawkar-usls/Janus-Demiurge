@@ -106,18 +106,22 @@ class SignedExamTest(unittest.TestCase):
             "overlap_count":0,"nimb_parent_sha256":parent,
             "nimb_ledger_sha256":nimb_ledger,"aifc_provenance_sha256":"6"*64,
             "rows":rows,"fixture_mode":"TEST_ONLY"}
-        return receipt,policy,enrollment,approval,target,parent,fingerprint
+        evidence={"candidate_freeze":copy.deepcopy(receipt["candidate_freeze"]),
+            "release_sha256":"3"*64,"response_sha256":"4"*64,
+            "scoring_evidence_sha256":"5"*64}
+        return receipt,policy,enrollment,approval,target,parent,fingerprint,evidence
     def sign_v2(self,receipt):
         (self.p/"payload").write_bytes(canonical(receipt))
         subprocess.run(["openssl","pkeyutl","-sign","-inkey",str(self.p/"private"),
             "-rawin","-in",str(self.p/"payload"),"-out",str(self.p/"sig")],check=True)
         return (self.p/"sig").read_bytes()
     def check_v2(self,fixture=None,**kwargs):
-        receipt,policy,enrollment,approval,target,parent,fingerprint=fixture or self.v2_fixture()
+        receipt,policy,enrollment,approval,target,parent,fingerprint,evidence=fixture or self.v2_fixture()
         values={"receipt":receipt,"signature":self.sign_v2(receipt),"key":self.key,
             "policy":policy,"pinned_policy_sha":seal(policy),"enrollment":enrollment,
             "approval":approval,"now":1_800_000_000,"target":target,"parent":parent,
             "seen_exam_runs":(),"pinned_replay_registry_sha256":replay_registry_seal(()),
+            "expected_evidence":evidence,"pinned_evidence_sha256":seal(evidence),
             "test_only":True}
         values.update(kwargs)
         return assess_v2(**values)
@@ -218,9 +222,48 @@ class SignedExamTest(unittest.TestCase):
             self.check_v2(fixture,test_only=False)
     def test_v2_rejects_noncanonical_uuid_replay(self):
         fixture=self.v2_fixture()
+        identity=fixture[0]["exam_id"]+":1"
         fixture[0]["exam_id"]=fixture[0]["exam_id"].upper()
         with self.assertRaisesRegex(ValueError,"exam identity"):
+            self.check_v2(fixture,seen_exam_runs=(identity,),
+                          pinned_replay_registry_sha256=replay_registry_seal((identity,)))
+    def test_v2_rejects_resigned_alternate_candidate_and_evidence(self):
+        fixture=self.v2_fixture()
+        fixture[0]["candidate_checkpoint_sha256"]="9"*64
+        fixture[0]["candidate_freeze"]["checkpoint_sha256"]="9"*64
+        with self.assertRaisesRegex(ValueError,"independent evidence pin"):
             self.check_v2(fixture)
+        fixture=self.v2_fixture()
+        fixture[0]["candidate_tensor_sha256"]="9"*64
+        fixture[0]["candidate_freeze"]["tensor_sha256"]="9"*64
+        with self.assertRaisesRegex(ValueError,"independent evidence pin"):
+            self.check_v2(fixture)
+        fixture=self.v2_fixture()
+        fixture[0]["candidate_freeze"]["receipt_sha256"]="9"*64
+        with self.assertRaisesRegex(ValueError,"independent evidence pin"):
+            self.check_v2(fixture)
+        for field in ("release_sha256","response_sha256"):
+            fixture=self.v2_fixture()
+            fixture[0]["challenge"][field]="9"*64
+            with self.assertRaisesRegex(ValueError,"independent evidence pin"):
+                self.check_v2(fixture)
+        fixture=self.v2_fixture()
+        fixture[0]["scoring_evidence_sha256"]="9"*64
+        with self.assertRaisesRegex(ValueError,"independent evidence pin"):
+            self.check_v2(fixture)
+        with self.assertRaisesRegex(ValueError,"independent evidence pin"):
+            self.check_v2(pinned_evidence_sha256="0"*64)
+    def test_v2_live_structural_match_remains_hold(self):
+        receipt,policy,enrollment,approval,target,parent,fingerprint,evidence=self.v2_fixture()
+        enrollment["status"]="ACTIVE"
+        enrollment["test_fixture"]=False
+        policy["enrollment_sha256"]=seal(enrollment)
+        receipt["policy_sha256"]=seal(policy)
+        receipt["fixture_mode"]="OWNER_APPROVED"
+        fixture=(receipt,policy,enrollment,approval,target,parent,fingerprint,evidence)
+        result=self.check_v2(fixture,test_only=False)
+        self.assertEqual(result["verdict"],"HOLD")
+        self.assertFalse(result["authority"])
     def test_v2_requires_candidate_freeze_before_release(self):
         fixture=self.v2_fixture()
         fixture[0].pop("candidate_freeze")

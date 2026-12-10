@@ -134,7 +134,7 @@ class JournalTest(unittest.TestCase):
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
                 unchanged=run(path,C,path,batch_size=1,expected_seal=second["seal"])
             self.assertEqual(unchanged,second)
-    def test_current_cursor_retarget_persists_complete_status(self):
+    def test_incomplete_target_is_frozen_and_empty_target_completes(self):
         chain=[A,B]
         fake_git=fake_git_for_graph(chain,{A:[journal.START],B:[A]})
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,9 +146,9 @@ class JournalTest(unittest.TestCase):
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
                 partial=run(path,B,path,batch_size=1,expected_seal=initial["seal"])
                 self.assertFalse(partial["catch_up"]["complete"])
-                retargeted=run(path,A,path,batch_size=1,expected_seal=partial["seal"])
-                self.assertEqual(retargeted["generation"],2)
-                self.assertEqual(retargeted["catch_up"],{"target":A,"complete":True})
+                with self.assertRaisesRegex(ValueError,"target is frozen"):
+                    run(path,A,path,batch_size=1,expected_seal=partial["seal"])
+                self.assertEqual(json.loads(path.read_text()),partial)
                 current=empty()
                 empty_path=Path(tmp)/"empty.json"
                 empty_path.write_text(json.dumps(current))

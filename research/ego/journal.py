@@ -219,6 +219,9 @@ def run(path, target, output, batch_size=MAX_BATCH, expected_seal=None):
         seen = validate(j)
         if j["seal"] != expected_seal:
             raise ValueError("journal compare-and-swap conflict")
+        status = j.get("catch_up")
+        if status and status["complete"] is False and status["target"] != target:
+            raise ValueError("in-progress catch-up target is frozen")
         git("merge-base","--is-ancestor",START,j["cursor"])
         covered = git("rev-list","--reverse","--topo-order",START+".."+j["cursor"]).decode().splitlines()
         record_shas = [r["change_sha"] for r in j["records"]]
