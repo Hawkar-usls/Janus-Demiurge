@@ -5,6 +5,7 @@ from typing import Iterable
 
 from janus_model.eval_contract import contract_identity
 from janus_model.keymaster import collect as collect_keymaster
+from janus_model.memory_admission import JOURNAL, corpus_lock
 
 SEMANTIC_EXTENSIONS={'.json','.md','.markdown','.txt','.py','.yml','.yaml','.toml','.ini','.cfg','.csv','.tsv','.html','.htm','.js','.ts','.tsx','.jsx','.css','.scss','.sh','.ps1','.xml','.jsonl','.ndjson'}
 SECRETISH=re.compile(r'(?:^|[._-])(env|secret|token|credential|password|private[_-]?key)(?:$|[._-])',re.I)
@@ -116,6 +117,17 @@ def _learning_cycle_digest(registry_digest:str,keymaster_digest:str,frontier_dig
 
 def build_corpus(registry:Path,out_dir:Path,max_train_bytes=2_000_000,max_holdout_bytes=300_000,keymaster_training_path:Path|None=None,keymaster_manifest_path:Path|None=None,keymaster_config_path:Path|None=None,frontier_training_path:Path|None=None,frontier_manifest_path:Path|None=None):
     out_dir.mkdir(parents=True,exist_ok=True)
+    with corpus_lock(out_dir,shared=False):
+        manifest_path=out_dir/'corpus_manifest.json'
+        if (out_dir/JOURNAL).exists():
+            raise ValueError('MEMORY_PUBLICATION_INCOMPLETE')
+        if manifest_path.exists():
+            previous=json.loads(manifest_path.read_text(encoding='utf-8'))
+            if 'memory_v2_admission' in previous or 'memory_publication' in previous:
+                raise ValueError('MEMORY_CORPUS_REBUILD_REFUSED')
+        return _build_corpus(registry,out_dir,max_train_bytes,max_holdout_bytes,keymaster_training_path,keymaster_manifest_path,keymaster_config_path,frontier_training_path,frontier_manifest_path)
+
+def _build_corpus(registry:Path,out_dir:Path,max_train_bytes,max_holdout_bytes,keymaster_training_path,keymaster_manifest_path,keymaster_config_path,frontier_training_path,frontier_manifest_path):
     train=[]; holdout=[]; records=[]; tb=hb=0
     registry_digest_hasher=hashlib.sha256(); source_file_count=0; source_total_bytes=0
 

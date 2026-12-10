@@ -8,11 +8,16 @@ and leaves promotion exclusively to the existing dual-evaluation training gate.
 from __future__ import annotations
 
 import argparse
+import base64
+import fcntl
 import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +39,92 @@ TOKEN_PATTERNS = [
     re.compile(r"AIza[A-Za-z0-9_-]{20,}"),
 ]
 SECRET_PLACEHOLDER = "[REDACTED_SECRET]"
+JOURNAL = ".memory-admission-journal.json"
+
+@contextmanager
+def corpus_lock(corpus: Path, *, shared: bool):
+    fd = os.open(corpus, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+def _atomic(path: Path, data: bytes) -> None:
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".memory-admission-")
+    try:
+        if path.exists():
+            os.fchmod(fd, stat.S_IMODE(path.stat().st_mode))
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+def _json_bytes(obj: dict) -> bytes:
+    return (json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+def _recover(corpus: Path, dest: Path, request: str) -> None:
+    journal_path = corpus / JOURNAL
+    journal = json.loads(journal_path.read_bytes())
+    if journal.get("schema") != "janus.native.memory-publication.v1" or journal.get("request") != request:
+        raise ValueError("MEMORY_JOURNAL_REQUEST_MISMATCH")
+    if journal.get("receipt_path") != os.path.relpath(dest, corpus):
+        raise ValueError("MEMORY_JOURNAL_RECEIPT_MISMATCH")
+    paths = [corpus / "train.txt", corpus / "corpus_manifest.json", dest]
+    entries = journal.get("files")
+    if not isinstance(entries, list) or len(entries) != len(paths):
+        raise ValueError("MEMORY_JOURNAL_MALFORMED")
+    decoded = []
+    for path, entry in zip(paths, entries):
+        data = base64.b64decode(entry["new"], validate=True)
+        if raw_sha(data) != entry["new_sha256"]:
+            raise ValueError("MEMORY_JOURNAL_DIGEST_MISMATCH")
+        current = raw_sha(path.read_bytes()) if path.exists() else None
+        if current not in (entry["old_sha256"], entry["new_sha256"]):
+            raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
+        decoded.append(data)
+    for path, data in zip(paths, decoded):
+        if not path.exists() or raw_sha(path.read_bytes()) != raw_sha(data):
+            _atomic(path, data)
+    journal_path.unlink()
+    directory = os.open(corpus, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+def validate_training_publication(train: Path, manifest_path: Path, manifest: dict) -> None:
+    if (train.parent / JOURNAL).exists() or (manifest_path.parent / JOURNAL).exists():
+        raise ValueError("MEMORY_PUBLICATION_INCOMPLETE")
+    publication = manifest.get("memory_publication")
+    if "memory_v2_admission" not in manifest:
+        if publication is not None:
+            raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
+        return
+    if not isinstance(publication, dict) or train.resolve() != (manifest_path.parent / "train.txt").resolve():
+        raise ValueError("MEMORY_PUBLICATION_REQUIRED")
+    unsealed = dict(manifest)
+    unsealed["memory_publication"] = {k:v for k,v in publication.items() if k != "manifest_digest"}
+    if digest(unsealed) != publication.get("manifest_digest"):
+        raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
+    receipt_path = manifest_path.parent / publication["receipt_path"]
+    if (raw_sha(train.read_bytes()) != publication["train_sha256"]
+            or not receipt_path.is_file()
+            or raw_sha(receipt_path.read_bytes()) != publication["receipt_sha256"]):
+        raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
+    receipt = json.loads(receipt_path.read_bytes())
+    if (digest({k:v for k,v in receipt.items() if k != "receipt_sha256"}) != receipt.get("receipt_sha256")
+            or receipt.get("candidate_source_digest") != manifest.get("source_digest")):
+        raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
 
 def raw_sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -249,28 +340,52 @@ def main():
     ap.add_argument("--run-id",required=True)
     ap.add_argument("--event",required=True)
     a=ap.parse_args()
-    corpus=Path(a.corpus_dir)
+    corpus=Path(a.corpus_dir).resolve()
+    dest=Path(a.output).resolve()
+    if dest in (corpus/"train.txt", corpus/"corpus_manifest.json", corpus/JOURNAL):
+        raise ValueError("ADMISSION_RECEIPT_PATH_INVALID")
     verification=json.loads(Path(a.verification).read_text(encoding="utf-8"))
     packet=json.loads(Path(a.packet).read_text(encoding="utf-8"))
     context=json.loads(Path(a.context).read_text(encoding="utf-8"))
-    manifest=json.loads((corpus/"corpus_manifest.json").read_text(encoding="utf-8"))
-    train_path=corpus/"train.txt"
-    original_train=train_path.read_text(encoding="utf-8")
-    receipt,new_train,new_manifest=admit(Path(a.registry),verification,packet,context,manifest,original_train,run_id=a.run_id,event=a.event)
-    dest=Path(a.output)
-    if dest.exists():
-        raise FileExistsError("ADMISSION_RECEIPT_EXISTS")
-    dest.parent.mkdir(parents=True,exist_ok=True)
-    # Runtime-only, atomic staging. If preflight failed, baseline files stay untouched.
-    tmp_train=train_path.with_suffix(".v2-staged")
-    tmp_manifest=(corpus/"corpus_manifest.json").with_suffix(".v2-staged")
-    if tmp_train.exists() or tmp_manifest.exists():
-        raise FileExistsError("ADMISSION_STAGING_EXISTS")
-    tmp_train.write_text(new_train,encoding="utf-8")
-    tmp_manifest.write_text(json.dumps(new_manifest,ensure_ascii=False,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    tmp_train.replace(train_path)
-    tmp_manifest.replace(corpus/"corpus_manifest.json")
-    dest.write_text(json.dumps(receipt,ensure_ascii=False,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    request=digest({"verification":verification,"packet":packet,"context":context,
+                    "run_id":a.run_id,"event":a.event})
+    with corpus_lock(corpus, shared=False):
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if (corpus/JOURNAL).exists():
+            _recover(corpus,dest,request)
+            receipt=json.loads(dest.read_bytes())
+        else:
+            manifest_path=corpus/"corpus_manifest.json"
+            train_path=corpus/"train.txt"
+            manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+            publication=manifest.get("memory_publication")
+            if isinstance(publication, dict) and publication.get("request") == request:
+                if (corpus / publication["receipt_path"]).resolve() != dest:
+                    raise ValueError("MEMORY_JOURNAL_RECEIPT_MISMATCH")
+                validate_training_publication(train_path,manifest_path,manifest)
+                receipt=json.loads(dest.read_bytes())
+                print(json.dumps({k:receipt[k] for k in ("status","source_commit","topic","admitted_count","refused_count","supplement_bytes","candidate_source_digest")},sort_keys=True))
+                return
+            original_train=train_path.read_text(encoding="utf-8")
+            receipt,new_train,new_manifest=admit(Path(a.registry),verification,packet,context,manifest,original_train,run_id=a.run_id,event=a.event)
+            if dest.exists():
+                raise FileExistsError("ADMISSION_RECEIPT_EXISTS")
+            train_bytes=new_train.encode("utf-8")
+            receipt_bytes=_json_bytes(receipt)
+            new_manifest["memory_publication"]={
+                "train_sha256":raw_sha(train_bytes),"receipt_sha256":raw_sha(receipt_bytes),
+                "receipt_path":os.path.relpath(dest,corpus),"request":request
+            }
+            new_manifest["memory_publication"]["manifest_digest"]=digest(new_manifest)
+            data=[train_bytes,_json_bytes(new_manifest),receipt_bytes]
+            paths=[train_path,manifest_path,dest]
+            journal={"schema":"janus.native.memory-publication.v1","request":request,
+                     "receipt_path":os.path.relpath(dest,corpus),"files":[
+                {"old_sha256":raw_sha(path.read_bytes()) if path.exists() else None,
+                 "new_sha256":raw_sha(content),"new":base64.b64encode(content).decode("ascii")}
+                for path,content in zip(paths,data)]}
+            _atomic(corpus/JOURNAL,_json_bytes(journal))
+            _recover(corpus,dest,request)
     print(json.dumps({k:receipt[k] for k in ("status","source_commit","topic","admitted_count","refused_count","supplement_bytes","candidate_source_digest")},sort_keys=True))
 if __name__=="__main__":
     main()

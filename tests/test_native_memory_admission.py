@@ -2,11 +2,16 @@
 import copy
 import hashlib
 import json
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from janus_model import memory_admission
+from janus_model.corpus import build_corpus
 from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha
 from tools.demiurge_unified_memory_v2_consumer import project
 
@@ -141,6 +146,115 @@ class MemoryAdmissionTests(unittest.TestCase):
                 self.assertEqual(train,self.train_text)
                 self.assertEqual(manifest["memory_v2_admission"]["refused"][0]["reason"],
                     "HASH_HOLDOUT_PROTECTED" if split=="holdout" else "ALREADY_IN_TRAINING_CORPUS")
+    def test_interrupted_publication_recovers_in_new_process(self):
+        for boundary in range(1,6):
+            with self.subTest(boundary=boundary):
+                root=Path(self.tmp.name)/f"run{boundary}"
+                corpus=root/"corpus"
+                corpus.mkdir(parents=True)
+                train=corpus/"train.txt"
+                manifest=corpus/"corpus_manifest.json"
+                receipt=root/"receipt.json"
+                train.write_text(self.train_text)
+                manifest.write_text(json.dumps(self.corpus))
+                for name,data in (("verify",self.verification),("packet",self.packet),("context",self.context)):
+                    (root/f"{name}.json").write_text(json.dumps(data))
+                args=["--registry",str(self.root),"--verification",str(root/"verify.json"),
+                      "--packet",str(root/"packet.json"),"--context",str(root/"context.json"),
+                      "--corpus-dir",str(corpus),"--run-id","12","--event","schedule",
+                      "--output",str(receipt)]
+                atomic=memory_admission._atomic
+                unlink=Path.unlink
+                count=0
+                def interrupted_atomic(path,data):
+                    nonlocal count
+                    atomic(path,data)
+                    count+=1
+                    if count==boundary:
+                        raise OSError("injected crash")
+                def interrupted_unlink(path,*args,**kwargs):
+                    result=unlink(path,*args,**kwargs)
+                    if boundary==5 and path.name==memory_admission.JOURNAL:
+                        raise OSError("injected crash")
+                    return result
+                with mock.patch.object(sys,"argv",["admit"]+args), \
+                     mock.patch.object(memory_admission,"_atomic",side_effect=interrupted_atomic), \
+                     mock.patch.object(Path,"unlink",interrupted_unlink), \
+                     self.assertRaisesRegex(OSError,"injected crash"):
+                    memory_admission.main()
+                if boundary<5:
+                    with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCOMPLETE"):
+                        memory_admission.validate_training_publication(train,manifest,json.loads(manifest.read_text()))
+                if boundary==1:
+                    train.write_text("unrelated bytes")
+                    rejected=subprocess.run([sys.executable,"-m","janus_model.memory_admission",*args],
+                                            text=True,capture_output=True)
+                    self.assertNotEqual(rejected.returncode,0)
+                    self.assertIn("MEMORY_PUBLICATION_INCONSISTENT",rejected.stderr)
+                    train.write_text(self.train_text)
+                    other=args.copy()
+                    other[other.index("--run-id")+1]="13"
+                    rejected=subprocess.run([sys.executable,"-m","janus_model.memory_admission",*other],
+                                            text=True,capture_output=True)
+                    self.assertNotEqual(rejected.returncode,0)
+                    self.assertIn("MEMORY_JOURNAL_REQUEST_MISMATCH",rejected.stderr)
+                restored=Path(self.tmp.name)/f"restored{boundary}"
+                shutil.copytree(root,restored)
+                registry_copy=Path(self.tmp.name)/f"registry{boundary}"
+                shutil.copytree(self.root,registry_copy)
+                args=[str(registry_copy) if value==str(self.root)
+                      else value.replace(str(root),str(restored)) for value in args]
+                root=restored
+                corpus=root/"corpus"
+                train=corpus/"train.txt"
+                manifest=corpus/"corpus_manifest.json"
+                receipt=root/"receipt.json"
+                result=subprocess.run([sys.executable,"-m","janus_model.memory_admission",*args],
+                                      text=True,capture_output=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                committed=json.loads(manifest.read_text())
+                memory_admission.validate_training_publication(train,manifest,committed)
+                self.assertEqual(train.read_text().count("<JANUS_ADMITTED_PUBLIC_JSON "),1)
+                self.assertEqual(committed["memory_publication"]["train_sha256"],raw_sha(train.read_bytes()))
+                self.assertEqual(committed["memory_publication"]["receipt_sha256"],raw_sha(receipt.read_bytes()))
+                self.assertFalse((corpus/memory_admission.JOURNAL).exists())
+                altered=copy.deepcopy(committed)
+                altered["source_digest"]="f"*64
+                with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCONSISTENT"):
+                    memory_admission.validate_training_publication(train,manifest,altered)
+                original_receipt=receipt.read_bytes()
+                receipt.unlink()
+                with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCONSISTENT"):
+                    memory_admission.validate_training_publication(train,manifest,committed)
+                receipt.write_bytes(original_receipt)
+                train.write_text(train.read_text()+"tampered")
+                with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCONSISTENT"):
+                    memory_admission.validate_training_publication(train,manifest,committed)
+    def test_training_and_publication_locks_are_exclusive(self):
+        with memory_admission.corpus_lock(self.root,shared=True):
+            with self.assertRaises(BlockingIOError):
+                with memory_admission.corpus_lock(self.root,shared=False):
+                    pass
+        with memory_admission.corpus_lock(self.root,shared=False):
+            with self.assertRaises(BlockingIOError):
+                with memory_admission.corpus_lock(self.root,shared=True):
+                    pass
+    def test_corpus_builder_refuses_incomplete_or_published_generation(self):
+        output=Path(self.tmp.name)/"output"
+        output.mkdir()
+        manifest=output/"corpus_manifest.json"
+        journal=output/memory_admission.JOURNAL
+        journal.write_text("{}")
+        with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCOMPLETE"):
+            build_corpus(self.root,output)
+        journal.unlink()
+        for field in ("memory_v2_admission","memory_publication"):
+            manifest.write_text(json.dumps({field:{}}))
+            with self.assertRaisesRegex(ValueError,"MEMORY_CORPUS_REBUILD_REFUSED"):
+                build_corpus(self.root,output)
+        with memory_admission.corpus_lock(output,shared=True):
+            with self.assertRaises(BlockingIOError):
+                build_corpus(self.root,output)
     def test_origin_drift_or_context_tamper_fails_closed(self):
         self.verification["source_commit"]="f"*40
         with self.assertRaisesRegex(ValueError,"REGISTRY_GIT_COMMIT_DRIFT"):

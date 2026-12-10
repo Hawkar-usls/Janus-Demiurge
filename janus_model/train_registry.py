@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+from contextlib import ExitStack
 from pathlib import Path
 
 import torch
@@ -23,6 +24,7 @@ from janus_model.eval_contract import (
     sha256_file,
 )
 from janus_model.checkpoint_admission import preflight as checkpoint_preflight, checked_config
+from janus_model.memory_admission import corpus_lock, validate_training_publication
 from janus_model.model import (
     ByteTokenizer,
     JanusModelConfig,
@@ -306,6 +308,16 @@ def main():
     ap.add_argument("--resume-seal")
     ap.add_argument("--stop-after", type=int)
     a = ap.parse_args()
+    with ExitStack() as locks:
+        train = Path(a.train)
+        manifest_path = Path(a.corpus_manifest)
+        for directory in sorted({train.resolve().parent, manifest_path.resolve().parent}):
+            locks.enter_context(corpus_lock(directory, shared=True))
+        corpus = json.loads(manifest_path.read_text())
+        validate_training_publication(train, manifest_path, corpus)
+        _train(a)
+
+def _train(a):
     if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
         raise SystemExit("CONTINUITY_DIR_REQUIRED")
     if a.continuity_dir:
