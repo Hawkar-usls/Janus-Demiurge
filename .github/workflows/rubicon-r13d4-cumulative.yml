@@ -1,0 +1,65 @@
+name: RUBICON R1.3D.4 cumulative engineering
+on:
+  push:
+    branches: [feature/rubicon-r13d4-cumulative]
+    paths: ['tools/rubicon_cumulative_r13d4.py','.github/workflows/rubicon-r13d4-cumulative.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  learn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-weights
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: weights
+      - run: python3 -m tools.rubicon_cumulative_r13d4 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d4-candidates
+          path: cumulative/
+          if-no-files-found: error
+  verify:
+    needs: learn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-weights
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: weights
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-holdout
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: holdout
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d3-transfer-audit
+          run-id: 48619522950
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d4-candidates
+          path: cumulative
+      - run: python3 -m tools.rubicon_cumulative_r13d4 evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d4-custody
+          path: cumulative/
+          if-no-files-found: error
+          retention-days: 30
