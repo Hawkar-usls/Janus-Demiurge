@@ -520,3 +520,100 @@ def test_key_metabolic_feedback_rejects_untrusted(mutation):
     signal = c.metabolic_feedback_signal(raw)
     assert signal["state"] == "HOLD_UNVERIFIED_METABOLIC_FEEDBACK"
     assert "summary" not in signal
+
+
+def _native_feedback_fixture():
+    """Two real durable native receipts; use a bounded historical prefix."""
+    import copy
+    from pathlib import Path
+    from tools import demiurge_conductor as c
+    state = json.loads(Path(c.NATIVE_FEEDBACK_PATH).read_bytes())
+    ids = ("48527974410", "48529343293")
+    rows = {r["run_id"]: r for r in state["history"]}
+    if not all(rid in rows for rid in ids):
+        # These exact immutable receipts survive the rolling 64-entry window.
+        rows = {}
+        for rid in ids:
+            path = f"janus_model/receipts/training-{rid}.json"
+            d = json.loads(Path(path).read_bytes())
+            rows[rid] = {k:d[k] for k in ("status","source_digest","source_commit","promotion_reason",*c.NATIVE_FEEDBACK_METRICS)}
+            rows[rid].update(run_id=rid,checkpoint_sha256=d["parent_checkpoint_sha256"])
+    state["history"] = [copy.deepcopy(rows[rid]) for rid in ids]
+    last = state["history"][-1]
+    state["last_training_receipt"] = "janus_model/receipts/training-"+ids[-1]+".json"
+    state["last_training_status"] = last["status"]
+    state["last_source_commit"] = last["source_commit"]
+    state["last_source_digest"] = last["source_digest"]
+    state["checkpoint_sha256"] = last["checkpoint_sha256"]
+    state["attempt_count"],state["promotion_count"],state["rejection_count"] = 2370,62,2308
+    files = {f"janus_model/receipts/training-{rid}.json":Path(f"janus_model/receipts/training-{rid}.json").read_bytes() for rid in ids}
+    return state,files
+
+
+def test_dynamic_native_feedback_real_receipt_transition():
+    from tools import demiurge_conductor as c
+    import copy
+    state,files = _native_feedback_fixture()
+    earlier = copy.deepcopy(state)
+    earlier["history"].pop()
+    last = earlier["history"][-1]
+    earlier.update(last_training_receipt="janus_model/receipts/training-"+last["run_id"]+".json",
+                   last_training_status=last["status"],last_source_commit=last["source_commit"],
+                   last_source_digest=last["source_digest"],checkpoint_sha256=last["checkpoint_sha256"],
+                   attempt_count=2369,rejection_count=2307)
+    def signal(s,snapshot):
+        return c.native_training_feedback(snapshot,lambda p:json.dumps(s).encode() if p==c.NATIVE_FEEDBACK_PATH else files[p])
+    a,b=signal(earlier,"a"*40),signal(state,"b"*40)
+    assert a["summary"]["latest"]["run_id"]=="48527974410"
+    assert b["summary"]["latest"]["run_id"]=="48529343293"
+    assert b["summary"]["rejection_count"]==2 and b["summary"]["training_eligible_count"]==0
+    assert b["summary"]["latest"]["adaptive_delta"]>0
+    assert b["summary"]["latest"]["anchor_delta"]>0
+    assert b["feedback_id"]!=a["feedback_id"]
+    # Same immutable observation, even from a later unrelated main commit,
+    # never manufactures a new evidence identity.
+    assert b["feedback_id"]==signal(state,"c"*40)["feedback_id"]
+    def prompt(sig):
+        return c.decision_prompt(source_sha="a"*40,current_phase="THINK",step_count=2,history=[],signals=[sig],candidates=[{"phase":"VERIFY","workflow":"janus-rex-lifecycle.yml"}])
+    assert prompt(a)!=prompt(b)
+    assert "|LEARN=REJECT" in prompt(b).encode()[-128:].decode()
+    assert "RUN=29343293" in prompt(b).encode()[-128:].decode()
+    assert prompt(b).endswith("|NEXT=")
+
+
+@pytest.mark.parametrize("mode", ["duplicate", "missing", "metric", "forged_gate", "wrong_source", "wrong_latest", "malformed", "oversize"])
+def test_native_feedback_rejects_or_marks_unknown(mode):
+    from tools import demiurge_conductor as c
+    state,files=_native_feedback_fixture()
+    latest=state["last_training_receipt"]
+    r=json.loads(files[latest])
+    if mode=="duplicate":
+        state["history"].append(state["history"][-1].copy())
+    elif mode=="wrong_latest":
+        state["last_source_digest"]="f"*64
+    elif mode=="missing":
+        del files[latest]
+    elif mode=="malformed":
+        files[latest]=b"{"
+    elif mode=="oversize":
+        files[latest]=b" "*250001
+    else:
+        if mode=="metric": r["candidate_eval_loss"]+=1
+        if mode=="forged_gate": r["promotion_gate"]["promote"]=True
+        if mode=="wrong_source": r["source_commit"]="f"*40
+        files[latest]=json.dumps(r).encode()
+    signal=c.native_training_feedback("a"*40,lambda p:json.dumps(state).encode() if p==c.NATIVE_FEEDBACK_PATH else files[p])
+    assert signal["authority_delta"]==0
+    assert signal["state"] in ("UNKNOWN_NATIVE_FEEDBACK","NATIVE_FEEDBACK_PARTIAL")
+    assert signal.get("summary",{}).get("latest") is None
+    assert c.feedback_suffix([signal])=="|LEARN=UNKNOWN"
+
+
+def test_dynamic_feedback_no_stale_fetch(monkeypatch):
+    from tools import demiurge_conductor as c
+    import subprocess
+    monkeypatch.setattr(c.subprocess,"run",lambda *a,**k:subprocess.CompletedProcess(a,1))
+    monkeypatch.setattr(c,"native_feedback_at",lambda *a:pytest.fail("must not use stale ref"))
+    r=c.refresh_signals({"state_inputs":[c.NATIVE_FEEDBACK_PATH]})
+    assert r[0]["state"]=="UNKNOWN_NATIVE_FEEDBACK"
+    assert c.feedback_suffix(r)=="|LEARN=UNKNOWN"
