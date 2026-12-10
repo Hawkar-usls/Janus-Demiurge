@@ -13,7 +13,7 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Hold):SmartKeyring([("OTHER","github_copilot","ghs_FIXTURE")])
         with self.assertRaises(Hold):SmartKeyring([("GITHUB_TOKEN","github_copilot","sk-or-v1-TEST")])
     def test_usage(self):
-        def make(n):return {"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},"usageItems":[{"product":"Copilot AI Credits","unitType":"ai-credits","grossQuantity":n,"netAmount":0}]}
+        def make(n):return {"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},"usageItems":[{"product":"Copilot","sku":"Copilot AI Credits","unitType":"ai-credits","grossQuantity":n,"netAmount":0}]}
         before,after=[parse_usage(make(n),2026,12) for n in ("100.2","102.7")]
         r=reconcile_usage(before,after)
         self.assertEqual(r["account_delta_credits"],"2.5")
@@ -22,6 +22,11 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Hold):parse_usage(make("NaN"),2026,12)
         with self.assertRaises(Hold):parse_usage(make(1),2026,11)
         self.assertEqual(reconcile_usage(None,None)["status"],"UNKNOWN_BILLING")
+    def test_provider_schema(self):
+        sample={"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},"usageItems":[{"product":"Copilot","sku":"Copilot AI Credits","unitType":"ai-credits","grossQuantity":"1.23456","netAmount":0,"discountQuantity":"1.23456"}]}
+        self.assertEqual(parse_usage(sample,2026,12)["account_gross_credits"],"1.23456")
+        sample["usageItems"][0]["sku"]="Other"
+        with self.assertRaises(Hold):parse_usage(sample,2026,12)
     def test_hold(self):
         r=prepare();check(r)
         self.assertEqual(r["status"],"HOLD_BILLING_AND_ROWAN")

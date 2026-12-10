@@ -23,7 +23,7 @@ def parse_usage(report,year,month):
     if not isinstance(rows,list):raise Hold("BILLING_ROWS")
     gross=net=Decimal(0)
     for r in rows:
-        if not isinstance(r,dict) or r.get("product")!="Copilot AI Credits" or r.get("unitType")!="ai-credits":raise Hold("BILLING_UNIT")
+        if not isinstance(r,dict) or r.get("product")!="Copilot" or r.get("sku")!="Copilot AI Credits" or r.get("unitType") not in ("ai-credits","credits"):raise Hold("BILLING_UNIT")
         g,n=number(r.get("grossQuantity")),number(r.get("netAmount"))
         gross+=g;net+=n
     return {"account_gross_credits":str(gross),"account_net_usd":str(net),"per_run_credits":None,"attribution":"ACCOUNT_TOTAL_ONLY"}
