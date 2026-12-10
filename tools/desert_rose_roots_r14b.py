@@ -170,6 +170,34 @@ def self_test():
         try:extend_candidate(parent,digest,p,result,run)
         except ValueError:pass
         else:raise AssertionError("INVALID_PARENT_OR_REPLAY_ACCEPTED")
+    # Memory choice must be caused by prior paired route costs, not current outcomes.
+    import copy
+    pp={"schema":"janus.desert_rose.fertile_plan.v1","selected":[c]}
+    pp["plan_sha256"]=seal(pp)
+    rr=dict(result,plan_sha256=pp["plan_sha256"])
+    left=copy.deepcopy(g2)
+    for e in left["events"]:
+        if e["route"]=="workflow_exact_head":e["wall_ns"]=10
+        if e["route"]=="repository_exact_head":e["wall_ns"]=20
+    left["route_summary"]=aggregate(left["events"])
+    right=copy.deepcopy(left)
+    for e in right["events"]:
+        if e["route"]=="workflow_exact_head":e["wall_ns"]=30
+    right["route_summary"]=aggregate(right["events"])
+    a=memory_plan(left,pp,3);b=memory_plan(right,pp,3)
+    assert a["choices"][0]["route"]=="workflow_exact_head" and b["choices"][0]["route"]=="repository_exact_head"
+    assert a["parent_sha256"]!=b["parent_sha256"]
+    g,o=memory_exam(right,pp,rr,b,3)
+    assert g["generation"]==3 and g["events"][:len(right["events"])]==right["events"]
+    assert o["route_change_count"]==1 and o["intellectual_gain"]=="HOLD"
+    empty=copy.deepcopy(pp)
+    empty["selected"][0]["workflow"]="unseen.yml"
+    empty["plan_sha256"]=seal({k:v for k,v in empty.items() if k!="plan_sha256"})
+    assert memory_plan(right,empty,3)["choices"][0]["route"] is None
+    try:memory_exam(right,pp,rr,a,3)
+    except ValueError:pass
+    else:raise AssertionError("WRONG_PRECOMMIT_ACCEPTED")
+    print("VASCULAR_MEMORY_SHADOW_CONTROLS=PASS")
     print("DESERT_ROSE_ROOTS_CONTROLS=PASS")
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]:self_test()
