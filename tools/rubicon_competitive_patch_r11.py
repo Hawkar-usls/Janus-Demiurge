@@ -29,20 +29,26 @@ def observe(monkey,integ,trend,history,source,case,patched):
         original=type(target).update
         receiver=monkey.MonkeyPatcher(target)
         class Late:
+            def __init__(self): pass
             def update(self): seen.append(["late",case["value"]])
         class First:
+            def __init__(self): pass
             def update(self):
                 seen.append(["first",case["value"]])
                 if case["append"] and "Late" not in target.modules:
                     target.register_module_class("Late",Late)
                     target._init_module("Late")
+                    require("Late" in target.modules and "Late" in target.integration_history,"LATE_FIXTURE_INIT")
         class Second:
+            def __init__(self): pass
             def update(self):
                 seen.append(["second",case["value"]])
                 if case["fault"]: raise ValueError("controlled callback failure")
         for cls in (First,Second):
             target.register_module_class(cls.__name__,cls)
             target._init_module(cls.__name__)
+        require(set(target.modules)=={"First","Second"} and set(target.integration_history)=={"First","Second"},"FIXTURE_INIT")
+        require(all(target.integration_history[n]["success"]==1 and target.integration_history[n]["fail"]==0 for n in ("First","Second")),"FIXTURE_HISTORY")
         def run():
             for tick in range(2):
                 try: target.update()
@@ -59,8 +65,7 @@ def observe(monkey,integ,trend,history,source,case,patched):
         rollback=target.update.__func__ is original and other.update.__func__ is original and "update" not in vars(target)
         require(rollback,"ROLLBACK")
     return {"success":seen==expected and not errors and fail==(2 if case["fault"] else 0),"trace_sha256":sha(canon(seen)),"errors":errors,"rollback_exact":rollback,"elapsed_ns":time.perf_counter_ns()-start}
-def main():
-    p=argparse.ArgumentParser(); p.add_argument("--seed",type=int,required=True); p.add_argument("--out",type=Path,required=True); a=p.parse_args()
+def run_exam(a):
     old=Path("inputs/legacy"); hist=Path("inputs/registry/data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json")
     monkey=load(old/"janus_genesis/monkey_patcher.py","monkey")
     ip=old/"janus_genesis/module_integrator.py"; integ=load(ip,"integrator")
@@ -79,4 +84,24 @@ def main():
     report["sha256"]=sha(canon(report)); a.out.parent.mkdir(parents=True,exist_ok=True); a.out.write_bytes(canon(report)+b"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="rows"},sort_keys=True))
     require(losses==0 and wins>0,"NO_POSITIVE_RETAINED_EFFECT")
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--seed",type=int,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    try:
+        run_exam(a)
+    except Exception as exc:
+        # Diagnostic-only, never count an exception as a successful exam.
+        import traceback
+        a.out.parent.mkdir(parents=True,exist_ok=True)
+        previous=json.loads(a.out.read_bytes()) if a.out.exists() else None
+        report={"schema":"janus.rubicon.competitive_patch.r11.failure.v1",
+                "status":"EXAM_ERROR","seed":a.seed,"run_id":os.environ.get("GITHUB_RUN_ID"),
+                "commit":os.environ.get("GITHUB_SHA"),"error_type":type(exc).__name__,
+                "error":str(exc),"traceback":traceback.format_exc(),
+                "partial_report":previous,"provider_calls":0,"gs_delta":0,"production_admitted":False}
+        report["sha256"]=sha(canon(report))
+        a.out.write_bytes(canon(report)+b"\n")
+        raise
 if __name__=="__main__": main()
