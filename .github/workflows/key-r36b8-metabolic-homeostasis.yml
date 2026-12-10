@@ -1,0 +1,134 @@
+name: KEY R3.6B.8 - cognitive metabolic homeostasis
+on:
+  push:
+    branches: [experiment/key-r36b8-metabolic-homeostasis]
+    paths: [.github/workflows/key-r36b8-metabolic-homeostasis.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b8-homeostasis
+  cancel-in-progress: false
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          ref: 500c938dcb5a78aebebea5f7264dbdc9488c48d4
+          path: original-i0
+          sparse-checkout: tools/i0_measurement_adapter.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: original-rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b7-cache-intelligence
+          run-id: 48586078889
+          github-token: ${{ github.token }}
+          path: evidence/selector
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b6-gap-diagnostic
+          run-id: 48585436265
+          github-token: ${{ github.token }}
+          path: evidence/gap
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b4-exam
+          run-id: 48584502159
+          github-token: ${{ github.token }}
+          path: evidence/exam
+      - name: Observe existing CONDUCTOR topology and original workflow history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.conductor_organism_observation import read_manifest,gh_read,lifecycle_observation
+          try:
+              m,h,d=read_manifest()
+              topology={"status":"OBSERVED","head":h,"sha256":d,"members":len(m["members"])}
+          except (ValueError,KeyError,TypeError):topology={"status":"UNKNOWN"}
+          run=gh_read("repos/Hawkar-usls/Janus-Demiurge/actions/runs/48586078889")
+          if isinstance(run,dict) and run.get("id")==48586078889 and run.get("head_sha")=="d152d51b7eace419bf7c6b7ee5b2305d069f6d7c":
+              obs={"state":"RUN_HISTORY_OBSERVED","runs":[run]}
+          else:obs={"state":"OBSERVATION_UNKNOWN"}
+          Path("conductor.json").write_text(json.dumps({"topology":topology,"lifecycle":lifecycle_observation(obs)},sort_keys=True))
+          PY
+      - name: Original I0 and ROWAN lifecycle decision under bounded local quota
+        run: |
+          python - <<'PY'
+          import json,os,sys,time,subprocess
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          from tools.key_metabolic_homeostasis_r36b8 import lifecycle
+          from tools.key_cache_intelligence_r36b7 import choose
+          from tools.key_resource_immunity import request_plan
+          for path,pin in {"original-i0":"500c938dcb5a78aebebea5f7264dbdc9488c48d4","original-rowan":"078844f55ab093ed26708e9fb4713d2fd0492d87"}.items():
+              assert subprocess.check_output(["git","-C",path,"rev-parse","HEAD"],text=True).strip()==pin
+              sys.path.insert(0,str(Path(path,"tools").resolve()))
+          import i0_measurement_adapter as i0
+          from scavenger_r21_atlas import QuotaLedger,Hold
+          def read(p):return json.loads(Path(p).read_text())
+          s=read("evidence/selector/report.json");g=read("evidence/gap/report.json");e=read("evidence/exam/exam.json")
+          assert s["sha256"]=="87ce44fdd46dd83b6e154d9c4abd9a4210b3bee9862440194ca6df723bdbd906"
+          assert g["sha256"]=="681c871150034aef61434275bf1b8b79d4cd8c936a4e7debe0addf7538055487"
+          assert e["sha256"]=="fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81"
+          sb,gb,eb=map(check,(s,g,e))
+          assert sb["source_gap"]==g["sha256"] and sb["source_exam"]==e["sha256"] and gb["source_exam"]==e["sha256"]
+          assert sb["test_passed"]==12 and eb["ipc"]["status"]=="HOLD"
+          q=request_plan("module:KEY","code","metabolic-homeostasis-r36b8");check(q)
+          assert q["paid_budget"]==0 and q["execution_authority"] is False
+          out=Path("metabolic-evidence");out.mkdir(exist_ok=False)
+          ledger=QuotaLedger(out/"rowan.sqlite");now=int(time.time())
+          # Local diagnostic decision units only, not actual Copilot credits.
+          cap=5;ledger.observe("local-decisions",cap,now,now+300,now+300,s["sha256"],reviewed=True)
+          tasks={
+            "knowledge":lambda:choose({"verified_solution":sb["actual_decisions"]["historical_arithmetic"]=="REUSE_VERIFIED_KNOWLEDGE"}),
+            "candidate":lambda:lifecycle({"integrity":True,"admitted":False,"exam_pass":False,"local_curriculum_verified":True}),
+            "cache":lambda:choose({"cache_integrity":True,"weights_admitted":False,"task_match":True}),
+            "resume":lambda:choose({"training_checkpoint_verified":True,"resume_contract_verified":False}),
+            "teacher":lambda:choose({"local_exhausted_verified":False})}
+          actual={};measurements=[]
+          for name,fn in tasks.items():
+              start=time.perf_counter_ns();cpu=time.process_time_ns()
+              reserved=ledger.reserve("decision-"+name,{"local-decisions":1},now)
+              actual[name]=fn()
+              measurements.append({"name":name,"wall_ns":time.perf_counter_ns()-start,"cpu_ns":time.process_time_ns()-cpu,"reservation":reserved})
+          assert actual["knowledge"]=="REUSE_VERIFIED_KNOWLEDGE" and actual["candidate"]["state"]=="REJECTED_RESEARCH_ONLY" and actual["candidate"]["route"]=="LOCAL_CURRICULUM_PROPOSAL"
+          assert all(actual[k]=="HOLD_NO_PROVEN_UTILITY" for k in ("cache","resume","teacher"))
+          assert ledger.inspect("local-decisions",now)["remaining"]==0 and ledger.inspect("copilot",now)["remaining"] is None
+          tests={}
+          for name,rid,costs,at in [("replay","decision-knowledge",{"local-decisions":1},now),("overquota","extra",{"local-decisions":1},now),("unknown_copilot","copilot",{"copilot":1},now),("stale","stale",{"local-decisions":1},now+301)]:
+              try:ledger.reserve(rid,costs,at)
+              except Hold:tests[name]=True
+              else:tests[name]=False
+          tests.update({"integrity_veto":lifecycle({"integrity":False,"admitted":True})["state"]=="QUARANTINE","regression_rollback":lifecycle({"integrity":True,"regression":True})["route"]=="ROLLBACK_PROPOSAL","unexamined_candidate":lifecycle({"integrity":True})["route"]=="HOLD_EXAM","false_admission":lifecycle({"integrity":True,"admitted":True,"exam_pass":False})["state"]=="QUARANTINE","admitted_reuse":lifecycle({"integrity":True,"admitted":True,"exam_pass":True,"route_evidence":{"verified_solution":True}})["route"]=="REUSE_VERIFIED_KNOWLEDGE"})
+          assert all(tests.values())
+          summary={"schema":i0.INPUT_SCHEMA,"measurement_id":"key-r36b8-"+os.environ["GITHUB_RUN_ID"],"source_bundle_sha256":seal(measurements and {"measurements":measurements})["sha256"],"status":"OBSERVATION_ONLY","integrity_valid":True,"comparability_valid":False,"holdout_replication":False,"overlapping_views_counted_as_independent":False,"independent_replications":0,"exposure":{"known":False,"checked_hashes":None},"facts":{"decision_wall_ns":{"state":"OBSERVED","current":True,"value":sum(x["wall_ns"] for x in measurements),"unit":"ns"},"decision_cpu_ns":{"state":"OBSERVED","current":True,"value":sum(x["cpu_ns"] for x in measurements),"unit":"ns"},"historical_cache_transport":{"state":"STALE","current":False,"value":gb["cache_transport_seconds"],"unit":"seconds"},"copilot_balance":{"state":"UNKNOWN","current":False,"value":None,"unit":"credits"}},"derived_metrics":{"net_cache_savings":{"state":"UNKNOWN","current":False,"value":None,"unit":"seconds"},"intelligence_per_credit":{"state":"UNKNOWN","current":False,"value":None,"unit":"gain_per_credit"}},"claim_flags":{k:False for k in i0.FORBIDDEN_CLAIMS}}
+          receipt=i0.build_receipt(summary);assert i0.verify_receipt(summary,receipt)
+          conductor=read("conductor.json")
+          report=seal({"schema":"janus.key.metabolic_homeostasis.r36b8","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"selector_sha":s["sha256"],"gap_sha":g["sha256"],"exam_sha":e["sha256"],"actual_decisions":actual,"measurements":measurements,"rowan_local_units_used":cap,"rowan_copilot_balance":None,"i0_summary":summary,"i0_receipt":receipt,"conductor":conductor,"controls":tests,"controls_passed":sum(tests.values()),"external_model_calls":0,"new_optimizer_updates":0,"live_dispatch":False,"production_authority":False,"gs_delta":0})
+          check(report);(out/"report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n");print(json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b8-metabolic-evidence
+          path: metabolic-evidence/
+          if-no-files-found: error
+          retention-days: 30
