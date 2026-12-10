@@ -1,0 +1,84 @@
+name: KEY R3.6B.1 - shadow selection exam
+on:
+  push:
+    branches: [experiment/key-r36b1-adaptive-transport]
+    paths: [.github/workflows/key-r36b1-adaptive-transport.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  shadow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b-admission
+          run-id: 48581532824
+          github-token: ${{ github.token }}
+          path: evidence/admission
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence/beacon
+      - name: Verify real receipts, exercise shadow selector and negative controls
+        run: |
+          python - <<'PY'
+          import os,json,copy
+          from pathlib import Path
+          from tools.key_transport_shadow_r36b1 import Gate,rank
+          from tools.beacon_external_receiver import check,seal
+          from tools.key_resource_immunity import request_plan
+          a=json.loads(Path("evidence/admission/key-r36b-admission.json").read_text())
+          b=json.loads(Path("evidence/beacon/key-r36a1-beacon.json").read_text())
+          assert a["sha256"]=="2e43ec51b0cb11934cf4ac7cae53b7a426d3e07d64b1fd6fc2352ee0664e4194"
+          assert b["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          p=check(a); q=check(b)["candidate"]
+          assert p["source_beacon_sha256"]==b["sha256"] and p["source_run"]==q["run_id"]
+          assert p["canonical_correctness"]=="PASS" and p["canonical_response"]=={"sum":16,"product":168,"count_even":2}
+          request=request_plan("module:KEY","code","adaptive-transport-shadow-r36b1")
+          check(request); assert request["status"]=="PLAN_ONLY" and request["execution_authority"] is False and request["paid_budget"]==0
+          live=[{"id":b["sha256"],"route":"cli","pair_id":"arithmetic-1","model":q["requested_model"],"task":"sum-product-count-even","correct":True,"delivered":True,"credits":None,"seconds":q["elapsed_ms"]/1000}]
+          # No independently attested billing/model and no Bifrost observation.
+          live_gates={"cli":Gate(False,True,False,False,True),"bifrost":Gate(False,False,False,False,False)}
+          actual=rank(live,live_gates,0)
+          assert actual["recommendation"] is None and not actual["execution_authority"]
+          yes=Gate(True,True,True,True,True); no=Gate(False,True,True,True,True)
+          both={"cli":yes,"bifrost":yes}
+          obs=[{"id":f"{r}-{i}","route":r,"pair_id":str(i),"model":"same-test-model","task":"same-task","correct":True,"delivered":True,"credits":2 if r=="cli" else 1,"seconds":4 if r=="cli" else 2} for i in range(3) for r in both]
+          def change(route,**kw): return [{**x,**kw} if x["route"]==route else dict(x) for x in obs]
+          checks={}
+          checks["cheaper_faster"]=rank(obs,both,1000)["recommendation"]=="bifrost"
+          checks["security_veto"]=rank(obs,{"cli":yes,"bifrost":no},1000)["recommendation"]=="cli"
+          checks["billing_veto"]=rank(obs,{"cli":yes,"bifrost":Gate(True,True,False,True,True)},1000)["recommendation"]=="cli"
+          checks["unknown_cost"]=rank(change("bifrost",credits=None),both,1000)["recommendation"]=="cli"
+          checks["reserve"]=rank(obs,both,150)["recommendation"] is None
+          checks["small_sample"]=rank(obs[:2],both,1000)["recommendation"] is None
+          checks["model_mismatch"]=rank(change("bifrost",model="other"),both,1000)["recommendation"] is None
+          checks["task_mismatch"]=rank(change("bifrost",task="other"),both,1000)["recommendation"] is None
+          checks["reliability"]=rank(change("bifrost",correct=False,delivered=False,credits=2,seconds=4),both,1000)["recommendation"]=="cli"
+          checks["new_cost_reversal"]=rank(change("bifrost",credits=10),both,1000)["recommendation"]=="cli"
+          try: rank(obs+[obs[0]],both,1000); checks["replay_reject"]=False
+          except ValueError: checks["replay_reject"]=True
+          try: rank(change("bifrost",credits=float("nan")),both,1000); checks["nan_reject"]=False
+          except ValueError: checks["nan_reject"]=True
+          assert all(checks.values()),checks
+          receipt=seal({"schema":"janus.key.transport_shadow.r36b1","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"source_admission_sha256":a["sha256"],"source_beacon_sha256":b["sha256"],"key_plan_sha256":request["sha256"],"real_observations":1,"real_result":actual,"synthetic_checks":checks,"synthetic_cases_passed":sum(checks.values()),"synthetic_cases_total":len(checks),"live_credit_balance":None,"source_session_nano_aiu":q["session_total_nano_aiu"],"external_model_calls":0,"execution_authority":False,"production_authority":False,"authority_delta":0})
+          assert check(receipt)["execution_authority"] is False
+          Path("key-r36b1-shadow.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(receipt,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b1-shadow
+          path: key-r36b1-shadow.json
+          if-no-files-found: error
+          retention-days: 30
