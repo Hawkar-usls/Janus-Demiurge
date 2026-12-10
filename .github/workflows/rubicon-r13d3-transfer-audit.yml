@@ -1,0 +1,47 @@
+name: RUBICON R1.3D.3 transfer audit
+on:
+  push:
+    branches: [feature/rubicon-r13d3-transfer-audit]
+    paths: ['tools/rubicon_teacher_transfer_r13d3.py','.github/workflows/rubicon-r13d3-transfer-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-weights
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: weights
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-holdout
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: holdout
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-offline-result
+          run-id: 48619018446
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: rubicon-organic-failure-r13c-48616788664
+          run-id: 48616788664
+          github-token: ${{ github.token }}
+          path: organic
+      - run: python3 -m tools.rubicon_teacher_transfer_r13d3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d3-transfer-audit
+          path: transfer/
+          if-no-files-found: error
+          retention-days: 30
