@@ -1,0 +1,64 @@
+name: KEY R3.6B.3 shared quota and dynamic inventory
+on:
+  push:
+    branches: [feature/key-r36b3-universal-circulation]
+    paths: ['.github/workflows/key-universal-circulation-r36b3.yml','tools/key_universal_circulation_r36b3.py','protocol/KEY_R36B3_EXAM_PHASE.json']
+permissions:
+  contents: read
+concurrency:
+  group: key-r36b3-shared-exam
+  cancel-in-progress: false
+jobs:
+  shared-ledger:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/key-r36b3-shared-exam-ledger
+          path: ledger
+          fetch-depth: 0
+      - run: python3 -m tools.key_universal_circulation_r36b3 ledger
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-ledger-report
+          path: shared-ledger-report.json
+          if-no-files-found: error
+  inventory:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: _rowan
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.key_universal_circulation_r36b3 discover
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: route-inventory
+          path: route-inventory.json
+          if-no-files-found: error
