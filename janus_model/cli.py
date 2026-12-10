@@ -145,7 +145,13 @@ def main():
     ins = sub.add_parser("inspect")
     ins.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     ins.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
+    assimilation = sub.add_parser("semantic-assimilation", help="Run bounded source assimilation or offline shadow evaluation (no promotion)")
+    assimilation.add_argument("mode", choices=["train", "exam"])
     a = ap.parse_args()
+    if a.cmd == "semantic-assimilation":
+        from janus_model.semantic_assimilation import main as assimilation_main
+        assimilation_main([a.mode])
+        return
     if a.cmd == "capability":
         from janus_model.algorithmic.homeostasis import run as capability_run
         print(json.dumps(capability_run(json.loads(a.request_json)), ensure_ascii=False, sort_keys=True))
