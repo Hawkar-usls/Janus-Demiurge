@@ -89,6 +89,17 @@ class JournalTest(unittest.TestCase):
         for data in (b'{"x":1,"x":2}',b'{"x":NaN}',b"["*12000+b"0"+b"]"*12000):
             with self.assertRaises((ValueError,RecursionError)):
                 strict_json(data)
+    def test_explicit_json_depth_and_quoted_delimiters(self):
+        text = ('[{]"\\' * 1000)
+        self.assertEqual(strict_json(json.dumps({"text":text})), {"text":text})
+        self.assertIsInstance(strict_json("["*128+"0"+"]"*128), list)
+        with self.assertRaisesRegex(ValueError,"nesting exceeds limit"):
+            strict_json("["*129+"0"+"]"*129)
+        for data in ("1e999", "-1e999"):
+            with self.assertRaisesRegex(ValueError,"nonfinite JSON float"):
+                strict_json(data)
+        self.assertEqual(strict_json(b'\xef\xbb\xbf{"ok":true}'), {"ok":True})
+
     def test_deep_git_receipt_becomes_unknown(self):
         deep=b"["*12000+b"0"+b"]"*12000
         def fake_git(*args):
