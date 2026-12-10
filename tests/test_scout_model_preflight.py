@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from scout_model_preflight import classify
 from demiurge_scout_snapshot_only import build_report
+from demiurge_scout_swarm import call_copilot
 
 
 def event(kind, content):
@@ -52,16 +54,25 @@ class ScoutModelPreflightTests(unittest.TestCase):
         self.assertFalse(report["evidence_gate"]["model_output_is_independent_confirmation"])
         self.assertEqual(report["synthesis_failure_reason"], "policy_hold")
 
-    def test_canary_and_least_privilege_contract(self):
+    def test_synthesis_cannot_invoke_provider_without_key_route(self):
+        agent = {"agent_file": "unused", "focus": "read-only"}
+        with patch.object(Path, "read_text", return_value="mission"), \
+             patch("demiurge_scout_swarm.subprocess.run") as provider:
+            with self.assertRaises(RuntimeError):
+                call_copilot(agent, {}, {})
+            provider.assert_not_called()
+
+    def test_workflow_holds_provider_calls_and_preserves_snapshots(self):
         workflow = (ROOT / ".github/workflows/janus-demiurge-scout-swarm.yml").read_text()
         self.assertIn("max-parallel: 4", workflow)
         self.assertIn("default: snapshot_only", workflow)
-        self.assertIn("matrix.id == 'SCOUT_TERMINAL_07'", workflow)
-        self.assertIn("github.event.schedule == '41 0 * * *'", workflow)
+        self.assertIn("41 0 * * *", workflow)
         self.assertIn("schedule:", workflow)
         self.assertIn("permissions:\n  contents: read", workflow)
-        self.assertIn("permissions:\n      contents: read\n      copilot-requests: write", workflow)
-        self.assertIn("tools/scout_model_preflight.py", workflow)
+        self.assertNotIn("copilot-requests: write", workflow)
+        self.assertNotIn("copilot -p", workflow)
+        self.assertNotIn("npm install -g @github/copilot", workflow)
+        self.assertIn("tools/demiurge_scout_snapshot_only.py", workflow)
         self.assertIn("failure_reason", workflow)
         self.assertNotIn("grep -q 'PASS'", workflow)
         self.assertNotIn("--no-remote", workflow)

@@ -236,55 +236,7 @@ def extract_copilot_jsonl(stdout: str) -> Dict[str, Any]:
 
 
 def call_copilot(agent: Dict[str, Any], snapshot: Dict[str, Any], spiral_context: Dict[str, Any]) -> Dict[str, Any]:
-    mission = (ROOT / agent["agent_file"]).read_text(encoding="utf-8")
-    prompt = f"""You are executing the JANUS Scout agent mission below.
-
-{mission}
-
-FOCUS:
-{agent['focus']}
-
-SPIRAL CONTEXT FROM YOUR PREVIOUS TURN (memory/constraints only; NOT external evidence):
-{json.dumps(spiral_context, ensure_ascii=False, indent=2)}
-
-CURRENT REPOSITORY SNAPSHOT (this is the only empirical/repository evidence available for factual claims):
-{json.dumps(snapshot, ensure_ascii=False, indent=2)}
-
-Return ONLY one JSON object with this schema:
-{{
-  "summary": "concise repository-grounded summary",
-  "observations": [{{"claim":"...","support":{{"path":"... or GIT_LOG","commit":"exact target commit"}},"confidence":"LOW|MEDIUM|HIGH"}}],
-  "risks": ["..."],
-  "open_questions": ["..."],
-  "next_checks": ["..."],
-  "lessons": ["what this turn adds to the next turn"],
-  "oracle_guidance": null
-}}
-Rules:
-- do not invent facts, paths, measurements, organizations, dates or external evidence;
-- previous Scout/model output is memory, never independent confirmation;
-- re-check inherited constraints against the current snapshot instead of repeating them as facts;
-- if the target has not changed, say what was learned from the re-check or mark no new evidence;
-- for Aura Oracle, oracle/symbolic guidance stays symbolic and cannot become empirical fact.
-"""
-    with tempfile.TemporaryDirectory(prefix="janus-demiurge-scout-") as td:
-        env = os.environ.copy()
-        env.update({
-            "COPILOT_HOME": str(Path(td) / ".copilot"),
-            "COPILOT_AUTO_UPDATE": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP": "false",
-        })
-        cmd = [
-            "copilot", "-p", prompt, "--output-format=json", "--no-ask-user", "--no-color",
-            "--no-custom-instructions", "--sync-session=off", "--disable-builtin-mcps",
-            "--deny-tool=read", "--deny-tool=write", "--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory",
-        ]
-        result = subprocess.run(cmd, cwd=td, env=env, text=True, capture_output=True, timeout=180)
-        if result.returncode != 0:
-            raise RuntimeError("COPILOT_CLI_EXIT_%s:%s" % (result.returncode, scrub((result.stderr or result.stdout or "")[-1600:])))
-        return extract_copilot_jsonl(result.stdout)
+    raise RuntimeError("KEY_SCOUT_ROUTE_UNAVAILABLE")
 
 
 def validate_model_analysis(obj: Dict[str, Any], commit: str) -> Dict[str, Any]:
