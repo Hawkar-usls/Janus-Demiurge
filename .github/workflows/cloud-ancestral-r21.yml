@@ -1,5 +1,11 @@
 name: Cloud ancestral integration R2.1
 on:
+  push:
+    branches: ['heritage/cloud-ancestral-r21-20261210']
+    paths:
+      - 'tools/cloud_ancestral_r21.py'
+      - 'tools/cloud_ancestral_cache_probe.py'
+      - '.github/workflows/cloud-ancestral-r21.yml'
   pull_request:
     paths:
       - 'tools/cloud_ancestral_r21.py'
@@ -15,7 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      JANUS_BASE_DIR: ${{ runner.temp }}/ancestral-isolated
       JANUS_VOCAB_SIZE: '32'
       JANUS_FILTER_37: '0'
       CUDA_VISIBLE_DEVICES: ''
@@ -40,7 +45,9 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy scikit-learn aiohttp psutil
       - name: Run donor integration on real candidate weights
-        run: python tools/cloud_ancestral_r21.py --out "$RUNNER_TEMP/ancestral-report" --agape _agape
+        run: |
+          export JANUS_BASE_DIR="$RUNNER_TEMP/ancestral-isolated"
+          python tools/cloud_ancestral_r21.py --out "$RUNNER_TEMP/ancestral-report" --agape _agape
       - uses: actions/upload-artifact@v4
         if: always()
         with:
