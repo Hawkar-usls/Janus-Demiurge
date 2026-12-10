@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 from tools.conductor_organism_observation import gh_read
+from tools.living_readme_mit_status import render as render_status, insert as insert_status, self_test as status_self_test
 
 REPO = re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]+")
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -75,11 +76,13 @@ def propose(repo, organ, read):
           "- [Fleet documentation census](https://github.com/Hawkar-usls/janus-meta-registry/actions/workflows/janus-contour-inventory-health.yml)\n\n"
           "CI success alone does not establish runtime capability, learning, neural improvement, or independent attestation."
         ).encode()
-        updated=patch(raw,body)
+        updated=insert_status(patch(raw,body),render_status(repo,runs))
         row.update(readme_blob_sha=doc["sha"],readme_sha256=digest(raw),candidate_sha256=digest(updated),
                    exact_head_run_ids=exact,capability_attestation="UNKNOWN",
                    status="NO_CHANGE" if raw==updated else "REVIEW_REQUIRED",
-                   candidate_block=None if raw==updated else (BEGIN+b"\n"+body+b"\n"+END).decode())
+                   candidate_block=None if raw==updated else (BEGIN+b"\n"+body+b"\n"+END).decode(),
+                   operational_status_block=render_status(repo,runs).decode(),
+                   publication_format="MIT_INSPIRED_RESEARCH_STATUS_V1")
     except (ValueError,TypeError,KeyError,AttributeError):
         row["status"]="HOLD_README_INTEGRITY"
     return row
@@ -129,7 +132,9 @@ def self_test():
     assert row["capability_attestation"]=="UNKNOWN" and out["write_count"]==0
     body=row["candidate_block"].encode().split(b"\n",1)[1].rsplit(b"\n",1)[0]
     updated=patch(raw,body)
-    assert updated.startswith(raw) and digest(updated)==row["candidate_sha256"] and patch(updated,body)==updated
+    assert updated.startswith(raw) and patch(updated,body)==updated
+    rendered=insert_status(updated,row["operational_status_block"].encode())
+    assert digest(rendered)==row["candidate_sha256"] and insert_status(rendered,row["operational_status_block"].encode())==rendered
     private=propose(repo,{},lambda p: {"private":True})
     assert private["status"]=="HOLD_METADATA" and "repository" not in private
     h256="a"*64
@@ -146,6 +151,7 @@ def self_test():
     try: collect(dict(report,authority_delta=1),mock)
     except ValueError: pass
     else: raise AssertionError("FAIL_OPEN_AUTHORITY")
+    status_self_test()
     print("LIVING_README_CONDUCTOR_TEST=PASS")
 
 if __name__=="__main__":
