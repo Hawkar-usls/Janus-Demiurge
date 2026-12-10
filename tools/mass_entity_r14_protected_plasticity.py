@@ -81,8 +81,10 @@ def forecast():
             "protected_lower_anchor_regression":True,"rank16_higher_domain_gain_than_rank4":True,"calibrated":False}
 def prior_receipt(a):
     # Reuse original GRAF transport primitives without bypassing receiver scope of its full packet workflow.
-    sys.path.insert(0,str(a.graf.resolve()))
-    from tools.nimb_distributed_cache_r2 import get,gitblob
+    import importlib.util
+    spec=importlib.util.spec_from_file_location("original_graf_transport",a.graf.resolve()/"tools/nimb_distributed_cache_r2.py")
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    get,gitblob=module.get,module.gitblob
     url="https://raw.githubusercontent.com/Hawkar-usls/janus-meta-registry/2ffc1864fd6dabee465d3d9952dbb3fcfcf45c56/data/JANUS-MASS-ENTITY-R13-INTELLECTUAL-EVOLUTION-RESULT-48504673004.json"
     raw=get(url,1024*1024);req(gitblob(raw)=="04c3830f0ad4b9250207dfbe6b36a1394b533c20","GRAF_PRIOR_BLOB")
     obj=json.loads(raw);req(obj["report"]["selected_pass_count"]==0,"PRIOR_STATUS")
