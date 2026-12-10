@@ -9,6 +9,24 @@
 
 </div>
 
+<!-- JANUS-RUN-STATUS:BEGIN -->
+## Operational status
+
+[![Workflow status](https://github.com/Hawkar-usls/Janus-Demiurge/actions/workflows/janus-demiurge-conductor.yml/badge.svg?branch=main)](https://github.com/Hawkar-usls/Janus-Demiurge/actions/workflows/janus-demiurge-conductor.yml)
+
+| Metric | Last verified observation |
+|---|---|
+| Observed workflow | CONDUCTOR orchestration |
+| Last observed execution | **SUCCESS** |
+| Last status update (Kyiv) | **2026-12-10 23:49:01** (Europe/Kyiv) |
+| Last status update (UTC) | 2026-12-10 21:49:01 UTC |
+| Source | [Run 48653773503](https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48653773503) · `9797ecfbaeab` |
+| Independent organ liveness | UNKNOWN |
+
+The badge follows GitHub workflow results. The table is a timestamped snapshot, not a continuous liveness guarantee. [Current execution history](https://github.com/Hawkar-usls/Janus-Demiurge/actions). Research documentation follows the JANUS MIT-inspired convention; no MIT affiliation or license change is implied.
+<!-- JANUS-RUN-STATUS:END -->
+
+
 ## What Demiurge is now
 
 `Janus-Demiurge` is the GitHub-native creator, dispatcher and receiving control plane for JANUS agents. It currently runs a 17-agent Scout Swarm across the JANUS repository constellation and returns all reconnaissance to this repository.
