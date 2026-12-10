@@ -47,17 +47,48 @@ def aggregate(events):
         o["bounded_no_match"]+=int(x["state"]=="NO_MATCH_IN_RETURNED_WINDOW")
         o["unknown"]+=int(x["state"]=="UNKNOWN");o["wall_ns_total"]+=x["wall_ns"]
     return out
-def accumulate(seed,plan,result,run):
+def new_events(plan,result,run,prior):
     if result.get("schema")!="janus.desert_rose.fertile_result.v1" or result.get("plan_sha256")!=plan.get("plan_sha256") or seal({k:v for k,v in plan.items() if k!="plan_sha256"})!=plan["plan_sha256"]:raise ValueError("PLAN")
-    if any(result.get(k)!=0 for k in ("authority_delta","paid_budget","external_ai_calls","gs_delta","training_rows_admitted")):raise ValueError("AUTHORITY")
-    prior=seed["source"]["run"]
+    if any(type(result.get(k)) is not int or result[k]!=0 for k in ("authority_delta","paid_budget","external_ai_calls","gs_delta","training_rows_admitted")):raise ValueError("AUTHORITY")
     if type(run) is not int or run<=prior:raise ValueError("REPLAY_OR_OLD_RUN")
     selected={x["id"]:x for x in plan["selected"]}
     if len(selected)!=len(plan["selected"]) or {x["candidate_id"] for x in result["rows"]}!=set(selected):raise ValueError("RESULT_COVERAGE")
-    a=rows(prior,seed["rows"]);b=rows(run,result["rows"],selected)
-    if result["actual_requests"]!=len(b) or len(b)>9:raise ValueError("BUDGET")
-    allrows=a+b
-    return {"schema":"janus.desert_rose.roots.candidate_generation.v1","generation":2,"parent_registry_commit":SEED_REF,"parent_sha256":seal(seed),"run_id":run,"plan_sha256":plan["plan_sha256"],"result_sha256":seal(result),"observed_at_utc":datetime.now(timezone.utc).isoformat(),"events":allrows,"route_summary":aggregate(allrows),"knowledge_value_labels":0,"calibrated_probabilities":0,"training_rows_admitted":0,"native_nimb_restore":"HOLD","authority_delta":0,"external_ai_calls":0,"gs_delta":0,"publication":"CANDIDATE_ARTIFACT_ONLY"}
+    b=rows(run,result["rows"],selected)
+    if type(result["actual_requests"]) is not int or result["actual_requests"]!=len(b) or len(b)>9:raise ValueError("BUDGET")
+    return b
+
+def candidate(generation,parent_digest,plan,result,run,events):
+    if len(events)>10000 or len({x["id"] for x in events})!=len(events):raise ValueError("EVENT_LIMIT_OR_REPLAY")
+    return {"schema":"janus.desert_rose.roots.candidate_generation.v1","generation":generation,"parent_sha256":parent_digest,"run_id":run,"plan_sha256":plan["plan_sha256"],"result_sha256":seal(result),"observed_at_utc":datetime.now(timezone.utc).isoformat(),"events":events,"route_summary":aggregate(events),"knowledge_value_labels":0,"calibrated_probabilities":0,"training_rows_admitted":0,"native_nimb_restore":"HOLD","authority_delta":0,"external_ai_calls":0,"gs_delta":0,"publication":"CANDIDATE_ARTIFACT_ONLY"}
+
+def accumulate(seed,plan,result,run):
+    prior=seed["source"]["run"]
+    events=rows(prior,seed["rows"])+new_events(plan,result,run,prior)
+    return dict(candidate(2,seal(seed),plan,result,run,events),parent_registry_commit=SEED_REF)
+
+def extend_candidate(parent,expected_parent_digest,plan,result,run):
+    # Digest must be supplied by a separately verified receipt, not computed
+    # from the supplied candidate by the caller of this command.
+    # This validates candidate continuity only; it does not grant NIMB admission.
+    if not isinstance(expected_parent_digest,str) or len(expected_parent_digest)!=64 or seal(parent)!=expected_parent_digest:raise ValueError("PARENT_DIGEST")
+    if parent.get("schema")!="janus.desert_rose.roots.candidate_generation.v1" or type(parent.get("generation")) is not int or parent["generation"]<2 or type(parent.get("run_id")) is not int or parent["run_id"]<=0 or parent.get("publication")!="CANDIDATE_ARTIFACT_ONLY":raise ValueError("PARENT_CONTRACT")
+    if any(type(parent.get(k)) is not int or parent[k]!=0 for k in ("knowledge_value_labels","calibrated_probabilities","training_rows_admitted","authority_delta","external_ai_calls","gs_delta")):raise ValueError("PARENT_AUTHORITY")
+    events=parent["events"]
+    if not isinstance(events,list) or not events or len(events)>10000:raise ValueError("PARENT_EVENTS")
+    groups={}
+    for e in events:
+        if type(e.get("source_run")) is not int or not 0<e["source_run"]<=parent["run_id"]:raise ValueError("PARENT_RUN")
+        k=(e["source_run"],e["candidate_id"],e["repository"],e["head_sha"],e["workflow"])
+        groups.setdefault(k,[]).append(e)
+    for (r,c,repo,h,w),xs in groups.items():
+        # Reconstruct with the original route/target/state validation.
+        rebuilt=rows(r,[{"candidate_id":c,"repository":repo,"head_sha":h,"workflow":w,"routes":xs}])
+        if rebuilt!=xs:raise ValueError("PARENT_EVENT_BINDING")
+    if len({e["id"] for e in events})!=len(events) or aggregate(events)!=parent.get("route_summary"):raise ValueError("PARENT_SUMMARY_OR_DUPLICATE")
+    fresh=new_events(plan,result,run,parent["run_id"])
+    if not fresh:raise ValueError("NO_NEW_OBSERVATION")
+    return candidate(parent["generation"]+1,expected_parent_digest,plan,result,run,events+fresh)
+
 def self_test():
     r={"repository":"Hawkar-usls/Janus-Demiurge","head_sha":"a"*40,"workflow":"a.yml","candidate_id":"x","routes":[{"route":route,"transport":"HTTP_200","state":"HISTORICAL_REVERIFIED" if route=="historical_control" else "NO_MATCH_IN_RETURNED_WINDOW","matches":1 if route=="historical_control" else 0,"wall_ns":3,"cpu_ns":1} for route in sorted(ROUTES)]}
     a=rows(1,[r]);assert len(a)==3 and all(x["knowledge_utility"] is None for x in a)
@@ -65,6 +96,19 @@ def self_test():
     try:rows(1,[r,r])
     except ValueError:pass
     else:raise AssertionError("REPLAY")
+    c={"id":"x","repository":r["repository"],"head_sha":r["head_sha"],"workflow":r["workflow"]}
+    p={"selected":[c]};p["plan_sha256"]=seal(p)
+    result={"schema":"janus.desert_rose.fertile_result.v1","plan_sha256":p["plan_sha256"],"rows":[r],"actual_requests":3,**{k:0 for k in ("authority_delta","paid_budget","external_ai_calls","gs_delta","training_rows_admitted")}}
+    g2=accumulate({"source":{"run":1},"rows":[r]},p,result,2)
+    g3=extend_candidate(g2,seal(g2),p,result,3)
+    g4=extend_candidate(g3,seal(g3),p,result,4)
+    assert (g2["generation"],g3["generation"],g4["generation"])==(2,3,4)
+    assert len(g4["events"])==12 and g4["events"][:9]==g3["events"] and g3["parent_sha256"]==seal(g2)
+    assert g4["native_nimb_restore"]=="HOLD" and g4["gs_delta"]==0
+    for parent,digest,run in [(g2,"0"*64,3),(g2,seal(g2),2),(dict(g2,route_summary={}),seal(dict(g2,route_summary={})),3)]:
+        try:extend_candidate(parent,digest,p,result,run)
+        except ValueError:pass
+        else:raise AssertionError("INVALID_PARENT_OR_REPLAY_ACCEPTED")
     print("DESERT_ROSE_ROOTS_CONTROLS=PASS")
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]:self_test()
@@ -72,4 +116,10 @@ if __name__=="__main__":
         seed=read_seed();p=json.loads(Path(sys.argv[1]).read_text());r=json.loads(Path(sys.argv[2]).read_text())
         x=accumulate(seed,p,r,int(os.environ["GITHUB_RUN_ID"]));Path(sys.argv[3]).write_text(json.dumps(x,sort_keys=True,indent=2)+"\n")
         print("DESERT_ROSE_ROOTS_CANDIDATE",len(x["events"]),x["parent_sha256"])
-    else:raise SystemExit("plan result output")
+    elif len(sys.argv)==7 and sys.argv[1]=="--extend":
+        path=Path(sys.argv[2])
+        if path.stat().st_size>8_000_000:raise ValueError("PARENT_SIZE")
+        parent=json.loads(path.read_text());p=json.loads(Path(sys.argv[4]).read_text());r=json.loads(Path(sys.argv[5]).read_text())
+        x=extend_candidate(parent,sys.argv[3],p,r,int(os.environ["GITHUB_RUN_ID"]));Path(sys.argv[6]).write_text(json.dumps(x,sort_keys=True,indent=2)+"\n")
+        print("DESERT_ROSE_ROOTS_EXTENSION_CANDIDATE",x["generation"],len(x["events"]),x["parent_sha256"])
+    else:raise SystemExit("plan result output OR --extend parent expected_parent_sha256 plan result output")
