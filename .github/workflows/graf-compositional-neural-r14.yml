@@ -1,0 +1,124 @@
+name: GRAF compositional neural intelligence R1.4
+on:
+  push:
+    branches: ['research/graf-compositional-neural-r14']
+    paths: ['tools/graf_compositional_neural_r14.py', '.github/workflows/graf-compositional-neural-r14.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: graf-compositional-neural-r14
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 89ec8f5a7973309118fb7b0cbfc4902fb424bd14
+          path: inputs/archive
+          sparse-checkout: research/nimb_graf_assimilation
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-sealed-48550865375-1
+          path: inputs/data
+          run-id: 48550865375
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/iNaiHR
+          ref: a211b3b2655f9efb9d1431f17bc5a5bbcff805bd
+          path: inputs/inaihr
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 0e56e3d86d98f0176028aa2012562a02dda78128
+          path: inputs/aura
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: 49481969ef6b092d40f423532d87da6c59230d02
+          path: inputs/swarm
+          sparse-checkout: tools
+          persist-credentials: false
+      - name: Restore specialists and seal graph routing before exam
+        run: python -m tools.graf_compositional_neural_r14 prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: composition-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/composition/plan.json
+            runtime/composition/association.json
+            runtime/composition/swarm.json
+            runtime/composition/catalog/
+          if-no-files-found: error
+          retention-days: 30
+  exam:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 89ec8f5a7973309118fb7b0cbfc4902fb424bd14
+          path: inputs/archive
+          sparse-checkout: research/nimb_graf_assimilation
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-sealed-48550865375-1
+          path: inputs/data
+          run-id: 48550865375
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: composition-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/composition
+      - name: Evaluate frozen specialists and compositions
+        run: python -m tools.graf_compositional_neural_r14 exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: composition-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/composition
+          if-no-files-found: error
+          retention-days: 30
