@@ -22,7 +22,7 @@ def digest(model):
     h=hashlib.sha256()
     for k,v in sorted(model.state_dict().items()):
         h.update(k.encode()+b"\0")
-        h.update(v.detach().cpu().contiguous().numpy().tobytes())
+        h.update(bytes(v.detach().cpu().contiguous().reshape(-1).view(torch.uint8).tolist()))
     return h.hexdigest()
 
 def rss():
