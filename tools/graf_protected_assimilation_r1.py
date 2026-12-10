@@ -1,0 +1,182 @@
+"""GRAF protected assimilation: matched full vs LoRA x projection.
+Original GRAF admission and Mass Entity R1.4 LoRA functions; research only.
+"""
+import copy, hashlib, importlib.util, json, os, math, sys, struct
+from pathlib import Path
+import torch
+from janus_model import train_registry as native
+from janus_model.eval_contract import DEFAULT_ANCHOR, EVAL_BATCHES, EVAL_BATCH_SIZE, contract_identity
+from janus_model.extensions.temporal_address import seal, verified
+from tools import graf_causal_nutrition_r13a as graf
+
+OUT=Path("runtime/assimilation")
+SRC=OUT/"sealed"
+ARMS=("full","full-protected","lora","lora-protected")
+SEEDS=(13401,13402)
+STEPS=96
+BATCH=4
+RANK=8
+LR=.0003
+PARENT=Path("janus_model/checkpoints/promoted.pt")
+def req(ok,msg):
+    if not ok: raise ValueError(msg)
+def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+def read(p): return json.loads(p.read_text())
+def write(p,x):
+    p.parent.mkdir(parents=True,exist_ok=True)
+    with p.open("x") as f: json.dump(x,f,sort_keys=True,allow_nan=False);f.write("\n")
+def stream(raw): return torch.tensor(list(raw),dtype=torch.long)
+def original():
+    p=Path("inputs/plasticity/tools/mass_entity_r14_protected_plasticity.py")
+    spec=importlib.util.spec_from_file_location("original_plasticity",p)
+    m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
+def setup():
+    torch.set_num_threads(1);torch.use_deterministic_algorithms(True)
+    graf.policy()
+def prepare():
+    setup()
+    p=graf.plan()
+    req(p["eligible"],"GRAF_NO_ADMITTED_CONTENT")
+    SRC.mkdir(parents=True,exist_ok=False)
+    base=graf.files()["control_train"].read_text(encoding="utf-8").encode()
+    full=graf.files()["knowledge_train"].read_text(encoding="utf-8").encode()
+    hold=graf.files()["holdout"].read_text(encoding="utf-8").encode()
+    # Original content spans are normalized byte positions plus BOS.
+    train=[];test=[]
+    for a,b in p["content_spans"]:
+        data=full[a-1:b-1];cut=len(data)*3//4
+        if cut<256 or len(data)-cut<256:continue
+        # Reject exact duplicate heldout windows in any training input.
+        suffix=data[cut:]
+        if any(suffix[i:i+128] in base for i in range(0,len(suffix)-127,64)):continue
+        train.append(data[:cut]);test.append(suffix)
+    req(train and test,"NO_NONOVERLAPPING_DOMAIN_SPLIT")
+    # Keep document boundaries in sampling. No heldout bytes in source training.
+    for i,raw in enumerate(train):(SRC/f"domain-train-{i}.bin").write_bytes(raw)
+    for i,raw in enumerate(test):(SRC/f"domain-test-{i}.bin").write_bytes(raw)
+    for raw in test:
+        req(not any(raw[i:i+128] in tr for tr in train for i in range(0,len(raw)-127,64)),"DOMAIN_LEAK")
+    (SRC/"replay.bin").write_bytes(base)
+    (SRC/"general.bin").write_bytes(hold)
+    (SRC/"anchor.bin").write_bytes(Path(DEFAULT_ANCHOR).read_bytes())
+    contract=seal({"schema":"janus.graf.protected_assimilation.r1","run_id":os.environ["GITHUB_RUN_ID"],
+      "attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],
+      "parent":graf.PIN,"graf_precommit":p["sha256"],"source_commit":p["source_commit"],
+      "files":{f.name:sha(f) for f in sorted(SRC.glob("*.bin"))},
+      "arms":list(ARMS),"seeds":list(SEEDS),"steps":STEPS,"batch":BATCH,"rank":RANK,"lr":LR,
+      "eval_contract":contract_identity(Path(DEFAULT_ANCHOR))["contract_sha256"],
+      "hypothesis":"protected LoRA retains general and anchor ability better than full while improving heldout source NLL",
+      "tachyon_status":"DIRECTIONAL_HYPOTHESIS_ONLY_NO_CALIBRATED_UTILITY_MODEL",
+      "samurai_status":"R14_PROJECTION_MECHANISM_NOT_ORIGINAL_ORGAN_ATTESTATION",
+      "selection":"predeclared primary lora-protected; no production promotion; no post-hoc winner",
+      "domain_limit":"within admitted documents byte intervals, exact window overlap screening, not independent document novelty",
+      "paid_calls":0,"authority_delta":0})
+    write(SRC/"contract.json",contract)
+    print("ASSIMILATION_PLAN",json.dumps(contract),flush=True)
+def contract():
+    p=read(SRC/"contract.json")
+    req(verified(p) and p["run_id"]==os.environ["GITHUB_RUN_ID"] and p["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"] and p["head"]==os.environ["GITHUB_SHA"],"PLAN")
+    req(p["arms"]==list(ARMS) and p["seeds"]==list(SEEDS) and p["steps"]==STEPS and p["parent"]==graf.PIN,"PLAN_CONFIG")
+    req(all(sha(SRC/n)==h for n,h in p["files"].items()),"DATA_HASH")
+    return p
+def dot(a,b): return sum((x*y).sum() for x,y in zip(a,b))
+def trace_bytes(t):return struct.pack("<"+"q"*t.numel(),*t.reshape(-1).tolist())
+def train():
+    setup();p=contract();m=original()
+    sys.path.insert(0,str(Path("inputs/swarm/tools").resolve()))
+    from kenshi_swarm_runtime import KenshiSpiralSwarmRuntime
+    swarm=KenshiSpiralSwarmRuntime()
+    swarm.register_agent("GRAF_SOURCE","MEMORY_PROVIDER",lineage_id="JANUS:GRAF",local_state={"plan":p["sha256"]})
+    swarm.register_agent("ASSIMILATOR","NEURAL_CANDIDATE",lineage_id="JANUS:DEMIURGE",local_state={"production_admitted":False})
+    event=swarm.handoff("GRAF_SOURCE",["ASSIMILATOR"],{"kind":"TRAINING_EXAMPLES","source_commit":p["source_commit"],"files":{n:h for n,h in p["files"].items() if n.startswith("domain-train-")}})
+    base,_=native.load_checkpoint(PARENT,expected_sha256=p["parent"])
+    parent_hash=m.tensorhash(base);replay=stream((SRC/"replay.bin").read_bytes())
+    domain=[stream(f.read_bytes()) for f in sorted(SRC.glob("domain-train-*.bin"))]
+    rows=[]
+    for seed in SEEDS:
+        for arm in ARMS:
+            torch.manual_seed(seed);model=copy.deepcopy(base)
+            lora=arm.startswith("lora");protected=arm.endswith("protected")
+            if lora: params=list(m.attach(model,RANK).values())
+            else: params=list(model.parameters())
+            model.train();opt=torch.optim.AdamW(params,lr=LR,weight_decay=0.)
+            g=torch.Generator().manual_seed(seed+1);torch.manual_seed(seed+2)
+            h=hashlib.sha256();conflicts=gp=up=0
+            for i in range(STEPS):
+                x,y=native.batch_from(domain[i%len(domain)],BATCH,model.config.context_length,g)
+                rx,ry=native.batch_from(replay,BATCH,model.config.context_length,g)
+                for t in (x,y,rx,ry):h.update(trace_bytes(t))
+                _,dl=model(x,y);gd=list(torch.autograd.grad(dl,params))
+                _,rl=model(rx,ry);gr=list(torch.autograd.grad(rl,params))
+                req(all(bool(torch.isfinite(v).all()) for v in gd+gr),"FINITE")
+                ip=float(dot(gd,gr));rr=float(dot(gr,gr))
+                if ip<0:conflicts+=1
+                if protected and ip<0 and rr>1e-20:
+                    gd=[u-ip/rr*v for u,v in zip(gd,gr)];gp+=1
+                old=[v.detach().clone() for v in params]
+                opt.zero_grad(set_to_none=True)
+                for v,d,r in zip(params,gd,gr):v.grad=(d+.5*r).detach()
+                norm=float(torch.nn.utils.clip_grad_norm_(params,1.))
+                req(math.isfinite(norm) and norm>0,"GRAD")
+                opt.step()
+                with torch.no_grad():
+                    dd=float(dot([v-o for v,o in zip(params,old)],gr))
+                    if protected and dd>0 and rr>1e-20:
+                        for v,r in zip(params,gr):v.sub_(dd/rr*r)
+                        up+=1
+                    if protected:req(float(dot([v-o for v,o in zip(params,old)],gr))<=1e-6*max(1.,abs(dd)),"PROJECTION")
+            count=sum(v.numel() for v in params)
+            if lora:
+                adapter={k:v.detach().tolist() for k,v in model.named_parameters() if v.requires_grad}
+                write(SRC/f"{seed}-{arm}-adapter.json",{"parent":p["parent"],"rank":RANK,"parameters":adapter})
+                m.merge(model)
+            model.eval()
+            req(m.tensorhash(model)!=parent_hash and m.tensorhash(base)==parent_hash,"WEIGHTS")
+            f=SRC/f"{seed}-{arm}.pt"
+            native.save_checkpoint(f,model,{"research_only":True,"plan":p["sha256"],"seed":seed,"arm":arm})
+            row={"seed":seed,"arm":arm,"steps":STEPS,"trainable":count,"gradient_evaluations":2*STEPS,"batch_trace_sha256":h.hexdigest(),"weight_sha256":sha(f),"tensor_sha256":m.tensorhash(model),"conflicts":conflicts,"gradient_projections":gp,"update_projections":up}
+            if lora:row["adapter_sha256"]=sha(SRC/f"{seed}-{arm}-adapter.json")
+            rows.append(row);print("ASSIMILATION_ARM",json.dumps(row),flush=True)
+    for seed in SEEDS:req(len({r["batch_trace_sha256"] for r in rows if r["seed"]==seed})==1,"MATCHED_BATCHES")
+    swarm.commit_turn("ASSIMILATOR",{"candidate_count":len(rows),"production_admitted":False},trigger_event_ids=[event.event_id],promoted=False,outcome="RESEARCH_CANDIDATES_FROZEN")
+    swarm.save(SRC/"swarm.json")
+    write(SRC/"training.json",seal({"plan":p["sha256"],"rows":rows,"swarm_sha256":sha(SRC/"swarm.json"),"parent_unchanged":sha(PARENT)==p["parent"],"final_exam_performed":False}))
+def exam():
+    setup();p=contract();m=original();s=read(SRC/"training.json")
+    req(verified(s) and s["plan"]==p["sha256"] and s["parent_unchanged"] and not s["final_exam_performed"] and s["swarm_sha256"]==sha(SRC/"swarm.json"),"TRAIN_BINDING")
+    req({(r["seed"],r["arm"]) for r in s["rows"]}=={(seed,arm) for seed in SEEDS for arm in ARMS} and len(s["rows"])==8,"ARM_COUNT")
+    base,_=native.load_checkpoint(PARENT,expected_sha256=p["parent"])
+    c=contract_identity(Path(DEFAULT_ANCHOR))
+    req(c["contract_sha256"]==p["eval_contract"],"EVAL_CONTRACT")
+    general=stream((SRC/"general.bin").read_bytes());anchor=native.tokens(DEFAULT_ANCHOR)
+    domains=[stream(f.read_bytes()) for f in sorted(SRC.glob("domain-test-*.bin"))]
+    def metrics(model):
+        return {"general":native.eval_loss(model,general,EVAL_BATCHES,EVAL_BATCH_SIZE,int(c["adaptive"]["seed"])),
+          "anchor":native.eval_loss(model,anchor,EVAL_BATCHES,EVAL_BATCH_SIZE,int(c["anchor"]["seed"])),
+          "domain":sum(native.eval_loss(model,d,24,4,4417+i) for i,d in enumerate(domains))/len(domains)}
+    # Functional probes use actual protected holdout continuations, not semantic competence.
+    bank=m.bank((SRC/"general.bin").read_bytes(),14901,32);before_probe=m.probe(base,bank)
+    before=metrics(base);rows=[]
+    for r in s["rows"]:
+        f=SRC/f'{r["seed"]}-{r["arm"]}.pt'
+        model,_=native.load_checkpoint(f,expected_sha256=r["weight_sha256"])
+        req(m.tensorhash(model)==r["tensor_sha256"],"RESTORE_WEIGHTS")
+        if r["arm"].startswith("lora"):
+            af=SRC/f'{r["seed"]}-{r["arm"]}-adapter.json';a=read(af)
+            req(sha(af)==r["adapter_sha256"] and a["parent"]==p["parent"] and a["rank"]==RANK,"ADAPTER")
+            restored=copy.deepcopy(base);params=m.attach(restored,RANK)
+            req(set(params)==set(a["parameters"]),"ADAPTER_KEYS")
+            with torch.no_grad():
+                for k,v in params.items():
+                    z=torch.tensor(a["parameters"][k],dtype=v.dtype);req(z.shape==v.shape and bool(torch.isfinite(z).all()),"ADAPTER_SHAPE");v.copy_(z)
+            m.merge(restored);req(m.tensorhash(restored)==r["tensor_sha256"],"ADAPTER_RECONSTRUCTION")
+        after=metrics(model);pr=m.probe(model,bank)
+        lost=sum(x["correct"] and not y["correct"] for x,y in zip(before_probe,pr))
+        gate=native.promotion_gate(candidate_loss=after["general"],incumbent_loss=before["general"],candidate_anchor_loss=after["anchor"],incumbent_anchor_loss=before["anchor"])
+        passed=gate["promote"] and after["domain"]<=before["domain"]*.9995 and lost==0
+        rows.append({**r,"before":before,"after":after,"native_gate":gate,"protected_before":sum(x["correct"] for x in before_probe),"protected_lost":lost,"research_gate_pass":passed,"restored":True})
+    primary=[r for r in rows if r["arm"]=="lora-protected"]
+    report=seal({"schema":"janus.graf.protected_assimilation.result.v1","run_id":p["run_id"],"plan":p["sha256"],"training_sha256":sha(SRC/"training.json"),"rows":rows,"primary_pass_both_seeds":all(r["research_gate_pass"] for r in primary),"independent_runner_restore":True,"production_promoted":False,"gs_delta":0,"original_ego_snap_attested":False,"original_autodidact_samurai_attested":False,"tachyon_calibrated":False,"paid_calls":0})
+    write(OUT/"result.json",report);print("ASSIMILATION_RESULT",json.dumps(report),flush=True)
+if __name__=="__main__":
+    {"prepare":prepare,"train":train,"exam":exam}[sys.argv[1]]()

@@ -1,0 +1,124 @@
+name: GRAF protected neural assimilation R1
+on:
+  push:
+    branches: ['research/graf-protected-neural-assimilation-r1']
+    paths: ['tools/graf_protected_assimilation_r1.py', '.github/workflows/graf-protected-assimilation-r1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: graf-protected-assimilation-r1
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a6bfca1de055c936142efdc69d07b947f48c0cbd
+          path: runtime/meta-registry
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 217b14b3448b739fbe494ff909c655781343a258
+          path: runtime/demihead-provider
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: 49481969ef6b092d40f423532d87da6c59230d02
+          path: inputs/swarm
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Original native corpus and verified GRAF memory admission
+        id: prepare
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/graf-r13a runtime/memory-v2
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          cp runtime/corpus/train.txt runtime/graf-r13a/baseline-train.txt
+          cp runtime/corpus/corpus_manifest.json runtime/graf-r13a/baseline-manifest.json
+          ENGINE=runtime/meta-registry/experiments/unified-memory-v2/janus_unified_memory.py
+          python "$ENGINE" build --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/build.json
+          python "$ENGINE" verify --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/verify.json
+          TOPIC=$(python -c 'import os; from janus_model.memory_admission import choose_topic; print(choose_topic(os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_EVENT_NAME"]))')
+          SOURCE=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_commit"])')
+          MANIFEST=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_manifest_sha256"])')
+          python runtime/demihead-provider/tools/unified_memory_v2_bridge.py --index runtime/memory-v2/index.sqlite --query "$TOPIC" --expected-source-commit "$SOURCE" --expected-manifest-sha256 "$MANIFEST" --limit 8 --output runtime/memory-v2/demihead-packet.json
+          python tools/demiurge_unified_memory_v2_consumer.py --packet runtime/memory-v2/demihead-packet.json --expect-source-commit "$SOURCE" --expect-manifest-sha256 "$MANIFEST" --output runtime/memory-v2/demiurge-context.json
+          python -m janus_model.memory_admission --registry runtime/meta-registry --verification runtime/memory-v2/verify.json --packet runtime/memory-v2/demihead-packet.json --context runtime/memory-v2/demiurge-context.json --corpus-dir runtime/corpus --run-id "$GITHUB_RUN_ID" --event "$GITHUB_EVENT_NAME" --output runtime/graf-r13a/admission.json
+          python -m tools.graf_causal_nutrition_r13a prepare
+      - name: Seal matched experiment before training
+        run: python -m tools.graf_protected_assimilation_r1 prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed/contract.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train full and LoRA with matched protection controls
+        run: python -m tools.graf_protected_assimilation_r1 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed/
+          if-no-files-found: error
+          retention-days: 30
+  exam:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: inputs/plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: assimilation-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/sealed
+      - name: Independent runner restore and protected evaluation
+        run: python -m tools.graf_protected_assimilation_r1 exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assimilation-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/assimilation/result.json
+          if-no-files-found: error
+          retention-days: 30
