@@ -2,6 +2,10 @@
 Account usage is not a per-run receipt. Missing evidence stays UNKNOWN.
 """
 import json
+import os
+from datetime import datetime, timezone
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from tools.key_resource_immunity import request_plan
@@ -112,8 +116,74 @@ def prepare():
         "paid_budget":0,"status":"HOLD_BILLING_AND_ROWAN","execution_authority":False,
         "production_authority":False,"gs_delta":0})
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _read_current_usage(token, year, month):
+    """Fixed personal account GET. Never retain HTTP bodies or credentials."""
+    if not isinstance(token, str) or not token or len(token)>4096 or "\r" in token or "\n" in token:
+        raise Hold("BILLING_READ_CREDENTIAL_UNAVAILABLE")
+    if type(year) is not int or type(month) is not int or not 2026<=year<=2100 or not 1<=month<=12:
+        raise Hold("BILLING_PERIOD")
+    url=("https://api.github.com/users/Hawkar-usls/settings/billing/ai_credit/usage"
+         +"?year="+str(year)+"&month="+str(month))
+    req=Request(url,method="GET",headers={"Accept":"application/vnd.github+json",
+        "Authorization":"Bearer "+token,"X-GitHub-Api-Version":"2026-03-10"})
+    try:
+        with build_opener(_NoRedirect()).open(req,timeout=20) as response:
+            if response.getcode()!=200:raise Hold("BILLING_HTTP_UNKNOWN")
+            if response.headers.get("Link"):raise Hold("BILLING_PAGINATION_UNSUPPORTED")
+            raw=response.read(2_000_001)
+            if len(raw)>2_000_000:raise Hold("BILLING_RESPONSE_BOUND")
+            return json.loads(raw)
+    except HTTPError as exc:
+        raise Hold("BILLING_HTTP_"+str(exc.code)) from None
+    except (OSError,ValueError,TypeError):
+        raise Hold("BILLING_TRANSPORT_OR_SCHEMA") from None
+
+
+def observe_current_usage(*, env=None, read=_read_current_usage, now=None):
+    """Read-only observation; metered history is not a remaining allowance or hard budget."""
+    env=os.environ if env is None else env
+    now=datetime.now(timezone.utc) if now is None else now
+    result={"schema":"janus.key.copilot.usage_observation.r13.v1",
+        "run_id":env.get("GITHUB_RUN_ID"),"period":{"year":now.year,"month":now.month},
+        "usage_observed":False,"paid_usage_observed":None,"remaining_included_credits":None,
+        "hard_zero_overage_verified":False,"reservation_commit":None,"provider_calls":0,
+        "execution_authority":False,"status":"HOLD","reason":"RUNTIME_SCOPE"}
+    if (env.get("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge"
+            or env.get("GITHUB_REF")!="refs/heads/main"
+            or env.get("GITHUB_RUN_ATTEMPT")!="1"
+            or not isinstance(result["run_id"],str) or not result["run_id"].isdigit()):
+        return seal(result)
+    token=env.get("KEY_BILLING_READ_TOKEN","")
+    if not token:
+        result["reason"]="BILLING_READ_CREDENTIAL_UNAVAILABLE"
+        return seal(result)
+    try:
+        report=read(token,now.year,now.month)
+        parsed=parse_usage(report,now.year,now.month)
+        result.update(usage_observed=True,
+            paid_usage_observed=number(parsed["account_net_usd"])>0,
+            reason="ACCOUNT_USAGE_ONLY_NOT_ALLOWANCE_OR_HARD_BUDGET")
+        if result["paid_usage_observed"]:
+            result["reason"]="HOLD_ACCOUNT_PAID_USAGE_OBSERVED"
+    except Hold as exc:
+        # Only known bounded diagnostic categories can leave the runner.
+        msg=str(exc)
+        allowed={"BILLING_READ_CREDENTIAL_UNAVAILABLE","BILLING_PERIOD","BILLING_HTTP_UNKNOWN",
+                 "BILLING_PAGINATION_UNSUPPORTED","BILLING_RESPONSE_BOUND","BILLING_TRANSPORT_OR_SCHEMA",
+                 "BILLING_ACCOUNT","BILLING_ROWS_UNKNOWN","BILLING_UNIT","CREDIT_NUMBER"}
+        result["reason"]=msg if msg in allowed or msg in {"BILLING_HTTP_"+str(x) for x in (400,401,403,404,429,500,503)} else "BILLING_OBSERVATION_UNKNOWN"
+    except (ValueError,TypeError,KeyError,OSError):
+        result["reason"]="BILLING_OBSERVATION_UNKNOWN"
+    return seal(result)
+
+
 def main():
-    r=prepare()
+    r=seal({**check(prepare()),"billing_observation":observe_current_usage()})
     Path("copilot-r12a-admission.json").write_text(json.dumps(r,sort_keys=True)+"\n")
     print(json.dumps(r,sort_keys=True))
 if __name__=="__main__":main()
