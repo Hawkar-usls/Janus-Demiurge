@@ -40,6 +40,47 @@ TOKEN_PATTERNS = [
 ]
 SECRET_PLACEHOLDER = "[REDACTED_SECRET]"
 JOURNAL = ".memory-admission-journal.json"
+BUILD_PENDING = ".corpus-build-pending"
+
+def seal_corpus_inputs(manifest: dict, train: bytes, holdout: bytes) -> None:
+    manifest["corpus_inputs"] = {
+        "train_path": "train.txt", "train_sha256": raw_sha(train),
+        "holdout_path": "holdout.txt", "holdout_sha256": raw_sha(holdout),
+        "evaluation_contract_sha256": manifest["evaluation_contract_sha256"],
+    }
+    manifest["corpus_inputs_manifest_sha256"] = digest({
+        k:v for k,v in manifest.items()
+        if k not in ("corpus_inputs_manifest_sha256", "memory_publication")
+    })
+
+def validate_corpus_inputs(train: Path, holdout: Path, manifest_path: Path, manifest: dict) -> None:
+    root = manifest_path.resolve().parent
+    if (root / BUILD_PENDING).exists() or (root / JOURNAL).exists():
+        raise ValueError("CORPUS_PUBLICATION_INCOMPLETE")
+    inputs = manifest.get("corpus_inputs")
+    if not isinstance(inputs, dict):
+        raise ValueError("CORPUS_INPUT_BINDING_REQUIRED")
+    if (train.resolve() != (root / "train.txt").resolve()
+            or holdout.resolve() != (root / "holdout.txt").resolve()
+            or inputs.get("train_path") != "train.txt" or inputs.get("holdout_path") != "holdout.txt"
+            or os.path.samefile(train, holdout)):
+        raise ValueError("CORPUS_INPUT_PATH_MISMATCH")
+    if (raw_sha(train.read_bytes()) != inputs.get("train_sha256")
+            or raw_sha(holdout.read_bytes()) != inputs.get("holdout_sha256")
+            or inputs.get("evaluation_contract_sha256") != manifest.get("evaluation_contract_sha256")
+            or digest({k:v for k,v in manifest.items()
+                       if k not in ("corpus_inputs_manifest_sha256", "memory_publication")})
+               != manifest.get("corpus_inputs_manifest_sha256")):
+        raise ValueError("CORPUS_INPUT_DIGEST_MISMATCH")
+
+def validate_training_inputs(train: Path, holdout: Path, anchor: Path, manifest_path: Path, manifest: dict) -> None:
+    from janus_model.eval_contract import contract_identity
+    if any(os.path.samefile(first, second) for first, second in
+           ((train, holdout), (train, anchor), (holdout, anchor))):
+        raise ValueError("TRAIN_EVALUATION_PATH_ALIAS")
+    validate_corpus_inputs(train, holdout, manifest_path, manifest)
+    if manifest.get("evaluation_contract_sha256") != contract_identity(anchor)["contract_sha256"]:
+        raise ValueError("EVALUATION_CONTRACT_MISMATCH")
 
 @contextmanager
 def corpus_lock(corpus: Path, *, shared: bool):
@@ -92,6 +133,13 @@ def _recover(corpus: Path, dest: Path, request: str) -> None:
         if current not in (entry["old_sha256"], entry["new_sha256"]):
             raise ValueError("MEMORY_PUBLICATION_INCONSISTENT")
         decoded.append(data)
+    candidate = json.loads(decoded[1])
+    inputs = candidate.get("corpus_inputs", {})
+    if (inputs.get("holdout_path") != "holdout.txt"
+            or raw_sha((corpus/"holdout.txt").read_bytes()) != inputs.get("holdout_sha256")
+            or raw_sha(decoded[0]) != inputs.get("train_sha256")
+            or inputs.get("evaluation_contract_sha256") != candidate.get("evaluation_contract_sha256")):
+        raise ValueError("CORPUS_INPUT_DIGEST_MISMATCH")
     for path, data in zip(paths, decoded):
         if not path.exists() or raw_sha(path.read_bytes()) != raw_sha(data):
             _atomic(path, data)
@@ -143,7 +191,7 @@ def choose_topic(run_id: str, event: str) -> str:
         raise ValueError("UNKNOWN_EVENT_HOLD")
     return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
 
-def _source(root: Path, rel: str, expected_sha: str, commit: str) -> bytes:
+def _source(root: Path, rel: str, expected_sha: str, commit: str, max_bytes: int = MAX_DOC_SOURCE_BYTES) -> bytes:
     if not isinstance(rel, str) or not rel.endswith(".json") or DENY_NAME.search(Path(rel).name):
         raise ValueError("SOURCE_FILENAME_HOLD")
     if "\\" in rel or "?" in rel or "#" in rel or any(part in ("", ".", "..") for part in rel.split("/")):
@@ -154,7 +202,7 @@ def _source(root: Path, rel: str, expected_sha: str, commit: str) -> bytes:
     path = base.joinpath(*rel.split("/"))
     if path.is_symlink() or not path.resolve().is_relative_to(base):
         raise ValueError("SOURCE_SYMLINK_HOLD")
-    if not path.is_file() or path.stat().st_size > MAX_DOC_SOURCE_BYTES:
+    if not path.is_file() or path.stat().st_size > max_bytes:
         raise ValueError("SOURCE_SIZE_OR_MISSING_HOLD")
     raw = path.read_bytes()
     if raw_sha(raw) != expected_sha:
@@ -180,6 +228,12 @@ def _clean(text: str) -> str:
     for pattern in TOKEN_PATTERNS:
         text = pattern.sub(SECRET_PLACEHOLDER, text)
     return text
+
+def verified_eye(registry: Path, commit: str) -> dict:
+    rel = "EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json"
+    path = registry / rel
+    raw = _source(registry, rel, raw_sha(path.read_bytes()), commit, max_bytes=1024*1024)
+    return json.loads(raw)
 
 def admit(registry: Path, verification: dict, packet: dict, context: dict,
           corpus_manifest: dict, train_text: str, *, run_id: str, event: str) -> tuple[dict, str, dict]:
@@ -223,7 +277,7 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
             raise ValueError("CORPUS_SPLIT_LEDGER_DUPLICATE")
         assigned[record["path"]] = record["split"]
         assigned_hashes.setdefault(record["sha256"], set()).add(record["split"])
-    eye = json.loads((registry/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json").read_text(encoding="utf-8"))
+    eye = verified_eye(registry, commit)
     exclusions = eye.get("corpus_contract",{})
     excluded_prefixes=exclusions.get("excluded_generated_prefixes")
     excluded_exact=exclusions.get("excluded_generated_exact_paths")
@@ -363,15 +417,19 @@ def main():
                 if (corpus / publication["receipt_path"]).resolve() != dest:
                     raise ValueError("MEMORY_JOURNAL_RECEIPT_MISMATCH")
                 validate_training_publication(train_path,manifest_path,manifest)
+                validate_corpus_inputs(train_path,corpus/"holdout.txt",manifest_path,manifest)
                 receipt=json.loads(dest.read_bytes())
                 print(json.dumps({k:receipt[k] for k in ("status","source_commit","topic","admitted_count","refused_count","supplement_bytes","candidate_source_digest")},sort_keys=True))
                 return
+            holdout_path=corpus/"holdout.txt"
+            validate_corpus_inputs(train_path,holdout_path,manifest_path,manifest)
             original_train=train_path.read_text(encoding="utf-8")
             receipt,new_train,new_manifest=admit(Path(a.registry),verification,packet,context,manifest,original_train,run_id=a.run_id,event=a.event)
             if dest.exists():
                 raise FileExistsError("ADMISSION_RECEIPT_EXISTS")
             train_bytes=new_train.encode("utf-8")
             receipt_bytes=_json_bytes(receipt)
+            seal_corpus_inputs(new_manifest,train_bytes,holdout_path.read_bytes())
             new_manifest["memory_publication"]={
                 "train_sha256":raw_sha(train_bytes),"receipt_sha256":raw_sha(receipt_bytes),
                 "receipt_path":os.path.relpath(dest,corpus),"request":request

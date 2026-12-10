@@ -24,7 +24,7 @@ from janus_model.eval_contract import (
     sha256_file,
 )
 from janus_model.checkpoint_admission import preflight as checkpoint_preflight, checked_config
-from janus_model.memory_admission import corpus_lock, validate_training_publication
+from janus_model.memory_admission import corpus_lock, validate_training_inputs, validate_training_publication
 from janus_model.model import (
     ByteTokenizer,
     JanusModelConfig,
@@ -310,10 +310,13 @@ def main():
     a = ap.parse_args()
     with ExitStack() as locks:
         train = Path(a.train)
+        holdout = Path(a.holdout)
+        anchor = Path(a.anchor)
         manifest_path = Path(a.corpus_manifest)
-        for directory in sorted({train.resolve().parent, manifest_path.resolve().parent}):
+        for directory in sorted({path.resolve().parent for path in (train,holdout,anchor,manifest_path)}):
             locks.enter_context(corpus_lock(directory, shared=True))
         corpus = json.loads(manifest_path.read_text())
+        validate_training_inputs(train, holdout, anchor, manifest_path, corpus)
         validate_training_publication(train, manifest_path, corpus)
         _train(a)
 

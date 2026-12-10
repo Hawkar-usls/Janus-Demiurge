@@ -53,16 +53,22 @@ jobs:
           python - <<'PY'
           import json,os
           from pathlib import Path
+          from janus_model.eval_contract import contract_identity
+          from janus_model.memory_admission import seal_corpus_inputs
           out=Path(os.environ["RUNNER_TEMP"])/"autonomy-admission"
           v=json.loads((out/"verify.json").read_text())
           (out/"corpus/train.txt").write_text("BASELINE JANUS SOURCE DATA\n"*2048)
-          (out/"corpus/corpus_manifest.json").write_text(json.dumps({
+          (out/"corpus/holdout.txt").write_text("BASELINE HELD OUT DATA\n"*512)
+          manifest={
             "source_repository":"Hawkar-usls/janus-meta-registry",
             "source_commit":v["source_commit"],
             "source_digest":"c"*64,
             "train_bytes":len(("BASELINE JANUS SOURCE DATA\n"*2048).encode()),
+            "evaluation_contract_sha256":contract_identity()["contract_sha256"],
             "records":[]
-          }))
+          }
+          seal_corpus_inputs(manifest,(out/"corpus/train.txt").read_bytes(),(out/"corpus/holdout.txt").read_bytes())
+          (out/"corpus/corpus_manifest.json").write_text(json.dumps(manifest))
           PY
           python -m janus_model.memory_admission --registry _sources/meta \
             --verification "$OUT/verify.json" --packet "$OUT/packet.json" \

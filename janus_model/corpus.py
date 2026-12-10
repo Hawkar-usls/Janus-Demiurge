@@ -1,11 +1,11 @@
 from __future__ import annotations
-import argparse, hashlib, json, re, subprocess
+import argparse, hashlib, json, os, re, subprocess
 from pathlib import Path
 from typing import Iterable
 
 from janus_model.eval_contract import contract_identity
 from janus_model.keymaster import collect as collect_keymaster
-from janus_model.memory_admission import JOURNAL, corpus_lock
+from janus_model.memory_admission import BUILD_PENDING, JOURNAL, _atomic, corpus_lock, seal_corpus_inputs, verified_eye
 
 SEMANTIC_EXTENSIONS={'.json','.md','.markdown','.txt','.py','.yml','.yaml','.toml','.ini','.cfg','.csv','.tsv','.html','.htm','.js','.ts','.tsx','.jsx','.css','.scss','.sh','.ps1','.xml','.jsonl','.ndjson'}
 SECRETISH=re.compile(r'(?:^|[._-])(env|secret|token|credential|password|private[_-]?key)(?:$|[._-])',re.I)
@@ -23,7 +23,7 @@ def scrub(text):
     return text
 
 def load_eye_exclusions(registry):
-    obj=json.loads((registry/'EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json').read_text(encoding='utf-8'))
+    obj=verified_eye(registry,_git_head(registry))
     c=obj['corpus_contract']
     return list(c.get('excluded_generated_prefixes',[])),list(c.get('excluded_generated_exact_paths',[]))
 
@@ -121,11 +121,19 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=2_000_000,max_holdou
         manifest_path=out_dir/'corpus_manifest.json'
         if (out_dir/JOURNAL).exists():
             raise ValueError('MEMORY_PUBLICATION_INCOMPLETE')
+        if (out_dir/BUILD_PENDING).exists():
+            raise ValueError('CORPUS_PUBLICATION_INCOMPLETE')
         if manifest_path.exists():
             previous=json.loads(manifest_path.read_text(encoding='utf-8'))
             if 'memory_v2_admission' in previous or 'memory_publication' in previous:
                 raise ValueError('MEMORY_CORPUS_REBUILD_REFUSED')
-        return _build_corpus(registry,out_dir,max_train_bytes,max_holdout_bytes,keymaster_training_path,keymaster_manifest_path,keymaster_config_path,frontier_training_path,frontier_manifest_path)
+        _atomic(out_dir/BUILD_PENDING,b'INCOMPLETE\n')
+        result=_build_corpus(registry,out_dir,max_train_bytes,max_holdout_bytes,keymaster_training_path,keymaster_manifest_path,keymaster_config_path,frontier_training_path,frontier_manifest_path)
+        (out_dir/BUILD_PENDING).unlink()
+        directory=os.open(out_dir,os.O_RDONLY)
+        try: os.fsync(directory)
+        finally: os.close(directory)
+        return result
 
 def _build_corpus(registry:Path,out_dir:Path,max_train_bytes,max_holdout_bytes,keymaster_training_path,keymaster_manifest_path,keymaster_config_path,frontier_training_path,frontier_manifest_path):
     train=[]; holdout=[]; records=[]; tb=hb=0
@@ -183,8 +191,8 @@ def _build_corpus(registry:Path,out_dir:Path,max_train_bytes,max_holdout_bytes,k
     train_text=''.join(train); holdout_text=''.join(holdout)
     if len(train_text.encode())<50_000: raise RuntimeError('TRAIN_CORPUS_TOO_SMALL')
     if len(holdout_text.encode())<10_000: raise RuntimeError('HOLDOUT_CORPUS_TOO_SMALL')
-    (out_dir/'train.txt').write_text(train_text,encoding='utf-8')
-    (out_dir/'holdout.txt').write_text(holdout_text,encoding='utf-8')
+    _atomic(out_dir/'train.txt',train_text.encode('utf-8'))
+    _atomic(out_dir/'holdout.txt',holdout_text.encode('utf-8'))
 
     registry_source_digest=registry_digest_hasher.hexdigest()
     evaluation_contract=contract_identity()
@@ -247,7 +255,8 @@ def _build_corpus(registry:Path,out_dir:Path,max_train_bytes,max_holdout_bytes,k
         'eye_exclusions_enforced':True,
         'records':records
     }
-    (out_dir/'corpus_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,sort_keys=True),encoding='utf-8')
+    seal_corpus_inputs(manifest,train_text.encode('utf-8'),holdout_text.encode('utf-8'))
+    _atomic(out_dir/'corpus_manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2,sort_keys=True).encode('utf-8'))
     return manifest
 
 def main():

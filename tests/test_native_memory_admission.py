@@ -12,6 +12,7 @@ from unittest import mock
 
 from janus_model import memory_admission
 from janus_model.corpus import build_corpus
+from janus_model.eval_contract import DEFAULT_ANCHOR, contract_identity
 from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha
 from tools.demiurge_unified_memory_v2_consumer import project
 
@@ -156,7 +157,11 @@ class MemoryAdmissionTests(unittest.TestCase):
                 manifest=corpus/"corpus_manifest.json"
                 receipt=root/"receipt.json"
                 train.write_text(self.train_text)
-                manifest.write_text(json.dumps(self.corpus))
+                (corpus/"holdout.txt").write_text("held-out baseline")
+                baseline=copy.deepcopy(self.corpus)
+                baseline["evaluation_contract_sha256"]="e"*64
+                memory_admission.seal_corpus_inputs(baseline,train.read_bytes(),(corpus/"holdout.txt").read_bytes())
+                manifest.write_text(json.dumps(baseline))
                 for name,data in (("verify",self.verification),("packet",self.packet),("context",self.context)):
                     (root/f"{name}.json").write_text(json.dumps(data))
                 args=["--registry",str(self.root),"--verification",str(root/"verify.json"),
@@ -198,6 +203,12 @@ class MemoryAdmissionTests(unittest.TestCase):
                                             text=True,capture_output=True)
                     self.assertNotEqual(rejected.returncode,0)
                     self.assertIn("MEMORY_JOURNAL_REQUEST_MISMATCH",rejected.stderr)
+                    (corpus/"holdout.txt").write_text("wrong holdout")
+                    rejected=subprocess.run([sys.executable,"-m","janus_model.memory_admission",*args],
+                                            text=True,capture_output=True)
+                    self.assertNotEqual(rejected.returncode,0)
+                    self.assertIn("CORPUS_INPUT_DIGEST_MISMATCH",rejected.stderr)
+                    (corpus/"holdout.txt").write_text("held-out baseline")
                 restored=Path(self.tmp.name)/f"restored{boundary}"
                 shutil.copytree(root,restored)
                 registry_copy=Path(self.tmp.name)/f"registry{boundary}"
@@ -214,6 +225,7 @@ class MemoryAdmissionTests(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 committed=json.loads(manifest.read_text())
                 memory_admission.validate_training_publication(train,manifest,committed)
+                memory_admission.validate_corpus_inputs(train,corpus/"holdout.txt",manifest,committed)
                 self.assertEqual(train.read_text().count("<JANUS_ADMITTED_PUBLIC_JSON "),1)
                 self.assertEqual(committed["memory_publication"]["train_sha256"],raw_sha(train.read_bytes()))
                 self.assertEqual(committed["memory_publication"]["receipt_sha256"],raw_sha(receipt.read_bytes()))
@@ -227,6 +239,11 @@ class MemoryAdmissionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCONSISTENT"):
                     memory_admission.validate_training_publication(train,manifest,committed)
                 receipt.write_bytes(original_receipt)
+                (corpus/"holdout.txt").write_text("changed")
+                with self.assertRaisesRegex(ValueError,"CORPUS_INPUT_DIGEST_MISMATCH"):
+                    memory_admission.validate_corpus_inputs(train,corpus/"holdout.txt",manifest,committed)
+                with self.assertRaisesRegex(ValueError,"CORPUS_INPUT_PATH_MISMATCH"):
+                    memory_admission.validate_corpus_inputs(train,train,manifest,committed)
                 train.write_text(train.read_text()+"tampered")
                 with self.assertRaisesRegex(ValueError,"MEMORY_PUBLICATION_INCONSISTENT"):
                     memory_admission.validate_training_publication(train,manifest,committed)
@@ -255,6 +272,79 @@ class MemoryAdmissionTests(unittest.TestCase):
         with memory_admission.corpus_lock(output,shared=True):
             with self.assertRaises(BlockingIOError):
                 build_corpus(self.root,output)
+    def test_interrupted_initial_build_blocks_training(self):
+        for boundary in range(4):
+            output=Path(self.tmp.name)/f"partial{boundary}"
+            output.mkdir()
+            (output/"train.txt").write_text("old train")
+            (output/"holdout.txt").write_text("old holdout")
+            (output/"corpus_manifest.json").write_text("{}")
+            def interrupted(registry,dest,*args):
+                for name in ("train.txt","holdout.txt","corpus_manifest.json")[:boundary]:
+                    (dest/name).write_text("new")
+                raise RuntimeError("crash")
+            with mock.patch("janus_model.corpus._build_corpus",side_effect=interrupted):
+                with self.assertRaisesRegex(RuntimeError,"crash"):
+                    build_corpus(self.root,output)
+            with self.assertRaisesRegex(ValueError,"CORPUS_PUBLICATION_INCOMPLETE"):
+                memory_admission.validate_corpus_inputs(output/"train.txt",output/"holdout.txt",
+                                                     output/"corpus_manifest.json",{})
+            with self.assertRaisesRegex(ValueError,"CORPUS_PUBLICATION_INCOMPLETE"):
+                build_corpus(self.root,output)
+    def test_training_inputs_require_distinct_paths_and_contract(self):
+        output=Path(self.tmp.name)/"inputs"
+        output.mkdir()
+        train=output/"train.txt"; holdout=output/"holdout.txt"; anchor=output/"anchor.txt"
+        train.write_text("train"); holdout.write_text("holdout"); anchor.write_text("anchor")
+        manifest_path=output/"corpus_manifest.json"
+        manifest={"evaluation_contract_sha256":contract_identity(anchor)["contract_sha256"]}
+        memory_admission.seal_corpus_inputs(manifest,train.read_bytes(),holdout.read_bytes())
+        memory_admission.validate_training_inputs(train,holdout,anchor,manifest_path,manifest)
+        for values in ((train,train,anchor),(train,holdout,train),(train,holdout,holdout)):
+            with self.assertRaisesRegex(ValueError,"TRAIN_EVALUATION_PATH_ALIAS"):
+                memory_admission.validate_training_inputs(*values,manifest_path,manifest)
+        hardlink=output/"other.txt"
+        hardlink.hardlink_to(train)
+        with self.assertRaisesRegex(ValueError,"TRAIN_EVALUATION_PATH_ALIAS"):
+            memory_admission.validate_training_inputs(train,holdout,hardlink,manifest_path,manifest)
+        anchor.write_text("wrong anchor")
+        with self.assertRaisesRegex(ValueError,"EVALUATION_CONTRACT_MISMATCH"):
+            memory_admission.validate_training_inputs(train,holdout,anchor,manifest_path,manifest)
+        anchor.write_text("anchor")
+        modified=copy.deepcopy(manifest)
+        modified["evaluation_contract_sha256"]="f"*64
+        with self.assertRaisesRegex(ValueError,"CORPUS_INPUT_DIGEST_MISMATCH"):
+            memory_admission.validate_training_inputs(train,holdout,anchor,manifest_path,modified)
+    def test_completed_baseline_build_binds_both_streams(self):
+        output=Path(self.tmp.name)/"complete"
+        files=[]
+        for holdout,size in ((False,60000),(True,12000)):
+            for n in range(1000):
+                raw=(str(n)+"x"*size).encode()
+                if (int(raw_sha(raw)[:8],16)%10==0)==holdout:
+                    break
+            path=self.root/"data"/f"source{holdout}.txt"
+            path.write_bytes(raw)
+            files.append(path)
+        keymaster={"contribution_sha256":"a"*64,"training_pack_sha256":"b"*64,"contributors":[]}
+        with mock.patch("janus_model.corpus.iter_source_files",return_value=iter(files)), \
+             mock.patch("janus_model.corpus._load_keymaster",return_value=("keymaster",keymaster)), \
+             mock.patch("janus_model.corpus._load_frontier_memory",return_value=("frontier",{"training_pack_sha256":"c"*64})):
+            manifest=build_corpus(self.root,output,keymaster_training_path=Path("key"),
+                                  keymaster_manifest_path=Path("manifest"),
+                                  frontier_training_path=Path("frontier"),frontier_manifest_path=Path("manifest"))
+        memory_admission.validate_training_inputs(output/"train.txt",output/"holdout.txt",
+            DEFAULT_ANCHOR,
+            output/"corpus_manifest.json",manifest)
+        self.assertFalse((output/memory_admission.BUILD_PENDING).exists())
+    def test_dirty_eye_manifest_is_rejected(self):
+        path=self.root/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json"
+        path.write_text('{"corpus_contract":{"excluded_generated_prefixes":[],"excluded_generated_exact_paths":[]}}')
+        with self.assertRaisesRegex(ValueError,"SOURCE_GIT_BLOB_MISMATCH"):
+            self.run_admit()
+        from janus_model.corpus import load_eye_exclusions
+        with self.assertRaisesRegex(ValueError,"SOURCE_GIT_BLOB_MISMATCH"):
+            load_eye_exclusions(self.root)
     def test_origin_drift_or_context_tamper_fails_closed(self):
         self.verification["source_commit"]="f"*40
         with self.assertRaisesRegex(ValueError,"REGISTRY_GIT_COMMIT_DRIFT"):
