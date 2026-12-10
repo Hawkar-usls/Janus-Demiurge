@@ -52,6 +52,32 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(Hold,"BILLING_ROLLBACK_OR_PERIOD_CHANGE"):
             reconcile_usage(after,snapshot(12,"13","0"))
 
+    def test_mixed_sku_accounting_and_documented_alias(self):
+        def snapshot(ai, cloud, paid):
+            return parse_usage({"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},
+                "usageItems":[
+                  {"product":"Copilot AI Credits","sku":"AI Credit","unitType":"ai-credits",
+                   "grossQuantity":ai,"netAmount":"0"},
+                  {"product":"Copilot","sku":"Copilot Cloud Agent","unitType":"credits",
+                   "grossQuantity":cloud,"netAmount":paid}]},2026,12)
+        a=snapshot("3","20","0")
+        b=snapshot("5","30","0.02")
+        self.assertIsNone(a["account_gross_credits"])
+        self.assertIsNone(a["remaining_included_credits"])
+        self.assertEqual(a["sku_usage"]["CLOUD_AGENT"]["gross_credits"],"20")
+        r=reconcile_usage(a,b)
+        self.assertEqual(r["sku_deltas"]["AI_CREDITS"]["delta_credits"],"2")
+        self.assertEqual(r["sku_deltas"]["CLOUD_AGENT"]["delta_credits"],"10")
+        self.assertIsNone(r["account_delta_credits"])
+        self.assertEqual(r["status"],"HOLD_ACCOUNT_PAID_USAGE_OBSERVED")
+        self.assertFalse(r["overage_block_verified"])
+        with self.assertRaises(Hold):
+            reconcile_usage(a,snapshot("2","40","0"))
+        changed=dict(b,sku_usage={"AI_CREDITS":b["sku_usage"]["AI_CREDITS"]})
+        self.assertEqual(reconcile_usage(a,changed)["status"],"UNKNOWN_BILLING")
+        with self.assertRaises(Hold):
+            reconcile_usage(a,dict(b,account_net_usd="0"))
+
     def test_hold(self):
         r=prepare();check(r)
         self.assertEqual(r["status"],"HOLD_BILLING_AND_ROWAN")
