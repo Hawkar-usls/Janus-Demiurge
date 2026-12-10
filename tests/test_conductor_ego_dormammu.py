@@ -166,5 +166,49 @@ class RealHistoryTests(unittest.TestCase):
         self.assertFalse(self.args["database"].exists())
 
 
+
+class HomeostasisTests(unittest.TestCase):
+    def test_active_no_duplicate_and_native_fallback(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        from tools.beacon_external_receiver import seal, check
+        repo="Hawkar-usls/Janus-Demiurge"
+        head="a"*40
+        calls=[]
+        def read(path):
+            calls.append(path)
+            if path.endswith("/pulls/1157"):
+                return {"number":1157,"head":{"sha":head,"repo":{"full_name":repo}},
+                        "base":{"repo":{"full_name":repo}}}
+            return {"workflow_runs":[{"id":7,"head_sha":head,
+                "path":".github/workflows/janus-demiurge-conductor.yml","status":"in_progress"},
+                {"id":8,"head_sha":"b"*40,"path":".github/workflows/janus-demiurge-conductor.yml",
+                 "status":"in_progress"}]}
+        fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
+                       "run_id":"99","production_authority":False,"provider_calls":0,
+                       "selected_count":1})
+        result=observe_homeostasis(read,"99",fallback_receipt=fallback)
+        check(result)
+        self.assertEqual(result["active_run_ids"],[7])
+        self.assertEqual(result["recovery"],"OBSERVE_ACTIVE_NO_DUPLICATE")
+        self.assertEqual(result["native_fallback"]["status"],"CURRENT_NATIVE_DIAGNOSTIC_INTAKE_OBSERVED")
+        self.assertFalse(result["native_fallback"]["target_specific_repair_verified"])
+        self.assertEqual(result["provider_calls"],0)
+        self.assertEqual(result["dispatch_calls"],0)
+        self.assertEqual(len(calls),2)
+
+    def test_unknown_stale_and_tampered_evidence_never_closes_cycle(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        from tools.beacon_external_receiver import seal
+        fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
+                       "run_id":"98","production_authority":False,"provider_calls":0})
+        for receipt in (fallback,dict(fallback,run_id="99")):
+            result=observe_homeostasis(lambda _:None,"99",fallback_receipt=receipt)
+            self.assertEqual(result["workflow_observation"],"UNKNOWN")
+            self.assertEqual(result["native_fallback"]["status"],"HOLD_NATIVE_RECEIPT_INVALID_OR_STALE")
+            self.assertEqual(result["status"],"HOLD_FULL_REPAIR_NOT_ATTESTED")
+            self.assertEqual(result["ego_tears"],"LOCKED")
+            self.assertFalse(result["execution_authority"])
+            self.assertEqual(result["dispatch_calls"],0)
+
 if __name__ == "__main__":
     unittest.main()
