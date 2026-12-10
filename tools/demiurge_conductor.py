@@ -212,9 +212,126 @@ def bounded_signal(path: str) -> dict[str, Any]:
     }
 
 
+NATIVE_FEEDBACK_PATH = "janus_model/state/JANUS_MODEL_STATE.json"
+NATIVE_FEEDBACK_METRICS = ("candidate_eval_loss", "incumbent_eval_loss",
+                           "candidate_anchor_eval_loss", "incumbent_anchor_eval_loss")
+
+
+def native_training_feedback(snapshot: str, read: Callable[[str], bytes]) -> dict[str, Any]:
+    """One immutable main snapshot; validate its bounded native history against
+    durable per-attempt receipts. Observation only, never new learning labels."""
+    import math
+    unknown = {"path": NATIVE_FEEDBACK_PATH, "state": "UNKNOWN_NATIVE_FEEDBACK",
+               "authority_delta": 0}
+    def require(ok):
+        if not ok:
+            raise ValueError("NATIVE_FEEDBACK_BINDING")
+    def hex64(v):
+        return isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) is not None
+    def obj(path, limit):
+        raw = read(path)
+        require(isinstance(raw, bytes) and 0 < len(raw) <= limit)
+        d = json.loads(raw)
+        require(type(d) is dict)
+        return d, hashlib.sha256(raw).hexdigest()
+    try:
+        require(isinstance(snapshot, str) and re.fullmatch(r"[0-9a-f]{40}", snapshot))
+        state, state_sha = obj(NATIVE_FEEDBACK_PATH, 250000)
+        require(state["schema"] == "janus.model.state.v1")
+        history = state["history"]
+        require(type(history) is list and 1 <= len(history) <= 64)
+        require(all(type(x) is dict for x in history))
+        ids = [x["run_id"] for x in history]
+        require(all(isinstance(x, str) and re.fullmatch(r"[1-9][0-9]{0,19}", x) for x in ids))
+        require(len(set(ids)) == len(ids))
+        last = history[-1]
+        require(state["last_training_receipt"] == "janus_model/receipts/training-" + ids[-1] + ".json")
+        for key in ("status", "source_digest", "source_commit"):
+            require(last[key] == state["last_training_status" if key == "status" else "last_" + key])
+        require(last["checkpoint_sha256"] == state["checkpoint_sha256"] and hex64(state["checkpoint_sha256"]))
+        counts = [state[k] for k in ("attempt_count", "promotion_count", "rejection_count")]
+        require(all(type(v) is int and v >= 0 for v in counts) and counts[0] == counts[1] + counts[2] and counts[0] >= len(history))
+        verified = []
+        unresolved = []
+        for h in history:
+            rid = h["run_id"]
+            try:
+                r, receipt_sha = obj("janus_model/receipts/training-" + rid + ".json", 250000)
+                require(r["schema"] == "janus.model.training_receipt.v2")
+                require(r["status"] in ("PROMOTED", "REJECTED"))
+                require(all(r[k] == h[k] for k in ("status", "source_digest", "source_commit", "promotion_reason", *NATIVE_FEEDBACK_METRICS)))
+                require(hex64(r["source_digest"]) and hex64(r["evaluation_contract_sha256"]))
+                require(re.fullmatch(r"[0-9a-f]{40}", r["source_commit"]))
+                require(all(type(r[k]) in (int, float) and math.isfinite(r[k]) and r[k] >= 0 for k in NATIVE_FEEDBACK_METRICS))
+                require(type(r["steps"]) is int and r["steps"] > 0)
+                require(r["claim_ceiling"]["own_weights_trained"] is True)
+                require(r["claim_ceiling"]["general_intelligence_proven"] is False)
+                require(r["evaluation_contract"]["contract_sha256"] == r["evaluation_contract_sha256"])
+                gate = r["promotion_gate"]
+                require(type(gate["promote"]) is bool and gate["promote"] == (r["status"] == "PROMOTED"))
+                if r["status"] == "PROMOTED":
+                    require(r["candidate_checkpoint_sha256"] == h["checkpoint_sha256"] and hex64(h["checkpoint_sha256"]))
+                    require(gate["adaptive_ok"] is True and gate["anchor_ok"] is True and gate["verified_improvement_gate"] is True)
+                else:
+                    require(r["parent_checkpoint_sha256"] == h["checkpoint_sha256"] and hex64(h["checkpoint_sha256"]))
+                verified.append({"run_id": rid, "receipt_sha256": receipt_sha, "status": r["status"],
+                                 "source_digest": r["source_digest"], "contract": r["evaluation_contract_sha256"],
+                                 "steps": r["steps"], "adaptive_delta": r["candidate_eval_loss"]-r["incumbent_eval_loss"],
+                                 "anchor_delta": r["candidate_anchor_eval_loss"]-r["incumbent_anchor_eval_loss"]})
+            except (ValueError, TypeError, KeyError, AttributeError, OSError, subprocess.SubprocessError):
+                unresolved.append(rid)
+        latest = verified[-1] if verified and verified[-1]["run_id"] == ids[-1] else None
+        # Never call repeated views new observations. Identity is content-bound;
+        # all rows remain in the original durable Git ledger.
+        return {"path": NATIVE_FEEDBACK_PATH, "state": "NATIVE_FEEDBACK_OBSERVED" if not unresolved else "NATIVE_FEEDBACK_PARTIAL",
+                "snapshot": snapshot, "sha256": state_sha, "authority_delta": 0,
+                "feedback_id": canonical_sha({"state_sha256": state_sha, "verified": verified, "unresolved": unresolved}),
+                "summary": {"record_count": len(verified), "window_count": len(history),
+                            "unresolved_count": len(unresolved),
+                            "promotion_count": sum(x["status"] == "PROMOTED" for x in verified),
+                            "rejection_count": sum(x["status"] == "REJECTED" for x in verified),
+                            "latest": latest, "training_eligible_count": 0,
+                            "independent_exam": False, "copilot_credits": None}}
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, subprocess.SubprocessError):
+        return unknown
+
+
+def native_feedback_at(snapshot: str) -> dict[str, Any]:
+    def read(path):
+        return subprocess.check_output(["git", "show", f"{snapshot}:{path}"], stderr=subprocess.DEVNULL, timeout=10)
+    return native_training_feedback(snapshot, read)
+
+
+def feedback_suffix(signals: list[dict[str, Any]]) -> str:
+    # Existing native scorer uses a 128-byte rolling context; keep the compact
+    # verified observation next to NEXT instead of only in the long JSON prefix.
+    for s in signals:
+        if s.get("path") != NATIVE_FEEDBACK_PATH or "feedback_id" not in s:
+            continue
+        latest = s.get("summary", {}).get("latest")
+        if latest is None:
+            return "|LEARN=UNKNOWN"
+        state = "REJECT" if latest["status"] == "REJECTED" else "PROMOTED"
+        return f"|LEARN={state};A={latest['adaptive_delta']:+.4f};H={latest['anchor_delta']:+.4f};RUN={latest['run_id'][-8:]}"
+    if any(s.get("state") == "UNKNOWN_NATIVE_FEEDBACK" for s in signals):
+        return "|LEARN=UNKNOWN"
+    return ""
+
+
 def refresh_signals(policy: dict[str, Any]) -> list[dict[str, Any]]:
-    subprocess.run(["git", "fetch", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return [bounded_signal(str(path)) for path in policy.get("state_inputs") or []]
+    fetched = subprocess.run(["git", "fetch", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    paths = policy.get("state_inputs") or []
+    signals = [bounded_signal(str(path)) for path in paths if path != NATIVE_FEEDBACK_PATH]
+    if NATIVE_FEEDBACK_PATH in paths:
+        if fetched.returncode != 0:
+            signals.append({"path": NATIVE_FEEDBACK_PATH, "state": "UNKNOWN_NATIVE_FEEDBACK", "authority_delta": 0})
+        else:
+            try:
+                snapshot = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True, timeout=10).strip()
+                signals.append(native_feedback_at(snapshot))
+            except (OSError, subprocess.SubprocessError):
+                signals.append({"path": NATIVE_FEEDBACK_PATH, "state": "UNKNOWN_NATIVE_FEEDBACK", "authority_delta": 0})
+    return signals
 
 
 def decision_prompt(
@@ -236,7 +353,7 @@ def decision_prompt(
         "signals": signals,
         "choices": [{"phase": c["phase"], "button": c["workflow"] or "COMPLETE"} for c in candidates],
     }
-    return "JANUS CONDUCTOR STATE|" + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "|NEXT="
+    return "JANUS CONDUCTOR STATE|" + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + feedback_suffix(signals) + "|NEXT="
 
 
 def select_with_scorer(
