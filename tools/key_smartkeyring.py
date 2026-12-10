@@ -16,7 +16,7 @@ PROVIDERS={
  "cloudflare":("reasoning","embedding","speech"),"sambanova":("reasoning",),"vercel":("reasoning",),
  "inference":("reasoning",),"modal":("training","evaluation"),"tavily":("web_search",),"firecrawl":("web_extract",),
  "exa":("web_search",),"agentik":("tool_execution",),"huggingface":("model_storage",),"internet_archive":("public_archive",),
- "oxarchive":("market_timeseries",),"github":("code_execution",),"ai_horde":("reasoning",),
+ "oxarchive":("market_timeseries",),"github":("code_execution",),"github_copilot":("code",),"ai_horde":("reasoning",),
  "steam":("public_statistics",),"arxiv":("scientific_search",),"anthropic":("reasoning",),"deepseek":("reasoning",)}
 def identify(raw):
     if not isinstance(raw,str) or not raw or len(raw)>4096 or any(c.isspace() for c in raw):raise Hold("KEY_FORMAT")
@@ -38,6 +38,8 @@ class SmartKeyring:
         seen=set();heap=[]
         for alias,provider,secret in entries:
             if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,79}",alias) or alias in seen or provider not in PROVIDERS:raise Hold("KEY_DECLARATION")
+            # GitHub workflow credentials are scoped at runtime; never infer Copilot entitlement from a token.
+            if provider=="github_copilot" and (alias!="GITHUB_TOKEN" or not isinstance(secret,str) or not secret.startswith("ghs_")):raise Hold("KEY_COPILOT_WORKFLOW_TOKEN_ONLY")
             guess=identify(secret)
             if guess not in ("UNKNOWN","AMBIGUOUS",provider):raise Hold("KEY_PROVIDER_MISMATCH")
             seen.add(alias);heap.append(Entry(0,0,provider,alias,secret))
@@ -59,4 +61,4 @@ class SmartKeyring:
         return [{"alias":x.alias,"provider":x.provider,"penalty":x.penalty,"ready_for_classification":True,"live_authority":False} for x in sorted(self.heap)]
 class ModelNavigator:
     def plan(self,capability):
-        return [{"provider":p,"status":"EXISTING_CINEMA_ROUTE_ONLY" if p=="gemini" and capability=="reasoning" else "HOLD_PROVIDER_ATTESTATION","execution_authority":False} for p,c in PROVIDERS.items() if capability in c]
+        return [{"provider":p,"status":"EXISTING_CINEMA_ROUTE_ONLY" if p=="gemini" and capability=="reasoning" else "HOLD_COPILOT_BILLING_ROWAN" if p=="github_copilot" else "HOLD_PROVIDER_ATTESTATION","execution_authority":False} for p,c in PROVIDERS.items() if capability in c]
