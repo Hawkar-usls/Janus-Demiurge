@@ -1,0 +1,72 @@
+name: KEY R3.6B - offline transport admission
+on:
+  push:
+    branches: [experiment/key-r36b-transport-admission]
+    paths: [.github/workflows/key-r36b-transport-admission.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  normalize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Verify preserved BEACON and test bounded canonical decoder without provider requests
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,re
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          old=json.loads(Path("evidence/key-r36a1-beacon.json").read_text())
+          assert old["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          q=check(old); r=q["candidate"]
+          assert r["run_id"]=="48581164937" and r["commit"]=="b2b679ae771c78a015a7e6eeac6374bf915f6838"
+          assert r["auth"]=="PROVIDER_RESPONSE_OBSERVED" and r["correctness"]=="PASS" and r["format"]=="FENCED_ONLY"
+          assert r["tool_activity_detected"] is False and r["production_authority"] is False
+          raw=r["safe_response"]
+          assert isinstance(raw,str) and hashlib.sha256(raw.encode()).hexdigest()==r["response_sha256"]
+          def unique(pairs):
+              d={}
+              for k,v in pairs:
+                  if k in d: raise ValueError("duplicate")
+                  d[k]=v
+              return d
+          def decode(s):
+              if type(s) is not str or len(s)>512 or not re.fullmatch(r'(?:sum|product|count_even|json|[ \t\r\n{}":,0-9\x60+\-])*',s): raise ValueError("unsafe")
+              fence=re.fullmatch(r'\s*\x60{3}(?:json)?\s*(.*?)\s*\x60{3}\s*',s,re.S)
+              d=json.loads(fence.group(1) if fence else s,object_pairs_hook=unique)
+              if type(d) is not dict or set(d)!={"sum","product","count_even"} or any(type(v) is not int for v in d.values()): raise ValueError("schema")
+              return d
+          expected={"sum":16,"product":168,"count_even":2}
+          assert decode(raw)==expected
+          assert decode(json.dumps(expected))==expected
+          bad=['{"sum":16,"sum":16,"product":168,"count_even":2}','{"sum":true,"product":168,"count_even":2}','{"sum":16,"product":168,"count_even":2,"x":0}','prefix '+json.dumps(expected),json.dumps(expected)+"\n"+json.dumps(expected), '9'*513]
+          for x in bad:
+              try: decode(x)
+              except (ValueError,TypeError): continue
+              raise AssertionError("negative control accepted")
+          assert decode('{"sum":15,"product":168,"count_even":2}')!=expected
+          candidate={"schema":"janus.key.transport_admission.r36b","source_beacon_sha256":old["sha256"],"source_run":r["run_id"],"source_commit":r["commit"],"current_run":os.environ["GITHUB_RUN_ID"],"original_format":r["format"],"canonical_response":decode(raw),"canonical_correctness":"PASS","normalizer_checks":9,"provider_calls_this_run":0,"ai_credits_this_run":0,"source_session_nano_aiu":r["session_total_nano_aiu"],"billing_attested":False,"model_attested":False,"bifrost_live":"HOLD","production_authority":False,"authority_delta":0}
+          z=seal(candidate); assert check(z)==candidate
+          Path("key-r36b-admission.json").write_text(json.dumps(z,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(z,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b-admission
+          path: key-r36b-admission.json
+          if-no-files-found: error
+          retention-days: 30
