@@ -1,0 +1,107 @@
+name: KEY R3.6 - Copilot baseline (one-shot candidate)
+on:
+  push:
+    branches: [experiment/key-r36-copilot-baseline]
+    paths: [.github/workflows/key-r36-copilot-baseline.yml]
+permissions: {}
+concurrency:
+  group: key-r36-copilot-baseline
+  cancel-in-progress: false
+jobs:
+  key-plan:
+    if: github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      admission: ${{ steps.plan.outputs.admission }}
+      plan_sha: ${{ steps.plan.outputs.plan_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - id: plan
+        name: Original KEY R3.5 request (not execution authority)
+        run: |
+          python - <<'PY'
+          import os,json
+          from tools.key_resource_immunity import request_plan
+          from tools.beacon_external_receiver import check
+          q=request_plan("module:KEY","code","copilot-baseline-r36")
+          check(q)
+          if not (q["status"]=="PLAN_ONLY" and q["catalog_member"] is True and q["execution_authority"] is False and q["paid_budget"]==0):
+              raise SystemExit("HOLD")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("admission=PLAN_OK\nplan_sha="+q["sha256"]+"\n")
+          open("key-r36-plan.json","w").write(json.dumps(q,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36-plan
+          path: key-r36-plan.json
+          if-no-files-found: error
+          retention-days: 30
+  baseline:
+    needs: key-plan
+    if: needs.key-plan.outputs.admission == 'PLAN_OK' && github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      copilot-requests: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install official Copilot CLI without model credential
+        run: |
+          set -euo pipefail
+          version="$(npm view @github/copilot version)"
+          npm install -g "@github/copilot@$version"
+          printf '%s\n' "$version" > "$RUNNER_TEMP/copilot-version"
+          mkdir -p "$RUNNER_TEMP/key-r36-empty" "$RUNNER_TEMP/key-r36-home"
+      - name: One operator-authorized synthetic baseline; no repository checkout
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_HOME: ${{ runner.temp }}/key-r36-home
+          COPILOT_AUTO_UPDATE: 'false'
+          COPILOT_MODEL: claude-haiku-4.5
+          KEY_PLAN_SHA: ${{ needs.key-plan.outputs.plan_sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/key-r36-empty"
+          start="$(date +%s%3N)"
+          rc=0
+          timeout 90s copilot -p 'Return only a JSON object with integer fields sum, product, and count_even. Given the list [3,7,4,2], compute its sum, its product, and the count of even values. Do not call tools or access files.' -s --no-auto-update --no-ask-user --deny-tool='shell,write,read,url,memory,github' > "$RUNNER_TEMP/key-r36-response" 2> "$RUNNER_TEMP/key-r36-error" || rc=$?
+          end="$(date +%s%3N)"
+          export PROBE_RC="$rc" PROBE_MS="$((end-start))"
+          python - <<'PY'
+          import os,json,hashlib,pathlib
+          t=pathlib.Path(os.environ["RUNNER_TEMP"])
+          raw=(t/"key-r36-response").read_bytes()
+          try:
+              result=json.loads(raw)
+              valid=type(result) is dict and set(result)=={"sum","product","count_even"} and all(type(v) is int for v in result.values()) and result=={"sum":16,"product":168,"count_even":2}
+          except (ValueError,UnicodeError):
+              valid=False
+          receipt={"schema":"janus.key.copilot_baseline.r36","repository":os.environ["GITHUB_REPOSITORY"],"run_id":os.environ["GITHUB_RUN_ID"],"attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"commit":os.environ["GITHUB_SHA"],"key_plan_sha256":os.environ["KEY_PLAN_SHA"],"cli_version":(t/"copilot-version").read_text().strip(),"requested_model":os.environ["COPILOT_MODEL"],"route":"official_copilot_cli","scope":"operator_authorized_single_synthetic_cli_invocation","cli_invocations":1,"provider_internal_requests":None,"ai_credits_actual":None,"additional_paid_budget_usd":0,"elapsed_ms":int(os.environ["PROBE_MS"]),"exit_code":int(os.environ["PROBE_RC"]),"response_sha256":hashlib.sha256(raw).hexdigest(),"task_correct":valid,"production_authority":False,"bifrost_status":"HOLD_PENDING_AUTHORIZATION_AND_TERMS"}
+          receipt["status"]="BASELINE_PASS" if valid and receipt["exit_code"]==0 else "HOLD"
+          receipt["receipt_sha256"]=hashlib.sha256(json.dumps(receipt,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+          (t/"key-r36-receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(receipt,sort_keys=True))
+          PY
+          rm -f "$RUNNER_TEMP/key-r36-response" "$RUNNER_TEMP/key-r36-error"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-r36-copilot-baseline
+          path: ${{ runner.temp }}/key-r36-receipt.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Enforce baseline verdict
+        run: |
+          python -c 'import os,json; from pathlib import Path; r=json.loads((Path(os.environ["RUNNER_TEMP"])/"key-r36-receipt.json").read_text()); assert r["status"]=="BASELINE_PASS",r["status"]'
