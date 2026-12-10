@@ -65,12 +65,17 @@ def observe(c,read):
     raw=read(endpoint)
     elapsed=time.monotonic_ns()-t
     eligible=[]
+    malformed_entries=False
     response_valid=isinstance(raw,dict) and isinstance(raw.get("workflow_runs"),list)
     if response_valid:
         for r in raw["workflow_runs"]:
-            if not isinstance(r,dict):continue
+            if not isinstance(r,dict):
+                malformed_entries=True
+                continue
             owner=r.get("head_repository")
-            if not isinstance(owner,dict) or not isinstance(owner.get("full_name"),str):continue
+            if not isinstance(owner,dict) or not isinstance(owner.get("full_name"),str):
+                malformed_entries=True
+                continue
             if (r.get("head_sha")==head and r.get("path")==".github/workflows/"+wf
                 and owner["full_name"].lower()==repo.lower()
                 and r.get("status")=="completed" and type(r.get("id")) is int and r["id"]>0
@@ -78,7 +83,7 @@ def observe(c,read):
                 eligible.append(r)
     best=max(eligible,key=lambda r:(str(r.get("updated_at","")),r["id"]),default=None)
     return {"id":c["id"],"state":"NEW_CI_OBSERVATION" if best else "UNKNOWN",
-            "lookup_state":"EXACT_MATCH" if best else "BOUNDED_NO_MATCH" if response_valid else "UNKNOWN_TRANSPORT_OR_RESPONSE",
+            "lookup_state":"EXACT_MATCH" if best else "BOUNDED_NO_MATCH" if response_valid and not malformed_entries else "UNKNOWN_TRANSPORT_OR_RESPONSE",
             "resolved":int(best is not None),"run_id":best["id"] if best else None,
             "conclusion":best["conclusion"] if best else None,"requests":1,"elapsed_ns":elapsed,
             "runtime_attested":False,"intellectual_utility":None}
@@ -127,6 +132,8 @@ def self_test():
     def malformed(endpoint):
         valid=mock(endpoint)["workflow_runs"][-1]
         return {"workflow_runs":[None,dict(valid,head_repository=None),dict(valid,head_repository=[]),dict(valid,head_repository={"full_name":123}),valid]}
+    corrupt=evaluate(r,p,lambda e:{"workflow_runs":[None,{"head_repository":None}]})
+    assert all(x["lookup_state"]=="UNKNOWN_TRANSPORT_OR_RESPONSE" for x in corrupt["outcomes"])
     recovered=evaluate(r,p,malformed)
     assert all(x["lookup_state"]=="EXACT_MATCH" and x["run_id"]==8 for x in recovered["outcomes"])
     try:evaluate(r,dict(p,max_unique_queries=100),mock)
