@@ -36,7 +36,40 @@ def strict_json(data):
         return result
     def reject_constant(value):
         raise ValueError(f"invalid JSON number: {value}")
-    return json.loads(data, object_pairs_hook=pairs, parse_constant=reject_constant)
+    # Explicit depth limit before parsing: interpreter recursion limits vary.
+    # Canonical journal/receipt input is UTF-8; structural characters inside
+    # quoted strings (including escaped quotes) must not count as nesting.
+    if isinstance(data, (bytes, bytearray)):
+        data = data.decode("utf-8-sig")
+    if not isinstance(data, str):
+        raise ValueError("JSON input must be UTF-8 text")
+    depth = 0
+    quoted = escaped = False
+    for char in data:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+            if depth > 128:
+                raise ValueError("JSON nesting exceeds limit")
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("unbalanced JSON")
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("nonfinite JSON float")
+        return number
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=reject_constant,
+                      parse_float=finite_float)
 
 @contextlib.contextmanager
 def locked(path):
