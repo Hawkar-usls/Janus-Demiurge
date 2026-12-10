@@ -89,6 +89,67 @@ def extend_candidate(parent,expected_parent_digest,plan,result,run):
     if not fresh:raise ValueError("NO_NEW_OBSERVATION")
     return candidate(parent["generation"]+1,expected_parent_digest,plan,result,run,events+fresh)
 
+# Fixed, previously observed GitHub artifact for a bounded heredity pilot.
+# This is a source-pinned candidate restore, not native NIMB admission.
+PILOT_RUN=48660255647
+PILOT_ARTIFACT=16462498382
+PILOT_HEAD="c3c0a75adfadc4916d76f4d22455b85cf35c20d1"
+PILOT_ARCHIVE="612e6c88e5a648b32a0c7f0cdd25457df3c728213755b4f1af9014a15e85db26"
+PILOT_REPO="Hawkar-usls/Janus-Demiurge"
+EXACT_ROUTES=("workflow_exact_head","repository_exact_head")
+
+def restore_pilot():
+    import io,subprocess,zipfile
+    endpoint=f"repos/{PILOT_REPO}/actions/artifacts/{PILOT_ARTIFACT}"
+    meta=gh_read(endpoint)
+    if not isinstance(meta,dict) or meta.get("id")!=PILOT_ARTIFACT or meta.get("expired") is not False or meta.get("digest")!="sha256:"+PILOT_ARCHIVE:raise ValueError("PILOT_ARTIFACT_METADATA")
+    run=meta.get("workflow_run")
+    if not isinstance(run,dict) or run.get("id")!=PILOT_RUN or run.get("head_sha")!=PILOT_HEAD or meta.get("size_in_bytes")!=2807:raise ValueError("PILOT_RUN_BINDING")
+    proc=subprocess.run(["gh","api","--method","GET",endpoint+"/zip"],capture_output=True,timeout=30,check=True)
+    raw=proc.stdout
+    if len(raw)>65536 or hashlib.sha256(raw).hexdigest()!=PILOT_ARCHIVE:raise ValueError("PILOT_ARCHIVE_DIGEST")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        items=z.infolist()
+        if len(items)!=1 or items[0].filename!="DESERT_ROSE_ROOTS_GENERATION.json" or not 0<items[0].file_size<=131072:raise ValueError("PILOT_ZIP_LAYOUT")
+        parent=json.loads(z.read(items[0]))
+    if parent.get("generation")!=2 or parent.get("run_id")!=PILOT_RUN or parent.get("parent_sha256")!="b97352f1fb9960c2f9c9a2bf053e1734f8c24769f3e9b5787fbb315a2cd5cc3f":raise ValueError("PILOT_PARENT_BINDING")
+    return parent
+
+def memory_plan(parent,plan,run):
+    if type(run) is not int or run<=parent["run_id"] or seal({k:v for k,v in plan.items() if k!="plan_sha256"})!=plan["plan_sha256"]:raise ValueError("PILOT_TIME_OR_PLAN")
+    if plan.get("schema")!="janus.desert_rose.fertile_plan.v1" or len(plan["selected"])>3:raise ValueError("PILOT_PLAN_SCOPE")
+    choices=[]
+    for c in plan["selected"]:
+        hist={route:[] for route in EXACT_ROUTES}
+        for e in parent["events"]:
+            if e["repository"]==c["repository"] and e["workflow"]==c["workflow"] and e["route"] in hist and e["state"] in ("EXACT_HEAD_OBSERVED","NO_MATCH_IN_RETURNED_WINDOW") and e["transport"]=="HTTP_200":
+                hist[e["route"]].append(e)
+        matched={(e["source_run"],e["candidate_id"]) for e in hist[EXACT_ROUTES[0]]}&{(e["source_run"],e["candidate_id"]) for e in hist[EXACT_ROUTES[1]]}
+        stats={}
+        for route in EXACT_ROUTES:
+            es=[e for e in hist[route] if (e["source_run"],e["candidate_id"]) in matched]
+            stats[route]={"n":len(es),"matches":sum(e["state"]=="EXACT_HEAD_OBSERVED" for e in es),"wall_ns_total":sum(e["wall_ns"] for e in es)}
+        # Small-sample deterministic shadow heuristic; never a calibrated forecast.
+        chosen=min(EXACT_ROUTES,key=lambda route:(-stats[route]["matches"],stats[route]["wall_ns_total"],route)) if matched else None
+        choices.append({"candidate_id":c["id"],"route":chosen,"prior_stats":stats,"paired_prior_count":len(matched),"forecast_probability":None})
+    out={"schema":"janus.physarius.roots.memory_shadow.v1","parent_sha256":seal(parent),"parent_run":parent["run_id"],"run":run,"fertile_plan_sha256":plan["plan_sha256"],"choices":choices,"native_tachyon_called":False,"authority_delta":0,"gs_delta":0,"scope":"PREOUTCOME_SHADOW_ONLY"}
+    return dict(out,sha256=seal(out))
+
+def memory_exam(parent,plan,result,pre,run):
+    if pre!=memory_plan(parent,plan,run):raise ValueError("SHADOW_PRECOMMIT")
+    generation=extend_candidate(parent,pre["parent_sha256"],plan,result,run)
+    by_id={r["candidate_id"]:r for r in result["rows"]}
+    pairs=[]
+    for c in pre["choices"]:
+        if c["route"] is None:continue
+        by_route={x["route"]:x for x in by_id[c["candidate_id"]]["routes"]}
+        a=by_route[c["route"]];b=by_route["workflow_exact_head"];d=by_route["repository_exact_head"]
+        pairs.append({"candidate_id":c["candidate_id"],"memory_route":c["route"],"memory":a,"fixed_workflow":b,"fixed_repository":d,"same_as_workflow":c["route"]=="workflow_exact_head"})
+    def measure(key):
+        return {"n":len(pairs),"matches":sum(x[key]["state"]=="EXACT_HEAD_OBSERVED" for x in pairs),"unknown":sum(x[key]["state"]=="UNKNOWN" for x in pairs),"wall_ns_total":sum(x[key]["wall_ns"] for x in pairs)}
+    report={"schema":"janus.physarius.roots.memory_shadow_result.v1","precommit_sha256":pre["sha256"],"parent_sha256":pre["parent_sha256"],"generation":generation["generation"],"paired":pairs,"memory":measure("memory"),"fixed_workflow":measure("fixed_workflow"),"fixed_repository":measure("fixed_repository"),"abstentions":len(pre["choices"])-len(pairs),"actual_requests":result["actual_requests"],"route_change_count":sum(not x["same_as_workflow"] for x in pairs),"native_tachyon_called":False,"native_nimb_restore":"HOLD","utility_labels":0,"scope":"SHADOW_PAIRED_ROUTE_MEASUREMENTS_NOT_ACTUAL_SAVINGS","intellectual_gain":"HOLD","gs_delta":0}
+    return generation,dict(report,sha256=seal(report))
+
 def self_test():
     r={"repository":"Hawkar-usls/Janus-Demiurge","head_sha":"a"*40,"workflow":"a.yml","candidate_id":"x","routes":[{"route":route,"transport":"HTTP_200","state":"HISTORICAL_REVERIFIED" if route=="historical_control" else "NO_MATCH_IN_RETURNED_WINDOW","matches":1 if route=="historical_control" else 0,"wall_ns":3,"cpu_ns":1} for route in sorted(ROUTES)]}
     a=rows(1,[r]);assert len(a)==3 and all(x["knowledge_utility"] is None for x in a)
@@ -122,4 +183,18 @@ if __name__=="__main__":
         parent=json.loads(path.read_text());p=json.loads(Path(sys.argv[4]).read_text());r=json.loads(Path(sys.argv[5]).read_text())
         x=extend_candidate(parent,sys.argv[3],p,r,int(os.environ["GITHUB_RUN_ID"]));Path(sys.argv[6]).write_text(json.dumps(x,sort_keys=True,indent=2)+"\n")
         print("DESERT_ROSE_ROOTS_EXTENSION_CANDIDATE",x["generation"],len(x["events"]),x["parent_sha256"])
-    else:raise SystemExit("plan result output OR --extend parent expected_parent_sha256 plan result output")
+    elif len(sys.argv)==5 and sys.argv[1]=="--pilot-plan":
+        parent=restore_pilot();p=json.loads(Path(sys.argv[2]).read_text())
+        Path(sys.argv[3]).write_text(json.dumps(parent,sort_keys=True)+"\n")
+        pre=memory_plan(parent,p,int(os.environ["GITHUB_RUN_ID"]))
+        Path(sys.argv[4]).write_text(json.dumps(pre,sort_keys=True,indent=2)+"\n")
+        print("VASCULAR_MEMORY_PRECOMMIT",pre["sha256"],pre["parent_sha256"],flush=True)
+    elif len(sys.argv)==8 and sys.argv[1]=="--pilot-exam":
+        parent,p,r,pre=[json.loads(Path(x).read_text()) for x in sys.argv[2:6]]
+        # Parent file must equal the same independently archive-pinned restore.
+        if parent!=restore_pilot():raise ValueError("PILOT_PARENT_CHANGED")
+        g,o=memory_exam(parent,p,r,pre,int(os.environ["GITHUB_RUN_ID"]))
+        Path(sys.argv[6]).write_text(json.dumps(g,sort_keys=True,indent=2)+"\n")
+        Path(sys.argv[7]).write_text(json.dumps(o,sort_keys=True,indent=2)+"\n")
+        print("VASCULAR_MEMORY_SHADOW",json.dumps({k:o[k] for k in ("generation","memory","fixed_workflow","fixed_repository","abstentions","route_change_count","intellectual_gain")},sort_keys=True),flush=True)
+    else:raise SystemExit("plan result output OR --extend parent expected_parent_sha256 plan result output OR --pilot-plan plan parent precommit OR --pilot-exam parent plan result precommit generation report")
