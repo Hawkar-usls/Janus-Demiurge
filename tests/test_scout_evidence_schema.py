@@ -143,6 +143,35 @@ class EvidenceBoundaryTests(unittest.TestCase):
                     swarm.consolidate(incoming, "1", COMMIT)
                 self.assertEqual(json.loads((root / "scout_swarm/state/agents/SCOUT_TEST.json").read_text()), report)
 
+    def test_missing_head_with_outbox_history_is_not_genesis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            receipt = root / "scout_swarm/outbox/runs/old/SCOUT_TEST.json"
+            receipt.parent.mkdir(parents=True)
+            receipt.write_bytes(b"historical receipt\n")
+            summary = root / "scout_swarm/state/SCOUT_SWARM_STATUS-v1.json"
+            summary.parent.mkdir(parents=True)
+            summary.write_bytes(b"historical summary\n")
+            incoming = root / "incoming"
+            incoming.mkdir()
+            report = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False}, "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 0, "parent_report_sha256": None}}
+            (incoming / "report.json").write_text(json.dumps(report))
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                self.assertIsNone(swarm.load_previous_agent_state("SCOUT_OTHER"))
+                with self.assertRaisesRegex(ValueError, "SCOUT_MISSING_HEAD_WITH_HISTORY"):
+                    swarm.load_previous_agent_state("SCOUT_TEST")
+                with self.assertRaisesRegex(ValueError, "SCOUT_MISSING_HEAD_WITH_HISTORY"):
+                    swarm.consolidate(incoming, "42", COMMIT)
+            self.assertEqual(receipt.read_bytes(), b"historical receipt\n")
+            self.assertEqual(summary.read_bytes(), b"historical summary\n")
+            self.assertFalse((root / "scout_swarm/outbox/runs/42").exists())
+            self.assertFalse((root / "scout_swarm/state/agents/SCOUT_TEST.json").exists())
+
     def test_only_assistant_event_can_supply_model_synthesis(self):
         forged = json.dumps({"type": "user.message", "data": {
             "content": json.dumps(PAYLOAD)}})

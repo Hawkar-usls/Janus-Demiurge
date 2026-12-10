@@ -51,6 +51,9 @@ def agent_map() -> Dict[str, Dict[str, Any]]:
 def load_previous_agent_state(agent_id: str) -> Optional[Dict[str, Any]]:
     path = ROOT / "scout_swarm" / "state" / "agents" / f"{agent_id}.json"
     if not path.exists():
+        runs = ROOT / "scout_swarm" / "outbox" / "runs"
+        if next(runs.glob(f"*/{agent_id}.json"), None) is not None:
+            raise ValueError("SCOUT_MISSING_HEAD_WITH_HISTORY:" + agent_id)
         return None
     try:
         obj = json.loads(path.read_text(encoding="utf-8"))
@@ -458,20 +461,11 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             reports[aid] = obj
     state_dir = ROOT / "scout_swarm" / "state" / "agents"
     for aid, obj in reports.items():
-        path = state_dir / f"{aid}.json"
-        previous = None
-        if path.exists():
-            try:
-                previous = json.loads(path.read_text(encoding="utf-8"))
-                previous_spiral = previous["spiral"]
-                if (not isinstance(previous, dict) or previous.get("agent_id") != aid or
-                    previous.get("target") != obj["target"] or not isinstance(previous_spiral, dict) or
-                    type(previous_spiral.get("turn")) is not int or previous_spiral["turn"] < 0):
-                    raise ValueError("invalid head")
-            except (OSError, ValueError, TypeError, KeyError):
-                raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + aid) from None
+        previous = load_previous_agent_state(aid)
+        if previous is not None and previous.get("target") != obj["target"]:
+            raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + aid)
         spiral = obj.get("spiral")
-        expected_turn = 0 if previous is None else previous_spiral["turn"] + 1
+        expected_turn = 0 if previous is None else previous["spiral"]["turn"] + 1
         expected_parent = None if previous is None else canonical_hash(previous)
         if (not isinstance(spiral, dict) or "parent_report_sha256" not in spiral or type(spiral.get("turn")) is not int or
             spiral["turn"] != expected_turn or spiral.get("parent_report_sha256") != expected_parent):
