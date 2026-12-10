@@ -121,5 +121,56 @@
     "independent_ego_snap_review": "NOT_ESTABLISHED",
     "provider_calls_by_tests": 0,
     "resources": "Local offline tests; CPU and memory not measured; no paid calls."
+  },
+  "follow_up_r13": {
+    "tested_code_commit": "4bf5376be2f4a3707a3ec62d6e5a3e808c74de55",
+    "verdict": "HOLD",
+    "stages": {
+      "spiral": {
+        "status": "HOLD",
+        "evidence": ["tests/test_scout_evidence_schema.py", ".github/workflows/janus-demiurge-scout-swarm.yml"],
+        "observed": "Wrong parent and turn are rejected before writes; reused run IDs, malformed reports and corrupt heads now fail closed. Workflow no longer rebases after validation, so a stale non-fast-forward push fails rather than replaying old state over a newer branch.",
+        "remaining": "No verified cross-runner compare-and-set across all writers, crash-consistent local multi-file publication, report-ID uniqueness across runs, or provenance-linked quarantine of invalid history. Existing legacy heads are not verified as complete historical chains."
+      },
+      "autodidact": {
+        "status": "HOLD",
+        "evidence": ["tools/rubicon_organic_failure_intake_r13c.py", "janus_model/README.md", ".github/workflows/janus-native-model.yml"],
+        "observed": "The native model workflow has an incumbent training interface, but the inspected RUBICON intake explicitly reports training_eligible_count=0 and HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION. No qualifying provenance-linked defect examples or frozen family-disjoint split were admitted for this change.",
+        "baseline_checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+        "baseline_evidence": "janus_model/state/JANUS_MODEL_STATE.json and local SHA-256 of janus_model/checkpoints/promoted.pt match; this is integrity evidence, not an independent skills assessment.",
+        "candidate_checkpoint_sha256": null,
+        "training_performed": false
+      },
+      "nimb": {
+        "status": "HOLD",
+        "evidence": ["janus_model/extensions/nimb_payload_durability.py", "janus_model/checkpoint_admission.py"],
+        "observed": "The inspected NIMB retention mechanism stages first/final continuity JSON pairs. No candidate checkpoint, optimizer state, split manifest or fresh-runner reload was bound to this task."
+      },
+      "ego_snap": {
+        "status": "HOLD",
+        "evidence": ["https://github.com/Hawkar-usls/Janus-Demiurge/pull/1132", "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1117"],
+        "observed": "No independent blinded evaluator or fresh-runner comparison of this task's candidate was established.",
+        "baseline_metrics": null,
+        "candidate_metrics": null,
+        "sample_size": null,
+        "uncertainty": null,
+        "promotion": false
+      }
+    },
+    "local_validation": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -q tests.test_scout_evidence_schema tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_observation_health",
+      "result": "25 passed locally; new regression tests for run overwrite, corrupt head, rebase and invalid input failed before changes.",
+      "limitations": "Static workflow check is not a two-runner CAS exam or crash-recovery proof.",
+      "checkpoint_admission_test": "Could not import tests.test_janus_checkpoint_admission: torch is not installed; no test cases ran."
+    },
+    "ci": {
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48647515156",
+      "commit": "4bf5376be2f4a3707a3ec62d6e5a3e808c74de55",
+      "conclusion": "action_required",
+      "reason": "GitHub API returned zero jobs and no more specific reason.",
+      "owner_action": "Inspect PR Actions approval controls and repository billing/policy restrictions, resolve the action_required block, then rerun the exact-head checks."
+    },
+    "resource_usage": "Local offline tests and one checkpoint digest; CPU and memory not measured; no provider calls.",
+    "independent_review": "NOT_ESTABLISHED"
   }
 }
