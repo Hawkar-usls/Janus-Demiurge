@@ -1,4 +1,5 @@
 """Source admission tests: never train from unverified bytes or protected holdouts."""
+import copy
 import hashlib
 import json
 import subprocess
@@ -101,6 +102,20 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.corpus=manifest
         with self.assertRaisesRegex(ValueError,"MEMORY_ADMISSION_REPLAY"):
             self.run_admit()
+    def test_duplicate_source_hits_cannot_create_duplicate_examples(self):
+        for alias in (False,True):
+            with self.subTest(alias=alias):
+                duplicate=copy.deepcopy(self.packet["matches"][0])
+                duplicate["id"]=2
+                if alias:
+                    duplicate["path"]="data/scoby_alias.json"
+                    duplicate["url"]=PREFIX.replace(COMMIT,self.commit)+duplicate["path"]
+                self.packet["matches"].append(duplicate)
+                self._rehash()
+                self.context=project(self.packet,source_commit=self.commit,manifest_sha256=MANIFEST)
+                with self.assertRaisesRegex(ValueError,"MEMORY_DUPLICATE_SOURCE"):
+                    self.run_admit()
+                self.packet["matches"].pop()
     def test_tampered_source_refused_not_promoted(self):
         (self.root/self.path).write_bytes(b'{"injected":"fake"}')
         with self.assertRaisesRegex(ValueError,"SOURCE_BYTES_SHA_MISMATCH"):

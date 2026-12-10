@@ -95,6 +95,10 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
         raise ValueError("QUERY_NOT_ALLOWLISTED")
     if packet["query"]["text"] != choose_topic(run_id, event):
         raise ValueError("QUERY_SCHEDULE_DRIFT")
+    paths = [hit["path"] for hit in packet["matches"]]
+    source_hashes = [hit["sha256"] for hit in packet["matches"]]
+    if len(set(paths)) != len(paths) or len(set(source_hashes)) != len(source_hashes):
+        raise ValueError("MEMORY_DUPLICATE_SOURCE")
     if corpus_manifest.get("source_repository") != "Hawkar-usls/janus-meta-registry" or corpus_manifest.get("source_commit") != commit:
         raise ValueError("CORPUS_SOURCE_COMMIT_DRIFT")
     if "memory_v2_admission" in corpus_manifest:
