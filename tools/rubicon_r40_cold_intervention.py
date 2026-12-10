@@ -15,7 +15,7 @@ ARTIFACT_DIGEST="090af78718d81a71f8c61d37bf17f5e5e2f6c68bad89a9161ac91276c820851
 SEEDS=(40101,40102,40103)
 
 def isolated():
-    assert set(os.listdir("/sys/class/net")) == {"lo"}
+    assert {name for _,name in socket.if_nameindex()} == {"lo"}
     assert not any(k.startswith(("GITHUB_TOKEN","GH_TOKEN","OPENAI","ANTHROPIC","COPILOT","GEMINI")) for k in os.environ)
     try:
         with socket.create_connection(("192.0.2.1",443),timeout=1): pass
