@@ -12,11 +12,11 @@ import types
 
 from tools.key_external_ai_egress import prepare_engineering_advice
 
-EGO_COMMIT = "de7abfac7bf854d6c08a89b121c5f44729854189"
+EGO_COMMIT = "e72e7bcfc6978334b7df1a8b2e3d05aba759a200"
 EGO_BLOBS = {
     "critic.py": "940d3cbae91a11a7d59a01aa8113df81740c8e90",
-    "journal.py": "444497be62470586113ab820b6051f61c3f6d22c",
-    "living.py": "7f1ad1adeb8c04d68f68462073204a7e14dfb8f6",
+    "journal.py": "68607256097a0891b62089986c7f56da82a33d84",
+    "living.py": "b738bed586f688f860de9a5aa065cebf183cb74c",
 }
 BASELINE_BLOB = "05490689e07e0d8bbc9f396816050dda0142ff13"
 SCOPE = ("janus_model/train_registry.py",)
