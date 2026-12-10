@@ -660,6 +660,87 @@ def startup_workflow_inventory(repo, rows, policy):
     return rows, observed
 
 
+# Blueprint is an existing Demi_Head reference module, pinned to its reviewed main.
+BLUEPRINT_MAIN_SHA = "3f9d88a5212f87cd6a7fc6cd88c34fb2307a0be8"
+BLUEPRINT_SOURCE_BLOB = "8d3a36211724f9d6002782a7fa05d707384124df"
+BLUEPRINT_SOURCE_PATH = "tools/blueprint_head.py"
+
+def blueprint_cycle_ready(receipt: dict[str, Any]) -> bool:
+    """Review eligibility of this cycle's terminal receipt, NOT skill admission."""
+    children = receipt.get("child_runs")
+    return (receipt.get("schema") == RECEIPT_SCHEMA
+            and type(receipt.get("authority_delta")) is int
+            and receipt["authority_delta"] == 0
+            and receipt.get("final_phase") == "COMPLETE"
+            and receipt.get("terminal_reason") == "JANUS_SELECTED_COMPLETE"
+            and isinstance(children, list) and len(children) >= 4
+            and type(receipt.get("dispatch_count")) is int
+            and receipt["dispatch_count"] == len(children)
+            and all(isinstance(c, dict) and c.get("terminal") is True
+                    and c.get("conclusion") == "success" for c in children))
+
+def blueprint_cycle_review(receipt: dict[str, Any]) -> dict[str, Any]:
+    """Call the pinned existing Blueprint on a real Conductor result.
+    Failure is an explicit observational HOLD; never changes dispatch or training.
+    No external model, no new workflow, no new permissions.
+    """
+    record = {"schema": "janus.conductor.blueprint_cycle_review.v1",
+              "cycle_id": receipt.get("cycle_id"), "conductor_source_sha": receipt.get("source_sha"),
+              "cycle_before_review_sha256": canonical_sha(receipt),
+              "blueprint_main_sha": BLUEPRINT_MAIN_SHA, "blueprint_blob": BLUEPRINT_SOURCE_BLOB,
+              "status": "HOLD", "authority_delta": 0, "training_admission": False,
+              "production_admission": False, "provider_calls": 0,
+              "scope": "TERMINAL_RECEIPT_ROUTING_ONLY", "invoked": False}
+    try:
+        import base64
+        import sys
+        endpoint = ("repos/Hawkar-usls/Demi_Head/contents/" + BLUEPRINT_SOURCE_PATH
+                    + "?ref=" + BLUEPRINT_MAIN_SHA)
+        response = subprocess.run(["gh", "api", "--method", "GET", endpoint],
+                                  capture_output=True, timeout=15, check=True)
+        if len(response.stdout) > 65536:
+            raise ValueError("SOURCE_SIZE")
+        source = json.loads(response.stdout)
+        if (source.get("sha") != BLUEPRINT_SOURCE_BLOB or source.get("encoding") != "base64"
+                or source.get("path") != BLUEPRINT_SOURCE_PATH):
+            raise ValueError("SOURCE_ID")
+        raw = base64.b64decode("".join(source["content"].split()), validate=True)
+        if len(raw)>32768 or hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()!=BLUEPRINT_SOURCE_BLOB:
+            raise ValueError("SOURCE_BLOB")
+        ready = blueprint_cycle_ready(receipt)
+        intent = {"condition": "cycle_complete", "if_true": "REVIEW_READY", "if_false": "HOLD"}
+        # Original pure simulator; the child does not receive credentials or arbitrary instructions.
+        with tempfile.TemporaryDirectory(prefix="janus-blueprint-cycle-") as work:
+            root = pathlib.Path(work)
+            script = root / "blueprint_head.py"
+            script.write_bytes(raw)
+            inp = root / "intent.json"
+            inp.write_text(json.dumps(intent), encoding="utf-8")
+            env = {"PATH": "/usr/bin:/bin", "HOME": work, "PYTHONDONTWRITEBYTECODE": "1"}
+            compiled = subprocess.run([sys.executable, "-I", "-B", str(script), "compile", str(inp)],
+                                      cwd=work, env=env, capture_output=True, timeout=5, check=True)
+            graph = json.loads(compiled.stdout)
+            graph_path = root / "graph.json"
+            graph_path.write_text(json.dumps(graph), encoding="utf-8")
+            record["invoked"] = True
+            settled = subprocess.run([sys.executable, "-I", "-B", str(script), "simulate", str(graph_path),
+                                      "--values", json.dumps({"cycle_complete": ready})],
+                                      cwd=work, env=env, capture_output=True, timeout=5, check=True)
+            result = json.loads(settled.stdout)
+        expected = "REVIEW_READY" if ready else "HOLD"
+        digest = canonical_sha(graph)
+        if (result.get("graph_sha256") != digest or result.get("output") != [expected]
+                or result.get("trace") != ["start", "branch", "yes" if ready else "no"]
+                or result.get("runtime") != "LOCAL_IR_SIMULATOR"
+                or result.get("external_effect") is not False or result.get("editor_compiled") is not False
+                or type(result.get("authority_delta")) is not int or result["authority_delta"] != 0):
+            raise ValueError("BLUEPRINT_RESULT")
+        record.update(status="OBSERVED", graph_sha256=digest, source_sha256=hashlib.sha256(raw).hexdigest(),
+                      input_cycle_complete=ready, output=expected, simulation=result)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+        record["reason"] = "BLUEPRINT_SOURCE_OR_EXECUTION_UNVERIFIED"
+    return record
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="JANUS native-model Demiurge Conductor")
     ap.add_argument("--policy", default="demiurge/JANUS_CONDUCTOR_POLICY.json")
@@ -695,6 +776,10 @@ def main() -> int:
     )
     receipt["key_inventory"] = key_inventory
     receipt["startup_inventory"] = startup_inventory
+    if (a.repo == "Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_RUN_ID")):
+        receipt["blueprint_cycle_review"] = blueprint_cycle_review(receipt)
+        state["last_blueprint_review_status"] = receipt["blueprint_cycle_review"]["status"]
     state["last_receipt_sha256"] = canonical_sha(receipt)
     out_dir = pathlib.Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

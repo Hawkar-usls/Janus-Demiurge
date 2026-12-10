@@ -469,3 +469,76 @@ def test_sync_exact_handoff_with_lagged_event(monkeypatch, variant, verified):
     else:
         assert result["status"] == "CAUSAL_HANDOFF_HOLD"
         assert result["conclusion"] == "unknown"
+
+
+def test_blueprint_cycle_readiness_is_not_admission():
+    from tools.demiurge_conductor import blueprint_cycle_ready, RECEIPT_SCHEMA
+    good = {"schema": RECEIPT_SCHEMA, "authority_delta": 0, "final_phase": "COMPLETE",
+            "terminal_reason": "JANUS_SELECTED_COMPLETE", "dispatch_count": 4,
+            "child_runs": [{"terminal": True, "conclusion": "success"} for _ in range(4)]}
+    assert blueprint_cycle_ready(good)
+    for key, value in (("authority_delta", False), ("final_phase", "REMEMBER"),
+                       ("dispatch_count", 3), ("terminal_reason", "STEP_BUDGET_EXHAUSTED")):
+        assert not blueprint_cycle_ready(dict(good, **{key: value}))
+    bad = copy.deepcopy(good)
+    bad["child_runs"][0]["conclusion"] = "failure"
+    assert not blueprint_cycle_ready(bad)
+
+def test_blueprint_missing_transport_is_observation_hold(monkeypatch):
+    import subprocess
+    from tools.demiurge_conductor import blueprint_cycle_review
+    def fail(*args, **kwargs):
+        raise subprocess.TimeoutExpired("gh", 15)
+    monkeypatch.setattr(subprocess, "run", fail)
+    r = blueprint_cycle_review({"cycle_id": "test", "source_sha": "a"*40})
+    assert r["status"] == "HOLD" and r["invoked"] is False
+    assert r["authority_delta"] == r["provider_calls"] == 0
+    assert r["training_admission"] is r["production_admission"] is False
+
+
+def test_blueprint_source_tamper_does_not_execute(monkeypatch):
+    import subprocess, json, base64
+    from tools import demiurge_conductor as c
+    calls=[]
+    def mock_run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({
+            "sha": c.BLUEPRINT_SOURCE_BLOB, "path": c.BLUEPRINT_SOURCE_PATH,
+            "encoding": "base64", "content": base64.b64encode(b"tampered").decode()
+        }).encode())
+    monkeypatch.setattr(subprocess, "run", mock_run)
+    result=c.blueprint_cycle_review({"cycle_id":"test","source_sha":"a"*40})
+    assert len(calls)==1
+    assert result["status"]=="HOLD" and result["invoked"] is False
+
+def test_blueprint_pure_child_receipt_matches_cycle(monkeypatch):
+    import subprocess, json, hashlib, base64
+    from tools import demiurge_conductor as c
+    # A tiny local fixture tests the transport and receipt boundary only, not the original module.
+    raw=b"fixture"
+    blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()
+    monkeypatch.setattr(c,"BLUEPRINT_SOURCE_BLOB",blob)
+    calls=[]
+    graph={"schema":"fixture","nodes":[],"links":[]}
+    def mock_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0]=="gh":
+            body={"sha":blob,"path":c.BLUEPRINT_SOURCE_PATH,"encoding":"base64",
+                  "content":base64.b64encode(raw).decode()}
+        elif "compile" in cmd:
+            assert "GH_TOKEN" not in kwargs["env"]
+            body=graph
+        else:
+            assert "GH_TOKEN" not in kwargs["env"]
+            assert json.loads(cmd[-1])=={"cycle_complete":False}
+            body={"graph_sha256":c.canonical_sha(graph),"output":["HOLD"],
+                  "trace":["start","branch","no"],"runtime":"LOCAL_IR_SIMULATOR",
+                  "external_effect":False,"editor_compiled":False,"authority_delta":0}
+        return subprocess.CompletedProcess(cmd,0,stdout=json.dumps(body).encode())
+    monkeypatch.setattr(subprocess,"run",mock_run)
+    receipt={"cycle_id":"test","source_sha":"a"*40}
+    result=c.blueprint_cycle_review(receipt)
+    assert len(calls)==3 and result["status"]=="OBSERVED"
+    assert result["output"]=="HOLD" and result["invoked"] is True
+    assert result["cycle_before_review_sha256"]==c.canonical_sha(receipt)
+    assert result["production_admission"] is False
