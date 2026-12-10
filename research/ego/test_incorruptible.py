@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 import unittest
 from critic import BASELINE, EXAMS, seal
-from incorruptible import assess, assess_v2, canonical, salted_commitment, shadow_plan
+from incorruptible import (
+    assess, assess_v2, canonical, replay_registry_seal, salted_commitment, shadow_plan,
+)
 
 class SignedExamTest(unittest.TestCase):
     @classmethod
@@ -114,6 +116,7 @@ class SignedExamTest(unittest.TestCase):
         values={"receipt":receipt,"signature":self.sign_v2(receipt),"key":self.key,
             "policy":policy,"pinned_policy_sha":seal(policy),"enrollment":enrollment,
             "approval":approval,"now":1_800_000_000,"target":target,"parent":parent,
+            "seen_exam_runs":(),"pinned_replay_registry_sha256":replay_registry_seal(()),
             "test_only":True}
         values.update(kwargs)
         return assess_v2(**values)
@@ -198,7 +201,11 @@ class SignedExamTest(unittest.TestCase):
         fixture=self.v2_fixture()
         receipt=fixture[0]
         with self.assertRaisesRegex(ValueError,"replayed"):
-            self.check_v2(fixture,seen_exam_runs={receipt["exam_id"]+":1"})
+            seen={receipt["exam_id"]+":1"}
+            self.check_v2(fixture,seen_exam_runs=seen,
+                pinned_replay_registry_sha256=replay_registry_seal(seen))
+        with self.assertRaisesRegex(ValueError,"replay registry pin"):
+            self.check_v2(fixture,pinned_replay_registry_sha256="0"*64)
         with self.assertRaisesRegex(ValueError,"expired"):
             self.check_v2(fixture,now=2_000_000_001)
     def test_v2_requires_candidate_freeze_before_release(self):

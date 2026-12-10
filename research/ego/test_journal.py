@@ -6,7 +6,10 @@ from pathlib import Path
 from unittest.mock import patch
 from critic import seal
 import journal
-from journal import append, empty, validate, verify_baseline, training_diagnostic, run
+from journal import (
+    append, empty, git_evidence, run, strict_json, training_diagnostic, validate,
+    verify_baseline,
+)
 
 A="a"*40
 B="b"*40
@@ -82,6 +85,23 @@ class JournalTest(unittest.TestCase):
         for a in (True,float("nan"),0,-1,None):
             d=training_diagnostic({"incumbent_eval_loss":a,"candidate_eval_loss":1})
             self.assertEqual(d["metrics"]["adaptive"]["verdict"],"UNKNOWN")
+    def test_strict_json_rejects_duplicate_nonfinite_and_deep_values(self):
+        for data in (b'{"x":1,"x":2}',b'{"x":NaN}',b"["*12000+b"0"+b"]"*12000):
+            with self.assertRaises((ValueError,RecursionError)):
+                strict_json(data)
+    def test_deep_git_receipt_becomes_unknown(self):
+        deep=b"["*12000+b"0"+b"]"*12000
+        def fake_git(*args):
+            if args[0]=="diff-tree":
+                return b"janus_model/receipts/training-fixture.json\0"
+            if args[0]=="rev-parse": return (A+"\n").encode()
+            if args[0]=="cat-file" and args[1]=="-s": return str(len(deep)).encode()
+            if args[0]=="cat-file": return deep
+            raise AssertionError(args)
+        with patch.object(journal,"git",side_effect=fake_git):
+            result=git_evidence(A)
+        self.assertEqual(result,[{"path":"janus_model/receipts/training-fixture.json",
+                                  "status":"INVALID_OR_MISSING_UNKNOWN"}])
     def test_idempotent_empty(self):
         j=append(empty(),[(A,[])])
         self.assertEqual(j,append(j,[]))
@@ -171,3 +191,18 @@ class JournalTest(unittest.TestCase):
             self.assertEqual(second["cursor"],t)
             self.assertEqual({r["change_sha"] for r in second["records"]},set(order))
             self.assertTrue(second["catch_up"]["complete"])
+    def test_oversized_merge_boundary_fails_closed(self):
+        x,m,f="5"*40,"6"*40,"7"*40
+        order=[x,f,m]
+        parents={x:[journal.START],f:[x],m:[x,f]}
+        fake_git=fake_git_for_graph(order,parents)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.json"
+            initial=empty()
+            path.write_text(json.dumps(initial))
+            with patch.object(journal,"git",side_effect=fake_git), \
+                 patch.object(journal,"verify_baseline"), \
+                 patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
+                first=run(path,m,path,batch_size=1,expected_seal=initial["seal"])
+                with self.assertRaisesRegex(ValueError,"ancestor-closed"):
+                    run(path,m,path,batch_size=1,expected_seal=first["seal"])

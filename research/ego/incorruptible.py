@@ -5,6 +5,7 @@ A signature authenticates the signer, not scientific correctness.
 """
 import hashlib
 import json
+import math
 import pathlib
 import re
 import subprocess
@@ -126,6 +127,16 @@ def _utc(value):
 def _digest(value):
     return isinstance(value, str) and HEX.fullmatch(value) is not None
 
+def _finite_number(value):
+    return type(value) is int or type(value) is float and math.isfinite(value)
+
+def replay_registry_seal(used_runs):
+    if (not isinstance(used_runs,(list,tuple,set))
+            or any(not isinstance(item,str) for item in used_runs)
+            or len(set(used_runs))!=len(used_runs)):
+        raise ValueError("invalid replay registry")
+    return seal({"schema":"janus.ego.replay_registry.v1","runs":sorted(used_runs)})
+
 def validate_enrollment(enrollment, approval, key, now, pinned_approval_sha,
                         revoked_fingerprints=(), test_only=False):
     required={"schema","custodian_id","custodian_type","key_sha256","scope",
@@ -137,7 +148,8 @@ def validate_enrollment(enrollment, approval, key, now, pinned_approval_sha,
                      "access_control_sha256","isolation_attestation_sha256","separation"}
     if not isinstance(approval,dict) or set(approval)!=approval_fields:
         raise ValueError("approval schema")
-    fingerprint=hashlib.sha256(key).hexdigest() if isinstance(key,bytes) else None
+    fingerprint=(hashlib.sha256(key).hexdigest()
+                 if isinstance(key,bytes) and 0<len(key)<=4096 else None)
     if (enrollment["schema"]!="janus.ego.custodian_enrollment.v1"
             or approval["schema"]!="janus.ego.enrollment_approval.v1"
             or not isinstance(enrollment["custodian_id"],str)
@@ -164,10 +176,13 @@ def validate_enrollment(enrollment, approval, key, now, pinned_approval_sha,
             or set(approval["separation"])!=separation
             or any(value is not False for key_name,value in approval["separation"].items())):
         raise ValueError("custody separation not approved")
-    if (type(now) not in (int,float) or not _digest(pinned_approval_sha)
-            or type(enrollment["not_before"]) not in (int,float)
-            or type(enrollment["expires_at"]) not in (int,float)
-            or type(approval["expires_at"]) not in (int,float)
+    if (not _finite_number(now)
+            or type(test_only) is not bool
+            or not _digest(pinned_approval_sha)
+            or not _finite_number(enrollment["not_before"])
+            or not _finite_number(enrollment["expires_at"])
+            or not _finite_number(approval["expires_at"])
+            or enrollment["not_before"]>=enrollment["expires_at"]
             or not enrollment["not_before"]<=now<enrollment["expires_at"]
             or enrollment["expires_at"]!=approval["expires_at"]
             or type(enrollment["test_fixture"]) is not bool
@@ -184,7 +199,8 @@ def validate_enrollment(enrollment, approval, key, now, pinned_approval_sha,
             "approval_sha256":pinned_approval_sha}
 
 def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
-              approval, now, target, parent, seen_exam_runs=(),
+              approval, now, target, parent, seen_exam_runs,
+              pinned_replay_registry_sha256,
               revoked_fingerprints=(), test_only=False):
     required={"schema","baseline","policy_sha256","custodian_id","evaluator_id",
               "target","parent_checkpoint_sha256","parent_tensor_sha256",
@@ -221,17 +237,23 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
             or receipt["aifc_provenance_sha256"]!=policy["aifc_provenance_sha256"]
             or receipt["fixture_mode"]!=("TEST_ONLY" if test_only else "OWNER_APPROVED")):
         raise ValueError("v2 receipt binding")
-    for field in ("target","parent_checkpoint_sha256","parent_tensor_sha256",
+    if not SHA.fullmatch(receipt["target"]):
+        raise ValueError("invalid target SHA")
+    for field in ("parent_checkpoint_sha256","parent_tensor_sha256",
                   "candidate_checkpoint_sha256","candidate_tensor_sha256",
                   "scoring_evidence_sha256","nimb_parent_sha256","nimb_ledger_sha256",
                   "aifc_provenance_sha256"):
-        if not SHA.fullmatch(receipt[field]) if field=="target" else not _digest(receipt[field]):
+        if not _digest(receipt[field]):
             raise ValueError("invalid receipt digest")
     if (not isinstance(receipt["exam"],str) or receipt["exam"] not in EXAMS
             or not isinstance(receipt["exam_id"],str)
             or str(uuid.UUID(receipt["exam_id"]))!=receipt["exam_id"].lower()
             or type(receipt["run_attempt"]) is not int or receipt["run_attempt"]<1):
         raise ValueError("invalid exam identity")
+    replay_pin=replay_registry_seal(seen_exam_runs)
+    if (not _digest(pinned_replay_registry_sha256)
+            or replay_pin!=pinned_replay_registry_sha256):
+        raise ValueError("replay registry pin mismatch")
     identity=f'{receipt["exam_id"]}:{receipt["run_attempt"]}'
     if identity in set(seen_exam_runs):
         raise ValueError("replayed exam run")
@@ -317,6 +339,7 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
             "run_attempt":receipt["run_attempt"],
             "verdict":"TEST_ONLY" if test_only else verdict,
             "receipt_sha256":seal(receipt),"policy_sha256":pinned_policy_sha,
+            "replay_registry_sha256":replay_pin,
             "target":target,"parent_checkpoint_sha256":parent,"n":n,
             "before":before,"after":after,"control":control,
             "protected_losses":losses,"new_score":None,"authority":False,
