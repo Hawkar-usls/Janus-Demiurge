@@ -27,6 +27,31 @@ class Tests(unittest.TestCase):
         self.assertEqual(parse_usage(sample,2026,12)["account_gross_credits"],"1.23456")
         sample["usageItems"][0]["sku"]="Other"
         with self.assertRaises(Hold):parse_usage(sample,2026,12)
+    def test_empty_report_is_unknown_not_zero_usage(self):
+        with self.assertRaisesRegex(Hold,"BILLING_ROWS_UNKNOWN"):
+            parse_usage({"user":"Hawkar-usls","timePeriod":{"year":2026,"month":12},
+                         "usageItems":[]},2026,12)
+
+    def test_usage_scope_and_paid_amount(self):
+        def snapshot(month, gross, net):
+            return parse_usage({"user":"Hawkar-usls","timePeriod":{"year":2026,"month":month},
+                "usageItems":[{"product":"Copilot","sku":"Copilot AI Credits",
+                              "unitType":"ai-credits","grossQuantity":gross,"netAmount":net}]},2026,month)
+        before=snapshot(12,"10","0")
+        after=snapshot(12,"12","0.01")
+        r=reconcile_usage(before,after)
+        self.assertEqual(r["status"],"HOLD_ACCOUNT_PAID_USAGE_OBSERVED")
+        self.assertEqual(r["account_delta_net_usd"],"0.01")
+        self.assertIsNone(r["actual_session_credits"])
+        self.assertFalse(r["overage_block_verified"])
+        self.assertIsNone(before["remaining_included_credits"])
+        with self.assertRaisesRegex(Hold,"BILLING_ROLLBACK_OR_PERIOD_CHANGE"):
+            reconcile_usage(snapshot(11,"10","0"),after)
+        with self.assertRaisesRegex(Hold,"BILLING_SNAPSHOT_SCOPE"):
+            reconcile_usage(dict(before,account="other"),after)
+        with self.assertRaisesRegex(Hold,"BILLING_ROLLBACK_OR_PERIOD_CHANGE"):
+            reconcile_usage(after,snapshot(12,"13","0"))
+
     def test_hold(self):
         r=prepare();check(r)
         self.assertEqual(r["status"],"HOLD_BILLING_AND_ROWAN")
@@ -34,3 +59,5 @@ class Tests(unittest.TestCase):
         self.assertIsNone(r["actual_session_credits"])
         self.assertFalse(r["execution_authority"])
         self.assertEqual(r["provider_calls"],0)
+        self.assertIsNone(r["remaining_included_credits"])
+        self.assertIn("HARD_ZERO_OVERAGE_POLICY",r["missing_evidence"])
