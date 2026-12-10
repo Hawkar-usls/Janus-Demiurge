@@ -1,0 +1,109 @@
+name: RUBICON R1.2 live engineering preflight
+on:
+  push:
+    branches: ['research/rubicon-r12-live-preflight']
+    paths: ['.github/workflows/rubicon-live-engineering-r12.yml','tools/rubicon_r12_review.py','protocol/RUBICON_LIVE_ENGINEERING_R12.json']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-rubicon:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: a8cddb32a6c0098b49647af5329f3338494fa8b9
+          path: inputs/rubicon
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            contracts
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 59211b8c836a1fbce014a516ca50f080cb9aa383
+          path: inputs/registry-renaissance
+          sparse-checkout: /data/RENAISSANCE.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d55e64a13b7f27150e0de1ba3373235a00dde5b8
+          path: inputs/registry-glow
+          sparse-checkout: /data/NIMB_GLOW_RUBICON.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: node inputs/rubicon/tools/renaissance_rubicon_shadow.cjs inputs r12-rubicon.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12-original-rubicon
+          path: r12-rubicon.json
+          if-no-files-found: error
+          retention-days: 7
+  key-rowan-plan:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.key_resource_immunity import request_plan
+          from tools.beacon_external_receiver import check,seal
+          plans=[request_plan("module:RUBICON","code","rubicon-r12-copilot"),request_plan("module:KEY","code","rubicon-r12-copilot-broker"),request_plan("module:ROWAN","code","rubicon-r12-reservation")]
+          for p in plans:
+              check(p)
+              assert p["status"]=="PLAN_ONLY" and p["paid_budget"]==0 and p["execution_authority"] is False
+          r=seal({"schema":"janus.rubicon.r12.key.v1","plans":plans,"billing_verified":False,"rowan_reservation_verified":False,"status":"HOLD_CURRENT_BILLING_AND_RESERVATION_UNVERIFIED","provider_calls":0,"paid_budget":0,"production_authority":False})
+          Path("r12-key.json").write_text(json.dumps(r,sort_keys=True)+"\n")
+          print(json.dumps(r,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12-key-rowan-plan
+          path: r12-key.json
+          if-no-files-found: error
+          retention-days: 7
+  ego-evidence-review:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/rubicon_r12_review.py
+            protocol/RUBICON_LIVE_ENGINEERING_R12.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: inputs/ego
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rubicon-r11-partial-*
+          run-id: 48604689909
+          github-token: ${{ github.token }}
+          path: inputs/r11
+      - run: python3 tools/rubicon_r12_review.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r12-ego-review
+          path: r12-review.json
+          if-no-files-found: error
+          retention-days: 7
