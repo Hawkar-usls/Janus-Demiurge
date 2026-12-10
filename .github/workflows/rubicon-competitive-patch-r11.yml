@@ -1,0 +1,47 @@
+name: RUBICON competitive patch R1.1 partial
+on:
+  push:
+    branches: ['feature/rubicon-monkey-copilot-r1-plan']
+    paths: ['tools/rubicon_competitive_patch_r11.py','.github/workflows/rubicon-competitive-patch-r11.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  historical-probation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [11031, 11079]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c0c857a6cebc5919a8a444a7806b3e69b3bfd099
+          path: inputs/legacy
+          sparse-checkout: |
+            /janus_genesis/monkey_patcher.py
+            /janus_genesis/module_integrator.py
+            /restored/metric_trend_forecaster.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 47073ec4f11b50ce8b58f30c817065eb3aa5e49d
+          path: inputs/registry
+          sparse-checkout: /data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 tools/rubicon_competitive_patch_r11.py --seed ${{ matrix.seed }} --out runtime/r11/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rubicon-r11-partial-${{ matrix.seed }}
+          path: runtime/r11/report.json
+          if-no-files-found: error
+          retention-days: 7
