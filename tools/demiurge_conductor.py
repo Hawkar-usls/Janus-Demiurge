@@ -752,7 +752,30 @@ def main() -> int:
     ap.add_argument("--out-dir", default="demiurge/conductor/runs")
     ap.add_argument("--state-out", default="demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json")
     ap.add_argument("--organism-audit-only", metavar="OUTPUT", help="Observe the real federation without dispatching workflows")
+    ap.add_argument("--ego-shadow-outbox", action="store_true", help="Record one offline EGO diagnostic HOLD")
+    ap.add_argument("--ego-source-dir")
+    ap.add_argument("--ego-journal")
+    ap.add_argument("--ego-journal-seal")
+    ap.add_argument("--ego-previous-journal")
+    ap.add_argument("--ego-previous-journal-seal")
+    ap.add_argument("--ego-proposal-id")
+    ap.add_argument("--ego-database")
     a = ap.parse_args()
+
+    if a.ego_shadow_outbox:
+        if not all((a.ego_source_dir, a.ego_journal, a.ego_journal_seal,
+                    a.ego_previous_journal, a.ego_previous_journal_seal,
+                    a.ego_proposal_id, a.ego_database, a.source_sha)):
+            ap.error("EGO shadow outbox requires exact source, journal, seal, proposal, database and source SHA")
+        from tools.conductor_ego_dormammu import SCOPE, intake
+        report = intake(ego_directory=a.ego_source_dir, repository=pathlib.Path.cwd(),
+                        journal_path=a.ego_journal, journal_seal=a.ego_journal_seal,
+                        previous_journal_path=a.ego_previous_journal,
+                        previous_journal_seal=a.ego_previous_journal_seal,
+                        target_sha=a.source_sha, proposal_id=a.ego_proposal_id,
+                        paths=SCOPE, database=a.ego_database)
+        print(json.dumps(report, sort_keys=True))
+        return 0
 
     if a.organism_audit_only:
         from tools.conductor_organism_observation import collect

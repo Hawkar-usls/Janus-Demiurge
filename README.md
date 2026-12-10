@@ -26,6 +26,11 @@
 The badge follows GitHub workflow results. The table is a timestamped snapshot, not a continuous liveness guarantee. [Current execution history](https://github.com/Hawkar-usls/Janus-Demiurge/actions). Research documentation follows the JANUS MIT-inspired convention; no MIT affiliation or license change is implied.
 <!-- JANUS-RUN-STATUS:END -->
 
+## EGO × COPILOT · DORMAMMU
+
+As of **2026-12-11 01:02:38 Europe/Kyiv**, local offline bootstrap cycle 001 recorded an original EGO shadow diagnostic and a KEY `HOLD_BILLING_ROWAN` receipt: [audit](audits/EGO_DORMAMMU_CYCLE_001.json). This is not authenticated native task authorship or a scheduled autonomous cycle. The scope and regressions are unverified, independent custody is HOLD, provider and dispatch calls are zero, and EGO TEARS remains **LOCKED**. The EGO restoration [#1153](https://github.com/Hawkar-usls/Janus-Demiurge/pull/1153) and an authorized KEY/ROWAN route remain prerequisites.
+
+The offline CONDUCTOR mode requires both predecessor and current journals and their separately supplied seals; the original EGO handoff verifies their lineage and Git evidence. These caller-supplied pins and the local SQLite outbox are **not** trusted NIMB custody or cross-runner replay protection. The unmerged AKINATOR experiment requires its original checkpoint and dependencies and has not been admitted for defect inquiry; missing inquiry and trusted readback remain HOLD, not a generated question or learning claim.
 
 ## What Demiurge is now
 
