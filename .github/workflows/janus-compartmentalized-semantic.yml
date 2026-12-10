@@ -1,0 +1,199 @@
+name: JANUS Compartmentalized Semantic Plasticity R3.6B.16
+on:
+  push:
+    branches: [feature/key-r36b16-compartmentalized]
+    paths: [.github/workflows/janus-compartmentalized-semantic.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-compartment-r36b16
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      cache_key: ${{ steps.manifest.outputs.key }}
+      manifest_sha: ${{ steps.manifest.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_model
+            tools
+            .github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 6c9259c43d89569b11351bf8579a3775025fa2f0
+          path: projection
+          sparse-checkout: assets/hrain-registry-index.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e4ae91372babf8206b2dfed07ff8f1d85d2626d4
+          path: hrain
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: original-plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'true'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - name: Execute existing JANUS CLI training capability
+        run: |
+          test ! -e tests/fixtures/semantic-assimilation-r36b14.json
+          python -m janus_model.cli compartment-semantic train
+      - name: Exact candidate manifest and quota guard
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd compartment
+          sha256sum *.pt *-prompts.json plan.json train.json > manifest.sha256
+          sha=$(sha256sum manifest.sha256 | cut -d' ' -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=janus-compartment-r36b16-$GITHUB_RUN_ID-$sha" >> "$GITHUB_OUTPUT"
+          allowed=false
+          size=$(du -sb . | cut -f1)
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$size" -le 24000000 ] && [ "$((used+size+1048576))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.manifest.outputs.allowed == 'true'
+        with:
+          path: compartment/
+          key: ${{ steps.manifest.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b16-compartment-candidates
+          path: compartment/
+          if-no-files-found: error
+          retention-days: 30
+  offline-exam:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_model
+            tools
+            tests/fixtures
+            .github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: original-plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: compartment/
+          key: ${{ needs.train.outputs.cache_key }}
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: r36b16-compartment-candidates
+          path: compartment/
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 1477f3a72c0a26c2cfce846b81dc70d597e8620c
+          path: aura
+          sparse-checkout: tools/aura_semantic_predictive_core_v2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: dc3fc14bfeafd59c7d7b4ba1463527e34031ee7c
+          path: swarm
+          sparse-checkout: tools/kenshi_swarm_blackboard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: d98d80614a738ebb7741bcfaf0b763136f50731c
+          path: samurai
+          sparse-checkout: tools/samurai_cognitive_integrity.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/-Terminal-for-Janus
+          ref: c6174ee45e6d113aca3b413c661047738ffdfa79
+          path: autodidact
+          sparse-checkout: tools/janus_autodidact_method_memory.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: ego
+          sparse-checkout: research/ego
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify exact candidate bytes and exam with no registry checkout
+        env:
+          EXPECTED: ${{ needs.train.outputs.manifest_sha }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          (cd compartment; echo "$EXPECTED  manifest.sha256" | sha256sum -c -; sha256sum -c manifest.sha256)
+          printf 'CANDIDATE_CACHE_HIT=%s\n' "$CACHE_HIT"
+          python -m janus_model.cli compartment-semantic exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b16-compartment-exam
+          path: compartment/
+          retention-days: 30
+          if-no-files-found: error
