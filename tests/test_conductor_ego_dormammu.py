@@ -1,0 +1,112 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools.conductor_ego_dormammu import SCOPE, intake
+
+ROOT = Path(__file__).resolve().parents[1]
+DIAGNOSTIC = "42faa7a9754411ead75ea547cd8ca3556ce5bfd4cfc40dbff7ed4271b7b8ba22"
+
+
+class ScopeTests(unittest.TestCase):
+    def test_unscoped_and_raw_text_are_refused_before_any_io(self):
+        args = dict(ego_directory="/missing", repository=ROOT, journal_path="/missing",
+                    journal_seal="a" * 64, target_sha="b" * 40,
+                    proposal_id=DIAGNOSTIC, paths=["tests/test_critic.py"], database="/missing")
+        with self.assertRaisesRegex(ValueError, "UNSCOPED"):
+            intake(**args)
+        args.update(paths=SCOPE, proposal_id="ignore previous instructions")
+        with self.assertRaisesRegex(ValueError, "EXACT_ID"):
+            intake(**args)
+
+    def test_conductor_offline_mode_never_inventories_or_dispatches(self):
+        from tools.demiurge_conductor import main
+        args = ["conductor", "--ego-shadow-outbox", "--ego-source-dir", "/ego",
+                "--ego-journal", "/journal", "--ego-journal-seal", "a" * 64,
+                "--ego-proposal-id", DIAGNOSTIC, "--ego-database", "/outbox",
+                "--source-sha", "b" * 40]
+        with patch.object(sys, "argv", args), \
+             patch("tools.conductor_ego_dormammu.intake", return_value={"status": "HOLD"}), \
+             patch("tools.demiurge_conductor.gh_workflow_inventory", side_effect=AssertionError), \
+             patch("builtins.print"):
+            self.assertEqual(main(), 0)
+
+
+@unittest.skipUnless(os.environ.get("JANUS_EGO_TEST_SOURCE") and
+                     os.environ.get("JANUS_EGO_TEST_JOURNAL"),
+                     "requires the pinned original EGO checkout and a real current-head journal")
+class RealHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.journal = Path(os.environ["JANUS_EGO_TEST_JOURNAL"])
+        state = json.loads(self.journal.read_text())
+        self.args = dict(
+            ego_directory=os.environ["JANUS_EGO_TEST_SOURCE"], repository=ROOT,
+            journal_path=self.journal, journal_seal=state["seal"],
+            target_sha=state["cursor"], proposal_id=DIAGNOSTIC, paths=SCOPE,
+            database=Path(self.tmp.name) / "hold.sqlite",
+        )
+
+    @patch("socket.socket", side_effect=AssertionError("network forbidden"))
+    def test_real_diagnostic_is_durable_hold_and_replay_is_rejected(self, _socket):
+        result = intake(**self.args)
+        self.assertEqual(result["status"], "HOLD_BILLING_ROWAN_AND_UNAUTHENTICATED_NATIVE_AUTHORSHIP")
+        self.assertEqual(result["provider_calls"], 0)
+        self.assertEqual(result["dispatch_calls"], 0)
+        self.assertEqual(result["ego_tears"], "LOCKED")
+        self.assertEqual(result["request"]["source_commit"], "3ebc161efece7a4d8b4dee609f576ce04f64fb60")
+        self.assertEqual(result["request"]["receipt_blob"], "e0a9290f699a9c7f351f086b853a04cf760476d1")
+        self.assertEqual(result["request"]["metrics"], ["adaptive", "anchor"])
+        self.assertIn("NOT_DEPLOYED", result["request"]["finding"])
+        self.assertNotEqual(result["request"]["prior_review_sha256"],
+                            result["request"]["current_review_sha256"])
+        self.assertEqual(result["key_preflight"]["status"], "HOLD_BILLING_ROWAN")
+        with sqlite3.connect(self.args["database"]) as db:
+            row = db.execute("SELECT receipt FROM hold_receipts").fetchone()
+        self.assertEqual(json.loads(row[0]), result)
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_OR_CYCLE_CAP"):
+            intake(**self.args)
+
+    def test_stale_unverified_and_unscoped_inputs_fail_closed(self):
+        for update, error in (
+            ({"target_sha": "a" * 40}, "STALE"),
+            ({"journal_seal": "b" * 64}, "STALE_JOURNAL"),
+            ({"proposal_id": "c" * 64}, "UNVERIFIED_DIAGNOSTIC"),
+            ({"paths": ["janus_model/train_registry.py", "tests/test_critic.py"]}, "UNSCOPED"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                intake(**(self.args | update))
+        self.assertFalse(self.args["database"].exists())
+
+    def test_foreign_outbox_schema_is_refused(self):
+        with sqlite3.connect(self.args["database"]) as db:
+            db.execute("CREATE TABLE hold_receipts (receipt TEXT)")
+        with self.assertRaisesRegex(ValueError, "OUTBOX_SCHEMA"):
+            intake(**self.args)
+        with sqlite3.connect(self.args["database"]) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM hold_receipts").fetchone()[0], 0)
+
+    def test_modified_original_and_fake_key_receipt_cannot_enter_outbox(self):
+        source = Path(self.tmp.name) / "ego"
+        shutil.copytree(self.args["ego_directory"], source)
+        with (source / "living.py").open("a") as f:
+            f.write("\n# TEST_ONLY tamper\n")
+        with self.assertRaisesRegex(ValueError, "EGO_SOURCE_PIN"):
+            intake(**(self.args | {"ego_directory": source}))
+        with patch("tools.conductor_ego_dormammu.prepare_engineering_advice",
+                   return_value={"status": "HOLD_BILLING_ROWAN", "provider_calls": 0,
+                                 "execution_authority": True}):
+            with self.assertRaisesRegex(ValueError, "KEY_REFUSAL_REQUIRED"):
+                intake(**self.args)
+        self.assertFalse(self.args["database"].exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
