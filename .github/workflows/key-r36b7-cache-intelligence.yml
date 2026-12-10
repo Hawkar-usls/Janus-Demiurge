@@ -1,0 +1,142 @@
+name: KEY R3.6B.7 - cognitive cache decision
+on:
+  push:
+    branches: [experiment/key-r36b7-cache-intelligence]
+    paths: [.github/workflows/key-r36b7-cache-intelligence.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  decision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 13c098dd5fa2ad536aa1b719eee0e2491e95a27e
+          path: original-graf
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            janus_model
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: original-nimb
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/-Terminal-for-Janus
+          ref: c6174ee45e6d113aca3b413c661047738ffdfa79
+          path: original-autodidact
+          persist-credentials: false
+          sparse-checkout: |
+            tools/janus_autodidact_method_memory.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b6-gap-diagnostic
+          run-id: 48585436265
+          github-token: ${{ github.token }}
+          path: evidence/gap
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b2-precommit
+          run-id: 48582860016
+          github-token: ${{ github.token }}
+          path: evidence/forecast
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence/beacon
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: gap-cache
+          key: key-gap-v1-linux-py311-fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: key-r36b4-exam
+          run-id: 48584502159
+          github-token: ${{ github.token }}
+          path: gap-cache
+      - name: Execute original GRAF bounded hashfile on exact recovered candidate in isolated process
+        run: |
+          PYTHONPATH="$PWD/original-graf" python -P - <<'PY'
+          import sys,json
+          from pathlib import Path
+          from tools.graf_predictive_memory_cache import hashfile
+          import tools.graf_predictive_memory_cache as g
+          assert Path(g.__file__).resolve()==Path("original-graf/tools/graf_predictive_memory_cache.py").resolve()
+          p=Path("gap-cache/C.pt")
+          h=hashfile(p)
+          Path("graf-digest.json").write_text(json.dumps({"candidate_file_sha256":h,"bytes":p.stat().st_size}))
+          PY
+      - name: Route selection, original NIMB and AUTODIDACT evidence
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          python - <<'PY'
+          import json,os,sys,subprocess
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          from tools.key_cache_intelligence_r36b7 import choose
+          from tools.key_resource_immunity import request_plan
+          from tools.key_selective_teacher_r36b5 import canonical_teacher,local_arithmetic
+          sys.path.insert(0,str(Path("original-nimb/tools").resolve()))
+          sys.path.insert(0,str(Path("original-autodidact/tools").resolve()))
+          from nimb_r2 import Journal
+          import janus_autodidact_method_memory as memory
+          pins={"original-graf":"13c098dd5fa2ad536aa1b719eee0e2491e95a27e","original-nimb":"1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696","original-autodidact":"c6174ee45e6d113aca3b413c661047738ffdfa79"}
+          for path,pin in pins.items():assert subprocess.check_output(["git","-C",path,"rev-parse","HEAD"],text=True).strip()==pin
+          def read(p):return json.loads(Path(p).read_text())
+          gap=read("evidence/gap/report.json");f=read("evidence/forecast/key-r36b2-precommit.json");b=read("evidence/beacon/key-r36a1-beacon.json");e=read("gap-cache/exam.json");t=read("gap-cache/train.json")
+          assert gap["sha256"]=="681c871150034aef61434275bf1b8b79d4cd8c936a4e7debe0addf7538055487"
+          assert f["sha256"]=="59c69f401aa342cb06b027a064edd1f799c9fcea7526ef61822394695e7998c1"
+          assert b["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          assert e["sha256"]=="fa1e7fdd1a97babbcc317b0f68d36a1cefa0d51196f02510d0cba6701c72dc81"
+          assert t["sha256"]=="72bd548d0bc216869ec79772865679d32465768d49bc15b5c62659dd72a8c5ea"
+          gb,fb,bb,eb,tb=map(check,(gap,f,b,e,t))
+          assert gb["source_exam"]==e["sha256"] and eb["train_receipt"]==t["sha256"] and fb["source_beacon_sha256"]==b["sha256"] and fb["forecast_is_abstention"]
+          assert sum(x["candidate_correct"] for x in gb["groups"].values())==0
+          assert read("graf-digest.json")["candidate_file_sha256"]==tb["arms"]["C"]["file_sha256"]
+          assert canonical_teacher(bb["candidate"]["safe_response"])==local_arithmetic([3,7,4,2])
+          plan=request_plan("module:KEY","code","cognitive-cache-intelligence-r36b7");check(plan);assert plan["execution_authority"] is False and plan["paid_budget"]==0
+          actual={"historical_arithmetic":choose({"verified_solution":True}),"arithmetic_training":choose({"local_curriculum_verified":True,"cache_integrity":True,"weights_admitted":False}),"candidate_production_restore":choose({"cache_integrity":True,"weights_admitted":False,"task_match":True}),"resume":choose({"training_checkpoint_verified":True,"resume_contract_verified":False}),"teacher":choose({"local_exhausted_verified":False})}
+          assert actual=={"historical_arithmetic":"REUSE_VERIFIED_KNOWLEDGE","arithmetic_training":"LOCAL_CURRICULUM_PROPOSAL","candidate_production_restore":"HOLD_NO_PROVEN_UTILITY","resume":"HOLD_NO_PROVEN_UTILITY","teacher":"HOLD_NO_PROVEN_UTILITY"}
+          warm={"cache_integrity":True,"weights_admitted":True,"task_match":True,"restore_upper_seconds":1,"cold_lower_seconds":3}
+          resume={"training_checkpoint_verified":True,"resume_contract_verified":True,"retention_gate":True,"local_curriculum_verified":True,"expected_gain_lower":.1,"resume_upper_seconds":1,"restart_lower_seconds":2}
+          teacher={"local_exhausted_verified":True,"billing_attested":True,"model_attested":True,"security_attested":True,"terms_attested":True,"teacher_novelty_verified":True,"rowan_reservation_verified":True,"expected_gain_lower":.1,"credit_cost_upper":3,"available_credits":160,"reserve":150}
+          tests={"warm":choose(warm)=="RESTORE_ADMITTED_WEIGHTS","slow_cache":choose(warm|{"restore_upper_seconds":4})=="HOLD_NO_PROVEN_UTILITY","rejected_weights":choose(warm|{"weights_admitted":False})=="HOLD_NO_PROVEN_UTILITY","corruption":choose(warm|{"cache_integrity":False})=="HOLD_CORRUPT_CACHE","wrong_task":choose(warm|{"task_match":False})=="HOLD_NO_PROVEN_UTILITY","nan":choose(warm|{"cold_lower_seconds":float("nan")})=="HOLD_NO_PROVEN_UTILITY","resume":choose(resume)=="RESUME_TRAINING_PROPOSAL","no_optimizer_contract":choose(resume|{"resume_contract_verified":False})=="LOCAL_CURRICULUM_PROPOSAL","teacher":choose(teacher)=="TEACHER_PROPOSAL_ONLY","unverified_quota":choose(teacher|{"rowan_reservation_verified":False})=="HOLD_NO_PROVEN_UTILITY","reserve":choose(teacher|{"available_credits":151})=="HOLD_NO_PROVEN_UTILITY","solved":choose(teacher|{"verified_solution":True})=="REUSE_VERIFIED_KNOWLEDGE"}
+          assert all(tests.values())
+          out=Path("cache-intelligence");out.mkdir(exist_ok=False)
+          entry={"source":{"repository":os.environ["GITHUB_REPOSITORY"],"commit":gb["commit"],"blob":memory.gitblob(Path("evidence/gap/report.json").read_bytes()),"path":"gap/report.json"},"run":gb["run_id"],"scope":"ACTUAL_DIAGNOSTIC_REJECTED_CANDIDATE","method":"cache_restore_without_retraining","skill":"native_transfer","model_family":"JANUS output adapter","parent":tb["parent_tensor_sha256"],"candidate":tb["arms"]["C"]["tensor_sha256"],"measurements":{"candidate_correct":0,"total":40,"cache_hit":gb["cache_hit"],"transport_seconds":gb["cache_transport_seconds"]},"cost":memory.costs(),"decision":"HOLD","decision_reason":"cache integrity is not intellectual admission"}
+          events,added=memory.append([],entry);assert added and memory.verify_chain(events)==events[-1]["event_sha256"]
+          (out/"method.jsonl").write_text("".join(memory.canon(v)+"\n" for v in events))
+          j=Journal(out/"nimb.sqlite");parent=j.state({"parent":tb["parent_tensor_sha256"]});root=j.fork(0,parent)
+          state=j.state({"candidate":tb["arms"]["C"]["tensor_sha256"],"method":events[-1]["event_sha256"],"admission":"HOLD","gap":gap["sha256"]})
+          child=j.fork(0,state,root,nonce=os.environ["GITHUB_RUN_ID"]);back=j.restore(child,parent,"rollback")
+          report=seal({"schema":"janus.key.cache_intelligence.r36b7","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"source_gap":gap["sha256"],"source_forecast":f["sha256"],"source_exam":e["sha256"],"key_plan_sha256":plan["sha256"],"original_pins":pins,"graf_function":"hashfile only","cache_hit_current":os.environ.get("CACHE_HIT")=="true","historical_cache_transport_seconds":gb["cache_transport_seconds"],"actual_decisions":actual,"synthetic_tests":tests,"test_passed":sum(tests.values()),"autodidact_head":events[-1]["event_sha256"],"nimb":{"root":root,"candidate":child,"rollback":back},"external_model_calls":0,"new_optimizer_updates":0,"production_authority":False,"execution_authority":False,"gs_delta":0})
+          check(report);(out/"report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n");print(json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b7-cache-intelligence
+          path: cache-intelligence/
+          if-no-files-found: error
+          retention-days: 30
