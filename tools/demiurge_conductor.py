@@ -53,6 +53,9 @@ def validate_policy(policy: dict[str, Any]) -> None:
     )
     if any(auth.get(k) is not False for k in forbidden) or auth.get("authority_delta") != 0:
         raise RuntimeError("CONDUCTOR_AUTHORITY_FIREWALL_FAIL")
+    organic = policy.get("organic_metabolism")
+    if organic is not None and organic != {"enabled": True, "mode": "READ_ONLY_FEEDBACK", "training_admission": False, "external_dispatch": False, "paid_allowed": False}:
+        raise RuntimeError("ORGANIC_METABOLISM_AUTHORITY_HOLD")
     startup = policy.get("startup_sequence")
     pins = policy.get("workflow_blob_pins")
     if startup is not None or pins is not None:
@@ -405,7 +408,8 @@ def fresh_dispatch_source(source_sha: str, workflow: str, policy: dict[str, Any]
     git("merge-base", "--is-ancestor", source_sha, fresh)
     for path in ("demiurge/JANUS_CONDUCTOR_POLICY.json",
                  "demiurge/DEMIURGE_LAUNCHER_POLICY.json",
-                 "tools/demiurge_conductor.py", "tools/demiurge_full_launcher.py"):
+                 "tools/demiurge_conductor.py", "tools/demiurge_full_launcher.py",
+                 * (("tools/conductor_agape_metabolism_r38.py",) if policy.get("organic_metabolism") else ())):
         if git("rev-parse", source_sha + ":" + path) != git("rev-parse", fresh + ":" + path):
             raise ValueError("CYCLE_POLICY_OR_CODE_CHANGED:" + path)
     if git("rev-parse", fresh + ":.github/workflows/" + workflow) != policy["workflow_blob_pins"][workflow]:
@@ -490,6 +494,7 @@ def run_cycle(
     *, policy: dict[str, Any], launcher_policy: dict[str, Any], repo: str,
     source_sha: str, workflow_dir: pathlib.Path, active_rows: list[dict[str, Any]],
     checkpoint: pathlib.Path,
+    organic_feedback: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], int]:
     validate_policy(policy)
     cycle_id = f"demiurge-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{source_sha[:8]}"
@@ -502,6 +507,9 @@ def run_cycle(
 
     for step in range(max_steps):
         signals = refresh_signals(policy)
+        if organic_feedback is not None:
+            from tools.conductor_agape_metabolism_r38 import signal
+            signals.append(signal(organic_feedback))
         candidates = admitted_buttons(
             policy, launcher_policy, workflow_dir, active_rows,
             current_phase, used, step,
@@ -601,6 +609,10 @@ def run_cycle(
         ],
         "authority_delta": 0,
     }
+    if organic_feedback is not None:
+        receipt["organic_feedback"] = organic_feedback
+        state["organic_feedback"] = organic_feedback
+        state["last_receipt_sha256"] = canonical_sha(receipt)
     rc = 0 if terminal_reason in {"JANUS_SELECTED_COMPLETE", "STEP_BUDGET_EXHAUSTED"} else 2
     return receipt, state, rc
 
@@ -676,10 +688,16 @@ def main() -> int:
     launcher = load_json(pathlib.Path(a.launcher_policy))
     active, key_inventory = key_observer_inventory(a.repo, gh_workflow_inventory(a.repo))
     active, startup_inventory = startup_workflow_inventory(a.repo, active, policy)
+    feedback = None
+    if policy.get("organic_metabolism", {}).get("enabled") is True:
+        from tools.conductor_agape_metabolism_r38 import collect
+        previous_path = pathlib.Path(a.state_out)
+        previous = load_json(previous_path).get("organic_feedback") if previous_path.is_file() else None
+        feedback = collect(previous)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
         workflow_dir=pathlib.Path(a.workflow_dir), active_rows=active,
-        checkpoint=pathlib.Path(a.checkpoint),
+        checkpoint=pathlib.Path(a.checkpoint), organic_feedback=feedback,
     )
     receipt["key_inventory"] = key_inventory
     receipt["startup_inventory"] = startup_inventory
