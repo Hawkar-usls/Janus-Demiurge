@@ -35,8 +35,11 @@ def files():
             "knowledge_train":CORP/"train.txt","knowledge_manifest":CORP/"corpus_manifest.json",
             "holdout":CORP/"holdout.txt","checkpoint":CK}
 def content_spans():
-    base=files()["control_train"].read_bytes(); full=files()["knowledge_train"].read_bytes()
-    req(full.startswith(base),"BASELINE_PREFIX")
+    # Native admission and native.tokens both read UTF-8 text with universal newlines.
+    # Compare the exact normalized bytes the original trainer will tokenize, not raw CRLF.
+    base=files()["control_train"].read_text(encoding="utf-8").encode("utf-8")
+    full=files()["knowledge_train"].read_text(encoding="utf-8").encode("utf-8")
+    req(full.startswith(base),"BASELINE_PREFIX_NORMALIZED")
     tail=full[len(base):]
     spans=[]
     for m in re.finditer(rb'<JANUS_ADMITTED_PUBLIC_JSON [^\n]*>\n(.*?)\n</JANUS_ADMITTED_PUBLIC_JSON>',tail,re.S):
@@ -47,7 +50,11 @@ def prepare():
     a=load(ROOT/"admission.json"); tail,spans=content_spans()
     req(a["source_bytes_checked"] is True and a["safeguards"]["preserve_holdout"] is True,"ADMISSION")
     eligible=a["admitted_count"]>0 and any(b-a>128 for a,b in spans)
-    if eligible: req(a["supplement_sha256"]==digest(tail),"SUPPLEMENT_HASH")
+    from janus_model.memory_admission import digest as admission_digest
+    req(a["receipt_sha256"]==admission_digest({k:v for k,v in a.items() if k!="receipt_sha256"}),"ADMISSION_RECEIPT_HASH")
+    req(a["supplement_bytes"]==len(tail),"SUPPLEMENT_BYTES")
+    if tail: req(a["supplement_sha256"]==digest(tail),"SUPPLEMENT_HASH")
+    else: req(a["admitted_count"]==0 and a["supplement_sha256"] is None,"EMPTY_SUPPLEMENT_BINDING")
     from janus_model.eval_contract import contract_identity,DEFAULT_ANCHOR
     contract=contract_identity(Path(DEFAULT_ANCHOR))
     plan=seal({"schema":"janus.graf.r13a.native_pair.v1","run_id":os.environ["GITHUB_RUN_ID"],
