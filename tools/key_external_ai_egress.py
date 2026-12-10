@@ -8,6 +8,8 @@ from tools.key_smartkeyring import SmartKeyring
 SCHEMA="janus.key.external_ai.request.v1"
 POLICY={
  "CINEMA": {"route":"gemini-cinema-source-study","status":"MIGRATED_CANDIDATE","model":"gemini-3.1-flash-lite"},
+ "RUBICON":{"route":"copilot-engineering-advice","status":"HOLD_BILLING_ROWAN"},
+ "MONKEYPATCHER":{"route":"copilot-engineering-advice","status":"HOLD_BILLING_ROWAN"},
  "GOLEM":{"route":"free-federation","status":"HOLD_MIGRATION_REQUIRED"},
  "GENESIS":{"route":"provider-fallback","status":"HOLD_MIGRATION_REQUIRED"},
  "INAIHR":{"route":"external-graph-synth","status":"HOLD_MIGRATION_REQUIRED"},
@@ -20,6 +22,10 @@ def request(organ,route,task,payload):
     raw=json.dumps(payload,ensure_ascii=True,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
     if not 1<=len(raw)<=180000:raise Hold("KEY_PAYLOAD_BOUND")
     return {"schema":SCHEMA,"organ":organ,"route":route,"task":task,"payload_sha256":hashlib.sha256(raw).hexdigest(),"max_calls":1,"paid_budget":0,"no_retry":True,"training_admitted":False}
+def prepare_engineering_advice(organ,task,payload):
+    if organ not in ("RUBICON","MONKEYPATCHER"):raise Hold("KEY_ENGINEERING_SCOPE")
+    q=request(organ,"copilot-engineering-advice",task,payload)
+    return {**q,"status":"HOLD_BILLING_ROWAN","execution_authority":False,"provider_calls":0}
 def require_scope(env):
     if env.get("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or env.get("GITHUB_REF")!="refs/heads/main" or env.get("GITHUB_RUN_ATTEMPT")!="1" or not re.fullmatch(r"[0-9]+",env.get("GITHUB_RUN_ID","")):
         raise Hold("KEY_UNTRUSTED_RUNTIME")
@@ -64,6 +70,11 @@ class Tests(unittest.TestCase):
     def test_request_no_cost(self):
         q=request("CINEMA","gemini-cinema-source-study","x",{"source":"public"})
         self.assertEqual(q["paid_budget"],0);self.assertTrue(q["no_retry"])
+    def test_engineering_advice_only(self):
+        for organ in ("RUBICON","MONKEYPATCHER"):
+            q=prepare_engineering_advice(organ,"main-r12b",{"public":"replay invariant"})
+            self.assertEqual(q["status"],"HOLD_BILLING_ROWAN");self.assertFalse(q["execution_authority"]);self.assertEqual(q["provider_calls"],0)
+        with self.assertRaises(Hold):prepare_engineering_advice("GOLEM","x",{})
     def test_untrusted_runtime(self):
         with self.assertRaises(Hold):require_scope({})
     def test_cinema_gate(self):

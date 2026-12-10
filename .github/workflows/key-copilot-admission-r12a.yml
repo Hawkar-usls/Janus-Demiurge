@@ -1,0 +1,31 @@
+name: KEY R1.2B main organism Copilot admission
+on:
+  push:
+    branches: ['main']
+    paths: ['tools/key_smartkeyring.py','tools/key_copilot_admission_r12a.py','tests/test_key_copilot_admission_r12a.py','.github/workflows/key-copilot-admission-r12a.yml']
+permissions:
+  contents: read
+jobs:
+  admission-preflight:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+            tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v tests.test_key_copilot_admission_r12a tests.test_key_smartkeyring tests.test_key_resource_immunity tools.key_external_ai_egress
+      - run: python -m tools.key_copilot_admission_r12a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copilot-r12a-admission
+          path: copilot-r12a-admission.json
+          if-no-files-found: error
+          retention-days: 30
