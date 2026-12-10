@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      JANUS_BASE_DIR: ${{ runner.temp }}/graf-r12-isolated
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
     steps:
@@ -35,6 +34,7 @@ jobs:
       - name: Train original TACHYON on real chronological routing and prepare addressed packets
         env:
           GH_TOKEN: ${{ github.token }}
+          JANUS_BASE_DIR: ${{ runner.temp }}/graf-r12-isolated
         run: python -m tools.graf_predictive_circulation --receiver original-beetle/tools/beetle_memory_receiver.py --out runtime/graf-r12
       - uses: actions/upload-artifact@v4
         with:
