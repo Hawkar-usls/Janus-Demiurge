@@ -1,0 +1,85 @@
+name: GRAF R1.1 predictive memory index cache exam
+on:
+  pull_request:
+    paths: ['tools/graf_predictive_memory_cache.py', '.github/workflows/graf-predictive-memory-cache-r11.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prewarm:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      seed_sha: ${{ steps.seed.outputs.seed_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 8090981f5eaf955ce8b7f372edf75c765a5a1ca2
+          path: original-registry
+          persist-credentials: false
+      - name: Prewarm real original index and freeze future demand baseline
+        id: seed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m tools.graf_predictive_memory_cache seed --source original-registry --cache "$RUNNER_TEMP/graf-index" --out runtime/graf-r11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graf-r11-demand-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/graf-r11/*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: KEY bounded cache quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes')
+          size=$(du -sb "$RUNNER_TEMP/graf-index" | cut -f1)
+          [[ "$used" =~ ^[0-9]+$ && "$size" =~ ^[0-9]+$ ]]
+          test "$size" -le 1073741824
+          test "$((used+size+1048576))" -le 9000000000
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/graf-index
+          key: graf-r11-index-8090981f5eaf955ce8b7f372edf75c765a5a1ca2-${{ github.run_id }}-${{ github.run_attempt }}
+  demand:
+    needs: prewarm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 8090981f5eaf955ce8b7f372edf75c765a5a1ca2
+          path: original-registry
+          persist-credentials: false
+      - run: date +%s%N > "$RUNNER_TEMP/graf-restore-start"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/graf-index
+          key: graf-r11-index-8090981f5eaf955ce8b7f372edf75c765a5a1ca2-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Compare prewarmed index with real cold rebuild on receiving runner
+        env:
+          EXPECTED_SEED_SHA: ${{ needs.prewarm.outputs.seed_sha }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          export RESTORE_NS="$(( $(date +%s%N) - $(cat "$RUNNER_TEMP/graf-restore-start") ))"
+          python3 -m tools.graf_predictive_memory_cache compare --source original-registry --cache "$RUNNER_TEMP/graf-index" --out runtime/graf-r11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graf-r11-index-exam-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/graf-r11/exam.json
+          retention-days: 30
+          if-no-files-found: error
