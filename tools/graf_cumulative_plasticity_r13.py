@@ -51,15 +51,18 @@ def ancestor():
 def inherited(root,m):
     c,row=ancestor();a=read(ANCESTOR/ADAPTER)
     req(a["parent"]==graf.PIN and a["rank"]==RANK,"ANCESTOR_ADAPTER")
-    model=copy.deepcopy(root);params=m.attach(model,RANK)
-    req(set(params)==set(a["parameters"]),"ANCESTOR_KEYS")
-    with torch.no_grad():
-        for k,v in params.items():
-            z=torch.tensor(a["parameters"][k],dtype=v.dtype)
-            req(z.shape==v.shape and bool(torch.isfinite(z).all()),"ANCESTOR_SHAPE");v.copy_(z)
-    merged=copy.deepcopy(model);m.merge(merged)
+    def build():
+        model=copy.deepcopy(root);params=m.attach(model,RANK)
+        req(set(params)==set(a["parameters"]),"ANCESTOR_KEYS")
+        with torch.no_grad():
+            for k,v in params.items():
+                z=torch.tensor(a["parameters"][k],dtype=v.dtype)
+                req(z.shape==v.shape and bool(torch.isfinite(z).all()),"ANCESTOR_SHAPE");v.copy_(z)
+        return model,params
+    # Independently attach for verification: never deepcopy parametrized module classes.
+    merged,_=build();m.merge(merged)
     req(m.tensorhash(merged)==ANCESTOR_TENSOR,"ANCESTOR_RECONSTRUCTION")
-    return model,params
+    return build()
 def prepare():
     setup()
     p=graf.plan()

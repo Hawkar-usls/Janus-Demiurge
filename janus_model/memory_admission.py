@@ -50,6 +50,8 @@ def choose_topic(run_id: str, event: str) -> str:
         raise ValueError("RUN_ID_REQUIRED")
     if event not in ("schedule", "workflow_dispatch", "pull_request", "push"):
         raise ValueError("UNKNOWN_EVENT_HOLD")
+    if os.environ.get("JANUS_GRAF_R13_TOPIC") == "HRAIN" and os.environ.get("GITHUB_REF") == "refs/heads/research/graf-cumulative-plasticity-r13":
+        return "HRAIN"
     return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
 
 def _source(root: Path, rel: str, expected_sha: str) -> bytes:
