@@ -1,0 +1,101 @@
+name: KEY R3.6B.2 - original Tachyon resource forecast gate
+on:
+  push:
+    branches: [experiment/key-r36b2-predictive-resource]
+    paths: [.github/workflows/key-r36b2-predictive-resource.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  forecast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      JANUS_BASE_DIR: ${{ runner.temp }}/key-r36b2-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: fdaac330d5671f50f26e9f11be94b9f14adaf69d
+          path: original-tachyon
+          persist-credentials: false
+          sparse-checkout: |
+            tachyon_engine.py
+            config.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU only original engine dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy scikit-learn joblib
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b1-shadow
+          run-id: 48582190374
+          github-token: ${{ github.token }}
+          path: evidence/shadow
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence/beacon
+      - name: Execute original TACHYON and freeze resource forecast before any future call
+        run: |
+          python - <<'PY'
+          import json,os,sys,hashlib,subprocess
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal,check
+          from tools.key_resource_immunity import request_plan
+          from tools.key_tachyon_resource_r36b2 import fit_shadow
+          from tools.key_transport_shadow_r36b1 import Gate,rank
+          root=Path("original-tachyon").resolve()
+          pin="fdaac330d5671f50f26e9f11be94b9f14adaf69d"
+          assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()==pin
+          sys.path.insert(0,str(root))
+          from tachyon_engine import TachyonEngine,CONFIG
+          import tachyon_engine
+          assert Path(tachyon_engine.__file__).resolve()==root/"tachyon_engine.py"
+          assert CONFIG["min_samples_for_train"]==50
+          b=json.loads(Path("evidence/beacon/key-r36a1-beacon.json").read_text())
+          s=json.loads(Path("evidence/shadow/key-r36b1-shadow.json").read_text())
+          assert b["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          assert s["sha256"]=="bc6689ce5233837c2fa109f2ba3b94b04c3b8e5cbb4a928c0fc3225484bf4f4f"
+          r=check(b)["candidate"]; shadow=check(s)
+          assert shadow["source_beacon_sha256"]==b["sha256"] and shadow["synthetic_cases_passed"]==12 and shadow["real_result"]["recommendation"] is None
+          assert r["run_id"]=="48581164937" and r["correctness"]=="PASS" and r["ai_credits_billing_verified"] is None
+          prompt="Return only a JSON object with integer fields sum, product, and count_even. Given the list [3,7,4,2], compute its sum, its product, and the count of even values. Do not call tools or access files."
+          sample={"id":b["sha256"],"route":"cli","model":r["requested_model"],"task_family":"arithmetic-json","real":True,"billing_attested":False,"model_attested":False,"prospective_precommit_verified":False,"precommit_order":1,"settled_order":2,"credits":None,"seconds":r["elapsed_ms"]/1000,"success":True,"priority":.5,"prompt_chars":len(prompt),"session_cap":30}
+          out=Path("resource-forecast");out.mkdir(exist_ok=False)
+          result=fit_shadow(TachyonEngine,[sample],out/"cli.joblib")
+          other=fit_shadow(TachyonEngine,[],out/"bifrost.joblib")
+          assert not result["trained"] and result["eligible"]==0 and result["prediction"] is None and other["prediction"] is None
+          assert not (out/"cli.joblib").exists() and not (out/"bifrost.joblib").exists()
+          engine=TachyonEngine(model_path=str(out/"cold.joblib"))
+          assert engine.train() is False and engine.predict_outcome({"prompt_len":len(prompt)}) is None
+          try: fit_shadow(TachyonEngine,[sample,sample],out/"replay.joblib")
+          except ValueError as e: assert str(e)=="REPLAY"
+          else: raise AssertionError("REPLAY_ACCEPTED")
+          q=request_plan("module:KEY","code","predictive-resource-r36b2")
+          check(q);assert q["status"]=="PLAN_ONLY" and q["execution_authority"] is False and q["paid_budget"]==0
+          selected=rank([],{"cli":Gate(False,True,False,False,True),"bifrost":Gate(False,False,False,False,False)},0)
+          assert selected["recommendation"] is None
+          pre=seal({"schema":"janus.key.resource_forecast_precommit.r36b2","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"source_shadow_sha256":s["sha256"],"source_beacon_sha256":b["sha256"],"key_plan_sha256":q["sha256"],"original_tachyon_commit":pin,"engine_sha256":hashlib.sha256((root/"tachyon_engine.py").read_bytes()).hexdigest(),"target":{"prompt_sha256":hashlib.sha256(prompt.encode()).hexdigest(),"requested_model":r["requested_model"],"task_family":"arithmetic-json","session_cap":30},"historical_observed":{"cli_session_nano_aiu":r["session_total_nano_aiu"],"cli_elapsed_ms":r["elapsed_ms"],"billing_verified":False},"forecasts":{"cli":result,"bifrost":other},"selected":selected,"forecast_is_abstention":True,"future_settlement":"NOT_PERFORMED","external_model_calls":0,"paid_budget":0,"execution_authority":False,"production_authority":False})
+          assert check(pre)["forecast_is_abstention"]
+          (out/"key-r36b2-precommit.json").write_text(json.dumps(pre,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(pre,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b2-precommit
+          path: resource-forecast/key-r36b2-precommit.json
+          if-no-files-found: error
+          retention-days: 30
