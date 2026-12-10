@@ -184,7 +184,7 @@ def main():
                     require(r["pack_sha"]==spec["pack_sha"] and r["parent_sha"]==spec["parent_sha"],"ROUTE_BINDING")
                     swarm.commit_turn(aid,{"adapter_sha256":r["adapter_sha256"],"parent_sha":r["parent_sha"],"native_gate":r["native_gate"]["promote"],"gs":None},
                         trigger_event_ids=[receipts[aid]],promoted=False,outcome="RESEARCH_CANDIDATE_HELD")
-                    atomic(out/"adapters"/(aid+".json"),canonical({**core(r),"spec":spec})+b"\n")
+                    atomic(out/"adapters"/(aid+".json"),canonical({**core(r),"spec":{k:v for k,v in spec.items() if k!="parent_path"}})+b"\n")
                     results.append(r)
                 row={"resident_count":n,"new_agents":n-previous,"completed":len(results),"new_work_seconds":sec,
                     "worker_processes":len({x["pid"] for x in new}),"overlapping_gradients":overlap(new),
@@ -207,7 +207,7 @@ def main():
             parent_checkpoint_unchanged=preflight(PROMOTED)==manifest["parent_checkpoint_sha256"])
         require(report["parent_checkpoint_unchanged"] and report["gradient_overlap_observed"],"INVARIANT")
     except Exception as e:
-        report["error"]=str(type(e).__name__)+":"+str(e)[:250]
+        report["status"]="HOLD";report["error"]=str(type(e).__name__)+":"+str(e)[:250]
         raise
     finally:
         report["elapsed_seconds"]=time.monotonic()-start
