@@ -123,4 +123,11 @@ The original description above is preserved as the architectural contract, not a
 - Operational surfaces: [CONDUCTOR](.github/workflows/janus-demiurge-conductor.yml), [Native Model](.github/workflows/janus-native-model.yml), [Research Spine](.github/workflows/janus-research-spine.yml), [Outcome Learning](.github/workflows/janus-outcome-learning.yml), [BEACON receiver](.github/workflows/beacon-external-receiver.yml), [KEY Universal Gateway](.github/workflows/key-universal-gateway-r34.yml). Presence does not establish independent runtime success.
 - Current execution evidence: [GitHub Actions](https://github.com/Hawkar-usls/Janus-Demiurge/actions). Machine-readable historical project declaration: [PROJECT_STATUS.json](PROJECT_STATUS.json).
 - Full capability attestation, cross-repository writeback and automatic README refresh remain HOLD pending evidence admission.
+
+### K2 heritage R1 — HOLD
+
+- Last source inspection: 2026-12-10 23:28:30 Europe/Kyiv; Demiurge revision [`e87274e9a5c7f50567c5afe40f6a50b7cf0f27d4`](https://github.com/Hawkar-usls/Janus-Demiurge/commit/e87274e9a5c7f50567c5afe40f6a50b7cf0f27d4).
+- [Canonical specification](https://github.com/Hawkar-usls/janus-meta-registry/blob/ce0ab869acf85d415701b971f07d105e782a3078/K2.json): SHA-256 `3e61b976009ad97d7f5f1db76ab8670c838fe01af3d870a6824969dbbf8cb2ff`. Its inventory marks 68 of 133 candidates `REQUIRES_REVIEW`; the search is not exhaustive.
+- Original [Yaks Gate firmware](https://github.com/Hawkar-usls/janus-distributed-ai-swarm/blob/a41ae9fea4f1f31b6137219cf0439d7803ac7bbd/firmware/yaks_gate/Yaks_Gate.ino): SHA-256 `5c7d1180d7da9e043b711b04791cfa9a46020799bd5a4f599f0752bca6a952d8`. This is a source pin, not a verified cloud integration.
+- Blockers: complete source inventory and live integration map; original Kenshi runtime and GENESIS lease binding; golden wire fixtures and 17-scout replay; independent receipt, math and calibration gates; three autonomous cycles and independent review. No K2 run, weight change or promotion is attested here. Missing calibrated real stereo remains HOLD.
 <!-- JANUS-LIVING-README:END -->
