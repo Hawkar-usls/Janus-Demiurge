@@ -365,3 +365,107 @@ def test_phase_source_refresh_rejects_changed_policy(monkeypatch):
     monkeypatch.setattr(c.subprocess,"check_output",fake)
     with pytest.raises(ValueError,match="CYCLE_POLICY_OR_CODE_CHANGED"):
         c.fresh_dispatch_source(src,"janus-native-model.yml",STARTUP_POLICY)
+
+
+@pytest.mark.parametrize("variant,verified", [
+    ("exact", True), ("lagged", True), ("foreign", False),
+    ("replay", False), ("stale_brain", False), ("wrong_context", False),
+    ("event_pin", False), ("brain_pin", False), ("unrelated", False),
+    ("final_attempt", False), ("no_persist", False), ("wrong_poll", False),
+])
+def test_sync_exact_handoff_with_lagged_event(monkeypatch, variant, verified):
+    """Regression fixture based on the real 2026-12-10 handoff failure."""
+    import subprocess
+    from tools import demiurge_conductor as c
+    repo = "Hawkar-usls/Janus-Demiurge"
+    source, persisted, brain, unrelated = ("a"*40, "b"*40, "c"*40, "d"*40)
+    context = "e"*64
+    event = persisted if variant == "exact" else (unrelated if variant == "unrelated" else source)
+    sid, tid = 123, 124
+    sw, tw = "janus-research-spine.yml", "janus-native-model.yml"
+    pins = STARTUP_POLICY["workflow_blob_pins"]
+    sense = {"run_id": sid, "conclusion": "success", "child_head_sha": source,
+             "dispatch_source_sha": source, "dispatch_returncode": 0,
+             "dispatch_stdout": f"https://github.com/{repo}/actions/runs/{sid}"}
+    common = {"head_branch": "main", "event": "workflow_dispatch",
+              "head_repository": {"full_name": repo}, "run_attempt": 1,
+              "status": "completed", "conclusion": "success"}
+    sr = dict(common, id=sid, head_sha=source, path=".github/workflows/"+sw)
+    tr = dict(common, id=tid, head_sha=event, path=".github/workflows/"+tw)
+    if variant == "foreign":
+        tr["head_repository"] = {"full_name": "other/repo"}
+    if variant == "replay":
+        tr["run_attempt"] = 2
+    handoff = {"schema": "janus.research_spine.native_handoff.v1",
+               "repository": repo, "sense_run_id": sid, "sense_attempt": 1,
+               "sense_source_sha": source, "sense_computation_base_sha": source,
+               "persisted_sha": persisted, "context_sha256": context,
+               "think_run_id": tid, "authority_delta": 0}
+    calls = {"think": 0}
+    order = {source: 0, persisted: 1, brain: 2, "origin/main": 3}
+
+    def fake_output(cmd, **kwargs):
+        if cmd[0] == "gh":
+            endpoint = cmd[2]
+            if endpoint.endswith("/artifacts?per_page=100"):
+                name = f"research-native-handoff-{sid}-1" if f"/{sid}/" in endpoint else f"janus-native-model-{tid}"
+                return json.dumps({"total_count": 1, "artifacts": [
+                    {"name": name, "expired": False, "size_in_bytes": 500}]})
+            if endpoint.endswith("/"+str(sid)):
+                return json.dumps(sr)
+            if endpoint.endswith("/"+str(tid)):
+                calls["think"] += 1
+                obj = dict(tr)
+                if calls["think"] > 1 and variant == "final_attempt":
+                    obj["run_attempt"] = 2
+                return json.dumps(obj)
+            raise AssertionError(endpoint)
+        if cmd[1] == "fetch":
+            return ""
+        if cmd[1:3] == ["merge-base", "--is-ancestor"]:
+            a, b = cmd[3:]
+            if a not in order or b not in order or order[a] > order[b]:
+                raise subprocess.CalledProcessError(1, cmd)
+            return ""
+        if cmd[1] == "rev-parse":
+            sha, path = cmd[2].split(":", 1)
+            name = path.rsplit("/", 1)[-1]
+            if name == tw and ((variant == "event_pin" and sha == event)
+                               or (variant == "brain_pin" and sha == brain)):
+                return "f"*40
+            return pins[name]
+        if cmd[1] == "show":
+            sha = cmd[2].split(":", 1)[0]
+            return json.dumps({"context_sha256": "f"*64 if variant == "wrong_context" and sha == brain else context})
+        raise AssertionError(cmd)
+
+    def fake_download(cmd, **kwargs):
+        dest = pathlib.Path(cmd[cmd.index("--dir")+1])
+        dest.mkdir(parents=True, exist_ok=True)
+        if dest.name == "sense":
+            (dest/"NATIVE_HANDOFF.json").write_text(json.dumps(handoff))
+        else:
+            (dest/"brain-base.json").write_text(json.dumps({
+                "head_sha": source if variant == "stale_brain" else brain}))
+            (dest/"persist-guard.json").write_text(json.dumps({
+                "status": "FRESH_BRAIN_BASE", "downstream_persisted": variant != "no_persist"}))
+            (dest/"native-inference.txt").write_text("native inference fixture")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(c.subprocess, "check_output", fake_output)
+    monkeypatch.setattr(c.subprocess, "run", fake_download)
+    monkeypatch.setattr(c, "wait_run", lambda *a: {
+        "terminal": True, "conclusion": "success",
+        "headSha": unrelated if variant == "wrong_poll" else event,
+        "url": f"https://github.com/{repo}/actions/runs/{tid}"})
+    result = c.follow_research_handoff(repo, source, sense, STARTUP_POLICY)
+    assert result["terminal"] is verified, result
+    if verified:
+        assert result["status"] == "CAUSAL_HANDOFF_VERIFIED"
+        assert result["think_event_sha"] == event
+        assert result["persisted_context_sha"] == persisted
+        assert result["brain_base_sha"] == brain
+        assert result["authority_delta"] == 0
+    else:
+        assert result["status"] == "CAUSAL_HANDOFF_HOLD"
+        assert result["conclusion"] == "unknown"

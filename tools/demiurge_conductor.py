@@ -343,27 +343,44 @@ def follow_research_handoff(repo, source_sha, sense, policy):
                     and re.fullmatch(r"[0-9a-f]{40}",computation_base)
                     and type(tid) is int and tid>sid,"HANDOFF_FIELDS_INVALID")
             tr=gh_json(f"repos/{repo}/actions/runs/{tid}")
-            require(tr["id"]==tid and tr["head_sha"]==persisted and tr["head_branch"]=="main"
+            # Dispatch metadata may lag the persisted SENSE context; it is
+            # not the computation base. Keep exact run identity and prove
+            # linear ancestry, reviewed code and actual context consumption.
+            event_sha=tr["head_sha"]
+            require(tr["id"]==tid and tr["head_branch"]=="main"
                     and tr["path"]==".github/workflows/janus-native-model.yml" and tr["event"]=="workflow_dispatch"
-                    and tr["head_repository"]["full_name"]==repo,"THINK_METADATA_MISMATCH")
+                    and tr["head_repository"]["full_name"]==repo and tr["run_attempt"]==1
+                    and re.fullmatch(r"[0-9a-f]{40}",event_sha),"THINK_METADATA_MISMATCH")
             git("fetch","origin","main")
             git("merge-base","--is-ancestor",source_sha,dispatch_sha)
             git("merge-base","--is-ancestor",dispatch_sha,computation_base)
             git("merge-base","--is-ancestor",computation_base,persisted)
             require(git("rev-parse",computation_base+":.github/workflows/janus-research-spine.yml")==policy["workflow_blob_pins"]["janus-research-spine.yml"],"SENSE_WORKFLOW_PIN_CHANGED")
-            require(git("rev-parse",persisted+":.github/workflows/janus-native-model.yml")==
-                    policy["workflow_blob_pins"]["janus-native-model.yml"],"THINK_WORKFLOW_PIN_CHANGED")
+            git("merge-base","--is-ancestor",dispatch_sha,event_sha)
+            git("merge-base","--is-ancestor",event_sha,persisted)
+            pin=policy["workflow_blob_pins"]["janus-native-model.yml"]
+            workflow_path=":.github/workflows/janus-native-model.yml"
+            require(git("rev-parse",event_sha+workflow_path)==pin
+                    and git("rev-parse",persisted+workflow_path)==pin,"THINK_WORKFLOW_PIN_CHANGED")
             path="janus_model/state/JANUS_RESEARCH_SPINE.json"
             require(json.loads(git("show",persisted+":"+path))["context_sha256"]==context,"PERSISTED_CONTEXT_MISMATCH")
             result=wait_run(repo,tid,int(policy.get("wait_timeout_seconds",900)),int(policy.get("poll_interval_seconds",10)))
             require(result.get("terminal") is True and result.get("conclusion")=="success"
-                    and result.get("headSha")==persisted,"THINK_NOT_SUCCESS")
+                    and result.get("headSha")==event_sha,"THINK_NOT_SUCCESS")
+            final=gh_json(f"repos/{repo}/actions/runs/{tid}")
+            require(all(final.get(k)==tr.get(k) for k in
+                        ("id","head_sha","head_branch","path","event","run_attempt"))
+                    and final["head_repository"]["full_name"]==repo
+                    and final.get("status")=="completed" and final.get("conclusion")=="success",
+                    "THINK_FINAL_METADATA_MISMATCH")
             download(tid,f"janus-native-model-{tid}",root/"think",100000000)
             brain=read_one(root/"think","brain-base.json")
             brain_sha=brain["head_sha"]
             require(re.fullmatch(r"[0-9a-f]{40}",brain_sha),"THINK_BRAIN_SHA_INVALID")
             git("fetch","origin","main")
             git("merge-base","--is-ancestor",persisted,brain_sha)
+            git("merge-base","--is-ancestor",brain_sha,"origin/main")
+            require(git("rev-parse",brain_sha+workflow_path)==pin,"THINK_BRAIN_WORKFLOW_PIN_CHANGED")
             require(json.loads(git("show",brain_sha+":"+path))["context_sha256"]==context,"THINK_CONTEXT_SUPERSEDED")
             guard=read_one(root/"think","persist-guard.json")
             require(guard.get("status")=="FRESH_BRAIN_BASE" and guard.get("downstream_persisted") is True,
@@ -371,7 +388,8 @@ def follow_research_handoff(repo, source_sha, sense, policy):
             inference=list((root/"think").rglob("native-inference.txt"))
             require(len(inference)==1 and inference[0].stat().st_size>0,"THINK_INFERENCE_MISSING")
             return dict(hold,status="CAUSAL_HANDOFF_VERIFIED",conclusion="success",terminal=True,
-                        run_id=tid,sense_run_id=sid,child_head_sha=persisted,brain_base_sha=brain_sha,
+                        run_id=tid,sense_run_id=sid,child_head_sha=event_sha,brain_base_sha=brain_sha,
+                        persisted_context_sha=persisted,think_event_sha=event_sha,think_attempt=tr["run_attempt"],
                         context_sha256=context,sense_computation_base_sha=computation_base,dispatch_origin="RESEARCH_SPINE",
                         child_url=result.get("url"),authority_delta=0)
     except (KeyError,TypeError,ValueError,OSError,subprocess.SubprocessError) as exc:
