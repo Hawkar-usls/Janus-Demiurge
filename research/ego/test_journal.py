@@ -145,6 +145,46 @@ class JournalTest(unittest.TestCase):
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
                 unchanged=run(path,C,path,batch_size=1,expected_seal=second["seal"])
             self.assertEqual(unchanged,second)
+    def test_real_history_checkpoint_tamper_and_cold_restore(self):
+        history=journal.git("rev-list","--first-parent","--reverse",
+                            journal.START+"..HEAD").decode().splitlines()
+        if len(history)<3:
+            self.skipTest("full Git history with at least three commits required")
+        target=history[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/"original.json"
+            original=empty()
+            partial=run(path,target,path,batch_size=1,expected_seal=original["seal"])
+            self.assertFalse(partial["catch_up"]["complete"])
+            checkpoint=path.read_bytes()
+            tampered=json.loads(checkpoint)
+            tampered["records"][0]["evidence"].append({"status":"tampered"})
+            tamper_path=root/"tampered.json"
+            tamper_path.write_text(json.dumps(tampered))
+            with self.assertRaises(ValueError):
+                run(tamper_path,target,tamper_path,batch_size=1,
+                    expected_seal=partial["seal"])
+            tampered=json.loads(checkpoint)
+            tampered["generation"]+=1
+            tampered["seal"]=seal({k:v for k,v in tampered.items() if k!="seal"})
+            tamper_path.write_text(json.dumps(tampered))
+            with self.assertRaisesRegex(ValueError,"compare-and-swap"):
+                run(tamper_path,target,tamper_path,batch_size=1,
+                    expected_seal=partial["seal"])
+            restored_path=root/"restored.json"
+            restored_path.write_bytes(checkpoint)
+            current=strict_json(restored_path.read_bytes())
+            while not current["catch_up"]["complete"]:
+                current=run(restored_path,target,restored_path,batch_size=1,
+                            expected_seal=current["seal"])
+            clean_path=root/"clean.json"
+            clean=empty()
+            while not clean.get("catch_up",{}).get("complete"):
+                clean=run(clean_path,target,clean_path,batch_size=1,
+                          expected_seal=clean["seal"])
+            self.assertEqual(restored_path.read_bytes(),clean_path.read_bytes())
+            self.assertEqual(current,clean)
     def test_incomplete_target_is_frozen_and_empty_target_completes(self):
         chain=[A,B]
         fake_git=fake_git_for_graph(chain,{A:[journal.START],B:[A]})
