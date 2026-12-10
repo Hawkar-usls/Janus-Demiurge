@@ -14,6 +14,7 @@ on:
     paths:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_living_readme_r11.py'
       - 'tools/conductor_resource_routing_r36b4.py'
       - 'tools/conductor_resource_learning_r36b5.py'
       - 'tools/conductor_resource_economy_r36b6.py'
@@ -37,6 +38,7 @@ on:
     paths:
       - 'demiurge/JANUS_CONDUCTOR_POLICY.json'
       - 'tools/conductor_organism_observation.py'
+      - 'tools/conductor_living_readme_r11.py'
       - 'tools/conductor_resource_routing_r36b4.py'
       - 'tools/conductor_resource_learning_r36b5.py'
       - 'tools/conductor_resource_economy_r36b6.py'
@@ -86,6 +88,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.demiurge_conductor --organism-audit-only runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+      - name: LIVING README R1.1 — validate and propose documentation only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.conductor_living_readme_r11 --self-test
+          python -m tools.conductor_living_readme_r11 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: living-readme-review-queue-${{ github.run_id }}
+          path: runtime/LIVING_README_REVIEW_QUEUE.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Read resource feedback without granting dispatch or training authority
         run: |
           python - <<'PY'
