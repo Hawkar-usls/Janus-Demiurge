@@ -1,0 +1,6 @@
+# EGO R1.3 — LIVING CRITIC
+R1.2 contract CI succeeded: 47877338294.
+R1.3 inventories the 44 original organ entries; 19 have explicit repository associations. Public repository head observations are bounded and fail closed; unmapped/private/unavailable sources stay unknown. A head SHA never certifies an organ.
+The read-only cloud exam reconstructs the real R1.1 journal and rereads every referenced receipt from exact Git ancestry; it also recovers the founding rejected training receipt at 3ebc161efece7a4d8b4dee609f576ce04f64fb60. Deduplicated repair proposals are linked to receipt blobs. A rejected candidate loss increase is not a regression of promoted weights. No invented signed evidence.
+AIFC custody and frozen real exam banks remain HOLD; R1.2 signed intake is not yet wired to durable publication. NIMB history is structurally sealed but production storage is unverified. ANARCHY debt is an advisory count, not live organ integration. TACHYON forecast stays null. RUBICON and AUTODIDACT routes are proposals only; no automatic training or repository mutation. SNAP/HOME/GS unchanged. No paid model calls, owner PC or native admission.
+Next gate: consume one exact repair proposal with a bounded real training experiment and independent held-out retention/transfer exam; persist evidence before any admission.
