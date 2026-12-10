@@ -42,7 +42,7 @@ on:
       - '.github/workflows/janus-demiurge-conductor.yml'
 
 concurrency:
-  group: janus-demiurge-conductor
+  group: ${{ github.event_name == 'pull_request' && format('janus-demiurge-conductor-pr-{0}', github.event.pull_request.number) || 'janus-demiurge-conductor' }}
   cancel-in-progress: false
 
 permissions:
