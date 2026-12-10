@@ -1,0 +1,82 @@
+name: RUBICON R1.3 causal engineering lineage candidate
+on:
+  push:
+    branches: [main]
+    paths: ['tools/rubicon_lineage_r13.py','tools/rubicon_lineage_r13_ego.py','.github/workflows/rubicon-lineage-r13.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Preserve passed KEY and previous live generation
+        run: |
+          git merge-base --is-ancestor 72c7de733660968b78a05be7bc3c0cc3992abf59 HEAD
+          git diff --exit-code 72c7de733660968b78a05be7bc3c0cc3992abf59 HEAD -- tools/key_smartkeyring.py tools/key_external_ai_egress.py tools/key_copilot_admission_r12a.py tools/key_copilot_live_r12c.py protocol/KEY_RESOURCE_IMMUNITY_R35.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12b-main-causal-routing
+          run-id: 48608533122
+          github-token: ${{ github.token }}
+          path: inputs/route
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12c-live-receipt
+          run-id: 48611862532
+          github-token: ${{ github.token }}
+          path: inputs/advice
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 59211b8c836a1fbce014a516ca50f080cb9aa383
+          path: inputs/renaissance
+          sparse-checkout: /data/RENAISSANCE.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d55e64a13b7f27150e0de1ba3373235a00dde5b8
+          path: inputs/glow
+          sparse-checkout: /data/NIMB_GLOW_RUBICON.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.rubicon_lineage_r13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13-lineage-candidate
+          path: r13-lineage.json
+          if-no-files-found: error
+          retention-days: 30
+  ego-review:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: inputs/ego
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13-lineage-candidate
+          path: inputs/candidate
+      - run: python3 -m tools.rubicon_lineage_r13_ego
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13-ego-review
+          path: r13-ego.json
+          if-no-files-found: error
+          retention-days: 30
