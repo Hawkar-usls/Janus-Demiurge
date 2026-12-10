@@ -1,0 +1,541 @@
+{
+  "schema": "janus.swarm.kenshi_spiral_runtime.v1.3",
+  "model": "KENSHI_LOCAL_AGENTS_PLUS_BLACKBOARD_PLUS_SPIRAL_GENOME_PLUS_TOPA_STRICT_SCIENCE",
+  "foundation": "Hawkar-usls/Janus_Genesis:.janus/KENSHI_SWARM_FOUNDATION.json",
+  "epistemic_foundation": "Hawkar-usls/TOPA:protocols/TOPA_FOUNDATION.json",
+  "strict_science_gate": "Hawkar-usls/TOPA:data/TOPA_STRICT_SCIENCE_GATE_V1_0.json",
+  "core_rule": "SYNC_STATE_NOT_IDENTITY",
+  "epistemic_core_rule": "ANOMALY_IS_A_QUESTION_NOT_A_CONCLUSION",
+  "science_rule": "HEURISTIC_AUTHORITY_FORBIDDEN",
+  "blackboard": {
+    "schema": "janus.swarm.kenshi_blackboard.v1",
+    "model": "LOCAL_AGENTS_SHARED_APPEND_ONLY_BLACKBOARD",
+    "laws": [
+      "EVERY_AGENT_HAS_A_PERSISTENT_LOCAL_IDENTITY",
+      "SYNC_STATE_NOT_IDENTITY",
+      "SHARED_BLACKBOARD_IS_HANDOFF_NOT_HIVE_MIND",
+      "EVENTS_ARE_APPEND_ONLY",
+      "FACTS_MAY_CLUSTER__AGENTS_MUST_NOT",
+      "FAILURE_BECOMES_EXPERIENCE_NOT_ERASURE",
+      "STALE_AGENT_REMAINS_A_KNOWN_ANCESTOR",
+      "LEASE_COORDINATES_WORK_NOT_AUTHORITY",
+      "PEER_MESSAGE_IS_ROUTING_CONTEXT_NOT_EMPIRICAL_EVIDENCE"
+    ],
+    "agents": {
+      "GRAF_SOURCE": {
+        "agent_id": "GRAF_SOURCE",
+        "lineage_id": "JANUS:GRAF",
+        "role": "MEMORY_PROVIDER",
+        "status": "ACTIVE",
+        "local_state": {
+          "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+        },
+        "last_event_id": "KSB::00000004::54cc6c15e279cec8",
+        "event_ids": [
+          "KSB::00000000::52c806ac27372891",
+          "KSB::00000001::84d7ddeccabe1a3b",
+          "KSB::00000004::54cc6c15e279cec8"
+        ]
+      },
+      "ASSIMILATOR": {
+        "agent_id": "ASSIMILATOR",
+        "lineage_id": "JANUS:DEMIURGE",
+        "role": "NEURAL_CANDIDATE",
+        "status": "ACTIVE",
+        "local_state": {
+          "production_admitted": false
+        },
+        "last_event_id": "KSB::00000006::b9694fcbfa5c4cf1",
+        "event_ids": [
+          "KSB::00000002::beadf93d4508ff5f",
+          "KSB::00000003::729b5873b9036351",
+          "KSB::00000005::20a8357e884e681a",
+          "KSB::00000006::b9694fcbfa5c4cf1"
+        ]
+      }
+    },
+    "events": [
+      {
+        "event_id": "KSB::00000000::52c806ac27372891",
+        "sequence": 0,
+        "kind": "STATE_DELTA",
+        "sender_id": "GRAF_SOURCE",
+        "recipient_ids": [],
+        "payload": {
+          "registration": true,
+          "state": {
+            "role": "MEMORY_PROVIDER",
+            "status": "ACTIVE",
+            "local_state": {
+              "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+            },
+            "lineage_id": "JANUS:GRAF"
+          }
+        },
+        "parent_event_ids": [],
+        "genome_node_ids": [
+          "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+        ],
+        "source_bound": false,
+        "fingerprint": "52c806ac273728911c69538ccafbb95432dab164077d1f14619ce24055553566"
+      },
+      {
+        "event_id": "KSB::00000001::84d7ddeccabe1a3b",
+        "sequence": 1,
+        "kind": "GENOME_BIND",
+        "sender_id": "GRAF_SOURCE",
+        "recipient_ids": [],
+        "payload": {
+          "genome_node_id": "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+        },
+        "parent_event_ids": [
+          "KSB::00000000::52c806ac27372891"
+        ],
+        "genome_node_ids": [
+          "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+        ],
+        "source_bound": false,
+        "fingerprint": "84d7ddeccabe1a3b3321c42c5bfaee4c412dd2186a4b2a50ec78940fa22c2d39"
+      },
+      {
+        "event_id": "KSB::00000002::beadf93d4508ff5f",
+        "sequence": 2,
+        "kind": "STATE_DELTA",
+        "sender_id": "ASSIMILATOR",
+        "recipient_ids": [],
+        "payload": {
+          "registration": true,
+          "state": {
+            "role": "NEURAL_CANDIDATE",
+            "status": "ACTIVE",
+            "local_state": {
+              "production_admitted": false
+            },
+            "lineage_id": "JANUS:DEMIURGE"
+          }
+        },
+        "parent_event_ids": [],
+        "genome_node_ids": [
+          "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+        ],
+        "source_bound": false,
+        "fingerprint": "beadf93d4508ff5fc97e09221344e7e7bb56d4a34b25bb9f0e11ad65f38ae76f"
+      },
+      {
+        "event_id": "KSB::00000003::729b5873b9036351",
+        "sequence": 3,
+        "kind": "GENOME_BIND",
+        "sender_id": "ASSIMILATOR",
+        "recipient_ids": [],
+        "payload": {
+          "genome_node_id": "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+        },
+        "parent_event_ids": [
+          "KSB::00000002::beadf93d4508ff5f"
+        ],
+        "genome_node_ids": [
+          "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+        ],
+        "source_bound": false,
+        "fingerprint": "729b5873b90363513dbb2520a7f2841850571460817437354004336e8555cf10"
+      },
+      {
+        "event_id": "KSB::00000004::54cc6c15e279cec8",
+        "sequence": 4,
+        "kind": "HANDOFF",
+        "sender_id": "GRAF_SOURCE",
+        "recipient_ids": [
+          "ASSIMILATOR"
+        ],
+        "payload": {
+          "kind": "TRAINING_EXAMPLES",
+          "source_commit": "a6bfca1de055c936142efdc69d07b947f48c0cbd",
+          "files": {
+            "domain-train-0.bin": "22a55cea0ca5b7b01e572e51c53fbca4b68f93710c4585ae176220338c39e2d1",
+            "domain-train-1.bin": "1d80066396b002052f433cbabded91b9f2605206f992b4582d839e6d7632b9f7",
+            "domain-train-2.bin": "e6f712326da9f38f6d1be140da5ab7ceafd0b8940c2be9b10d1b019cf187c735"
+          }
+        },
+        "parent_event_ids": [],
+        "genome_node_ids": [],
+        "source_bound": false,
+        "fingerprint": "54cc6c15e279cec889d9994cd1e1544c5e365fbe9e2f8f2bb919e46d565fc92c"
+      },
+      {
+        "event_id": "KSB::00000005::20a8357e884e681a",
+        "sequence": 5,
+        "kind": "CAUSAL_ACK",
+        "sender_id": "ASSIMILATOR",
+        "recipient_ids": [],
+        "payload": {
+          "workflow_route": "BLACKBOARD_CONTEXT_TO_SPIRAL_TURN",
+          "trigger_event_ids": [
+            "KSB::00000004::54cc6c15e279cec8"
+          ],
+          "genome_node_id": "ASSIMILATOR:1:ff50161fa2a79d689ee575ff",
+          "turn": 1,
+          "outcome": "RESEARCH_CANDIDATES_FROZEN",
+          "scientific_truth_implied": false
+        },
+        "parent_event_ids": [
+          "KSB::00000004::54cc6c15e279cec8"
+        ],
+        "genome_node_ids": [
+          "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        ],
+        "source_bound": false,
+        "fingerprint": "20a8357e884e681a93d9ae6443cbb954b814c7242dfb86a60e20bbd729299bc2"
+      },
+      {
+        "event_id": "KSB::00000006::b9694fcbfa5c4cf1",
+        "sequence": 6,
+        "kind": "GENOME_BIND",
+        "sender_id": "ASSIMILATOR",
+        "recipient_ids": [],
+        "payload": {
+          "genome_node_id": "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        },
+        "parent_event_ids": [
+          "KSB::00000005::20a8357e884e681a"
+        ],
+        "genome_node_ids": [
+          "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        ],
+        "source_bound": false,
+        "fingerprint": "b9694fcbfa5c4cf16fc59c5a7f5b3178d8143fbcb60424d63dda218939b66b0d"
+      }
+    ],
+    "active_event_ids": [
+      "KSB::00000000::52c806ac27372891",
+      "KSB::00000001::84d7ddeccabe1a3b",
+      "KSB::00000002::beadf93d4508ff5f",
+      "KSB::00000003::729b5873b9036351",
+      "KSB::00000004::54cc6c15e279cec8",
+      "KSB::00000005::20a8357e884e681a",
+      "KSB::00000006::b9694fcbfa5c4cf1"
+    ],
+    "archive_event_ids": [],
+    "leases": {},
+    "epistemic_boundary": {
+      "blackboard_event_is_empirical_evidence": false,
+      "same_source_multi_agent_is_independent_replication": false,
+      "source_bound_flag_is_provenance_metadata_not_truth": true
+    }
+  },
+  "spiral": {
+    "schema": "janus.swarm.spiral_state.v2",
+    "model": "SPIRAL_ACCUMULATIVE_WITH_SHARED_GENOME",
+    "laws": [
+      "NO_LEARNING_ENTITY_DELETION",
+      "FAILURE_BECOMES_LESSON",
+      "IDENTITY_PERSISTS_ACROSS_TURNS",
+      "ITERATION_IS_SPIRAL_NOT_RING",
+      "ACTIVE_FRONTIER_MAY_CHANGE_WITHOUT_ERASING_LINEAGE",
+      "BOUNDED_WORKING_MEMORY_REQUIRES_ARCHIVE_OR_SUMMARY"
+    ],
+    "entities": {
+      "ASSIMILATOR": {
+        "entity_id": "ASSIMILATOR",
+        "turns": [
+          {
+            "entity_id": "ASSIMILATOR",
+            "turn": 0,
+            "parent_fingerprint": null,
+            "state_before": null,
+            "candidate_state": {
+              "role": "NEURAL_CANDIDATE",
+              "status": "ACTIVE",
+              "local_state": {
+                "production_admitted": false
+              },
+              "lineage_id": "JANUS:DEMIURGE"
+            },
+            "active_state_after": {
+              "role": "NEURAL_CANDIDATE",
+              "status": "ACTIVE",
+              "local_state": {
+                "production_admitted": false
+              },
+              "lineage_id": "JANUS:DEMIURGE"
+            },
+            "outcome": "REGISTERED_AND_ASCENDED",
+            "lessons": [
+              "Kenshi-founded local identity registered without collapsing into shared state."
+            ],
+            "constraints": [],
+            "promoted": true,
+            "fingerprint": "f1d78c6cf8b8388f103395f21213333c5df1601deef52e0d164240b21c970bec"
+          },
+          {
+            "entity_id": "ASSIMILATOR",
+            "turn": 1,
+            "parent_fingerprint": "f1d78c6cf8b8388f103395f21213333c5df1601deef52e0d164240b21c970bec",
+            "state_before": {
+              "role": "NEURAL_CANDIDATE",
+              "status": "ACTIVE",
+              "local_state": {
+                "production_admitted": false
+              },
+              "lineage_id": "JANUS:DEMIURGE"
+            },
+            "candidate_state": {
+              "candidate_count": 9,
+              "production_admitted": false
+            },
+            "active_state_after": {
+              "role": "NEURAL_CANDIDATE",
+              "status": "ACTIVE",
+              "local_state": {
+                "production_admitted": false
+              },
+              "lineage_id": "JANUS:DEMIURGE"
+            },
+            "outcome": "RESEARCH_CANDIDATES_FROZEN",
+            "lessons": [],
+            "constraints": [],
+            "promoted": false,
+            "fingerprint": "537b1b0c35ab6551ff1b3c89e2bbf9f007159ceebf973cc8a6fca8ec36ffea61"
+          }
+        ]
+      },
+      "GRAF_SOURCE": {
+        "entity_id": "GRAF_SOURCE",
+        "turns": [
+          {
+            "entity_id": "GRAF_SOURCE",
+            "turn": 0,
+            "parent_fingerprint": null,
+            "state_before": null,
+            "candidate_state": {
+              "role": "MEMORY_PROVIDER",
+              "status": "ACTIVE",
+              "local_state": {
+                "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+              },
+              "lineage_id": "JANUS:GRAF"
+            },
+            "active_state_after": {
+              "role": "MEMORY_PROVIDER",
+              "status": "ACTIVE",
+              "local_state": {
+                "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+              },
+              "lineage_id": "JANUS:GRAF"
+            },
+            "outcome": "REGISTERED_AND_ASCENDED",
+            "lessons": [
+              "Kenshi-founded local identity registered without collapsing into shared state."
+            ],
+            "constraints": [],
+            "promoted": true,
+            "fingerprint": "fd5fe55a58ae562eca1122036bc517e749d4fc19430d7df2dcf8de042a9e790c"
+          }
+        ]
+      }
+    },
+    "genome": {
+      "schema": "janus.swarm.genome_ledger.v1",
+      "genome_id": "JANUS_SWARM_GENOME",
+      "model": "DUAL_STRAND_SPIRAL_GENEALOGY",
+      "laws": [
+        "EVERY_SPIRAL_TURN_HAS_GENEALOGY",
+        "ANCESTRY_IS_APPEND_ONLY",
+        "FAILURE_REMAINS_IN_LINEAGE",
+        "ACTIVE_FRONTIER_DOES_NOT_ERASE_ANCESTORS",
+        "CROSS_ENTITY_DERIVATION_REQUIRES_EXPLICIT_PARENT",
+        "ANCESTOR_AND_DESCENDANT_TRAVERSAL_ARE_BIDIRECTIONALLY_INDEXED"
+      ],
+      "nodes": {
+        "ASSIMILATOR:0:6c228441ad4482d54eab05db": {
+          "genome_id": "ASSIMILATOR:0:6c228441ad4482d54eab05db",
+          "entity_id": "ASSIMILATOR",
+          "entity_turn": 0,
+          "spiral_fingerprint": "f1d78c6cf8b8388f103395f21213333c5df1601deef52e0d164240b21c970bec",
+          "primary_parent_id": null,
+          "parent_ids": [],
+          "relation": "SPIRAL_ASCENT",
+          "identity_strand": {
+            "role": "NEURAL_CANDIDATE",
+            "status": "ACTIVE",
+            "local_state": {
+              "production_admitted": false
+            },
+            "lineage_id": "JANUS:DEMIURGE"
+          },
+          "evidence_strand": {
+            "candidate_state": {
+              "role": "NEURAL_CANDIDATE",
+              "status": "ACTIVE",
+              "local_state": {
+                "production_admitted": false
+              },
+              "lineage_id": "JANUS:DEMIURGE"
+            },
+            "outcome": "REGISTERED_AND_ASCENDED",
+            "lessons": [
+              "Kenshi-founded local identity registered without collapsing into shared state."
+            ],
+            "constraints": [],
+            "promoted": true
+          },
+          "fingerprint": "f4bd6fff33f6759df7aef2ed260b19f8f29c5cb351c71f5cc14c14e607bfe550"
+        },
+        "ASSIMILATOR:1:ff50161fa2a79d689ee575ff": {
+          "genome_id": "ASSIMILATOR:1:ff50161fa2a79d689ee575ff",
+          "entity_id": "ASSIMILATOR",
+          "entity_turn": 1,
+          "spiral_fingerprint": "537b1b0c35ab6551ff1b3c89e2bbf9f007159ceebf973cc8a6fca8ec36ffea61",
+          "primary_parent_id": "ASSIMILATOR:0:6c228441ad4482d54eab05db",
+          "parent_ids": [
+            "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+          ],
+          "relation": "SPIRAL_ASCENT",
+          "identity_strand": {
+            "role": "NEURAL_CANDIDATE",
+            "status": "ACTIVE",
+            "local_state": {
+              "production_admitted": false
+            },
+            "lineage_id": "JANUS:DEMIURGE"
+          },
+          "evidence_strand": {
+            "candidate_state": {
+              "candidate_count": 9,
+              "production_admitted": false
+            },
+            "outcome": "RESEARCH_CANDIDATES_FROZEN",
+            "lessons": [],
+            "constraints": [],
+            "promoted": false
+          },
+          "fingerprint": "27c3fae1370eb770dffd6b562a4c3a44be8c93cf3d421b8524a9b98b9d37730c"
+        },
+        "GRAF_SOURCE:0:af85791625ab32c36bacd45a": {
+          "genome_id": "GRAF_SOURCE:0:af85791625ab32c36bacd45a",
+          "entity_id": "GRAF_SOURCE",
+          "entity_turn": 0,
+          "spiral_fingerprint": "fd5fe55a58ae562eca1122036bc517e749d4fc19430d7df2dcf8de042a9e790c",
+          "primary_parent_id": null,
+          "parent_ids": [],
+          "relation": "SPIRAL_ASCENT",
+          "identity_strand": {
+            "role": "MEMORY_PROVIDER",
+            "status": "ACTIVE",
+            "local_state": {
+              "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+            },
+            "lineage_id": "JANUS:GRAF"
+          },
+          "evidence_strand": {
+            "candidate_state": {
+              "role": "MEMORY_PROVIDER",
+              "status": "ACTIVE",
+              "local_state": {
+                "plan": "208a05d82afb32c994379c22a2b45515f2d58004b580c86663f202a57466ad5a"
+              },
+              "lineage_id": "JANUS:GRAF"
+            },
+            "outcome": "REGISTERED_AND_ASCENDED",
+            "lessons": [
+              "Kenshi-founded local identity registered without collapsing into shared state."
+            ],
+            "constraints": [],
+            "promoted": true
+          },
+          "fingerprint": "773305444a41efb3ec2da1d39e6808aec3fe9df83c148b62af536361cf7af054"
+        }
+      },
+      "children": {
+        "ASSIMILATOR:0:6c228441ad4482d54eab05db": [
+          "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        ],
+        "ASSIMILATOR:1:ff50161fa2a79d689ee575ff": [],
+        "GRAF_SOURCE:0:af85791625ab32c36bacd45a": []
+      },
+      "entities": {
+        "ASSIMILATOR": [
+          "ASSIMILATOR:0:6c228441ad4482d54eab05db",
+          "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        ],
+        "GRAF_SOURCE": [
+          "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+        ]
+      }
+    },
+    "frontier": {
+      "active": [
+        {
+          "entity_id": "GRAF_SOURCE",
+          "turn": 0,
+          "outcome": "REGISTERED_AND_ASCENDED",
+          "fingerprint": "fd5fe55a58ae562eca1122036bc517e749d4fc19430d7df2dcf8de042a9e790c",
+          "genome_node_id": "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+        },
+        {
+          "entity_id": "ASSIMILATOR",
+          "turn": 0,
+          "outcome": "REGISTERED_AND_ASCENDED",
+          "fingerprint": "f1d78c6cf8b8388f103395f21213333c5df1601deef52e0d164240b21c970bec",
+          "genome_node_id": "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+        },
+        {
+          "entity_id": "ASSIMILATOR",
+          "turn": 1,
+          "outcome": "RESEARCH_CANDIDATES_FROZEN",
+          "fingerprint": "537b1b0c35ab6551ff1b3c89e2bbf9f007159ceebf973cc8a6fca8ec36ffea61",
+          "genome_node_id": "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+        }
+      ],
+      "archive": []
+    },
+    "chronicle": [
+      {
+        "entity_id": "GRAF_SOURCE",
+        "turn": 0,
+        "outcome": "REGISTERED_AND_ASCENDED",
+        "fingerprint": "fd5fe55a58ae562eca1122036bc517e749d4fc19430d7df2dcf8de042a9e790c",
+        "genome_node_id": "GRAF_SOURCE:0:af85791625ab32c36bacd45a"
+      },
+      {
+        "entity_id": "ASSIMILATOR",
+        "turn": 0,
+        "outcome": "REGISTERED_AND_ASCENDED",
+        "fingerprint": "f1d78c6cf8b8388f103395f21213333c5df1601deef52e0d164240b21c970bec",
+        "genome_node_id": "ASSIMILATOR:0:6c228441ad4482d54eab05db"
+      },
+      {
+        "entity_id": "ASSIMILATOR",
+        "turn": 1,
+        "outcome": "RESEARCH_CANDIDATES_FROZEN",
+        "fingerprint": "537b1b0c35ab6551ff1b3c89e2bbf9f007159ceebf973cc8a6fca8ec36ffea61",
+        "genome_node_id": "ASSIMILATOR:1:ff50161fa2a79d689ee575ff"
+      }
+    ]
+  },
+  "topa": {
+    "schema": "janus.swarm.topa_epistemic_router.v1.3",
+    "foundation": "Hawkar-usls/TOPA:protocols/TOPA_FOUNDATION.json",
+    "strict_science_gate": "Hawkar-usls/TOPA:data/TOPA_STRICT_SCIENCE_GATE_V1_0.json",
+    "raw_provenance_preserved": true,
+    "uncalibrated_confidence_allowed": false,
+    "heuristic_score_allowed_as_evidence": false,
+    "survivor_label_allowed_as_evidence": false,
+    "model_consensus_is_world_truth": false,
+    "hypothesis_is_evidence": false,
+    "prediction_must_be_frozen_before_scoring": true,
+    "post_hoc_prediction_redefinition_allowed": false,
+    "unresolved_is_valid": true
+  },
+  "epistemic_boundary": {
+    "blackboard_event_is_empirical_evidence": false,
+    "causal_ack_proves_scientific_truth": false,
+    "same_source_multi_agent_is_independent_replication": false,
+    "topa_assessment_proves_scientific_truth": false,
+    "raw_provenance_may_be_erased_during_handoff": false,
+    "prediction_may_be_redefined_after_outcome": false,
+    "uncalibrated_confidence_is_evidence": false,
+    "survivor_label_is_evidence": false,
+    "model_vote_is_evidence": false,
+    "unresolved_is_valid": true
+  }
+}
