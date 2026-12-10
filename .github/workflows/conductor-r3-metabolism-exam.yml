@@ -1,0 +1,40 @@
+name: CONDUCTOR R3 paired cognitive metabolism exam
+on:
+  pull_request:
+    paths: ['tools/conductor_r3_metabolism_exam.py', '.github/workflows/conductor-r3-metabolism-exam.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [full-first, shallow-first]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Replay exact three completed cycles and compare repository checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_r3_metabolism_exam --root "$RUNNER_TEMP/metabolism" --out runtime/CONDUCTOR_R3_METABOLISM.json --order ${{ matrix.order }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conductor-r3-metabolism-${{ matrix.order }}-${{ github.run_id }}
+          path: runtime/CONDUCTOR_R3_METABOLISM.json
+          retention-days: 30
+          if-no-files-found: error
