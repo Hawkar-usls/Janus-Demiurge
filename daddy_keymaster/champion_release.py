@@ -8,6 +8,7 @@ claim that a corpus is blind is not proof of that separation.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import math
@@ -121,6 +122,19 @@ def verify_audit(audit, incumbent_sha, candidate_sha):
 
 def assess(root, candidate_path, audit_path, corpus_manifest_path,
            adaptive_holdout_path, final_holdout_path, final_manifest_path):
+    from janus_model.eval_contract import DEFAULT_ANCHOR
+    from janus_model.memory_admission import corpus_lock
+    paths = [Path(corpus_manifest_path), Path(adaptive_holdout_path),
+             Path(corpus_manifest_path).parent / 'train.txt', DEFAULT_ANCHOR]
+    with ExitStack() as locks:
+        for directory in sorted({p.resolve().parent for p in paths}):
+            locks.enter_context(corpus_lock(directory, shared=True))
+        return _assess(root, candidate_path, audit_path, corpus_manifest_path,
+                       adaptive_holdout_path, final_holdout_path, final_manifest_path)
+
+
+def _assess(root, candidate_path, audit_path, corpus_manifest_path,
+            adaptive_holdout_path, final_holdout_path, final_manifest_path):
     """Recompute both original gates and a separate withheld final evaluation.
 
     Final manifest provenance must be established by the independent workflow,
@@ -131,6 +145,7 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
                                            MIN_MEANINGFUL_IMPROVEMENT_FRACTION)
     from janus_model.train_registry import (load_checkpoint, eval_loss,
                                             tokens, promotion_gate)
+    from janus_model.memory_admission import validate_training_inputs, validate_training_publication
     state, parent_sha = authoritative_state(root)
     candidate_path = Path(candidate_path)
     require(candidate_path.is_file() and
@@ -140,8 +155,14 @@ def assess(root, candidate_path, audit_path, corpus_manifest_path,
     audit = read_json(audit_path)
     verify_audit(audit, parent_sha, candidate_sha)
     corpus = read_json(corpus_manifest_path)
+    manifest_path = Path(corpus_manifest_path)
+    train_path = manifest_path.parent / 'train.txt'
+    validate_training_inputs(train_path, Path(adaptive_holdout_path), DEFAULT_ANCHOR, manifest_path, corpus)
+    validate_training_publication(train_path, manifest_path, corpus)
     contract = contract_identity()
     require(corpus.get('source_digest') == audit['source_digest'] and
+            corpus.get('corpus_inputs_manifest_sha256') == audit.get('corpus_inputs_manifest_sha256') and
+            corpus['corpus_inputs']['holdout_sha256'] == audit.get('holdout_sha256') and
             corpus.get('evaluation_contract_sha256') ==
             audit['evaluation_contract_sha256'] == contract['contract_sha256'] and
             corpus.get('anchor_is_training_source') is False,

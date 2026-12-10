@@ -535,6 +535,8 @@ def _train(a):
         "source_digest": corpus["source_digest"],
         "registry_source_digest": corpus.get("registry_source_digest"),
         "evaluation_contract_sha256": local_contract["contract_sha256"],
+        "corpus_inputs_manifest_sha256": corpus["corpus_inputs_manifest_sha256"],
+        "holdout_sha256": corpus["corpus_inputs"]["holdout_sha256"],
         "parent_checkpoint_sha256": parent_sha,
         "candidate_checkpoint_sha256": checkpoint_sha,
         "incumbent_eval_loss": incumbent_loss,

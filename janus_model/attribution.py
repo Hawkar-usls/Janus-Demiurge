@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import random
@@ -18,6 +19,7 @@ from janus_model.eval_contract import (
 )
 from janus_model.model import ByteTokenizer, JanusTinyTransformer
 from janus_model.train_registry import batch_from, eval_loss, load_checkpoint
+from janus_model.memory_admission import corpus_lock, validate_training_inputs, validate_training_publication
 
 LEDGER_SCHEMA = "janus.keymaster.attribution_ablation_ledger.v1"
 MANIFEST_SCHEMA = "janus.keymaster.learning_contribution_manifest.v2"
@@ -217,10 +219,28 @@ def build_ledger(
     lr: float = 3e-4,
     seed: int = 7331,
 ) -> dict:
+    paths = [corpus_manifest_path, corpus_manifest_path.parent / "train.txt",
+             registry_train_path, holdout_path, anchor_path]
+    with ExitStack() as locks:
+        for directory in sorted({p.resolve().parent for p in paths}):
+            locks.enter_context(corpus_lock(directory, shared=True))
+        return _build_ledger(registry_train_path=registry_train_path, holdout_path=holdout_path,
+                             anchor_path=anchor_path, keymaster_dir=keymaster_dir,
+                             corpus_manifest_path=corpus_manifest_path, incumbent_path=incumbent_path,
+                             steps=steps, batch_size=batch_size, lr=lr, seed=seed)
+
+
+def _build_ledger(*, registry_train_path, holdout_path, anchor_path, keymaster_dir,
+                  corpus_manifest_path, incumbent_path, steps, batch_size, lr, seed):
     if steps < 8 or steps > 240:
         raise RuntimeError("ATTRIBUTION_STEPS_OUT_OF_BOUNDS")
     manifest = json.loads((keymaster_dir / "manifest.json").read_text(encoding="utf-8"))
     corpus = json.loads(corpus_manifest_path.read_text(encoding="utf-8"))
+    train_path = corpus_manifest_path.parent / "train.txt"
+    validate_training_inputs(train_path, holdout_path, anchor_path, corpus_manifest_path, corpus)
+    validate_training_publication(train_path, corpus_manifest_path, corpus)
+    if registry_train_path.samefile(holdout_path) or registry_train_path.samefile(anchor_path):
+        raise RuntimeError("ATTRIBUTION_EVALUATION_PATH_ALIAS")
     if corpus.get("keymaster_contributor_count") != 8:
         raise RuntimeError("ATTRIBUTION_CORPUS_NOT_KEYMASTER_8")
     if corpus.get("keymaster_contribution_sha256") != manifest.get("contribution_sha256"):
