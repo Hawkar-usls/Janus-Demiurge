@@ -1,0 +1,24 @@
+name: KEY SmartKeyring restoration R1
+on:
+  push:
+    branches: ['feature/key-smartkeyring-r33-central-egress']
+    paths: ['tools/key_smartkeyring.py','tools/key_external_ai_egress.py','tests/test_key_smartkeyring.py','protocol/KEY_SMARTKEYRING_RESTORATION.json','.github/workflows/key-smartkeyring-restoration.yml']
+  pull_request:
+    paths: ['tools/key_smartkeyring.py','tools/key_external_ai_egress.py','tests/test_key_smartkeyring.py','protocol/KEY_SMARTKEYRING_RESTORATION.json','.github/workflows/key-smartkeyring-restoration.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline original semantics and free-gate regression
+        run: |
+          python -m unittest -v tests.test_key_smartkeyring tools.key_external_ai_egress.Tests tools.key_cinema_gemini.Tests
+          python -m py_compile tools/key_smartkeyring.py tools/key_external_ai_egress.py tools/key_cinema_gemini.py

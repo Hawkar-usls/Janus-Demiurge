@@ -4,6 +4,7 @@ until their own central transport and free-account evidence are reviewed.
 """
 import base64, hashlib, json, re, os, unittest
 from tools.key_cat_log_daily import Hold, write_once, sha
+from tools.key_smartkeyring import SmartKeyring
 SCHEMA="janus.key.external_ai.request.v1"
 POLICY={
  "CINEMA": {"route":"gemini-cinema-source-study","status":"MIGRATED_CANDIDATE","model":"gemini-3.1-flash-lite"},
@@ -38,7 +39,9 @@ def execute_cinema(*,row,sentences,rec,key,oauth,token,slot,name,read,generate,b
     daily=receipt(read,rec["daily_reservation"],slot);r=receipt(read,rec["reservation"],name)
     if daily!={"schema":"janus.rowan.cinema.daily.v1","utc_day":rec["utc_day"],"film_id":ident,"run_id":rid,"max_calls":1,"paid_budget":0}:raise Hold("KEY_DAILY_RESERVATION")
     if r!={"schema":"janus.rowan.reservation.v1","provider":"gemini","film_id":ident,"run_id":rid,"max_calls":1,"paid_budget":0,"no_retry":True,"free_gate":rec["free_gate"]}:raise Hold("KEY_ROWAN_RESERVATION")
-    proof=billing(key,oauth)
+    ring=SmartKeyring([("GEMINI_API_KEY","gemini",key)])
+    credential=ring.get_best_key("gemini")
+    proof=billing(credential.secret,oauth)
     if proof!=rec["free_gate"] or proof.get("billing_enabled") is not False or proof.get("account_linked") is not False:raise Hold("KEY_FREE_PROOF")
     # Atomic create-only claim; any failed or ambiguous write blocks POST.
     entry={**q,"schema":"janus.key.external_ai.claim.v1","run_id":rid,"reservation_commit":rec["reservation"],"daily_commit":rec["daily_reservation"],"billing_proof":proof}
@@ -46,7 +49,14 @@ def execute_cinema(*,row,sentences,rec,key,oauth,token,slot,name,read,generate,b
     if not re.fullmatch(r"[a-f0-9]{40}",rec["key_egress_claim"]):raise Hold("KEY_CLAIM_UNVERIFIED")
     rec["key_request_sha256"]=sha(q);rec["provider_calls"]=1
     # One attempt. No retry even on ambiguous network failure.
-    return generate(key,row,sentences)
+    rec["keyring"]="SMARTKEYRING_R33"
+    try:
+        result=generate(credential.secret,row,sentences)
+        ring.report_status(credential.alias,True)
+        return result
+    except Exception:
+        ring.bury(credential.alias)
+        raise
 class Tests(unittest.TestCase):
     def test_unapproved(self):
         for organ,route in [("unknown","free"),("GOLEM","gemini"),("INAIHR","unknown")]:
@@ -70,6 +80,9 @@ class Tests(unittest.TestCase):
         generate=Mock(return_value={"ok":True});claim=Mock(side_effect=Hold("duplicate"))
         args=dict(row=row,sentences=["public"],rec=rec,key="fixture",oauth="fixture",token="fixture",slot=slot,name=name,read=read,generate=generate,billing=lambda *_:proof,env=env,claim=claim)
         with self.assertRaises(Hold):execute_cinema(**args)
+        generate.assert_not_called()
+        bad=dict(args,key="gsk_TEST")
+        with self.assertRaises(Hold):execute_cinema(**bad)
         generate.assert_not_called()
         claim.side_effect=None;claim.return_value="c"*40
         self.assertEqual(execute_cinema(**args),{"ok":True});generate.assert_called_once();self.assertEqual(rec["provider_calls"],1)
