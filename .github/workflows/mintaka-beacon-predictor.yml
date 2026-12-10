@@ -51,35 +51,79 @@ jobs:
               "MEMORY_CORTEX":("Hawkar-usls/Janus-Demiurge","janus-memory-cortex-growth.yml"),
               "BEETLE":("Hawkar-usls/janus-lapis","universal-beetle-hourly.yml"),
               "COSMOS":("Hawkar-usls/Janus-Cosmos","cosmos-rowan-ecosystem-witness.yml")}
-          # All four required reads happen regardless of the learned forecast.
-          out={};rhythm={}
-          for k,(repo,file) in sources.items():
-              path=f"repos/{repo}/actions/workflows/{file}/runs?branch=main&event=schedule&per_page=100"
+          def github_read(repo, path):
+              result = subprocess.run(["gh", "api", path], capture_output=True, timeout=30)
+              if result.returncode == 0:
+                  return json.loads(result.stdout), "SCOPED_GITHUB_TOKEN"
+              if repo == os.environ["GITHUB_REPOSITORY"]:
+                  raise RuntimeError("SOURCE_READ_FAILED")
+              request = urllib.request.Request(
+                  "https://api.github.com/" + path,
+                  headers={"Accept": "application/vnd.github+json", "User-Agent": "JANUS-MINTAKA-BEACON"},
+              )
+              with urllib.request.urlopen(request, timeout=25) as response:
+                  return json.load(response), "PUBLIC_READ"
+
+          def first_start(repo, row, first_attempts):
+              attempt = row["run_attempt"]
+              if type(attempt) is not int or attempt < 1:
+                  raise ValueError("RUN_ATTEMPT_UNKNOWN")
+              if attempt == 1:
+                  return row["run_started_at"]
+              run_id = row["id"]
+              if type(run_id) is not int or run_id < 1:
+                  raise ValueError("RUN_ID_UNKNOWN")
+              if run_id not in first_attempts:
+                  first_attempts[run_id], _ = github_read(repo, f"repos/{repo}/actions/runs/{run_id}/attempts/1")
+              original = first_attempts[run_id]
+              if (original["id"] != run_id or original["run_attempt"] != 1
+                  or original["event"] != row["event"]
+                  or original["created_at"] != row["created_at"]
+                  or not original["run_started_at"]):
+                  raise ValueError("FIRST_ATTEMPT_UNVERIFIED")
+              return original["run_started_at"]
+
+          def collect_starts(repo, rows, events, first_attempts):
+              starts = {}
+              for row in rows:
+                  if row["event"] not in events or row["status"] not in ("completed", "in_progress") or not row.get("run_started_at"):
+                      continue
+                  observed = {
+                      "id": row["id"],
+                      "event": row["event"],
+                      "created_at": row["created_at"],
+                      "started_at": first_start(repo, row, first_attempts),
+                  }
+                  if row["id"] in starts and starts[row["id"]] != observed:
+                      raise ValueError("SOURCE_RUN_CONFLICT")
+                  starts[row["id"]] = observed
+              return list(starts.values())
+
+          # Scheduled intervals use the original start of each run ID.
+          out = {}
+          rhythm = {}
+          for k, (repo, file) in sources.items():
+              source = repo + "/" + file
+              path = f"repos/{repo}/actions/workflows/{file}/runs?branch=main&per_page=100"
+              first_attempts = {}
               try:
-                  p=subprocess.run(["gh","api",path],capture_output=True,timeout=30)
-                  if p.returncode==0:
-                      data=json.loads(p.stdout);transport="SCOPED_GITHUB_TOKEN"
-                  elif repo!=os.environ["GITHUB_REPOSITORY"]:
-                      # Only public allowlisted sources; no credential in fallback.
-                      req=urllib.request.Request("https://api.github.com/"+path,headers={"Accept":"application/vnd.github+json","User-Agent":"JANUS-MINTAKA-BEACON"})
-                      with urllib.request.urlopen(req,timeout=25) as res:data=json.load(res)
-                      transport="PUBLIC_READ"
-                  else:raise RuntimeError("SOURCE_READ_FAILED")
-                  runs=[{"id":r["id"],"event":r["event"],"started_at":r["run_started_at"]} for r in data["workflow_runs"] if r["event"]=="schedule" and r["status"] in ("completed","in_progress") and r.get("run_started_at")]
-                  out[k]={"status":"OK","runs":runs,"source":repo+"/"+file,"transport":transport,"page_limit":100,"total_count":data["total_count"]}
-                  # Separate scheduled and event-triggered histories. No guessed delivery dates.
-                  allpath=path.replace("&event=schedule","")
-                  q=subprocess.run(["gh","api",allpath],capture_output=True,timeout=30)
-                  if q.returncode==0:recent=json.loads(q.stdout)
-                  elif repo!=os.environ["GITHUB_REPOSITORY"]:
-                      req=urllib.request.Request("https://api.github.com/"+allpath,headers={"Accept":"application/vnd.github+json","User-Agent":"JANUS-MINTAKA-BEACON"})
-                      with urllib.request.urlopen(req,timeout=25) as res:recent=json.load(res)
-                  else:raise RuntimeError("EVENT_SOURCE_READ_FAILED")
-                  union={str(z["id"]):{"id":z["id"],"event":z["event"],"created_at":z["created_at"],"started_at":z["run_started_at"]} for z in data["workflow_runs"]+recent["workflow_runs"] if z["event"] in ("schedule","workflow_run","push","workflow_dispatch") and z["status"] in ("completed","in_progress") and z.get("run_started_at")}
-                  rhythm[k]={"status":"OK","runs":list(union.values()),"source":repo+"/"+file}
-              except (ValueError,KeyError,RuntimeError,subprocess.TimeoutExpired,urllib.error.URLError) as e:
-                  out.setdefault(k,{"status":"HOLD_"+type(e).__name__,"runs":[],"source":repo+"/"+file})
-                  rhythm[k]={"status":"HOLD_"+type(e).__name__,"runs":[],"source":repo+"/"+file}
+                  data, transport = github_read(repo, path + "&event=schedule")
+                  scheduled = collect_starts(repo, data["workflow_runs"], {"schedule"}, first_attempts)
+                  runs = [{"id": r["id"], "event": r["event"], "started_at": r["started_at"]} for r in scheduled]
+                  out[k] = {"status": "OK", "runs": runs, "source": source,
+                            "transport": transport, "page_limit": 100, "total_count": data["total_count"]}
+
+                  recent, _ = github_read(repo, path)
+                  union = collect_starts(
+                      repo, data["workflow_runs"] + recent["workflow_runs"],
+                      {"schedule", "workflow_run", "push", "workflow_dispatch"}, first_attempts,
+                  )
+                  rhythm[k] = {"status": "OK", "runs": union, "source": source}
+              except (ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired, urllib.error.URLError) as error:
+                  status = "HOLD_" + type(error).__name__
+                  out.setdefault(k, {"status": status, "runs": [], "source": source})
+                  rhythm[k] = {"status": status, "runs": [], "source": source}
+              print("BEACON_FIRST_ATTEMPT_READS", k, len(first_attempts))
           snap={"schema":"janus.mintaka.beacon.snapshot.v1","observed_at":datetime.now(timezone.utc).isoformat(),"organs":out}
           (root/"rhythm-snapshot.json").write_text(json.dumps({"observed_at":snap["observed_at"],"organs":rhythm},sort_keys=True,indent=2)+"\n")
           (root/"beacon-snapshot.json").write_text(json.dumps(snap,sort_keys=True,indent=2)+"\n")
