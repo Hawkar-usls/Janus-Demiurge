@@ -19,6 +19,7 @@ on:
       - 'tools/desert_rose_bloom_r13.py'
       - 'tools/desert_rose_value_r14.py'
       - 'tools/desert_rose_fertile_r14a.py'
+      - 'tools/desert_rose_roots_r14b.py'
       - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
       - 'protocol/DESERT_ROSE_VALUE_R14.json'
       - 'protocol/DESERT_ROSE_BLOOM_R13.json'
@@ -52,6 +53,7 @@ on:
       - 'tools/desert_rose_bloom_r13.py'
       - 'tools/desert_rose_value_r14.py'
       - 'tools/desert_rose_fertile_r14a.py'
+      - 'tools/desert_rose_roots_r14b.py'
       - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
       - 'protocol/DESERT_ROSE_VALUE_R14.json'
       - 'protocol/DESERT_ROSE_BLOOM_R13.json'
@@ -192,6 +194,18 @@ jobs:
         with:
           name: desert-rose-fertile-result-${{ github.run_id }}
           path: runtime/DESERT_ROSE_FERTILE_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE ROOTS — retain measured route outcomes without false utility labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_roots_r14b --self-test
+          python -m tools.desert_rose_roots_r14b runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json runtime/DESERT_ROSE_ROOTS_GENERATION.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-roots-generation-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_ROOTS_GENERATION.json
           if-no-files-found: error
           retention-days: 30
       - name: Read resource feedback without granting dispatch or training authority
