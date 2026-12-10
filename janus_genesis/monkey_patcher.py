@@ -216,6 +216,26 @@ class MonkeyPatcher:
         self.patch_attempts[patch.name] += 1
         self._save_history()
 
+    def prepare_copilot_advice(self, module, task, *, source_commit,
+                               defect_sha256, baseline_sha256,
+                               native_attempt_sha256):
+        """Create a central KEY plan for a Janus-owned module only.
+        Does not execute a provider, patch, import, reload or admit training.
+        """
+        import hashlib
+        from tools.key_external_ai_egress import prepare_engineering_advice
+        if not self._is_janus_module(module):
+            raise ValueError("MONKEYPATCHER_NON_JANUS_MODULE")
+        with open(inspect.getfile(module), "rb") as source:
+            target_sha256 = hashlib.sha256(source.read()).hexdigest()
+        return prepare_engineering_advice("MONKEYPATCHER", task, {
+            "source_commit": source_commit,
+            "target_sha256": target_sha256,
+            "defect_sha256": defect_sha256,
+            "baseline_sha256": baseline_sha256,
+            "native_attempt_sha256": native_attempt_sha256,
+        })
+
     def patch_module(self, module) -> bool:
         """Пытается улучшить модуль, применяя лучший патч."""
         if not self._is_janus_module(module):

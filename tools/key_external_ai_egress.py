@@ -6,7 +6,11 @@ import base64, hashlib, json, re, os, unittest
 from tools.key_cat_log_daily import Hold, write_once, sha
 from tools.key_smartkeyring import SmartKeyring
 SCHEMA="janus.key.external_ai.request.v1"
+ENGINEERING_ORGANS=("RUBICON","MONKEYPATCHER")
+ENGINEERING_ROUTE="copilot-engineering-advisory"
+ENGINEERING_FIELDS={"source_commit","target_sha256","defect_sha256","baseline_sha256","native_attempt_sha256"}
 POLICY={
+ **{organ: {"route":ENGINEERING_ROUTE,"status":"HOLD_BILLING_ROWAN_UNVERIFIED"} for organ in ENGINEERING_ORGANS},
  "CINEMA": {"route":"gemini-cinema-source-study","status":"MIGRATED_CANDIDATE","model":"gemini-3.1-flash-lite"},
  "GOLEM":{"route":"free-federation","status":"HOLD_MIGRATION_REQUIRED"},
  "GENESIS":{"route":"provider-fallback","status":"HOLD_MIGRATION_REQUIRED"},
@@ -17,9 +21,26 @@ POLICY={
 def request(organ,route,task,payload):
     if organ not in POLICY or POLICY[organ]["route"]!=route:raise Hold("KEY_UNAPPROVED_ROUTE")
     if not isinstance(task,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",task):raise Hold("KEY_TASK_ID")
+    if organ in ENGINEERING_ORGANS:
+        if not isinstance(payload,dict) or set(payload)!=ENGINEERING_FIELDS:
+            raise Hold("KEY_ENGINEERING_EVIDENCE_FIELDS")
+        for field,value in payload.items():
+            if not isinstance(value,str) or not re.fullmatch(r"[a-f0-9]{40}" if field=="source_commit" else r"[a-f0-9]{64}",value):
+                raise Hold("KEY_ENGINEERING_EVIDENCE_HASH")
     raw=json.dumps(payload,ensure_ascii=True,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
     if not 1<=len(raw)<=180000:raise Hold("KEY_PAYLOAD_BOUND")
     return {"schema":SCHEMA,"organ":organ,"route":route,"task":task,"payload_sha256":hashlib.sha256(raw).hexdigest(),"max_calls":1,"paid_budget":0,"no_retry":True,"training_admitted":False}
+def prepare_engineering_advice(organ,task,evidence):
+    """Plan-only request; hashes are identifiers, not proof of a passed exam.
+    No provider credential, network transport, claim, execution or training.
+    """
+    if organ not in ENGINEERING_ORGANS:
+        raise Hold("KEY_ENGINEERING_ORGAN")
+    q=request(organ,ENGINEERING_ROUTE,task,evidence)
+    return {"status":"HOLD_BILLING_ROWAN_UNVERIFIED","request":q,
+            "provider":"github_copilot","provider_calls":0,
+            "production_authority":False,"training_admitted":False}
+
 def require_scope(env):
     if env.get("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or env.get("GITHUB_REF")!="refs/heads/main" or env.get("GITHUB_RUN_ATTEMPT")!="1" or not re.fullmatch(r"[0-9]+",env.get("GITHUB_RUN_ID","")):
         raise Hold("KEY_UNTRUSTED_RUNTIME")
@@ -58,6 +79,23 @@ def execute_cinema(*,row,sentences,rec,key,oauth,token,slot,name,read,generate,b
         ring.bury(credential.alias)
         raise
 class Tests(unittest.TestCase):
+    def test_engineering_plan_only(self):
+        evidence={"source_commit":"a"*40,**{f:"b"*64 for f in ENGINEERING_FIELDS if f!="source_commit"}}
+        for organ in ENGINEERING_ORGANS:
+            r=prepare_engineering_advice(organ,"defect-1",evidence)
+            self.assertEqual(r["status"],"HOLD_BILLING_ROWAN_UNVERIFIED")
+            self.assertEqual(r["provider_calls"],0)
+            self.assertFalse(r["production_authority"])
+            self.assertFalse(r["training_admitted"])
+            self.assertEqual(r["request"]["paid_budget"],0)
+            self.assertTrue(r["request"]["no_retry"])
+            with self.assertRaises(Hold):
+                prepare_engineering_advice(organ,"defect-1",dict(evidence,prompt="arbitrary code"))
+            with self.assertRaises(Hold):
+                prepare_engineering_advice(organ,"defect-1",dict(evidence,source_commit="unknown"))
+        with self.assertRaises(Hold):
+            prepare_engineering_advice("UNKNOWN","defect-1",evidence)
+
     def test_unapproved(self):
         for organ,route in [("unknown","free"),("GOLEM","gemini"),("INAIHR","unknown")]:
             with self.assertRaises(Hold):request(organ,route,"a",{})
