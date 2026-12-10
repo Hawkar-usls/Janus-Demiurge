@@ -1,0 +1,112 @@
+name: KEY R3.6B.5 - selective teacher acquisition
+on:
+  push:
+    branches: [experiment/key-r36b5-selective-teacher]
+    paths: [.github/workflows/key-r36b5-selective-teacher.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  local-first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: e401f66a2ecece8def6aabf021720d0fa326706e
+          path: pinned-akinator
+          sparse-checkout: research/akinator_r1/akinator_universal.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36a1-beacon
+          run-id: 48581164937
+          github-token: ${{ github.token }}
+          path: evidence/beacon
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b2-precommit
+          run-id: 48582860016
+          github-token: ${{ github.token }}
+          path: evidence/forecast
+      - uses: actions/download-artifact@v4
+        with:
+          name: key-r36b3-intelligence-evidence
+          run-id: 48583600017
+          github-token: ${{ github.token }}
+          path: evidence/ipc
+      - name: Replay actual teacher response and exercise local-first controls
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,sys,subprocess
+          from pathlib import Path
+          from tools.beacon_external_receiver import check,seal
+          from tools.key_resource_immunity import request_plan
+          from tools.key_selective_teacher_r36b5 import local_arithmetic,canonical_teacher,decide,inquire
+          pin="e401f66a2ecece8def6aabf021720d0fa326706e"
+          root=Path("pinned-akinator").resolve()
+          assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()==pin
+          sys.path.insert(0,str(root/"research/akinator_r1"))
+          from akinator_universal import Inquiry,Question
+          b=json.loads(Path("evidence/beacon/key-r36a1-beacon.json").read_text())
+          f=json.loads(Path("evidence/forecast/key-r36b2-precommit.json").read_text())
+          ipc=json.loads(Path("evidence/ipc/report.json").read_text())
+          assert b["sha256"]=="82a811adefc745a547bb756ffb194c615b72c97d1afe009fe50892f8ef61649f"
+          assert f["sha256"]=="59c69f401aa342cb06b027a064edd1f799c9fcea7526ef61822394695e7998c1"
+          assert ipc["sha256"]=="037c21b166601ac9ba553e9ad2e5ecb426a4ee7e5d95b3cd61caac386cf65947"
+          r=check(b)["candidate"];pred=check(f);prior=check(ipc)
+          assert pred["source_beacon_sha256"]==prior["source_beacon_sha256"]==b["sha256"]
+          assert pred["forecast_is_abstention"] and prior["real_assessment"]["verified_intelligence_per_credit"] is None
+          prompt="Return only a JSON object with integer fields sum, product, and count_even. Given the list [3,7,4,2], compute its sum, its product, and the count of even values. Do not call tools or access files."
+          assert hashlib.sha256(prompt.encode()).hexdigest()==pred["target"]["prompt_sha256"]
+          local=local_arithmetic([3,7,4,2])
+          # Local value computed independently, before loading response text.
+          assert hashlib.sha256(r["safe_response"].encode()).hexdigest()==r["response_sha256"]
+          teacher=canonical_teacher(r["safe_response"])
+          assert local==teacher
+          proof=seal({"local_state":"VERIFIED_SOLVED","scope":"exact bounded arithmetic","task_sha256":pred["target"]["prompt_sha256"],"source_beacon_sha256":b["sha256"],"result":local})
+          aq=inquire(Inquiry,Question,proof)
+          assert aq["remaining"]==["LOCAL_SOLVED"]
+          actual=decide("VERIFIED_SOLVED")
+          assert actual["status"]=="LOCAL_ONLY" and not actual["execution_authority"]
+          unknown=inquire(Inquiry,Question,seal({"local_state":"UNKNOWN","scope":"synthetic control"}))
+          exhausted=inquire(Inquiry,Question,seal({"local_state":"VERIFIED_EXHAUSTED","scope":"synthetic control"}))
+          positive={"billing":True,"model":True,"security":True,"terms":True,"budget":1000,"estimated_upper_cost":3,"forecast_gain_lower":.1}
+          cases={
+            "actual_local_match":local==teacher,
+            "original_akinator_solved":aq["status"]=="RESOLVED_IN_DECLARED_HYPOTHESIS_SET",
+            "unknown_not_failure":unknown["status"]=="UNKNOWN" and len(unknown["remaining"])==2,
+            "bounded_exhaustion":exhausted["remaining"]==["LOCAL_EXHAUSTED"],
+            "solved_veto_even_with_budget":decide("VERIFIED_SOLVED",**positive)["status"]=="LOCAL_ONLY",
+            "unknown_veto":decide("UNKNOWN",**positive)["status"]=="HOLD",
+            "unattested_real_route_veto":decide("VERIFIED_EXHAUSTED")["status"]=="HOLD",
+            "security_veto":decide("VERIFIED_EXHAUSTED",**(positive|{"security":False}))["status"]=="HOLD",
+            "billing_veto":decide("VERIFIED_EXHAUSTED",**(positive|{"billing":False}))["status"]=="HOLD",
+            "reserve_veto":decide("VERIFIED_EXHAUSTED",**(positive|{"budget":151}))["status"]=="HOLD",
+            "no_gain_veto":decide("VERIFIED_EXHAUSTED",**(positive|{"forecast_gain_lower":0}))["status"]=="HOLD",
+            "nan_veto":decide("VERIFIED_EXHAUSTED",**(positive|{"estimated_upper_cost":float("nan")}))["status"]=="HOLD",
+            "synthetic_positive_proposal_only":decide("VERIFIED_EXHAUSTED",**positive)["status"]=="TEACHER_PROPOSAL_ONLY" and not decide("VERIFIED_EXHAUSTED",**positive)["execution_authority"],
+            "local_neural_failure_not_enough_if_solver_succeeds":decide("VERIFIED_SOLVED")["status"]=="LOCAL_ONLY"
+          }
+          assert all(cases.values()),cases
+          q=request_plan("module:KEY","code","selective-teacher-shadow-r36b5");check(q)
+          assert q["status"]=="PLAN_ONLY" and q["execution_authority"] is False and q["paid_budget"]==0
+          out=Path("selective-evidence");out.mkdir(exist_ok=False)
+          report=seal({"schema":"janus.key.selective_teacher.r36b5","run_id":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"original_akinator_commit":pin,"source_beacon_sha256":b["sha256"],"source_forecast_sha256":f["sha256"],"source_ipc_sha256":ipc["sha256"],"key_plan_sha256":q["sha256"],"actual_local_proof":proof,"actual_inquiry":aq,"actual_decision":actual,"actual_historical_task_count":1,"historical_session_nano_aiu":r["session_total_nano_aiu"],"actual_billing_attested":False,"counterfactual_saved_credits_verified":None,"real_neural_failure_verified":False,"synthetic_policy_checks":cases,"synthetic_checks_passed":sum(cases.values()),"external_model_calls":0,"paid_budget":0,"execution_authority":False,"production_authority":False,"gs_delta":0})
+          check(report);(out/"report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-r36b5-selective-evidence
+          path: selective-evidence/
+          retention-days: 30
+          if-no-files-found: error
