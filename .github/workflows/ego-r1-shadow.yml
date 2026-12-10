@@ -60,3 +60,119 @@ jobs:
               else:
                   raise ValueError("historical replay exceeded batch limit")
           PY
+
+  checkpoint-history:
+    needs: shadow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      target: ${{ steps.freeze.outputs.target }}
+      digest: ${{ steps.freeze.outputs.digest }}
+      seal: ${{ steps.freeze.outputs.seal }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Freeze first bounded historical generation
+        id: freeze
+        env:
+          PYTHONPATH: research/ego
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          import journal
+          target = subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert target == os.environ["GITHUB_SHA"]
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "ego-transfer"
+          out.mkdir()
+          path = out / "journal.json"
+          initial = journal.empty()
+          state = journal.run(path,target,path,expected_seal=initial["seal"])
+          assert 0 < len(state["records"]) <= journal.MAX_BATCH
+          assert state["catch_up"]["complete"] is False, "require actual interrupted history"
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for key,value in (("target",target),("digest",digest),("seal",state["seal"])):
+                  f.write(key+"="+value+"\n")
+          print("EGO_CHECKPOINT",len(state["records"]),digest,state["seal"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-history-checkpoint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ego-transfer/journal.json
+          if-no-files-found: error
+          retention-days: 7
+  restore-on-fresh-runner:
+    needs: checkpoint-history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ego-history-checkpoint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ego-transfer
+      - name: Verify transferred bytes, resume and compare against uninterrupted rebuild
+        env:
+          PYTHONPATH: research/ego
+          EXPECTED_TARGET: ${{ needs.checkpoint-history.outputs.target }}
+          EXPECTED_DIGEST: ${{ needs.checkpoint-history.outputs.digest }}
+          EXPECTED_SEAL: ${{ needs.checkpoint-history.outputs.seal }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          import journal, living
+          target = os.environ["EXPECTED_TARGET"]
+          assert target == os.environ["GITHUB_SHA"] == subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          path = root / "ego-transfer/journal.json"
+          raw = path.read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == os.environ["EXPECTED_DIGEST"]
+          state = journal.strict_json(raw)
+          journal.validate(state)
+          assert state["seal"] == os.environ["EXPECTED_SEAL"]
+          assert state["catch_up"] == {"target":target,"complete":False}
+          prefix = state["records"][:]
+          def finish(path,state):
+              for _ in range(journal.MAX_RECORDS+1):
+                  old = state["seal"]
+                  state = journal.run(path,target,path,expected_seal=old)
+                  if state["catch_up"]["complete"]:
+                      return state
+                  assert state["seal"] != old
+              raise ValueError("batch bound")
+          resumed = finish(path,state)
+          assert resumed["records"][:len(prefix)] == prefix
+          baseline_path = root / "ego-rebuilt.json"
+          baseline = finish(baseline_path,journal.empty())
+          assert resumed == baseline, "restored state differs from clean reconstruction"
+          assert path.read_bytes() == baseline_path.read_bytes()
+          expected = subprocess.check_output(["git","rev-list",journal.START+".."+target],text=True).splitlines()
+          actual = [r["change_sha"] for r in resumed["records"]]
+          assert len(actual) == len(set(actual)) == len(expected) and set(actual) == set(expected)
+          queue = living.proposals(resumed)
+          out = {"schema":"janus.ego.cross-runner-replay.v1","target":target,
+                 "run_id":os.environ["GITHUB_RUN_ID"],"run_attempt":os.environ["GITHUB_RUN_ATTEMPT"],
+                 "checkpoint_sha256":os.environ["EXPECTED_DIGEST"],"checkpoint_seal":os.environ["EXPECTED_SEAL"],
+                 "records":len(actual),"restored_prefix_records":len(prefix),"duplicates":0,"missing":0,
+                 "final_journal_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+                 "final_seal":resumed["seal"],"diagnostics":len(queue),
+                 "clean_rebuild_equal":True,"remote_cas":False,"native_training":False,
+                 "independent_exam":False,"gs_delta":0}
+          (root/"ego-transfer/recovery-receipt.json").write_text(json.dumps(out,sort_keys=True)+"\n")
+          print("EGO_CROSS_RUNNER_RESTORE",json.dumps(out,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-history-restored-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ego-transfer/journal.json
+            ${{ runner.temp }}/ego-transfer/recovery-receipt.json
+          if-no-files-found: error
+          retention-days: 7
