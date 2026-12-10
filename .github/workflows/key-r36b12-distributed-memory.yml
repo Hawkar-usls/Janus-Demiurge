@@ -1,0 +1,178 @@
+name: KEY R3.6B.12 - distributed memory
+on:
+  push:
+    branches: [experiment/key-r36b12-distributed-memory]
+    paths: [.github/workflows/key-r36b12-distributed-memory.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b12-distributed-memory
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.key_distributed_memory_r36b12 seed ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b12-half-${{ matrix.shard }}
+          path: shard/
+          if-no-files-found: error
+          retention-days: 30
+  resume:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          ref: 13c098dd5fa2ad536aa1b719eee0e2491e95a27e
+          path: original-graf
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            janus_model
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b12-half-${{ matrix.shard }}
+          path: shard/
+      - name: Verify delivered source with original GRAF hashfile
+        run: |
+          test "$(git -C original-graf rev-parse HEAD)" = 13c098dd5fa2ad536aa1b719eee0e2491e95a27e
+          PYTHONPATH="$PWD/original-graf" python -P - <<'PY'
+          from pathlib import Path
+          import json
+          from tools.graf_predictive_memory_cache import hashfile
+          import tools.graf_predictive_memory_cache as g
+          assert Path(g.__file__).resolve()==Path("original-graf/tools/graf_predictive_memory_cache.py").resolve()
+          p=Path("shard")
+          assert hashfile(p/"source.jsonl.gz")==json.loads((p/"source.json").read_bytes())["source_sha256"]
+          assert hashfile(p/"index.sqlite")==json.loads((p/"checkpoint.json").read_bytes())["db_sha256"]
+          print("GRAF_DELIVERY_INTEGRITY=PASS")
+          PY
+      - run: python -m tools.key_distributed_memory_r36b12 resume ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b12-final-${{ matrix.shard }}
+          path: |
+            shard/index.sqlite
+            shard/checkpoint.json
+          if-no-files-found: error
+          retention-days: 30
+  merge:
+    needs: resume
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      key: ${{ steps.cache.outputs.key }}
+      sha: ${{ steps.cache.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: original-nimb
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r36b12-final-*
+          path: incoming
+      - run: |
+          for i in 0 1 2; do mv "incoming/r36b12-final-$i" "final-$i"; done
+          test "$(git -C original-nimb rev-parse HEAD)" = 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          PYTHONPATH="$PWD/original-nimb/tools:$PWD" python -m tools.key_distributed_memory_r36b12 merge
+      - name: Guard immutable graph cache and manifest
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd merged
+          sha256sum graph.sqlite nimb.sqlite report.json > manifest.sha256
+          sha=$(sha256sum manifest.sha256 | cut -d' ' -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=key-r36b12-graph-$GITHUB_RUN_ID-$sha" >> "$GITHUB_OUTPUT"
+          size=$(du -sb . | cut -f1)
+          allowed=false
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$size" -lt 16000000 ] && [ "$((used+size+1048576))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.allowed == 'true'
+        with:
+          path: merged/
+          key: ${{ steps.cache.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b12-graph
+          path: merged/
+          if-no-files-found: error
+          retention-days: 30
+  recall:
+    needs: merge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        id: graph
+        with:
+          path: merged/
+          key: ${{ needs.merge.outputs.key }}
+      - uses: actions/download-artifact@v4
+        if: steps.graph.outputs.cache-hit != 'true'
+        with:
+          name: r36b12-graph
+          path: merged/
+      - name: Restore exact graph and verify cross-shard retrieval
+        env:
+          EXPECTED: ${{ needs.merge.outputs.sha }}
+          CACHE_HIT: ${{ steps.graph.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          cd merged
+          echo "$EXPECTED  manifest.sha256" | sha256sum -c -
+          sha256sum -c manifest.sha256
+          python - <<'PY'
+          import sqlite3,json,os
+          d=sqlite3.connect("file:graph.sqlite?mode=ro",uri=True)
+          for i in (0,6143,6144,18431):
+              p=i
+              for _ in range(3):p=d.execute("SELECT target FROM edges WHERE id=?",(p,)).fetchone()[0]
+              assert p==i
+          print(json.dumps({"cache_hit":os.environ["CACHE_HIT"]=="true","retrieval_checks":4,"physical_ram_claim":False,"status":"PASS"}))
+          PY
