@@ -705,7 +705,7 @@ def blueprint_cycle_review(receipt: dict[str, Any]) -> dict[str, Any]:
                 or source.get("path") != BLUEPRINT_SOURCE_PATH):
             raise ValueError("SOURCE_ID")
         raw = base64.b64decode("".join(source["content"].split()), validate=True)
-        if len(raw)>32768 or hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\\0"+raw).hexdigest()!=BLUEPRINT_SOURCE_BLOB:
+        if len(raw)>32768 or hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()!=BLUEPRINT_SOURCE_BLOB:
             raise ValueError("SOURCE_BLOB")
         ready = blueprint_cycle_ready(receipt)
         intent = {"condition": "cycle_complete", "if_true": "REVIEW_READY", "if_false": "HOLD"}
