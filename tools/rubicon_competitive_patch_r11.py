@@ -16,7 +16,12 @@ def exact(path,key):
     return raw
 def load(path,key):
     exact(path,key)
-    spec=importlib.util.spec_from_file_location("r11_"+key,path)
+    # Preserve the original MonkeyPatcher's exact reviewed-module identity contract.
+    names={"monkey":"janus_reviewed_monkey","integrator":"janus_reviewed_integrator","trend":"janus_reviewed_trend"}
+    name=names[key]
+    require(name not in sys.modules,"LOADER_IDENTITY_COLLISION_"+key)
+    spec=importlib.util.spec_from_file_location(name,path)
+    require(spec is not None and spec.loader is not None,"LOADER_SPEC_"+key)
     mod=importlib.util.module_from_spec(spec)
     sys.modules[spec.name]=mod
     spec.loader.exec_module(mod)
@@ -69,6 +74,8 @@ def run_exam(a):
     old=Path("inputs/legacy"); hist=Path("inputs/registry/data/MONKEY_PATCHER_R2_5_CAUSAL_MEMORY_R24_48424630536.json")
     monkey=load(old/"janus_genesis/monkey_patcher.py","monkey")
     ip=old/"janus_genesis/module_integrator.py"; integ=load(ip,"integrator")
+    require(integ.ModuleIntegrator.__module__=="janus_reviewed_integrator","REVIEWED_INTEGRATOR_IDENTITY")
+    require(Path(integ.__file__).resolve()==ip.resolve(),"REVIEWED_INTEGRATOR_PATH")
     trend=load(old/"restored/metric_trend_forecaster.py","trend")
     raw=exact(hist,"history"); obj=json.loads(raw); history=obj["history"]
     require(sha(json.dumps(history,sort_keys=True).encode())==obj["history_python_sorted_json_sha256"],"HISTORY_HASH")
