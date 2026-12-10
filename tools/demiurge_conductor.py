@@ -141,15 +141,15 @@ def admitted_buttons(
 def bounded_signal(path: str) -> dict[str, Any]:
     raw: bytes | None = None
     # The existing Conductor must consume this run's actual engineering result, not yesterday's committed signal.
-    if path=="demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json":
+    if path in ("demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json","demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json"):
         local=pathlib.Path(path)
         if os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ID") and local.is_file():
             try:
                 from tools.beacon_external_receiver import check
                 candidate=local.read_bytes()
                 row=json.loads(candidate);check(row)
-                if row.get("schema")=="janus.rubicon.live_registry.r13a.v1" and row.get("run_id")==os.environ["GITHUB_RUN_ID"] and row.get("production_authority") is False and row.get("provider_calls")==0:
-                    return {"path":path,"sha256":hashlib.sha256(candidate).hexdigest(),"summary":{k:row[k] for k in ("status","record_count","gap_count","reconstructed_links") if k in row},"source":"CURRENT_CYCLE_VERIFIED_LOCAL"}
+                if row.get("schema")==("janus.rubicon.organic_failure.r13c.v1" if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else "janus.rubicon.live_registry.r13a.v1") and row.get("run_id")==os.environ["GITHUB_RUN_ID"] and row.get("production_authority") is False and row.get("provider_calls")==0:
+                    return {"path":path,"sha256":hashlib.sha256(candidate).hexdigest(),"summary":{k:row[k] for k in ("status","record_count","gap_count","reconstructed_links","selected_count","new_failure_count","observed_repositories","training_eligible_count") if k in row},"source":"CURRENT_CYCLE_VERIFIED_LOCAL"}
             except (OSError,ValueError,TypeError,KeyError):
                 pass
     p = subprocess.run(["git", "show", f"origin/main:{path}"], capture_output=True)

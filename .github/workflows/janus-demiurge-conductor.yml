@@ -18,6 +18,7 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/rubicon_live_registry_r13a.py'
+      - 'tools/rubicon_organic_failure_intake_r13c.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
   schedule:
@@ -32,6 +33,7 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/rubicon_live_registry_r13a.py'
+      - 'tools/rubicon_organic_failure_intake_r13c.py'
       - 'tests/test_demiurge_conductor.py'
       - '.github/workflows/janus-demiurge-conductor.yml'
 
@@ -242,6 +244,21 @@ jobs:
         with:
           name: rubicon-live-registry-r13a-${{ github.run_id }}
           path: demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: conductor-r2-organism-observation-${{ github.run_id }}
+          path: runtime/r13c-observation
+      - name: RUBICON real organism failure intake and TACHYON trend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.rubicon_organic_failure_intake_r13c runtime/r13c-observation/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubicon-organic-failure-r13c-${{ github.run_id }}
+          path: demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json
           if-no-files-found: error
           retention-days: 30
 
