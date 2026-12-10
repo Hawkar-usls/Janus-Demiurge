@@ -134,6 +134,39 @@ class JournalTest(unittest.TestCase):
                  patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
                 unchanged=run(path,C,path,batch_size=1,expected_seal=second["seal"])
             self.assertEqual(unchanged,second)
+    def test_current_cursor_retarget_persists_complete_status(self):
+        chain=[A,B]
+        fake_git=fake_git_for_graph(chain,{A:[journal.START],B:[A]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"journal.json"
+            initial=empty()
+            path.write_text(json.dumps(initial))
+            with patch.object(journal,"git",side_effect=fake_git), \
+                 patch.object(journal,"verify_baseline"), \
+                 patch.object(journal,"git_evidence",side_effect=lambda sha:[{"sha":sha}]):
+                partial=run(path,B,path,batch_size=1,expected_seal=initial["seal"])
+                self.assertFalse(partial["catch_up"]["complete"])
+                retargeted=run(path,A,path,batch_size=1,expected_seal=partial["seal"])
+                self.assertEqual(retargeted["generation"],2)
+                self.assertEqual(retargeted["catch_up"],{"target":A,"complete":True})
+                current=empty()
+                empty_path=Path(tmp)/"empty.json"
+                empty_path.write_text(json.dumps(current))
+                completed=run(empty_path,journal.START,empty_path,
+                              batch_size=1,expected_seal=current["seal"])
+            self.assertEqual(completed["cursor"],journal.START)
+            self.assertEqual(completed["catch_up"],
+                             {"target":journal.START,"complete":True})
+            self.assertEqual(json.loads(empty_path.read_text()),completed)
+    def test_journal_symlink_paths_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/"journal.json"
+            link=Path(tmp)/"journal-link.json"
+            target.write_text(json.dumps(empty()))
+            link.symlink_to(target)
+            with self.assertRaisesRegex(ValueError,"symlinks"):
+                run(link,A,link,expected_seal=empty()["seal"])
+            self.assertEqual(json.loads(target.read_text()),empty())
     def test_stale_compare_and_swap_is_rejected(self):
         chain=[A,B]
         fake_git=fake_git_for_graph(chain,{A:[journal.START],B:[A]})

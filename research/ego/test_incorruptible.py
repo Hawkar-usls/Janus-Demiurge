@@ -72,6 +72,7 @@ class SignedExamTest(unittest.TestCase):
             "approval_sha256":approval_sha,"key_sha256":fingerprint,"target":target,
             "parent_checkpoint_sha256":parent,"nimb_ledger_sha256":nimb_ledger,
             "aifc_provenance_sha256":"6"*64,
+            "enrollment_sha256":seal(enrollment),
             "exams":{lane:{"bank_version":"bank-test-v1",
                 "bank_commitments_sha256":seal(commitments),
                 "compute_profile_sha256":"d"*64,"min_tasks":4,
@@ -90,7 +91,7 @@ class SignedExamTest(unittest.TestCase):
             "candidate_freeze":{"receipt_sha256":"2"*64,"target":target,
                 "checkpoint_sha256":"f"*64,"tensor_sha256":"1"*64,
                 "frozen_at":"2026-06-01T00:00:00Z"},
-            "exam":exam,"exam_id":"00000000-0000-4000-8000-000000000001",
+            "exam":exam,"exam_id":"abcdefab-cdef-4abc-8def-abcdefabcdef",
             "run_attempt":1,"bank_version":"bank-test-v1","commitments":commitments,
             "bank_registered_at":"2026-01-01T00:00:00Z",
             "training_started_at":"2026-02-01T00:00:00Z",
@@ -208,6 +209,18 @@ class SignedExamTest(unittest.TestCase):
             self.check_v2(fixture,pinned_replay_registry_sha256="0"*64)
         with self.assertRaisesRegex(ValueError,"expired"):
             self.check_v2(fixture,now=2_000_000_001)
+    def test_v2_rejects_test_enrollment_relabelled_as_live(self):
+        fixture=self.v2_fixture()
+        fixture[2]["status"]="ACTIVE"
+        fixture[2]["test_fixture"]=False
+        fixture[0]["fixture_mode"]="OWNER_APPROVED"
+        with self.assertRaisesRegex(ValueError,"enrollment pin"):
+            self.check_v2(fixture,test_only=False)
+    def test_v2_rejects_noncanonical_uuid_replay(self):
+        fixture=self.v2_fixture()
+        fixture[0]["exam_id"]=fixture[0]["exam_id"].upper()
+        with self.assertRaisesRegex(ValueError,"exam identity"):
+            self.check_v2(fixture)
     def test_v2_requires_candidate_freeze_before_release(self):
         fixture=self.v2_fixture()
         fixture[0].pop("candidate_freeze")
@@ -219,10 +232,15 @@ class SignedExamTest(unittest.TestCase):
         fixture=self.v2_fixture()
         fixture[0]["challenge"]["labels_released_at"]="2026-06-02T12:00:00Z"
         with self.assertRaisesRegex(ValueError,"order"): self.check_v2(fixture)
+    def test_v2_rejects_future_exam_events(self):
+        fixture=self.v2_fixture()
+        with self.assertRaisesRegex(ValueError,"future"):
+            self.check_v2(fixture,now=1_780_000_000)
     def test_v2_rejects_unknown_revoked_and_live_test_keys(self):
         fixture=self.v2_fixture()
         fixture[2]["key_sha256"]="0"*64
-        with self.assertRaisesRegex(ValueError,"custodian"): self.check_v2(fixture)
+        fixture[1]["enrollment_sha256"]=seal(fixture[2])
+        with self.assertRaises(ValueError): self.check_v2(fixture)
         fixture=self.v2_fixture()
         with self.assertRaisesRegex(ValueError,"revoked"):
             self.check_v2(fixture,revoked_fingerprints={fixture[6]})

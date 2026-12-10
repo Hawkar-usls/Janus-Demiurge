@@ -198,13 +198,16 @@ def git_evidence(sha):
 
 def run(path, target, output, batch_size=MAX_BATCH, expected_seal=None):
     path, output = pathlib.Path(path), pathlib.Path(output)
+    if path.is_symlink() or output.is_symlink():
+        raise ValueError("journal paths must not be symlinks")
+    path, output = path.resolve(), output.resolve()
     if type(batch_size) is not int or not 1 <= batch_size <= MAX_BATCH:
         raise ValueError("invalid catch-up batch size")
     if not isinstance(expected_seal, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_seal):
         raise ValueError("invalid expected journal seal")
-    if path.resolve() != output.resolve():
+    if path != output:
         raise ValueError("journal CAS requires in-place update")
-    with locked(path.resolve()):
+    with locked(path):
         verify_baseline(pathlib.Path(__file__).with_name("founding_review.json"))
         if git("rev-parse","--is-shallow-repository").decode().strip() != "false":
             raise ValueError("shallow Git history; catch-up HOLD")
@@ -250,8 +253,8 @@ def run(path, target, output, batch_size=MAX_BATCH, expected_seal=None):
         if first_parent and not selected:
             raise ValueError("next ancestor-closed batch exceeds bound; catch-up HOLD")
         complete = selected_cursor == target
-        if not selected and selected_cursor == j["cursor"]:
-            return j
+        if not selected and selected_cursor != target:
+            raise ValueError("no forward history to target")
         if any(sha in seen for sha in selected):
             raise ValueError("replayed Git commit in catch-up range")
         result=append(j,[(sha,git_evidence(sha)) for sha in selected])

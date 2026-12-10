@@ -212,7 +212,7 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
               "rows","fixture_mode"}
     if not isinstance(policy,dict) or set(policy)!={"schema","custodian_id",
             "approval_sha256","key_sha256","target","parent_checkpoint_sha256",
-            "nimb_ledger_sha256","aifc_provenance_sha256","exams"}:
+            "nimb_ledger_sha256","aifc_provenance_sha256","enrollment_sha256","exams"}:
         raise ValueError("missing or invalid v2 policy")
     if seal(policy)!=pinned_policy_sha or policy["schema"]!="janus.ego.exam_policy.v2":
         raise ValueError("policy pin mismatch")
@@ -220,6 +220,8 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
         raise ValueError("incomplete frozen exam policy")
     if not isinstance(receipt,dict) or set(receipt)!=required:
         raise ValueError("v2 receipt schema")
+    if seal(enrollment)!=policy["enrollment_sha256"]:
+        raise ValueError("enrollment pin mismatch")
     enrolled=validate_enrollment(enrollment,approval,key,now,
         policy["approval_sha256"],revoked_fingerprints,test_only)
     if (receipt["schema"]!="janus.ego.exam_receipt.v2"
@@ -247,7 +249,7 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
             raise ValueError("invalid receipt digest")
     if (not isinstance(receipt["exam"],str) or receipt["exam"] not in EXAMS
             or not isinstance(receipt["exam_id"],str)
-            or str(uuid.UUID(receipt["exam_id"]))!=receipt["exam_id"].lower()
+            or str(uuid.UUID(receipt["exam_id"]))!=receipt["exam_id"]
             or type(receipt["run_attempt"]) is not int or receipt["run_attempt"]<1):
         raise ValueError("invalid exam identity")
     replay_pin=replay_registry_seal(seen_exam_runs)
@@ -295,6 +297,8 @@ def assess_v2(receipt, signature, key, policy, pinned_policy_sha, enrollment,
     labels_released=_utc(challenge["labels_released_at"])
     if not bank_registered<training_started<frozen<released<submitted<labels_released:
         raise ValueError("invalid registration, freeze, or disclosure order")
+    if labels_released>now:
+        raise ValueError("future exam event")
     labels=receipt["labels"]
     if (not isinstance(labels,dict)
             or set(labels)!={"candidate_access","trainer_access","copilot_access","inference_access"}
