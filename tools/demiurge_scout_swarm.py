@@ -152,6 +152,86 @@ def select_source_files(repo: Path) -> List[Path]:
     return [p for _, _, p in candidates[:12]]
 
 
+# OSIRIS R1.1: persistent, bounded provenance inventory in the original Scout.
+# Git object IDs identify committed fragments, not verified capabilities.
+OSIRIS_EXPECTED = {
+    "SCOUT_META_REGISTRY_05": (
+        "data/JANUS-CROFT-GENESIS-DEMIURGE-OSIRIS-REASSEMBLY-R1-2026-12-11-v1.0.json",
+        "data/JANUS-CROFT-R23-LIVE-ORGAN-TRANSITION-2026-12-10-v1.0.json",
+        "data/JANUS-LIVE-ORGANIC-EVOLUTION-CROFT-ROUTING-2026-12-10-v1.0.json",
+    ),
+    "SCOUT_LAPIS_12": ("data/beetle/directions.json",),
+    "SCOUT_GENESIS_17": (
+        "habitat/state/SCOUT_RESIDENT-v1.json",
+        "habitat/protocol/JANUS_APPEND_ONLY_MEMORY_CONSTITUTION-v1.0.json",
+        "habitat/protocol/KENSHI_SWARM_FOUNDATION-v1.json",
+    ),
+}
+OSIRIS_KINDS = {
+    "weights": re.compile(r"\.(?:pt|pth|safetensors|ckpt|onnx|gguf)$", re.I),
+    "state": re.compile(r"(?:^|/)(?:state|checkpoints|memory|receipts)(?:/|$)", re.I),
+    "interface": re.compile(r"(?:manifest|contract|organism_link|habitat_link|module_link)", re.I),
+    "implementation": re.compile(r"(?:^|/)(?:janus_[^/]+|tools|src|firmware|modules)/[^/]+\.(?:py|rs|cpp|c|h|ts)$", re.I),
+}
+OSIRIS_LIMIT = 24
+
+
+def osiris_inventory(repo: Path, agent: Dict[str, Any], head: str,
+                     previous: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    # No execution or deserialization of target files, no raw secret content,
+    # no checkout of untrusted refs beyond the existing Scout checkout.
+    tree = {}
+    for entry in run(["git", "ls-tree", "-r", "-z", head], cwd=repo).split("\0"):
+        if not entry:
+            continue
+        meta, rel = entry.split("\t", 1)
+        mode, kind, oid = meta.split(" ")
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            continue
+        if any(SECRETISH.search(part) for part in rel.split("/")):
+            continue
+        if scrub(rel) != rel:
+            continue
+        tree[rel] = {"path": rel, "git_blob": oid}
+    expected = OSIRIS_EXPECTED.get(agent["id"], ())
+    categories = {}
+    for name, pattern in OSIRIS_KINDS.items():
+        matches = sorted(p for p in tree if pattern.search(p))
+        categories[name] = {"matching_count": len(matches),
+                            "truncated": len(matches) > OSIRIS_LIMIT,
+                            "fragments": [tree[p] for p in matches[:OSIRIS_LIMIT]]}
+    prior = (previous or {}).get("repository_snapshot", {}).get("osiris_inventory", {})
+    prior_paths = {}
+    if (prior.get("target_repo") == agent["target_repo"] and
+            prior.get("target_ref") == agent["target_ref"]):
+        for group in prior.get("categories", {}).values():
+            for row in group.get("fragments", []):
+                prior_paths[row["path"]] = row["git_blob"]
+        for row in prior.get("expected", []):
+            if row.get("git_blob"):
+                prior_paths[row["path"]] = row["git_blob"]
+    changes = []
+    for rel, old in sorted(prior_paths.items()):
+        current = tree.get(rel)
+        if current is None or current["git_blob"] != old:
+            changes.append({"path": rel, "previous_blob": old,
+                            "current_blob": current["git_blob"] if current else None,
+                            "status": "CHANGED_BLOB" if current else "NOT_IN_CURRENT_TRACKED_SCOPE"})
+    result = {"schema": "janus.osiris.fragment_inventory.v1",
+              "target_repo": agent["target_repo"], "target_ref": agent["target_ref"],
+              "target_commit": head, "tracked_regular_blob_count": len(tree),
+              "categories": categories,
+              "expected": [{**tree[p], "status": "TRACKED_BLOB_PRESENT"} if p in tree
+                           else {"path": p, "status": "NOT_IN_CURRENT_TRACKED_SCOPE"} for p in expected],
+              "previous_target_commit": prior.get("target_commit"),
+              "previous_inventory_sha256": canonical_hash(prior) if prior else None,
+              "previous_sample_changes": changes,
+              "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+              "weights_loaded": False, "compatibility_verified": False,
+              "restore_authority": False, "authority_delta": 0}
+    return result
+
+
 def repository_snapshot(repo: Path, agent: Dict[str, Any]) -> Dict[str, Any]:
     head = run(["git", "rev-parse", "HEAD"], cwd=repo).strip()
     commits = run(["git", "log", "-n", "10", "--pretty=format:%H%x09%cI%x09%s"], cwd=repo).splitlines()
@@ -170,6 +250,7 @@ def repository_snapshot(repo: Path, agent: Dict[str, Any]) -> Dict[str, Any]:
         "recent_commits": commits,
         "selected_sources": selected,
         "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+        "osiris_inventory": osiris_inventory(repo, agent, head, load_previous_agent_state(agent["id"])),
     }
 
 
@@ -526,6 +607,36 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
     state_root = ROOT / "scout_swarm" / "state"
     (state_root / "SCOUT_SWARM_STATUS-v1.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (run_dir / "SWARM_SUMMARY.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Persist assembly candidates alongside the existing immutable run receipts.
+    # A missing or changed fragment is a review candidate, never an instruction
+    # to overwrite main or roll back weights.
+    inventory_rows = []
+    for aid, report in sorted(reports.items()):
+        snap = report.get("repository_snapshot", {})
+        inv = snap.get("osiris_inventory")
+        if not isinstance(inv, dict):
+            continue
+        if (inv.get("target_commit") != snap.get("target_commit") or
+                inv.get("target_repo") != manifest_agents[aid]["target_repo"] or
+                inv.get("target_ref") != manifest_agents[aid]["target_ref"] or
+                inv.get("restore_authority") is not False or
+                inv.get("authority_delta") != 0):
+            raise ValueError("OSIRIS_INVENTORY_BINDING_HOLD:" + aid)
+        inventory_rows.append({"agent_id": aid, "target_repo": inv["target_repo"],
+                               "target_ref": inv["target_ref"], "target_commit": inv["target_commit"],
+                               "inventory_sha256": canonical_hash(inv),
+                               "report_sha256": canonical_hash(report),
+                               "parent_report_sha256": report.get("spiral", {}).get("parent_report_sha256"),
+                               "changes": inv["previous_sample_changes"],
+                               "expected": inv["expected"]})
+    assembly = {"schema": "janus.osiris.reassembly_receipt.v1", "run_id": str(run_id),
+                "control_sha": sha, "status": "INVENTORY_ONLY__RESTORATION_HOLD",
+                "agents_expected": len(expected), "inventories_received": len(inventory_rows),
+                "missing_inventory_agents": sorted(set(expected) - {r["agent_id"] for r in inventory_rows}),
+                "rows": inventory_rows, "restoration_verified": False,
+                "native_training": False, "authority_delta": 0, "gs_delta": 0}
+    assembly["receipt_sha256"] = canonical_hash(assembly)
+    (run_dir / "OSIRIS_REASSEMBLY_RECEIPT.json").write_text(json.dumps(assembly, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))
 
 
