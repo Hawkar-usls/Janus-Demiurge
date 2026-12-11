@@ -222,7 +222,7 @@ def tensor_digest(state):
         v=value.detach().cpu().contiguous()
         h.update(json.dumps([key,str(v.dtype),list(v.shape)],separators=(",",":")).encode())
         h.update(b"\x00")
-        h.update(v.numpy().tobytes())
+        h.update(bytes(v.reshape(-1).view(torch.uint8).tolist()))
     return h.hexdigest()
 
 
