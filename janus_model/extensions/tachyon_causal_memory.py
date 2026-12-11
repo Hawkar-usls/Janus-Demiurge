@@ -37,6 +37,54 @@ def freeze_plan(archive, archive_bytes, base_lr, parent_sha256, seed, steps):
         "authority_delta": 0, "promotion_authority": False})
 
 
+
+def freeze_plan_from_pinned_archive(payload, *, expected, base_lr, parent_sha256, seed, steps):
+    """Read original NIMB bytes against caller-provided independent pins.
+
+    Pins must come from a separately verified remote readback and previous-run
+    receipt, not the payload itself. This function checks bytes and scope only;
+    it grants no execution, training, causal or promotion authority.
+    """
+    import gzip
+    import hashlib
+    from janus_model.extensions import nimb_gradient_memory as nimb
+    from janus_model.train_registry import maat_decode_gradient_receipt
+
+    scope = ("run", "attempt", "source_sha", "training_identity_sha256",
+             "timeline_sha256", "training_receipt_sha256")
+    if (type(expected) is not dict
+            or set(expected) != set(scope) | {"archive_sha256", "payload_sha256"}):
+        raise ValueError("CAUSAL_TRIAL_ARCHIVE_PINS")
+    for key in ("training_identity_sha256", "timeline_sha256",
+                "training_receipt_sha256", "archive_sha256", "payload_sha256"):
+        t.sha(expected[key])
+    if (type(payload) is not bytes or not 0 < len(payload) <= nimb.MAX_PACK
+            or hashlib.sha256(payload).hexdigest() != expected["payload_sha256"]):
+        raise ValueError("CAUSAL_TRIAL_ARCHIVE_BYTES")
+    archive = nimb.unpack(payload)
+    if (archive.get("sha256") != expected["archive_sha256"]
+            or any(archive.get(key) != expected[key] for key in scope)):
+        raise ValueError("CAUSAL_TRIAL_ARCHIVE_SCOPE")
+    # Reuse the actual producer decoder; a matching outer digest alone is
+    # not sufficient to establish row schema, stage, scope or authority.
+    features(archive, len(payload))
+    for index, row in enumerate(archive["rows"]):
+        ordinal, offset = divmod(index, 2)
+        slot = ("preclip", "terminal")[offset]
+        encoded = gzip.compress(t.canonical(row) + b"\n", mtime=0)
+        maat_decode_gradient_receipt(encoded, run=expected["run"],
+            attempt=expected["attempt"], source=expected["source_sha"],
+            identity=expected["training_identity_sha256"],
+            ordinal=ordinal + 1, slot=slot)
+    plan = freeze_plan(archive, len(payload), base_lr, parent_sha256, seed, steps)
+    if not t.verified(plan):
+        return plan
+    return t.seal({**{k: v for k, v in plan.items() if k != "sha256"},
+        "archive_payload_sha256": expected["payload_sha256"],
+        "archive_source_pins": dict(expected),
+        "archive_readback_scope": "PIN_MATCH_ONLY_REMOTE_AUTHORITY_NOT_ATTESTED"})
+
+
 def _arm(root):
     root = Path(root)
     receipt = l.read_json(root/"training.json", 2_000_000)
