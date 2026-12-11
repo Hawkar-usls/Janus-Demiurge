@@ -40,5 +40,17 @@ def main():
     first,final=d.find_source(v.download) if v.download else (v.first,v.final)
     r=route(v.worktree,v.dest,first,final)
     print("NIMB_HOMEOSTASIS="+t.canonical(r).decode(),flush=True)
+    # Reuse the current native timeline commit. A HOLD on full snapshots
+    # does not preclude staging a smaller, independently verified history.
+    # Backfill mode is left unchanged; it has a different provenance scope.
+    if not v.download:
+        from janus_model.extensions import nimb_gradient_memory as g
+        runtime=final.parent
+        try:
+            gr=g.stage(v.worktree,v.dest,runtime/"neural-activity/maat-r14b",
+                       runtime/"brain-base.json")
+        except (ValueError,TypeError,KeyError,OSError,EOFError,RuntimeError) as exc:
+            gr={"status":"HOLD_GRADIENT_ARCHIVE","error":type(exc).__name__}
+        print("NIMB_MAAT_GRADIENT_MEMORY="+t.canonical(gr).decode(),flush=True)
     if r["status"]=="HOLD_ALL_DURABLE_BUDGETS":raise SystemExit(3)
 if __name__=="__main__":main()

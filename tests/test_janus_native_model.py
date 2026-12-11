@@ -221,6 +221,29 @@ class JanusNativeModelTests(unittest.TestCase):
             self.assertEqual(sink.call_count, 2)
             self.assertTrue(opt.state)
 
+    def test_nimb_maat_gradient_pack_preserves_full_receipt_and_budget(self):
+        from janus_model.extensions import nimb_gradient_memory as g, temporal_address as t
+        from janus_model.extensions import nimb_payload_durability as d
+        record = t.seal({"schema": "test-only", "rows": [
+            {"ordinal": 1, "loss": 0.1234567890123456, "unknown": None},
+            {"ordinal": 2, "loss": 0.1234567890123457, "unknown": "MISSING"}]})
+        payload = g.pack(record)
+        self.assertEqual(g.unpack(payload), record)
+        self.assertEqual(gzip.decompress(payload), t.canonical(record))
+        with self.assertRaises(ValueError):
+            g.unpack(gzip.compress(t.canonical(dict(record, rows=[]))))
+        with self.assertRaises((OSError, EOFError, ValueError)):
+            g.unpack(payload[:-3])
+        with patch.object(g, "MAX_PACK", 1):
+            with self.assertRaisesRegex(ValueError, "MAAT_ARCHIVE_PACK_BOUND"):
+                g.pack(record)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dest = root / "123" / "1"
+            dest.mkdir(parents=True)
+            (dest / g.NAME).write_bytes(payload)
+            self.assertEqual(d.usage(root), len(payload))
+
     def test_maat_refuses_nonfinite_loss_before_optimizer(self):
         from janus_model.train_registry import maat_guarded_step
         for value in (float("nan"), float("inf"), -float("inf")):

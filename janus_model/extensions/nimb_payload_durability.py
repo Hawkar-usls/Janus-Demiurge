@@ -19,6 +19,10 @@ def usage(ledger):
         if f.is_symlink():raise ValueError("SYMLINK")
         if f.parent.name in ("first","final") and f.name in FILES:
             total+=f.stat().st_size
+    # Count new compressed MAAT history inside the existing storage ceiling.
+    for f in ledger.glob("*/*/maat-gradient-memory.json.gz"):
+        if f.is_symlink() or not f.is_file():raise ValueError("MAAT_ARCHIVE_FILE")
+        total+=f.stat().st_size
     return total
 def validate(dest,first,final):
     r=l.verify_bundle(dest);a,am,at,_=l.snapshot(first);b,bm,bt,_=l.snapshot(final)
