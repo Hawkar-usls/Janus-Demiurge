@@ -217,3 +217,69 @@ def local_profitability_ceiling_r23(cohort):
         "scope":"OBSERVED_LOCAL_TWO_ARM_ORACLE_CEILING_NOT_GENERALIZATION",
         "status":"HOLD_NO_MEASURED_NEURAL_POLICY",
         "training_admission":False,"production_authority":False,"gs_delta":0})
+
+
+def vascular_transport_observation_r27(receipt):
+    """Transport observation, never scientific utility or independent admission.
+    Keep unknown and failed attempts distinct; observed bytes are post-outcome.
+    """
+    from tools.beacon_external_receiver import check
+    check(receipt)
+    p=receipt["plan"];check(p)
+    if (receipt.get("schema")!="janus.physarius.cognitive_economy.r25.result.v1"
+            or p.get("schema")!="janus.physarius.cognitive_economy.r25.plan.v1"
+            or p.get("scope")!="ONE_PUBLIC_PINNED_DOCUMENT_READ_ONLY"
+            or receipt.get("training_admission") is not False
+            or receipt.get("authority_delta")!=0 or p.get("authority_delta")!=0
+            or receipt.get("independent_exam") is not False
+            or p.get("arms") not in (["API","PHYSARIUS"],["PHYSARIUS","API"])
+            or set(receipt["arms"])!={"API","PHYSARIUS"}):
+        raise ValueError("VASCULAR_SCOPE")
+    for k in ("commit","blob","native_module_commit","native_module_blob","head"):
+        if not isinstance(p[k],str) or not re.fullmatch(r"[a-f0-9]{40}",p[k]):
+            raise ValueError("VASCULAR_PIN")
+    if (type(p["max_output_bytes"]) is not int or not 0<p["max_output_bytes"]<=65536
+            or not isinstance(p["run"],str) or not p["run"].isdigit()):
+        raise ValueError("VASCULAR_BOUNDS")
+    rows=[]
+    for name in p["arms"]:
+        a=receipt["arms"][name]
+        elapsed=a["elapsed_ns"]
+        if type(elapsed) is not int or not 0<=elapsed<=10**12 or a["status"] not in ("VERIFIED","HOLD"):
+            raise ValueError("VASCULAR_ATTEMPT")
+        verified=a["status"]=="VERIFIED"
+        if verified:
+            t.sha(a["sha256"])
+            if type(a["document_bytes"]) is not int or not 0<a["document_bytes"]<=p["max_output_bytes"]:
+                raise ValueError("VASCULAR_DOCUMENT_SIZE")
+            if name=="PHYSARIUS":
+                r=a["native_receipt"]
+                if (r.get("schema")!="janus.physarius.git_selective_pull_receipt.v1"
+                        or r.get("repo")!=p["repository"] or r.get("path")!=p["path"]
+                        or r.get("requested_ref")!=p["commit"] or r.get("resolved_commit_sha")!=p["commit"]
+                        or r.get("git_blob_sha")!=p["blob"] or r.get("content_sha256")!=a["sha256"]
+                        or r.get("bytes")!=a["document_bytes"] or r.get("source_mutation_authority") is not False
+                        or r.get("status")!="BOUND_BLOB_PULL_OK"):
+                    raise ValueError("VASCULAR_RECEIPT_BINDING")
+        rows.append({"route":name,"status":"VERIFIED" if verified else "UNKNOWN",
+                     "elapsed_ns":elapsed,"document_bytes":a["document_bytes"] if verified else None,
+                     "content_sha256":a["sha256"] if verified else None,"transport_bytes":None})
+    a,b=receipt["arms"]["API"],receipt["arms"]["PHYSARIUS"]
+    parity=(a["status"]==b["status"]=="VERIFIED" and a["sha256"]==b["sha256"]
+            and a["document_bytes"]==b["document_bytes"])
+    if parity and (receipt.get("output_parity") is not True
+                   or receipt.get("delta_wall_ns")!=a["elapsed_ns"]-b["elapsed_ns"]):
+        raise ValueError("VASCULAR_PAIR_BINDING")
+    if not parity and (receipt.get("output_parity") is True or receipt.get("delta_wall_ns") is not None):
+        raise ValueError("VASCULAR_FALSE_PARITY")
+    return t.seal({"schema":"janus.tachyon.vascular_transport.r27.observation.v1",
+        "source_receipt_sha256":receipt["sha256"],"source_plan_sha256":p["sha256"],
+        "source_identity":{"repository":p["repository"],"commit":p["commit"],"path":p["path"],"blob":p["blob"]},
+        "run":p["run"],"head":p["head"],"attempts":rows,"verified_output_parity":parity,
+        "observed_api_minus_physarius_ns":a["elapsed_ns"]-b["elapsed_ns"] if parity else None,
+        "knowledge_utility_label":None,"availability_probability":None,
+        "preacquisition_size_feature":None,"neural_prediction":None,
+        "status":"TRANSPORT_COST_CANDIDATE" if parity else "HOLD_UNMATCHED_TRANSPORT",
+        "scope":"MEASURED_TRANSPORT_ONLY_EXCLUDES_NATIVE_MODULE_CHECKOUT",
+        "roots_native_ack":None,"nimb_ack":None,"independent_exam":False,
+        "training_admission":False,"authority_delta":0,"gs_delta":0})
