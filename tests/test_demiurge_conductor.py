@@ -566,3 +566,27 @@ def test_oei_metadata_coverage_does_not_infer_health_or_causality():
     assert r["causal_claim"] == "NOT_ESTABLISHED"
     assert r["authority_delta"] == r["gs_delta"] == 0
     assert not r["repair_authorized"] and not r["training_admission"]
+
+
+def test_oei_r12_inheritance_prioritizes_recurrence_and_refuses_attempt_replay():
+    from tools.beacon_external_receiver import seal
+    from tools.rubicon_organic_failure_intake_r13c import (
+        inherited_failure_memory, inherited_priority, inherited_diagnostic)
+    prior = {"id":"old", "repository":"Hawkar-usls/Janus", "workflow":"a.yml",
+             "run_id":1, "run_attempt":2, "head":"a"*40,
+             "job_observation":{"state":"OBSERVED","run_attempt":2,"steps":[{"step":"failed"}]}}
+    ledger=seal({"schema":"janus.rubicon.organic_failure.r13c.v1","run_id":"10",
+                 "manifest_sha":"manifest","selected":[prior]})
+    memory=inherited_failure_memory(ledger,"manifest","11")
+    assert len(memory)==1
+    assert inherited_failure_memory(ledger,"manifest","10")=={}
+    assert inherited_failure_memory(ledger,"changed","11")=={}
+    with pytest.raises(ValueError):
+        inherited_failure_memory({**ledger,"run_id":"tampered"},"manifest","11")
+    assert inherited_diagnostic(prior,memory)[1]=="REUSED_EXACT_ATTEMPT_DIAGNOSTIC"
+    assert inherited_diagnostic({**prior,"run_attempt":3},memory)[0] is None
+    assert inherited_diagnostic({**prior,"run_attempt":None},memory)[0] is None
+    recurring={**prior,"id":"new","run_id":2,"new_to_ledger":True}
+    unrelated={**recurring,"workflow":"b.yml"}
+    assert inherited_priority(recurring,memory)<inherited_priority(unrelated,memory)
+    assert inherited_diagnostic(recurring,memory)[0] is None
