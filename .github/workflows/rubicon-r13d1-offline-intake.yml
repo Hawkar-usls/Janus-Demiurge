@@ -1,0 +1,36 @@
+name: RUBICON R1.3D.1 offline teacher intake
+on:
+  push:
+    branches: [feature/rubicon-r13d1-offline-intake]
+    paths:
+      - 'tools/rubicon_teacher_intake_r13d1.py'
+      - 'tests/test_rubicon_teacher_intake_r13d1.py'
+      - '.github/workflows/rubicon-r13d1-offline-intake.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_rubicon_teacher_intake_r13d1.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-credit-metabolism-receipt
+          run-id: 48616191253
+          github-token: ${{ github.token }}
+          path: historical-teacher
+      - run: python -m tools.rubicon_teacher_intake_r13d1 historical-teacher > historical-review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubicon-r13d1-offline-review
+          path: historical-review.json
+          if-no-files-found: error
+          retention-days: 30
