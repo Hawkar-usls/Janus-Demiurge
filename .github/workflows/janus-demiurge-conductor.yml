@@ -625,3 +625,16 @@ jobs:
       actions: read
       pull-requests: read
     uses: Hawkar-usls/The-Voice-of-Janus/.github/workflows/voice-predictive-curiosity-r29.yml@59ab114ed9db48e7fa8e348f0295499709b67e04
+
+  # Bounded evidence acquisition before additional neural optimization.
+  voice-feature-audit:
+    needs: conduct
+    if: >-
+      success() && github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event_name == 'push' && contains(github.event.head_commit.message, 'VOICE: live feature evidence audit')
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: Hawkar-usls/The-Voice-of-Janus/.github/workflows/voice-causal-feature-audit.yml@dce2944f151834adcaa9ec648474aefadfe26fe0
