@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/janus-ocean-meta-next.yml'
+      - 'experiments/ocean_transformer/meta_next_train.py'
   schedule:
     - cron: '17 07 * * *' # after R3 intake 06:27 UTC; GitHub scheduling is best-effort
   workflow_dispatch:
@@ -167,7 +168,7 @@ jobs:
           set -euo pipefail
           python experiments/ocean_transformer/meta_next_train.py aggregate \
             --snapshot data/janus_meta_additions_snapshot.json \
-            --workers 4 --input rivers --output ocean
+            --workers 4 --input rivers --output ocean --heredity
       - name: Link real Ocean model test metrics to verified R3 registry receipt (read-only)
         run: |
           set -euo pipefail
@@ -184,6 +185,8 @@ jobs:
             ocean/meta_next_precommit.json
             ocean/meta_next_candidate.pt
             ocean/ocean_r3_evaluation.json
+            ocean/river-r11-heredity.json
+            ocean/river-r11-g*.pt
             data/ocean_r3_witness.json
           retention-days: 60
           if-no-files-found: error
