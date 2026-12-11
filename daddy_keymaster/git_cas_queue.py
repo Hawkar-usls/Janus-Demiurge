@@ -33,7 +33,7 @@ MAX_EVENTS = 256
 LOST_CI_TASK = "ci-eval-add40c8a39bde3459f38e1598c4651e2da0fc301"
 LOST_CI_PREVIOUS_TIP = "78df3290d2589744f76df1027da85dfefb691c329f66909946299c81ebb70133"
 LOST_CI_DISPOSITION = {
-    "source_sha256": "46ac9db28000bb6fbcfc6b67c430b96a34600f0b08e2bd6b5d9c70cb8ccbdd",
+    "source_sha256": "46ac9db28000bb6fbcfc6b67c430b96a34600f0b08e2bd6b6b5d9c70cb8ccbdd",
     "holder": "gha-43591356101-arm64", "generation": 1,
     "run_id": 43591356101, "job_id": 132436720279, "artifact_id": 14112865595,
     "reason": "RECEIPT_UNAVAILABLE_OUTCOME_UNVERIFIED_NO_REPLAY",
