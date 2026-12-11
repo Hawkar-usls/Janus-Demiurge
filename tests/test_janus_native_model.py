@@ -1,4 +1,5 @@
 import hashlib
+import gzip
 import json
 import os
 import tempfile
@@ -151,10 +152,35 @@ class JanusNativeModelTests(unittest.TestCase):
                 tr.maat_guarded_step(model, opt, logits, logits.square().mean(), 1,
                                      training_identity="c" * 64)
                 root = Path(directory) / "maat-r14b"
-                paths = sorted(root.glob("*.json"))
+                paths = sorted(root.glob("*.json.gz"))
                 self.assertEqual([p.name for p in paths],
-                                 ["0001-preclip.json", "0001-terminal.json"])
-                records = [json.loads(p.read_bytes()) for p in paths]
+                                 ["0001-preclip.json.gz", "0001-terminal.json.gz"])
+                records = [tr.maat_decode_gradient_receipt(p.read_bytes(), run="123",
+                           attempt="1", source="a" * 40, identity="c" * 64, ordinal=1,
+                           slot=slot) for p, slot in zip(paths, ("preclip", "terminal"))]
+                for p, record in zip(paths, records):
+                    self.assertEqual(gzip.decompress(p.read_bytes()), (
+                        json.dumps(record, sort_keys=True, separators=(",", ":"),
+                                   allow_nan=False) + "\n").encode("utf-8"))
+                self.assertLess(len(paths[0].read_bytes()), len(gzip.decompress(paths[0].read_bytes())))
+                with self.assertRaises(ValueError):
+                    tr.maat_decode_gradient_receipt(paths[0].read_bytes(), run="124",
+                        attempt="1", source="a" * 40, identity="c" * 64,
+                        ordinal=1, slot="preclip")
+                with self.assertRaises((ValueError, OSError, EOFError)):
+                    tr.maat_decode_gradient_receipt(paths[0].read_bytes()[:-4], run="123",
+                        attempt="1", source="a" * 40, identity="c" * 64,
+                        ordinal=1, slot="preclip")
+                with self.assertRaisesRegex(ValueError, "MAAT_EXPANSION_BOUND"):
+                    tr.maat_decode_gradient_receipt(gzip.compress(b"x" * 16385), run="123",
+                        attempt="1", source="a" * 40, identity="c" * 64,
+                        ordinal=1, slot="preclip")
+                tampered = dict(records[0], observed_utc_ns=1)
+                bad = gzip.compress((json.dumps(tampered, sort_keys=True,
+                        separators=(",", ":")) + "\n").encode())
+                with self.assertRaisesRegex(ValueError, "MAAT_RECEIPT_DIGEST"):
+                    tr.maat_decode_gradient_receipt(bad, run="123", attempt="1",
+                        source="a" * 40, identity="c" * 64, ordinal=1, slot="preclip")
                 for record in records:
                     self.assertEqual(record["sha256"], seal({
                         k: v for k, v in record.items() if k != "sha256"}))
@@ -171,12 +197,14 @@ class JanusNativeModelTests(unittest.TestCase):
                 with self.assertRaisesRegex(FloatingPointError, "MAAT_NUMERIC_REJECTION:LOSS"):
                     tr.maat_guarded_step(model, opt, logits, logits.sum() * float("nan"), 2,
                                          training_identity="c" * 64)
-                rejected = json.loads((root / "0002-terminal.json").read_bytes())
+                rejected = tr.maat_decode_gradient_receipt((root / "0002-terminal.json.gz").read_bytes(),
+                            run="123", attempt="1", source="a" * 40, identity="c" * 64,
+                            ordinal=2, slot="terminal")
                 self.assertEqual(rejected["status"], "NUMERIC_REJECTED")
-                self.assertFalse((root / "0002-preclip.json").exists())
+                self.assertFalse((root / "0002-preclip.json.gz").exists())
                 tr._maat_emit_r14(513, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
                                   training_identity_sha256="c" * 64)
-                self.assertFalse((root / "0513-preclip.json").exists())
+                self.assertFalse((root / "0513-preclip.json.gz").exists())
 
     def test_maat_r14b_storage_failure_does_not_stop_training(self):
         from janus_model import train_registry as tr
