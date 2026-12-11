@@ -1,0 +1,72 @@
+name: JANUS JSON convolution attention R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/json_causal_convolution.py'
+      - 'tools/json_convolution_attention_r1.py'
+      - '.github/workflows/janus-json-convolution-attention-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-json-convolution-attention-r1
+  cancel-in-progress: false
+jobs:
+  paired-json-adapter:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3a9ba234da62a07a8b1437bde7e3f65e49d4041
+          path: _parent
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_model/checkpoints/promoted.pt
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d270d92356bcd2229cb4032849560c478c02f1fe
+          path: _registry
+          persist-credentials: false
+          sparse-checkout: |
+            /data/JANUS-KENSHI-CAUSAL-COLLECTIVE-PLASTICITY-R11-RESULT-2026-12-11.json
+            /data/JANUS-KENSHI-CAUSAL-INFORMATION-VALUE-R12-HERITAGE-2026-12-11.json
+            /data/JANUS-CROFT-GENESIS-DEMIURGE-OSIRIS-REASSEMBLY-R1-2026-12-11-v1.0.json
+            /data/JANUS-CROFT-R23-LIVE-ORGAN-TRANSITION-2026-12-10-v1.0.json
+            /JANUS-GRAF-COMPOSITIONAL-NEURAL-INTELLIGENCE-R14-INAIHR-2026-12-10-v1.0.json
+            /JANUS-GRAF-PROTECTED-NEURAL-ASSIMILATION-R1-2026-12-10-v1.0.json
+            /data/MAAT_HEREDITARY_LEARNING_RESTORATION_2026-12-11.json
+            /data/JANUS-AUTODIDACT-R46-CALIBRATION-RESULT-20261204.json
+            /data/JANUS-KEYMASTER-LEARNING-GAIN-JOURNAL-2026-08-28-v1.0.json
+            /data/JANUS-ARCHITECTURE-V26.9.json
+            /data/JANUS-NEURAL-KOMBUCHA-HISTORICAL-TRANSFORMER-SOURCES-2026-11-12.json
+            /data/JANUS-PIPPI-SPIDER-SPIRAL-ATTENTION-ECOSYSTEM-2026-08-28-v1.0.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU neural runtime
+        run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train and compare real JSON adapters
+        env:
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          set -eu
+          test "$(git -C _registry rev-parse HEAD)" = d270d92356bcd2229cb4032849560c478c02f1fe
+          python -m py_compile janus_model/extensions/json_causal_convolution.py tools/json_convolution_attention_r1.py
+          python tools/json_convolution_attention_r1.py --parent _parent/janus_model/checkpoints/promoted.pt --registry _registry --out "$RUNNER_TEMP/json-conv-r1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: json-conv-attention-r1-${{ github.run_id }}
+          path: ${{ runner.temp }}/json-conv-r1/
+          if-no-files-found: warn
+          retention-days: 14
