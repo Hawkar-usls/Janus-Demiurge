@@ -1,93 +1,96 @@
 {
-  "actual_fit_calls": 4,
+  "actual_fit_calls": 3,
   "benchmark_extra_fit_calls": 0,
-  "cache_cpu_ns": 41353267,
-  "cache_hits": 0,
+  "cache_cpu_ns": 31188167,
+  "cache_hits": 1,
   "dispatch_authorized": false,
   "full_cpu_ns": null,
   "mandatory_reads": 4,
-  "observed_at": "2026-12-05T19:33:51.070038+00:00",
+  "observed_at": "2026-12-11T21:57:40.734154+00:00",
   "organs": {
     "BEETLE": {
-      "cache_cpu_ns": 16873664,
+      "cache_cpu_ns": 19887154,
       "cache_hit": false,
       "forecast": {
-        "input_sha256": "b9d87005379fe33e82c5d2de706460993060f99c29c2e848c68d51fa82fd1b0d",
-        "issued": 1796494697,
+        "input_sha256": "f71ec6d3aea1df39e421893375c4a1aa62dfce2b40184592b666f61625b7ed8f",
+        "issued": 1797026260,
         "overdue_models": [
+          "mean12",
           "nominal",
-          "phase"
+          "phase",
+          "adaptive_gap",
+          "phase_skip"
         ],
         "predictions": {
-          "adaptive_gap": 1796526110,
-          "last": 1796520684,
-          "mean12": 1796533000,
-          "nominal": 1796494698,
-          "phase": 1796494698,
-          "phase_skip": 1796522276
+          "adaptive_gap": 1797026261,
+          "last": 1797033578,
+          "mean12": 1797026261,
+          "nominal": 1797026261,
+          "phase": 1797026261,
+          "phase_skip": 1797026261
         },
-        "selected": "phase_skip"
+        "selected": "adaptive_gap"
       },
       "full_cpu_ns": null,
       "model": {
         "admitted": false,
-        "chosen": "phase_skip",
+        "chosen": "adaptive_gap",
         "event_counts": {
-          "push": 2,
-          "schedule": 121,
-          "workflow_dispatch": 68
+          "push": 7,
+          "schedule": 134,
+          "workflow_dispatch": 79
         },
         "halves": [
           {
-            "adaptive_gap": 5861.775862068966,
-            "last": 6654.827586206897,
-            "mean12": 5778.241379310345,
-            "nominal": 20912.362068965518,
-            "phase": 20344.96551724138,
-            "phase_skip": 6027.3448275862065,
-            "selector": 5972.1551724137935
+            "adaptive_gap": 5958.921875,
+            "last": 6759.265625,
+            "mean12": 5758.578125,
+            "nominal": 21106.734375,
+            "phase": 20525.9375,
+            "phase_skip": 5951.59375,
+            "selector": 5934.3125
           },
           {
-            "adaptive_gap": 8971.344827586207,
-            "last": 9342.896551724138,
-            "mean12": 9190.48275862069,
-            "nominal": 30124.862068965518,
-            "phase": 29525.0,
-            "phase_skip": 8534.206896551725,
-            "selector": 9175.431034482759
+            "adaptive_gap": 9223.16923076923,
+            "last": 9275.415384615384,
+            "mean12": 10773.615384615385,
+            "nominal": 32138.0,
+            "phase": 31542.153846153848,
+            "phase_skip": 9469.23076923077,
+            "selector": 9870.6
           }
         ],
-        "last_start": 1796488151,
+        "last_start": 1796975972,
         "mae_seconds": {
-          "adaptive_gap": 7416.560344827586,
-          "last": 7998.862068965517,
-          "mean12": 7484.362068965517,
-          "nominal": 25518.612068965518,
-          "phase": 24934.98275862069,
-          "phase_skip": 7280.775862068966,
-          "selector": 7573.793103448276
+          "adaptive_gap": 7603.697674418605,
+          "last": 8027.093023255814,
+          "mean12": 8285.53488372093,
+          "nominal": 26665.124031007752,
+          "phase": 26076.74418604651,
+          "phase_skip": 7724.046511627907,
+          "selector": 7917.7131782945735
         },
-        "median_phase_residual_seconds": 624,
-        "median_queue_delay_seconds": 0,
+        "median_phase_residual_seconds": 632.5,
+        "median_queue_delay_seconds": 0.0,
         "nominal_period_seconds": 1200,
         "predictions": {
-          "adaptive_gap": 1796526110,
-          "last": 1796520684,
-          "mean12": 1796533000,
-          "nominal": 1796489220,
-          "phase": 1796489876,
-          "phase_skip": 1796522276
+          "adaptive_gap": 1797024683,
+          "last": 1797033578,
+          "mean12": 1797014716,
+          "nominal": 1796976420,
+          "phase": 1796977130,
+          "phase_skip": 1797015530
         },
-        "scheduled_starts": 121,
-        "test_n": 116,
-        "unobserved_nominal_slots_proxy": 2463
+        "scheduled_starts": 134,
+        "test_n": 129,
+        "unobserved_nominal_slots_proxy": 2856
       },
-      "prospective_n": 21,
+      "prospective_n": 22,
       "source_status": "OK"
     },
     "COSMOS": {
-      "cache_cpu_ns": 16831158,
-      "cache_hit": false,
+      "cache_cpu_ns": 200614,
+      "cache_hit": true,
       "forecast": {
         "input_sha256": "3940822d74c4c6abe94840d2b42afddad74d412c2515585a6bc83dcf33885a79",
         "issued": 1796499231,
@@ -156,100 +159,106 @@
         "unobserved_nominal_slots_proxy": 781
       },
       "prospective_n": 21,
-      "source_status": "OK"
+      "source_status": "HOLD_EVENT_ID_CONFLICT"
     },
     "ESSENCE": {
-      "cache_cpu_ns": 5829451,
+      "cache_cpu_ns": 7827398,
       "cache_hit": false,
       "forecast": {
-        "input_sha256": "fcfd5ec9df87b62f40da2f2d6fbe59117da7a1fbfe624a4c04f069a4af356162",
-        "issued": 1796494697,
-        "overdue_models": [],
-        "predictions": {
-          "adaptive_gap": 1796531968,
-          "last": 1796526803,
-          "mean12": 1796539494,
-          "nominal": 1796494920,
-          "phase": 1796495483,
-          "phase_skip": 1796528783
-        },
-        "selected": "last"
-      },
-      "full_cpu_ns": null,
-      "model": {
-        "admitted": false,
-        "chosen": "last",
-        "event_counts": {
-          "push": 3,
-          "schedule": 61,
-          "workflow_dispatch": 19,
-          "workflow_run": 29
-        },
-        "halves": [
-          {
-            "adaptive_gap": 6337.928571428572,
-            "last": 7245.607142857143,
-            "mean12": 6417.464285714285,
-            "nominal": 25406.285714285714,
-            "phase": 25002.25,
-            "phase_skip": 6309.035714285715,
-            "selector": 6718.928571428572
-          },
-          {
-            "adaptive_gap": 11759.82142857143,
-            "last": 10080.785714285714,
-            "mean12": 12353.964285714286,
-            "nominal": 35670.357142857145,
-            "phase": 35193.03571428572,
-            "phase_skip": 11603.392857142857,
-            "selector": 12511.0
-          }
-        ],
-        "last_start": 1796494624,
-        "mae_seconds": {
-          "adaptive_gap": 9048.875,
-          "last": 8663.19642857143,
-          "mean12": 9385.714285714286,
-          "nominal": 30538.321428571428,
-          "phase": 30097.64285714286,
-          "phase_skip": 8956.214285714286,
-          "selector": 9614.964285714286
-        },
-        "median_phase_residual_seconds": 456,
-        "median_queue_delay_seconds": 0,
-        "nominal_period_seconds": 900,
-        "predictions": {
-          "adaptive_gap": 1796531968,
-          "last": 1796526803,
-          "mean12": 1796539494,
-          "nominal": 1796494920,
-          "phase": 1796495483,
-          "phase_skip": 1796528783
-        },
-        "scheduled_starts": 61,
-        "test_n": 56,
-        "unobserved_nominal_slots_proxy": 1955
-      },
-      "prospective_n": 21,
-      "source_status": "OK"
-    },
-    "MEMORY_CORTEX": {
-      "cache_cpu_ns": 1818994,
-      "cache_hit": false,
-      "forecast": {
-        "input_sha256": "8cea0360b8646e9c5e9a15c3fe827af928a2bd752beaee94ff63c2ae4bfdc4c7",
-        "issued": 1796494697,
+        "input_sha256": "ea5d5bc3c03ce25d770b51e69faac98455a9ddf0fc6d7e7bdb0aa7a804295f70",
+        "issued": 1797026260,
         "overdue_models": [
+          "mean12",
           "nominal",
           "phase"
         ],
         "predictions": {
-          "adaptive_gap": 1796530030,
-          "last": 1796524516,
-          "mean12": 1796536467,
-          "nominal": 1796494698,
-          "phase": 1796494698,
-          "phase_skip": 1796525270
+          "adaptive_gap": 1797033167,
+          "last": 1797035879,
+          "mean12": 1797026261,
+          "nominal": 1797026261,
+          "phase": 1797026261,
+          "phase_skip": 1797026498
+        },
+        "selected": "last"
+      },
+      "full_cpu_ns": null,
+      "model": {
+        "admitted": false,
+        "chosen": "last",
+        "event_counts": {
+          "push": 4,
+          "schedule": 74,
+          "workflow_dispatch": 30,
+          "workflow_run": 42
+        },
+        "halves": [
+          {
+            "adaptive_gap": 6524.588235294118,
+            "last": 7435.617647058823,
+            "mean12": 6722.558823529412,
+            "nominal": 26305.41176470588,
+            "phase": 25894.264705882353,
+            "phase_skip": 6554.088235294118,
+            "selector": 6927.735294117647
+          },
+          {
+            "adaptive_gap": 11547.885714285714,
+            "last": 9474.2,
+            "mean12": 14066.771428571428,
+            "nominal": 37195.54285714286,
+            "phase": 36685.77142857143,
+            "phase_skip": 12422.057142857142,
+            "selector": 11490.4
+          }
+        ],
+        "last_start": 1796984993,
+        "mae_seconds": {
+          "adaptive_gap": 9072.63768115942,
+          "last": 8469.68115942029,
+          "mean12": 10447.884057971014,
+          "nominal": 31829.391304347828,
+          "phase": 31368.217391304348,
+          "phase_skip": 9530.59420289855,
+          "selector": 9242.130434782608
+        },
+        "median_phase_residual_seconds": 507.0,
+        "median_queue_delay_seconds": 0.0,
+        "nominal_period_seconds": 900,
+        "predictions": {
+          "adaptive_gap": 1797033167,
+          "last": 1797035879,
+          "mean12": 1797024052,
+          "nominal": 1796985420,
+          "phase": 1796985998,
+          "phase_skip": 1797026498
+        },
+        "scheduled_starts": 74,
+        "test_n": 69,
+        "unobserved_nominal_slots_proxy": 2487
+      },
+      "prospective_n": 22,
+      "source_status": "OK"
+    },
+    "MEMORY_CORTEX": {
+      "cache_cpu_ns": 3273001,
+      "cache_hit": false,
+      "forecast": {
+        "input_sha256": "a73bffb021f84452b34b9743f09d7e58ad69deb6048713084d24c78c70c356bf",
+        "issued": 1797026260,
+        "overdue_models": [
+          "mean12",
+          "nominal",
+          "phase",
+          "phase_skip"
+        ],
+        "predictions": {
+          "adaptive_gap": 1797031691,
+          "last": 1797033999,
+          "mean12": 1797026261,
+          "nominal": 1797026261,
+          "phase": 1797026261,
+          "phase_skip": 1797026261
         },
         "selected": "last"
       },
@@ -259,59 +268,59 @@
         "chosen": "last",
         "event_counts": {
           "push": 3,
-          "schedule": 29,
-          "workflow_dispatch": 58
+          "schedule": 42,
+          "workflow_dispatch": 91
         },
         "halves": [
           {
-            "adaptive_gap": 5434.416666666667,
-            "last": 7581.916666666667,
-            "mean12": 4153.666666666667,
-            "nominal": 28434.333333333332,
-            "phase": 27815.916666666668,
-            "phase_skip": 4716.916666666667,
-            "selector": 4434.75
+            "adaptive_gap": 8529.611111111111,
+            "last": 9101.555555555555,
+            "mean12": 8052.277777777777,
+            "nominal": 33150.444444444445,
+            "phase": 32508.61111111111,
+            "phase_skip": 8190.5,
+            "selector": 8239.666666666666
           },
           {
-            "adaptive_gap": 19431.666666666668,
-            "last": 14134.333333333334,
-            "mean12": 20508.666666666668,
-            "nominal": 44798.0,
-            "phase": 44110.333333333336,
-            "phase_skip": 17326.0,
-            "selector": 21585.5
+            "adaptive_gap": 14202.157894736842,
+            "last": 11157.894736842105,
+            "mean12": 18319.684210526317,
+            "nominal": 40311.15789473684,
+            "phase": 39706.89473684211,
+            "phase_skip": 14414.473684210527,
+            "selector": 15394.736842105263
           }
         ],
-        "last_start": 1796491044,
+        "last_start": 1796983132,
         "mae_seconds": {
-          "adaptive_gap": 12433.041666666666,
-          "last": 10858.125,
-          "mean12": 12331.166666666666,
-          "nominal": 36616.166666666664,
-          "phase": 35963.125,
-          "phase_skip": 11021.458333333334,
-          "selector": 13010.125
+          "adaptive_gap": 11442.54054054054,
+          "last": 10157.513513513513,
+          "mean12": 13324.72972972973,
+          "nominal": 36827.56756756757,
+          "phase": 36205.02702702703,
+          "phase_skip": 11386.594594594595,
+          "selector": 11913.891891891892
         },
-        "median_phase_residual_seconds": 629,
-        "median_queue_delay_seconds": 0,
+        "median_phase_residual_seconds": 594.0,
+        "median_queue_delay_seconds": 0.0,
         "nominal_period_seconds": 1200,
         "predictions": {
-          "adaptive_gap": 1796530030,
-          "last": 1796524516,
-          "mean12": 1796536467,
-          "nominal": 1796492220,
-          "phase": 1796492870,
-          "phase_skip": 1796525270
+          "adaptive_gap": 1797031691,
+          "last": 1797033999,
+          "mean12": 1797022288,
+          "nominal": 1796984220,
+          "phase": 1796984743,
+          "phase_skip": 1797023143
         },
-        "scheduled_starts": 29,
-        "test_n": 24,
-        "unobserved_nominal_slots_proxy": 827
+        "scheduled_starts": 42,
+        "test_n": 37,
+        "unobserved_nominal_slots_proxy": 1224
       },
-      "prospective_n": 21,
+      "prospective_n": 22,
       "source_status": "OK"
     }
   },
   "production": false,
   "schema": "janus.mintaka.beacon.rhythm.report.v1",
-  "state_sha256": "0392f6f42e3c5bcb7e772ec318bdc5dea0965f9bb6b3871e63649bffbec6e76e"
+  "state_sha256": "8ad9b81a0e42872f92fca0110bfcb52a43e4bae5d93d6ba6fedbfcbb09475044"
 }
