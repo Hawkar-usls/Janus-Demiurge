@@ -559,10 +559,60 @@ def module_event(event, cycle_id, workflow, phase, **fields):
         pass
 
 
+def load_cycle_predecessor(source_sha: str, state_path: pathlib.Path, out_dir: pathlib.Path,
+                           *, expected_cycle: str = "", expected_digest: str = "",
+                           expected_run: str = "", expected_state: str = "") -> dict[str, Any] | None:
+    """Read exact committed state, never a mutable cache or uncommitted file."""
+    def read_at(path):
+        p = subprocess.run(["git", "show", f"{source_sha}:{path.as_posix()}"],
+                           capture_output=True, check=True, timeout=30)
+        return json.loads(p.stdout)
+    expected = (expected_cycle, expected_digest, expected_run, expected_state)
+    if any(expected) and not all(expected):
+        raise ValueError("CONDUCTOR_RELAY_PARTIAL_PARENT")
+    try:
+        state = read_at(state_path)
+    except subprocess.CalledProcessError:
+        if any(expected):
+            raise ValueError("CONDUCTOR_RELAY_PARENT_STATE_MISSING")
+        # Missing state is admissible only for a genuine initial root.
+        return None
+    cycle = state["last_cycle_id"]
+    if not re.fullmatch(r"demiurge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}", cycle):
+        raise ValueError("CONDUCTOR_PARENT_CYCLE_INVALID")
+    prior = read_at(out_dir / (cycle + ".json"))
+    digest = canonical_sha(prior)
+    if (state.get("schema") != STATE_SCHEMA or prior.get("schema") != RECEIPT_SCHEMA
+            or state.get("last_receipt_sha256") != digest or prior.get("cycle_id") != cycle
+            or state.get("authority_delta") != 0 or prior.get("authority_delta") != 0
+            or prior.get("repository") != "Hawkar-usls/Janus-Demiurge"
+            or state.get("last_source_sha") != prior.get("source_sha")
+            or state.get("last_final_phase") != prior.get("final_phase")
+            or state.get("last_terminal_reason") != prior.get("terminal_reason")):
+        raise ValueError("CONDUCTOR_PARENT_BINDING_INVALID")
+    lineage = prior.get("lineage") or {}
+    depth = 0
+    if all(expected):
+        if (cycle != expected_cycle or digest != expected_digest
+                or canonical_sha(state) != expected_state
+                or lineage.get("run_id") != expected_run
+                or expected_run == os.environ.get("GITHUB_RUN_ID")
+                or prior.get("final_phase") != "COMPLETE"
+                or prior.get("terminal_reason") != "JANUS_SELECTED_COMPLETE"
+                or type(lineage.get("depth")) is not int or lineage["depth"] not in (0, 1)):
+            raise ValueError("CONDUCTOR_RELAY_EXACT_PARENT_REQUIRED")
+        depth = lineage["depth"] + 1
+    return {"cycle_id": cycle, "receipt_sha256": digest, "state_sha256": canonical_sha(state),
+            "source_sha": source_sha, "run_id": lineage.get("run_id"),
+            "final_phase": prior["final_phase"], "terminal_reason": prior["terminal_reason"],
+            "dispatch_count": prior["dispatch_count"], "depth": depth,
+            "relay_verified": bool(all(expected)), "child_conclusions": state.get("last_child_conclusions", [])}
+
+
 def run_cycle(
     *, policy: dict[str, Any], launcher_policy: dict[str, Any], repo: str,
     source_sha: str, workflow_dir: pathlib.Path, active_rows: list[dict[str, Any]],
-    checkpoint: pathlib.Path,
+    checkpoint: pathlib.Path, predecessor: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], int]:
     validate_policy(policy)
     cycle_id = f"demiurge-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{source_sha[:8]}"
@@ -581,6 +631,10 @@ def run_cycle(
 
     for step in range(max_steps):
         signals = refresh_signals(policy)
+        if predecessor is not None:
+            signals.append({"path": "CONDUCTOR_VERIFIED_PREDECESSOR",
+                            "sha256": predecessor["receipt_sha256"],
+                            "summary": predecessor})
         candidates = admitted_buttons(
             policy, launcher_policy, workflow_dir, active_rows,
             current_phase, used, step,
@@ -888,11 +942,30 @@ def main() -> int:
             active.append(r)
             known_paths.add(r.get("path"))
     print("CONDUCTOR_R35_INVENTORY_SECONDS=" + str(round(time.monotonic()-inventory_started, 3)), flush=True)
+    predecessor = load_cycle_predecessor(
+        a.source_sha, pathlib.Path(a.state_out), pathlib.Path(a.out_dir),
+        expected_cycle=os.environ.get("CONDUCTOR_PARENT_CYCLE", ""),
+        expected_digest=os.environ.get("CONDUCTOR_PARENT_RECEIPT", ""),
+        expected_run=os.environ.get("CONDUCTOR_PARENT_RUN", ""),
+        expected_state=os.environ.get("CONDUCTOR_PARENT_STATE", ""))
+    if predecessor is not None:
+        print("CONDUCTOR_PREDECESSOR=" + json.dumps(predecessor, sort_keys=True), flush=True)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
         workflow_dir=pathlib.Path(a.workflow_dir), active_rows=active,
         checkpoint=pathlib.Path(a.checkpoint),
+        predecessor=predecessor,
     )
+    receipt["lineage"] = {
+        "schema": "janus.conductor.causal_lineage.v1",
+        "run_id": os.environ.get("GITHUB_RUN_ID"),
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "runner_name": os.environ.get("RUNNER_NAME"),
+        "depth": predecessor["depth"] if predecessor else 0,
+        "predecessor": predecessor,
+        "predecessor_in_decision_signals": predecessor is not None,
+        "authority_delta": 0,
+    }
     receipt["key_inventory"] = key_inventory
     receipt["startup_inventory"] = startup_inventory
     if (a.repo == "Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF") == "refs/heads/main"
