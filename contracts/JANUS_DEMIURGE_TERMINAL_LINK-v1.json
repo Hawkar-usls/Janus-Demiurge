@@ -1,0 +1,33 @@
+{
+  "schema": "janus.demiurge.terminal.telemetry_link.v1",
+  "source_repository": "Hawkar-usls/Janus-Demiurge",
+  "consumer_repository": "Hawkar-usls/-Terminal-for-Janus",
+  "source_ref": "main",
+  "mode": "COMMIT_PINNED_READ_ONLY",
+  "transport": "GITHUB_CONTENTS_API",
+  "sources": {
+    "model_state": "janus_model/state/JANUS_MODEL_STATE.json",
+    "weights": "janus_model/state/JANUS_WEIGHT_TELEMETRY.json",
+    "decision": "janus_model/state/JANUS_LATEST_DECISION.json",
+    "research": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+    "conductor": "demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json",
+    "scouts": "scout_swarm/state/SCOUT_SWARM_STATUS-v1.json",
+    "key_attribution": "janus_model/state/KEYMASTER_ATTRIBUTION_R2_LATEST.json"
+  },
+  "integrity": {
+    "require_reciprocal_contract": true,
+    "pin_one_source_commit_per_scan": true,
+    "require_checkpoint_match_for_weights_and_decision": true,
+    "unknown_on_missing_or_mismatched_data": true
+  },
+  "authority": {
+    "remote_write": false,
+    "workflow_dispatch": false,
+    "external_ai_call": false,
+    "weight_mutation": false,
+    "truth": false,
+    "automatic_promotion": false,
+    "private_publication": false
+  },
+  "note": "Existing native observability, conductor and scout producers remain authoritative for their own recorded state. GitHub workflow status is separate time-varying infrastructure metadata. No local journal is fed back into training."
+}
