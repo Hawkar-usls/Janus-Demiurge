@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+AGENT SCHEDULER v1.0 — награждение агентов выделенными ядрами CPU.
+- Периодически оценивает агентов по score, fitness, количеству решённых NP-задач.
+- Выделяет лучшим агентам отдельные ядра (логически, через CPUOffload).
+- Отслеживает эффективность использования ядер.
+- Позволяет запускать задачи агентов с учётом их выделенных ресурсов.
+"""
+
+import time
+import logging
+import threading
+from typing import List, Dict, Any, Optional, Callable
+from collections import deque
+
+# Импортируем CPUOffload (предполагается, что он уже определён)
+try:
+    from cpu_offload import CPUOffload
+except ImportError:
+    # Заглушка, если модуль не найден
+    class CPUOffload:
+        def __init__(self, *args, **kwargs): pass
+        def rotate_agent_cores(self, agents, force=False): pass
+        def get_agent_core(self, agent_id): return None
+        def run_on_agent_core(self, agent, fn, *args, **kwargs): return None
+        def submit(self, fn, *args, **kwargs): return None
+
+logger = logging.getLogger("JANUS.AgentScheduler")
+
+CONFIG = {
+    'evaluation_interval': 60,          # секунд между пересмотром выделения ядер
+    'min_score_for_core': 0.7,
+    'min_fitness_for_core': 0.3,
+    'min_np_solved_for_core': 3,
+    'max_agents_with_cores': 4,         # максимальное количество агентов, получающих ядра
+    'core_usage_tracking_window': 100,  # сколько последних вызовов учитывать для эффективности
+    'revoke_if_usage_below': 0.3,       # если эффективность ниже, ядро отбирается
+}
+
+class AgentScheduler:
+    def __init__(self, cpu_offload: CPUOffload):
+        self.cpu_offload = cpu_offload
+        self.last_evaluation_time = 0
+        self.lock = threading.Lock()
+        # Статистика использования ядер агентами
+        self.agent_core_usage: Dict[str, deque] = {}  # agent_id -> deque of success flags
+        self.agent_task_counts: Dict[str, int] = {}   # agent_id -> total tasks run
+        self.running = True
+        self._thread = threading.Thread(target=self._periodic_evaluation, daemon=True)
+        self._thread.start()
+        logger.info("🏠 AgentScheduler запущен (квартирный вопрос)")
+
+    def _periodic_evaluation(self):
+        """Фоновый поток: периодически пересматривает выделение ядер."""
+        while self.running:
+            time.sleep(CONFIG['evaluation_interval'])
+            self.evaluate_and_assign()
+
+    def evaluate_and_assign(self, force: bool = False, agents: Optional[List] = None):
+        """
+        Оценивает агентов и выделяет ядра лучшим.
+        Вызывается автоматически или принудительно.
+        """
+        if agents is None:
+            # Предупреждение закомментировано, чтобы не засорять лог
+            # logger.warning("evaluate_and_assign вызван без списка агентов")
+            return
+
+        now = time.time()
+        if not force and (now - self.last_evaluation_time) < CONFIG['evaluation_interval']:
+            return
+        self.last_evaluation_time = now
+
+        # Обновляем статистику использования перед пересмотром
+        self._update_usage_stats(agents)
+
+        # Вызываем метод CPUOffload для ротации ядер
+        self.cpu_offload.rotate_agent_cores(agents, force=force)
+
+        # Дополнительно: отбираем ядра у тех, у кого низкая эффективность
+        with self.lock:
+            to_revoke = []
+            for agent_id, usage_deque in self.agent_core_usage.items():
+                if len(usage_deque) >= 10:
+                    avg_usage = sum(usage_deque) / len(usage_deque)
+                    if avg_usage < CONFIG['revoke_if_usage_below']:
+                        to_revoke.append(agent_id)
+            for agent_id in to_revoke:
+                if agent_id in self.cpu_offload.agent_cores:
+                    del self.cpu_offload.agent_cores[agent_id]
+                    logger.info(f"🚫 Агент {agent_id[:8]} лишился ядра из-за низкой эффективности ({avg_usage:.2f})")
+                    # Очищаем статистику
+                    if agent_id in self.agent_core_usage:
+                        del self.agent_core_usage[agent_id]
+                    if agent_id in self.agent_task_counts:
+                        del self.agent_task_counts[agent_id]
+
+        # Логируем текущее распределение
+        if self.cpu_offload.agent_cores:
+            cores_info = {aid[:8]: ac.core_id for aid, ac in self.cpu_offload.agent_cores.items()}
+            logger.info(f"🏆 Текущее выделение ядер: {cores_info}")
+
+    def _update_usage_stats(self, agents: List):
+        """
+        Обновляет статистику использования для агентов на основе их последних задач.
+        """
+        for agent in agents:
+            agent_id = agent.id
+            if hasattr(agent, 'score') and hasattr(agent, 'fitness'):
+                usage = (agent.score + agent.fitness) / 2.0
+                usage = max(0.0, min(1.0, usage))
+                if agent_id not in self.agent_core_usage:
+                    self.agent_core_usage[agent_id] = deque(maxlen=CONFIG['core_usage_tracking_window'])
+                self.agent_core_usage[agent_id].append(usage)
+
+    def record_task_result(self, agent_id: str, success: bool):
+        """Записывает результат выполнения задачи агентом для оценки эффективности."""
+        with self.lock:
+            if agent_id not in self.agent_core_usage:
+                self.agent_core_usage[agent_id] = deque(maxlen=CONFIG['core_usage_tracking_window'])
+            self.agent_core_usage[agent_id].append(1.0 if success else 0.0)
+            self.agent_task_counts[agent_id] = self.agent_task_counts.get(agent_id, 0) + 1
+
+    def run_for_agent(self, agent, fn: Callable, *args, **kwargs):
+        """
+        Запускает задачу от имени агента, используя выделенное ядро, если оно есть.
+        Возвращает Future или результат (если синхронно).
+        """
+        core = self.cpu_offload.get_agent_core(agent.id)
+        if core is not None:
+            logger.debug(f"🧠 Агент {agent.id[:8]} использует выделенное ядро {core}")
+            return self.cpu_offload.run_on_agent_core(agent, fn, *args, **kwargs)
+        else:
+            return self.cpu_offload.submit(fn, *args, priority=1, agent_id=agent.id, **kwargs)
+
+    def get_agent_privilege(self, agent_id: str) -> Optional[int]:
+        """Возвращает номер ядра, выделенного агенту, или None."""
+        return self.cpu_offload.get_agent_core(agent_id)
+
+    def stop(self):
+        self.running = False
+        if self._thread.is_alive():
+            self._thread.join(timeout=2.0)

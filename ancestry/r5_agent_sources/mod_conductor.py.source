@@ -1,0 +1,166 @@
+# -*- coding: utf-8 -*-
+"""
+Janus dynamic conductor.
+
+This loader scans `mod_*.py` files, sanitizes common generator artifacts,
+and starts modules that expose `async def run(core)`.
+"""
+
+import asyncio
+import logging
+import os
+import types
+from typing import Any, Dict, List
+
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [CONDUCTOR] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("JANUS-CONDUCTOR")
+
+
+class ServiceStatus:
+    STARTING = "STARTING"
+    RUNNING = "RUNNING"
+    FAILED = "FAILED"
+    STOPPED = "STOPPED"
+
+
+class JanusConductor:
+    def __init__(self, kernel):
+        self.kernel = kernel
+        self.services: Dict[str, Any] = {}
+        self.tasks: Dict[str, asyncio.Task] = {}
+        self.status: Dict[str, str] = {}
+        self._shutdown_event = asyncio.Event()
+        self.modules_dir = os.path.dirname(os.path.abspath(__file__))
+
+    def _sanitize_source(self, source: str) -> str:
+        lines = source.splitlines()
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        if lines and lines[0].strip().lower() == "python":
+            lines.pop(0)
+        return "\n".join(lines) + ("\n" if lines else "")
+
+    def _load_module_from_source(self, mod_name: str, file_path: str):
+        with open(file_path, "r", encoding="utf-8") as handle:
+            source = self._sanitize_source(handle.read())
+
+        module = types.ModuleType(mod_name)
+        module.__file__ = file_path
+        module.__package__ = ""
+        exec(compile(source, file_path, "exec"), module.__dict__)
+        return module
+
+    async def _safe_runner(self, name: str, entry_point):
+        try:
+            self.status[name] = ServiceStatus.RUNNING
+            logger.info("🟢 Service [%s] STARTED.", name)
+            await entry_point(self.kernel)
+        except asyncio.CancelledError:
+            self.status[name] = ServiceStatus.STOPPED
+            logger.info("🔴 Service [%s] STOPPED.", name)
+        except Exception as exc:
+            self.status[name] = ServiceStatus.FAILED
+            logger.error("💥 Service [%s] CRASHED: %s", name, exc)
+
+    def discover_modules(self) -> List[Any]:
+        loaded_mods: List[Any] = []
+        try:
+            files = [
+                filename
+                for filename in os.listdir(self.modules_dir)
+                if filename.startswith("mod_")
+                and filename.endswith(".py")
+                and filename != "mod_conductor.py"
+            ]
+        except FileNotFoundError:
+            logger.error("Modules directory not found.")
+            return []
+
+        logger.info("🔎 Found %s potential modules: %s", len(files), files)
+
+        for filename in files:
+            mod_name = filename[:-3]
+            file_path = os.path.join(self.modules_dir, filename)
+            try:
+                module = self._load_module_from_source(mod_name, file_path)
+                if hasattr(module, "run") and asyncio.iscoroutinefunction(module.run):
+                    loaded_mods.append(module)
+                else:
+                    logger.warning("⚠ Module '%s' ignored (no async run function).", mod_name)
+            except Exception as exc:
+                logger.error("❌ Failed to load '%s': %s", mod_name, exc)
+
+        return loaded_mods
+
+    async def boot_sequence(self):
+        print("\n=== JANUS DYNAMIC BOOT ===\n")
+        modules = self.discover_modules()
+        modules.sort(key=lambda module: getattr(module, "PRIORITY", 10))
+
+        for module in modules:
+            mod_name = getattr(module, "__name__", "Unknown")
+            priority = getattr(module, "PRIORITY", 10)
+            task = asyncio.create_task(self._safe_runner(mod_name, module.run))
+            self.tasks[mod_name] = task
+            if priority == 0:
+                logger.info("⚡ High priority module detected. Waiting for init...")
+                await asyncio.sleep(0.5)
+
+        logger.info("🚀 Boot complete. %s modules active.", len(self.tasks))
+
+    async def monitor_loop(self):
+        while not self._shutdown_event.is_set():
+            await asyncio.sleep(600)
+
+    async def shutdown(self):
+        logger.info("🔻 System shutdown initiated...")
+        self._shutdown_event.set()
+        for task in self.tasks.values():
+            task.cancel()
+        if self.tasks:
+            await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+
+
+class MockKernel:
+    def __init__(self):
+        self.memory = MockMemory()
+        self.face = MockFace()
+
+
+class MockMemory:
+    async def load_graph_raw(self, key):
+        return {}
+
+    async def save_graph_raw(self, key, value):
+        return None
+
+    async def remember(self, source, content, tags=None):
+        return None
+
+
+class MockFace:
+    async def invoke(self, prompt, sys_inst=None):
+        return "{}"
+
+
+async def main():
+    kernel = MockKernel()
+    conductor = JanusConductor(kernel)
+    kernel.conductor = conductor
+    try:
+        await conductor.boot_sequence()
+        await conductor.monitor_loop()
+    except KeyboardInterrupt:
+        await conductor.shutdown()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import math
+import random
+import time
+from typing import Dict, Any, List
+
+
+class AgentHatcheryModule:
+    name = "agent_hatchery"
+    depends_on = ["world_seed"]
+
+    def __init__(self):
+        self.last_spawn = 0.0
+        self.spawn_interval = 18.0
+        self.names = [
+            "Ash", "Mire", "Kite", "Hex", "Nox", "Vanta", "Moss", "Rift", "Proxy", "Glass",
+            "Mycel", "Brass", "Null", "Sable", "Echo", "Rune", "Vile", "Comet", "Grim", "Talon"
+        ]
+        self.jobs = ["farm", "scout", "craft", "raid_prep", "mine", "trade"]
+
+    async def tick(self, ctx) -> Dict[str, Any]:
+        world = ctx.state.setdefault("world", {})
+        agents: List[Dict[str, Any]] = world.setdefault("agents", [])
+        locations: List[Dict[str, Any]] = world.setdefault("locations", [])
+        tick = int(world.get("tick", 0))
+        now = time.time()
+
+        if len(agents) < max(6, tick // 40) and (now - self.last_spawn) >= self.spawn_interval:
+            self.last_spawn = now
+            new_agent = self._spawn_agent(locations, len(agents) + 1)
+            agents.append(new_agent)
+            ctx.events.append({
+                "kind": "agent_birth",
+                "agent": new_agent["nick"],
+                "location": new_agent["location_id"],
+                "message": f"{new_agent['nick']} spawned at {new_agent['location_id']}"
+            })
+
+        for agent in agents:
+            self._simulate_agent(agent, locations, tick, ctx)
+
+        world["agents"] = agents
+        return {
+            "spawned": len(agents),
+            "summary": f"agent_hatchery updated {len(agents)} agents"
+        }
+
+    def _spawn_agent(self, locations: List[Dict[str, Any]], index: int) -> Dict[str, Any]:
+        loc_id = random.choice(locations)["id"] if locations else "core"
+        nick = random.choice(self.names) + f"-{index}"
+        score = round(random.uniform(0.2, 1.5), 3)
+        return {
+            "id": f"agent-{int(time.time()*1000)}-{index}",
+            "nick": nick,
+            "location_id": loc_id,
+            "job": random.choice(self.jobs),
+            "score": score,
+            "level": self._score_to_level(score),
+            "farm_target": self._farm_target(),
+            "xp": 0,
+            "gold": random.randint(0, 25),
+            "last_event": "spawned",
+        }
+
+    def _simulate_agent(self, agent: Dict[str, Any], locations: List[Dict[str, Any]], tick: int, ctx) -> None:
+        if random.random() < 0.12 and locations:
+            agent["location_id"] = random.choice(locations)["id"]
+
+        if agent["job"] in {"farm", "mine", "trade", "craft"}:
+            delta = random.uniform(0.01, 0.08)
+            agent["score"] = round(float(agent.get("score", 0.0)) + delta, 3)
+            agent["xp"] = int(agent.get("xp", 0)) + max(1, int(delta * 50))
+            agent["gold"] = int(agent.get("gold", 0)) + random.randint(1, 4)
+            agent["last_event"] = f"farming {agent['farm_target']}"
+        elif agent["job"] == "raid_prep":
+            delta = random.uniform(0.02, 0.12)
+            agent["score"] = round(float(agent.get("score", 0.0)) + delta, 3)
+            agent["last_event"] = "preparing for raid"
+        else:
+            agent["last_event"] = f"scouting {agent['location_id']}"
+
+        agent["level"] = self._score_to_level(float(agent.get("score", 0.0)))
+
+        if random.random() < 0.08:
+            ctx.events.append({
+                "kind": "agent_feed",
+                "agent": agent["nick"],
+                "location": agent["location_id"],
+                "message": f"{agent['nick']} lvl {agent['level']} at {agent['location_id']} | {agent['last_event']}"
+            })
+
+    def _score_to_level(self, score: float) -> int:
+        return max(1, int(math.floor(score * 10)) + 1)
+
+    def _farm_target(self) -> str:
+        return random.choice(["scrap", "embers", "data-moss", "bone-dust", "flux", "shards"])

@@ -1,0 +1,192 @@
+import uuid
+import random
+import time
+from typing import Dict, List, Optional, Any
+
+
+class JanusAgent:
+    """
+    Агент-модель в мире Януса.
+    Хранит конфигурацию гиперпараметров, инвентарь, уровень, опыт, фракцию, золото.
+    """
+
+    PARAM_RANGES = {
+        'gain': (0.3, 2.0),
+        'temperature': (0.3, 2.0),
+        'lr': (1e-5, 1e-2),
+        'n_embd': [128, 256, 384, 512, 768],
+        'n_head': [4, 8, 12, 16],
+        'n_layer': [4, 6, 8, 10, 12]
+    }
+
+    def __init__(self, config: Dict[str, Any]):
+        self.id = str(uuid.uuid4())
+        self.base_config = config.copy()
+        self.current_config = config.copy()
+        self.level = 1
+        self.exp = 0
+        self.score = 0
+        self.faction = None
+        self.faction_bonus = {}
+        self.inventory = []
+        self.weight = 0
+        self.max_weight = 100
+        self.gold = 100                     # стартовое золото
+        self.mutation_bonus = 1.0            # множитель мутаций от артефактов
+        self.creation_time = time.time()
+        self.last_train_time = self.creation_time
+
+    @property
+    def config(self):
+        return self.current_config
+
+    def add_exp(self, value: int):
+        self.exp += value
+        required = self._exp_for_level(self.level)
+        while self.exp >= required and self.level < 100:
+            self.level += 1
+            self.exp -= required
+            required = self._exp_for_level(self.level)
+        if self.level >= 100:
+            self.exp = 0
+
+    @staticmethod
+    def _exp_for_level(level: int) -> int:
+        return 100 * (level ** 2)
+
+    def add_item(self, item) -> bool:
+        # проверка на уникальность
+        if item.unique:
+            for existing in self.inventory:
+                if existing.name == item.name:
+                    return False  # нельзя иметь два уникальных
+        if self.weight + item.weight <= self.max_weight:
+            self.inventory.append(item)
+            self.weight += item.weight
+            self._apply_item_effects(item)
+            self._update_current_config()
+            return True
+        return False
+
+    def remove_item(self, item) -> bool:
+        if item in self.inventory:
+            self.inventory.remove(item)
+            self.weight -= item.weight
+            self._update_current_config()
+            return True
+        return False
+
+    def _apply_item_effects(self, item):
+        """Применяет постоянные эффекты предмета (например, mutation_bonus)."""
+        if "mutation_bonus" in item.effect:
+            self.mutation_bonus *= (1 + item.effect["mutation_bonus"])
+
+    def set_faction(self, faction_name: str, faction_bonus: Dict[str, float]):
+        self.faction = faction_name
+        self.faction_bonus = faction_bonus.copy()
+        self._update_current_config()
+
+    def _update_current_config(self):
+        config = self.base_config.copy()
+        for item in self.inventory:
+            for param, delta in item.effect.items():
+                if param in config and isinstance(config[param], (int, float)):
+                    config[param] += delta
+        for param, delta in self.faction_bonus.items():
+            if param in config and isinstance(config[param], (int, float)):
+                config[param] += delta
+        for param, value in config.items():
+            if param in self.PARAM_RANGES:
+                range_val = self.PARAM_RANGES[param]
+                if isinstance(range_val, tuple):
+                    low, high = range_val
+                    config[param] = max(low, min(high, value))
+                elif isinstance(range_val, list):
+                    config[param] = min(range_val, key=lambda x: abs(x - value))
+        if config['n_embd'] % config['n_head'] != 0:
+            possible_heads = [h for h in self.PARAM_RANGES['n_head'] if config['n_embd'] % h == 0]
+            if possible_heads:
+                config['n_head'] = min(possible_heads, key=lambda x: abs(x - config['n_head']))
+            else:
+                config['n_head'] = 8
+        self.current_config = config
+
+    def apply_items(self) -> Dict[str, Any]:
+        return self.current_config
+
+    def train_reward(self, score: float):
+        self.score = score
+        xp = max(1, int(abs(score) * 10))
+        self.add_exp(xp)
+        self.last_train_time = time.time()
+        # добавляем золото за успешное обучение
+        self.gold += max(1, int(score * 5))
+
+    def can_afford(self, price):
+        return self.gold >= price
+
+    def spend(self, amount):
+        if self.gold >= amount:
+            self.gold -= amount
+            return True
+        return False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            'id': self.id,
+            'base_config': self.base_config,
+            'level': self.level,
+            'exp': self.exp,
+            'score': self.score,
+            'faction': self.faction,
+            'faction_bonus': self.faction_bonus,
+            'weight': self.weight,
+            'max_weight': self.max_weight,
+            'gold': self.gold,
+            'mutation_bonus': self.mutation_bonus,
+            'creation_time': self.creation_time,
+            'last_train_time': self.last_train_time,
+            'inventory': [
+                {
+                    'name': item.name,
+                    'effect': item.effect,
+                    'weight': item.weight,
+                    'value': item.value,
+                    'unique': item.unique
+                }
+                for item in self.inventory
+            ]
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any], item_class) -> 'JanusAgent':
+        agent = cls(data['base_config'])
+        agent.id = data['id']
+        agent.level = data['level']
+        agent.exp = data['exp']
+        agent.score = data['score']
+        agent.faction = data['faction']
+        agent.faction_bonus = data.get('faction_bonus', {})
+        agent.weight = data['weight']
+        agent.max_weight = data['max_weight']
+        agent.gold = data.get('gold', 100)
+        agent.mutation_bonus = data.get('mutation_bonus', 1.0)
+        agent.creation_time = data.get('creation_time', time.time())
+        agent.last_train_time = data.get('last_train_time', agent.creation_time)
+
+        for item_data in data.get('inventory', []):
+            item = item_class(
+                name=item_data['name'],
+                effect=item_data['effect'],
+                weight=item_data['weight'],
+                value=item_data.get('value', 10),
+                unique=item_data.get('unique', False)
+            )
+            agent.inventory.append(item)
+            agent._apply_item_effects(item)  # восстановить бонусы
+
+        agent._update_current_config()
+        return agent
+
+    def __repr__(self):
+        return f"<JanusAgent id={self.id[:8]} lvl={self.level} score={self.score:.2f} gold={self.gold}>"
