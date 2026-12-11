@@ -10,6 +10,7 @@ from pathlib import Path
 
 import torch
 
+from janus_model.extensions.neural_activity import observe as observe_neural_activity
 from janus_model.eval_contract import (
     ADAPTIVE_REGRESSION_TOLERANCE,
     ANCHOR_REGRESSION_TOLERANCE,
@@ -383,6 +384,10 @@ def main():
             raise SystemExit("EXISTING_CONTINUITY_REQUIRES_SEAL")
     if a.stop_after is not None and a.stop_after <= resume_step:
         raise SystemExit("STOP_ALREADY_REACHED")
+    activity_identity = None
+    if a.continuity_dir and os.environ.get("JANUS_NEURAL_ACTIVITY_DIR"):
+        from janus_model.extensions.native_portable import canonical, digest
+        activity_identity = digest(canonical(ident))
     for index in range(resume_step, a.steps):
         x, y = batch_from(
             train_stream,
@@ -390,12 +395,14 @@ def main():
             candidate.config.context_length,
             g,
         )
-        _, loss = candidate(x, y)
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(candidate.parameters(), 1.0)
-        opt.step()
-        losses.append(float(loss.item()))
+        with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
+            _, loss = candidate(x, y)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(candidate.parameters(), 1.0)
+            opt.step()
+            loss_value = float(loss.item())
+        losses.append(loss_value)
         if a.continuity_dir:
             step = index + 1
             trace.append({"step":step,"batch_sha256":continuity.batch_digest(x,y),"loss_hex":losses[-1].hex()})
