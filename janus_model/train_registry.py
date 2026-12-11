@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gzip
+import io
 import json
 import math
 import os
@@ -93,6 +95,61 @@ def maat_parameter_observation(named_params, tau=1e-8):
     return rows
 
 
+_MAAT_RECEIPT_LIMIT = 16 * 1024
+_MAAT_COMPRESSED_LIMIT = _MAAT_RECEIPT_LIMIT + 1024
+
+
+def maat_decode_gradient_receipt(payload, *, run, attempt, source, identity, ordinal, slot):
+    """Decode exact canonical bytes, validate scope, seal and bounded expansion.
+    Transport integrity only; this is not independent measurement attestation.
+    """
+    from janus_model.extensions.neural_activity import seal
+    if not isinstance(payload, bytes) or not 0 < len(payload) <= _MAAT_COMPRESSED_LIMIT:
+        raise ValueError("MAAT_COMPRESSED_BOUND")
+    with gzip.GzipFile(fileobj=io.BytesIO(payload), mode="rb") as stream:
+        raw = stream.read(_MAAT_RECEIPT_LIMIT + 1)
+    if not 0 < len(raw) <= _MAAT_RECEIPT_LIMIT:
+        raise ValueError("MAAT_EXPANSION_BOUND")
+    record = json.loads(raw)
+    if not isinstance(record, dict):
+        raise ValueError("MAAT_RECEIPT_TYPE")
+    canonical = (json.dumps(record, sort_keys=True, separators=(",", ":"),
+                            allow_nan=False) + "\n").encode("utf-8")
+    # Reject duplicate JSON keys, alternative encodings, trailing data and
+    # noncanonical values before using the digest.
+    if raw != canonical:
+        raise ValueError("MAAT_CANONICAL_BYTES")
+    if (record.get("schema") != "janus.maat.gradient_receipt.r14b.v1"
+            or not isinstance(run, str) or not re.fullmatch(r"[0-9]{1,20}", run)
+            or not isinstance(attempt, str) or not re.fullmatch(r"[0-9]{1,10}", attempt)
+            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity)
+            or type(ordinal) is not int or not 1 <= ordinal <= 512
+            or type(record.get("ordinal")) is not int
+            or type(record.get("authority_delta")) is not int or record["authority_delta"] != 0
+            or record.get("training_authority") is not False
+            or record.get("promotion_authority") is not False
+            or type(record.get("observed_utc_ns")) is not int or record["observed_utc_ns"] <= 0
+            or (record.get("run_id"), record.get("run_attempt"), record.get("source_sha"),
+                record.get("training_identity_sha256"), record.get("ordinal"), record.get("slot"))
+                != (run, attempt, source, identity, ordinal, slot)):
+        raise ValueError("MAAT_RECEIPT_SCOPE")
+    stage, status = record.get("stage"), record.get("status")
+    if not ((slot == "preclip" and stage == "PRECLIP"
+             and status in ("OBSERVATION_ONLY", "UNKNOWN_OBSERVER_ERROR"))
+            or (slot == "terminal" and (
+                (stage == "POST_STEP" and status == "STEP_COMPLETED")
+                or (stage == "CLIP" and status == "CLIP_REFUSED")
+                or (stage in ("LOGITS", "LOSS", "PARAMETERS_BEFORE", "OPTIMIZER_BEFORE",
+                              "NO_GRADIENT", "GRADIENT", "CLIPPED_GRADIENT",
+                              "PARAMETERS_AFTER", "OPTIMIZER_AFTER")
+                    and status == "NUMERIC_REJECTED")))):
+        raise ValueError("MAAT_RECEIPT_SLOT")
+    if record.get("sha256") != seal({k: v for k, v in record.items() if k != "sha256"}):
+        raise ValueError("MAAT_RECEIPT_DIGEST")
+    return record
+
+
 def _maat_store_r14(event):
     """Bounded, write-once evidence in the existing native artifact tree.
     Missing, malformed, duplicate or oversized records are not attestations.
@@ -125,16 +182,22 @@ def _maat_store_r14(event):
     record["sha256"] = seal(record)
     data = (json.dumps(record, sort_keys=True, separators=(",", ":"),
                        allow_nan=False) + "\n").encode("utf-8")
-    # 512 ordinals x 2 slots x 16 KiB => at most 16 MiB per attempt.
-    if len(data) > 16 * 1024:
+    # Retain every original JSON field and digest, not rounded statistics.
+    if len(data) > _MAAT_RECEIPT_LIMIT:
+        return False
+    compressed = gzip.compress(data, compresslevel=6, mtime=0)
+    if len(compressed) > _MAAT_COMPRESSED_LIMIT:
+        return False
+    if maat_decode_gradient_receipt(compressed, run=run, attempt=attempt,
+            source=source, identity=identity, ordinal=ordinal, slot=slot) != record:
         return False
     directory = Path(root) / "maat-r14b"
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{ordinal:04d}-{slot}.json"
+    path = directory / f"{ordinal:04d}-{slot}.json.gz"
     # Exclusive create: no replacement on restart or replay. Partial writes
     # are not admissible; consumer must verify exact digest and coverage.
     with path.open("xb") as f:
-        f.write(data)
+        f.write(compressed)
     return True
 
 
