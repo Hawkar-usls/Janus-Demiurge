@@ -19,10 +19,11 @@ def meta(repo,rid):
     d=gh_read(f"repos/{repo}/actions/runs/{rid}")
     req(isinstance(d,dict) and d.get("id")==rid and d.get("head_repository",{}).get("full_name")==repo,"RUN_BIND")
     return d
-def failures(repo,rid):
-    d=gh_read(f"repos/{repo}/actions/runs/{rid}/jobs?per_page=50")
+def failures(repo,rid,attempt=None):
+    suffix=f"/attempts/{attempt}/jobs?per_page=50" if type(attempt) is int and attempt>0 else "/jobs?per_page=50"
+    d=gh_read(f"repos/{repo}/actions/runs/{rid}"+suffix)
     if not isinstance(d,dict) or not isinstance(d.get("jobs"),list):return {"state":"UNKNOWN","steps":[]}
-    return {"state":"OBSERVED","steps":[{"job_id":j["id"],"job":j["name"],"step":s["name"]} for j in d["jobs"] if j.get("conclusion")=="failure" for s in j.get("steps",[]) if s.get("conclusion")=="failure"][:12]}
+    return {"state":"OBSERVED","run_attempt":attempt if type(attempt) is int and attempt>0 else None,"steps":[{"job_id":j["id"],"job":j["name"],"step":s["name"]} for j in d["jobs"] if j.get("conclusion")=="failure" for s in j.get("steps",[]) if s.get("conclusion")=="failure"][:12]}
 def repair_receipt():
     rows=[]
     for repo,before,after,head in PAIR:
@@ -105,6 +106,7 @@ def inherited_diagnostic(item, memory):
             and prior.get("run_attempt")==attempt and prior["run_id"]==item["run_id"]
             and prior["head"]==item["head"] and prior["id"]==item["id"]
             and prior.get("job_observation",{}).get("state")=="OBSERVED"
+            and prior["job_observation"].get("run_attempt")==attempt
             and prior["job_observation"].get("steps")):
         return prior["job_observation"],"REUSED_EXACT_ATTEMPT_DIAGNOSTIC"
     return None,"FRESH_READ_REQUIRED"
@@ -187,7 +189,7 @@ def main():
         item["inherited_route_recurrence"]=prior is not None and prior["run_id"]!=item["run_id"]
         diagnostic,source=inherited_diagnostic(item,memory)
         item["diagnostic_source"]=source
-        item["job_observation"]=diagnostic if diagnostic is not None else failures(item["repository"],item["run_id"])
+        item["job_observation"]=diagnostic if diagnostic is not None else failures(item["repository"],item["run_id"],item.get("run_attempt"))
         item["key_plan"]=prepare_engineering_advice("RUBICON","r13c-"+item["id"][:20],{"repository":item["repository"],"workflow":item["workflow"],"run":item["run_id"],"head":item["head"],"job_observation":item["job_observation"]})
         req(item["key_plan"]["execution_authority"] is False and item["key_plan"]["provider_calls"]==0,"KEY")
     try:repair=repair_receipt()
