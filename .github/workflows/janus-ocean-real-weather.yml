@@ -1270,7 +1270,7 @@ jobs:
           if-no-files-found: error
 
   osiris-r16h-audit:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == '9bf8df2021931134747a73333c3de6ede01d5fe5'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -1347,5 +1347,178 @@ jobs:
         with:
           name: osiris-r16h-audit
           path: osiris-r16h-audit.json
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16i-calibration:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48781834887
+          name: osiris-r16g-research-memory
+          path: r16g-source
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48775635286
+          name: osiris-r15-transfer-falsification
+          path: r15-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned read-only verification runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Replay historical inference and measure scope of atlas evidence
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,statistics,math,os,random,torch
+          import torch.nn.functional as F
+          from experiments.ocean_transformer import real_weather_forecast as w
+          from pathlib import Path
+          from janus_model.extensions import native_portable as codec,temporal_address as t
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          root=Path('r16g-source')
+          expected={'parent.json','parent.bin','child.json','child.bin','report.json','manifest.json'}
+          assert {p.name for p in root.iterdir()}==expected
+          assert all(p.is_file() and not p.is_symlink() for p in root.iterdir())
+          assert sum(p.stat().st_size for p in root.iterdir())<=16*1024*1024
+          def read_json(name):
+              b=(root/name).read_bytes();return b,json.loads(b)
+          mb,m=read_json('manifest.json');rb,r=read_json('report.json')
+          assert t.canonical(m)==mb and t.verified(m)
+          assert t.canonical(r)==rb and t.verified(r)
+          assert m['sha256']=='4135271149e54de62dcbc18b4ba79aaba5d9cb32bf45860db4c2d2bd4f8a4fd9'
+          assert r['run_id']=='48781834887' and r['head']=='1c50e42edf5121f02efbc2f3fe08313460c5920a'
+          assert m['report_sha256']==r['sha256'] and set(m['files'])==expected-{'manifest.json'}
+          assert all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in m['files'].items())
+          assert r['native_nimb_ack'] is False and m['native_nimb_ack'] is False and r['production_promotion'] is False
+          states={}
+          for name,digest in [('parent','ded6051c8a96a95fd6e88fe5f87e51639af175af991634462f799b77dd995b54'),('child','20a191772af22067ba5170b3628fcb863e0263e99beef8f076752d0912adfccf')]:
+              tree=json.loads((root/(name+'.json')).read_bytes())
+              state=codec.unpack(tree,(root/(name+'.bin')).read_bytes())
+              assert tensor_digest(state)==digest==m[name+'_tensor']==r[name+'_tensor']
+              states[name]=state
+          assert states['parent'].keys()==states['child'].keys()
+          assert all(states['parent'][k].shape==states['child'][k].shape and states['parent'][k].dtype==states['child'][k].dtype for k in states['parent'])
+          assert r['parent_tensor']!=r['child_tensor']
+          def aggregate(rows):
+              assert len(rows)==4
+              names={v['name'] for row in rows for v in row['tensors']}
+              return {k:statistics.mean(a) for k in names if (a:=[v['old_delta'] for row in rows for v in row['tensors'] if v['name']==k and v['status']=='MEASURED'])}
+          parent=aggregate(r['parent_calibration']);child=aggregate(r['child_calibration'])
+          assert parent==r['parent_map'] and child==r['child_map']
+          shared=set(parent)&set(child)
+          target=[(v['name'],v['old_delta']) for row in r['child_evaluation'] for v in row['tensors'] if v['name'] in shared and v['status']=='MEASURED']
+          assert len(target)==64
+          def score(pred):
+              return {'mae':statistics.mean(abs(pred[k]-v) for k,v in target),'sign_accuracy':statistics.mean((pred[k]>0)==(v>0) for k,v in target),'n':len(target)}
+          observed={'stale':score(parent),'recalibrated':score(child),'zero':score(dict.fromkeys(shared,0.))}
+          for arm,metrics in observed.items():
+              assert all(math.isclose(v,r['map_metrics'][arm][k],rel_tol=1e-12,abs_tol=1e-15) for k,v in metrics.items())
+          assert [row['step'] for row in r['gradient_and_update_summaries']]==list(range(1,61))
+          torch.set_num_threads(1)
+          snapshot_path=Path('r15-source/osiris-r15-snapshot.json')
+          assert w.hash_file(snapshot_path)==r['snapshot_sha256']=='a3ccbb1008fa8c693c7a70be7242f3362ae25c980eebbc91d997292b73670260'
+          values=torch.tensor(json.loads(snapshot_path.read_bytes())['hourly_era5']['temperature_2m'],dtype=torch.float32)
+          tokens=w.temps_to_tokens(values);n=len(values)
+          a,b,c=int(.6*n),int(.7*n),int(.85*n)
+          pre=list(range(w.WINDOW-1,a-w.HORIZON_HOURS));old=list(range(a+48,b-w.HORIZON_HOURS));adapt=list(range(b+48,c-w.HORIZON_HOURS));held=list(range(c+48,n-w.HORIZON_HOURS))
+          seed=r['seed'];assert seed==16071
+          def batches(ids,seed,count):
+              rng=random.Random(seed);return [rng.choices(ids,k=32) for _ in range(count)]
+          def subpools(idx):
+              n=len(idx);return [idx[(n*k)//4+(48 if k else 0):(n*(k+1))//4-(48 if k<3 else 0)] for k in range(4)]
+          def pairs(idx,offset):
+              return [[random.Random(seed+offset+k).sample(p,128)[i:i+32] for i in range(0,128,32)] for k,p in enumerate(subpools(idx))]
+          op=pairs(pre,7000);np=pairs(adapt,8000)
+          ob=batches(pre,seed+51000,60);nb=batches(adapt,seed+52000,60)
+          assert hashlib.sha256(json.dumps([op,np,ob,nb]).encode()).hexdigest()==r['batch_sha256']
+          def flat(groups):return [i for group in groups for i in group]
+          def footprint(anchors):
+              return {i for k in anchors for i in range(k-w.WINDOW+1,k+w.HORIZON_HOURS+1)}
+          cal=footprint(flat(op[1])+flat(np[0])+flat(np[1]));ev=footprint(flat(op[3])+flat(np[2])+flat(np[3]))
+          train=footprint(flat(batches(pre,seed,120))+flat(ob)+flat(nb))
+          final=footprint(old+held)
+          overlaps={'calibration_evaluation':len(cal&ev),'evaluation_training':len(ev&train),'calibration_training':len(cal&train),'final_training':len(final&train),'final_calibration':len(final&cal),'final_evaluation':len(final&ev)}
+          @torch.no_grad()
+          def probe(model,ids):
+              model.eval();x,y,_=w.minibatch(tokens,values,ids)
+              return float(F.cross_entropy(model(x)[0][:,-1,:w.BUCKETS],y))
+          def replay(model,part):
+              d=tensor_digest(model.state_dict());rows=[]
+              for idx in range(4):
+                  model.zero_grad(set_to_none=True);model.train()
+                  x,y,_=w.minibatch(tokens,values,np[part][idx]);F.cross_entropy(model(x)[0][:,-1,:w.BUCKETS],y).backward()
+                  g={k:p.grad.detach().clone() for k,p in model.named_parameters()}
+                  model.zero_grad(set_to_none=True)
+                  old0=probe(model,op[part+1][idx]);new0=probe(model,np[part+1][idx]);ts=[]
+                  for name,p in model.named_parameters():
+                      norm=float(g[name].double().norm())
+                      if norm==0:ts.append({'name':name,'status':'ABSTAIN_ZERO_GRADIENT'});continue
+                      before=p.detach().clone()
+                      try:
+                          with torch.no_grad():p.add_(g[name],alpha=-.01/norm)
+                          ts.append({'name':name,'status':'MEASURED','old_delta':probe(model,op[part+1][idx])-old0,'new_delta':probe(model,np[part+1][idx])-new0})
+                      finally:
+                          with torch.no_grad():p.copy_(before)
+                  assert tensor_digest(model.state_dict())==d
+                  rows.append({'pair':idx,'tensors':ts})
+              return rows
+          replays={};differences=[];scores={};score_diffs=[]
+          for name,state in states.items():
+              model=w.make_model();model.load_state_dict(state,strict=True)
+              assert tensor_digest(model.state_dict())==r[name+'_tensor']
+              for part,label in [(0,'calibration'),(2,'evaluation')]:
+                  key=name+'_'+label;rows=replay(model,part);replays[key]=rows
+                  for actual,prior_row in zip(rows,r[key]):
+                      assert actual['pair']==prior_row['pair']
+                      pmap={v['name']:v for v in prior_row['tensors']}
+                      for v in actual['tensors']:
+                          prior_v=pmap[v['name']]
+                          assert prior_v['status']==v['status']
+                          if v['status']=='MEASURED':
+                              for axis in ('old_delta','new_delta'):
+                                  dif=abs(v[axis]-prior_v[axis]);assert math.isfinite(dif);differences.append(dif)
+              scores[name]={k:w.regression_metrics(w.inferred_logits(model,values,ids),values,ids) for k,ids in [('old',old),('new',held)]}
+              historic=r['before' if name=='parent' else 'after']
+              for scope,metrics in scores[name].items():
+                  for key,value in metrics.items():score_diffs.append(abs(value-historic[scope][key]))
+              assert tensor_digest(model.state_dict())==r[name+'_tensor']
+          max_delta=max(differences);max_score=max(score_diffs);repro=max_delta<=2e-6 and max_score<=2e-5
+          def per_tensor(rows,name):
+              return [v['old_delta'] for row in rows for v in row['tensors'] if v['name']==name and v['status']=='MEASURED']
+          classifications=[]
+          for name in sorted(shared):
+              p=per_tensor(replays['parent_evaluation'],name);q=per_tensor(replays['child_evaluation'],name)
+              if not p or not q:status='UNKNOWN'
+              else:
+                  p_err=statistics.mean(abs(parent[name]-v) for v in p);p_zero=statistics.mean(abs(v) for v in p)
+                  q_err=statistics.mean(abs(parent[name]-v) for v in q);q_zero=statistics.mean(abs(v) for v in q)
+                  status='HISTORICALLY_SUPPORTED_ONLY' if p_err<p_zero and q_err<q_zero else 'DRIFT_CANDIDATE' if p_err<p_zero else 'ORIGINAL_NOT_VALIDATED'
+                  if not repro:status='UNKNOWN_REPLAY_MISMATCH'
+                  classifications.append({'tensor':name,'status':status,'parent_mae':p_err,'parent_zero_mae':p_zero,'child_mae':q_err,'child_zero_mae':q_zero,'n_parent':len(p),'n_child':len(q)});continue
+              classifications.append({'tensor':name,'status':status})
+          counts={v:sum(x['status']==v for x in classifications) for v in sorted({x['status'] for x in classifications})}
+          result=t.seal({'schema':'janus.osiris.r16i.epistemic_replay.v1','run_id':os.environ['GITHUB_RUN_ID'],'source_manifest':m['sha256'],'source_report':r['sha256'],'source_run':48781834887,'verified_states':2,'batch_digest_verified':True,'full_window_overlap_hours':overlaps,'probe_scalar_comparisons':len(differences),'max_probe_abs_error':max_delta,'max_score_abs_error':max_score,'reproduction_within_tolerance':repro,'scores':scores,'classifications':classifications,'classification_counts':counts,'replays':replays,'independent_lineages':1,'scope':'HISTORICAL_REPLAY_ONLY_NO_NEW_TRAINING','native_nimb_ack':False,'production_promotion':False,'gs_delta':0})
+          Path('osiris-r16i-audit.json').write_bytes(t.canonical(result))
+          print('OSIRIS_R16I_RESULT='+json.dumps({k:v for k,v in result.items() if k not in ('replays','classifications')},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16i-audit
+          path: osiris-r16i-audit.json
           retention-days: 30
           if-no-files-found: error
