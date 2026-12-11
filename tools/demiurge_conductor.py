@@ -138,6 +138,50 @@ def admitted_buttons(
     return rows
 
 
+def immunity_signal(row: dict[str, Any]) -> dict[str, Any]:
+    """Bounded advisory telemetry only; absent evidence cannot establish protection."""
+    try:
+        from tools.beacon_external_receiver import check
+        check(row)
+        receipt = row.get("eternal_immunity_r1")
+        if not isinstance(receipt, dict):
+            return {"immunity_status": "HOLD_NO_RECEIPT"}
+        check(receipt)
+        custody = row["oei_r14b"]
+        heredity = row["oei_r12"]
+        check(custody)
+        check(heredity)
+        if not (row["schema"] == "janus.rubicon.organic_failure.r13c.v1"
+                and receipt["schema"] == "janus.oei.eternal_immunity.r1.v1"
+                and receipt["run_id"] == row["run_id"] == custody["run_id"] == heredity["run_id"]
+                and receipt["manifest_sha"] == row["manifest_sha"] == custody["manifest_sha"] == heredity["manifest_sha"]
+                and receipt["custody_sha256"] == custody["sha256"]
+                and receipt["heredity_sha256"] == heredity["sha256"]
+                and receipt["authority_delta"] == 0 and receipt["gs_delta"] == 0
+                and row["production_authority"] is False
+                and all(receipt[k] is False for k in ("training_admission", "repair_authorized",
+                                                     "dispatch_authorized", "prevention_proven"))):
+            raise ValueError("IMMUNITY_SCOPE")
+        refs = receipt["candidate_references"]
+        expected = {x["id"]: x["sha256"] for x in custody["candidates"]}
+        if (not isinstance(refs, list) or not 0 <= len(refs) <= 64
+                or type(receipt["candidate_count"]) is not int
+                or receipt["candidate_count"] != len(refs) or len(expected) != len(refs)
+                or len({x["id"] for x in refs}) != len(refs)
+                or any(expected.get(x["id"]) != x["evidence_sha256"]
+                       or x["transfer_attested"] is not False
+                       or x["recipient_reverification"] != "REQUIRED" for x in refs)
+                or receipt["recipient_ack_count"] != 0
+                or receipt["verified_agent_protection_fraction"] is not None
+                or receipt["damage_reproduction"] is not None):
+            raise ValueError("IMMUNITY_EVIDENCE")
+        return {"immunity_status": "HOLD_RECIPIENT_REVERIFICATION",
+                "immunity_candidate_count": len(refs), "immunity_receipt_sha256": receipt["sha256"],
+                "immunity_recipient_ack_count": 0, "immunity_prevention_proven": False}
+    except (ValueError, TypeError, KeyError, AttributeError, ImportError):
+        return {"immunity_status": "HOLD_UNVERIFIED_RECEIPT"}
+
+
 def bounded_signal(path: str) -> dict[str, Any]:
     raw: bytes | None = None
     # The existing Conductor must consume this run's actual engineering result, not yesterday's committed signal.
@@ -149,7 +193,7 @@ def bounded_signal(path: str) -> dict[str, Any]:
                 candidate=local.read_bytes()
                 row=json.loads(candidate);check(row)
                 if row.get("schema")==("janus.rubicon.organic_failure.r13c.v1" if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else "janus.rubicon.live_registry.r13a.v1") and row.get("run_id")==os.environ["GITHUB_RUN_ID"] and row.get("production_authority") is False and row.get("provider_calls")==0:
-                    return {"path":path,"sha256":hashlib.sha256(candidate).hexdigest(),"summary":{k:row[k] for k in ("status","record_count","gap_count","reconstructed_links","selected_count","new_failure_count","observed_repositories","training_eligible_count") if k in row},"source":"CURRENT_CYCLE_VERIFIED_LOCAL"}
+                    return {"path":path,"sha256":hashlib.sha256(candidate).hexdigest(),"summary":{k:row[k] for k in ("status","record_count","gap_count","reconstructed_links","selected_count","new_failure_count","observed_repositories","training_eligible_count") if k in row} | (immunity_signal(row) if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else {}),"source":"CURRENT_CYCLE_VERIFIED_LOCAL"}
             except (OSError,ValueError,TypeError,KeyError):
                 pass
     p = subprocess.run(["git", "show", f"origin/main:{path}"], capture_output=True)
@@ -175,7 +219,7 @@ def bounded_signal(path: str) -> dict[str, Any]:
     return {
         "path": path,
         "sha256": hashlib.sha256(raw).hexdigest(),
-        "summary": {k: obj[k] for k in keys if k in obj and isinstance(obj[k], (str, int, float, bool, type(None)))},
+        "summary": {k: obj[k] for k in keys if k in obj and isinstance(obj[k], (str, int, float, bool, type(None)))} | (immunity_signal(obj) if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else {}),
     }
 
 
