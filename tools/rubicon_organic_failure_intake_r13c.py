@@ -147,6 +147,114 @@ def oei_r12_followup(memory, organs, selected, parent, run_id, manifest_sha):
                  "authority_delta":0,"gs_delta":0})
 
 
+def oei_time(value):
+    from datetime import datetime
+    try:
+        t=datetime.fromisoformat(value.replace("Z","+00:00"))
+        return t if t.tzinfo is not None else None
+    except (ValueError,TypeError,AttributeError):
+        return None
+
+
+def oei_r13(obs, organs, selected, old, run_id):
+    """Prospective bounded comparator; success after advice is not prevention."""
+    from datetime import datetime, timezone, timedelta
+    manifest=obs["manifest_sha"]
+    issued=datetime.now(timezone.utc)
+    asof=oei_time(obs.get("observed_at"))
+    previous=(old or {}).get("oei_r13")
+    pending=[]; resolved=[]; parent=None
+    totals={"issued":0,"scored":0,"censored":0,"brier_base_sum":0.0,"brier_recent_sum":0.0}
+    if previous:
+        check(previous)
+        if previous["schema"]=="janus.oei.anticipatory.r13.v1" and previous["manifest_sha"]==manifest and previous["run_id"]!=run_id:
+            parent=previous["sha256"]
+            pending=list(previous["pending"])
+            totals=dict(previous["totals"])
+    # Deduplicate aliases; conflicting copies do not supply a usable outcome.
+    histories={}; conflicts=set()
+    for organ in organs.values():
+        repo=(organ.get("repository") or "").lower()
+        observation=organ.get("observation",{})
+        if not repo or observation.get("state")!="RUN_HISTORY_OBSERVED":
+            continue
+        bucket=histories.setdefault(repo,{})
+        for row in observation.get("runs",[]):
+            rid=row.get("id")
+            if type(rid) is not int or rid<=0:
+                continue
+            if rid in bucket and bucket[rid]!=row:
+                conflicts.add(repo)
+            bucket[rid]=row
+    def rows_for(repo):
+        return list(histories.get(repo,{}).values()) if repo not in conflicts else []
+    keep=[]
+    for pred in pending:
+        start=oei_time(pred["issued_at"]); deadline=oei_time(pred["deadline"])
+        repo=pred["repository"].lower(); rows=rows_for(repo)
+        times=[oei_time(x.get("created_at")) for x in rows]
+        covered=bool(asof and start and times and all(t is not None for t in times) and min(times)<=start)
+        candidates=[x for x in rows if covered and x.get("path")==pred["workflow"] and x.get("head_branch")=="main"
+                    and start<oei_time(x.get("created_at"))<=min(asof,deadline)]
+        nxt=min(candidates,key=lambda x:(oei_time(x["created_at"]),x["id"])) if candidates else None
+        if nxt and nxt.get("status")=="completed" and oei_time(nxt.get("updated_at")) and oei_time(nxt["updated_at"])<=asof:
+            outcome=nxt.get("conclusion")
+            if outcome in ("success","failure") and type(nxt.get("run_attempt")) is int and nxt["run_attempt"]==1:
+                y=int(outcome=="failure")
+                a=(pred["p_base"]-y)**2; b=(pred["p_recent"]-y)**2
+                totals["scored"]+=1; totals["brier_base_sum"]+=a; totals["brier_recent_sum"]+=b
+                resolved.append({"forecast":pred,"outcome":outcome,"run_id":nxt["id"],"head":nxt.get("head_sha"),"attempt":1,
+                                 "brier_base":a,"brier_recent":b,"prevention":"NOT_ESTABLISHED"})
+            else:
+                totals["censored"]+=1
+                resolved.append({"forecast":pred,"outcome":"UNKNOWN_NONBINARY_OR_RETRY","run_id":nxt["id"]})
+        elif asof and deadline and asof>=deadline:
+            totals["censored"]+=1
+            resolved.append({"forecast":pred,"outcome":"UNKNOWN_EXPIRED_OR_WINDOW_GAP"})
+        else:
+            keep.append(pred)
+    existing={(x["repository"].lower(),x["workflow"]) for x in keep}
+    for item in selected:
+        repo=item["repository"].lower(); path=item["workflow"]
+        if (repo,path) in existing or len(keep)>=8 or not asof or asof>issued:
+            continue
+        rows=[x for x in rows_for(repo) if x.get("path")==path and x.get("head_branch")=="main"
+              and x.get("status")=="completed" and x.get("conclusion") in ("success","failure")
+              and x.get("run_attempt")==1 and oei_time(x.get("created_at")) and oei_time(x.get("updated_at"))
+              and oei_time(x["created_at"])<=oei_time(x["updated_at"])<=asof]
+        rows.sort(key=lambda x:(oei_time(x["created_at"]),x["id"]))
+        if len(rows)<2:
+            continue
+        ys=[int(x["conclusion"]=="failure") for x in rows]
+        weights=[2**(-(len(ys)-1-i)/3) for i in range(len(ys))]
+        recent=(1+sum(w*y for w,y in zip(weights,ys)))/(2+sum(weights))
+        base=(1+sum(ys))/(2+len(ys))
+        pred={"repository":item["repository"],"workflow":path,"issued_at":issued.isoformat(),
+              "deadline":(issued+timedelta(hours=24)).isoformat(),"source_observation_sha256":sha(obs),
+              "source_runs":[{"id":x["id"],"head":x.get("head_sha"),"conclusion":x["conclusion"]} for x in rows],
+              "p_base":base,"p_recent":recent,"issuer_run":run_id,"policy":"BETA1_RECENCY_H3_V1"}
+        pred["id"]=sha(pred)
+        # A bounded read-only preflight, not a repair or dispatch.
+        if recent>=0.6:
+            from urllib.parse import quote
+            name=path.rsplit("/",1)[-1]
+            wf=gh_read(f"repos/{item['repository']}/actions/workflows/"+quote(name,safe=""))
+            pred["preflight"]={"status":("ACTIVE_METADATA_ONLY" if wf.get("state")=="active" else "HOLD_WORKFLOW_NOT_ACTIVE")
+                if isinstance(wf,dict) and wf.get("path")==path else "UNKNOWN_WORKFLOW_METADATA",
+                "repair_authorized":False}
+        else:
+            pred["preflight"]={"status":"NOT_SELECTED_BELOW_THRESHOLD","repair_authorized":False}
+        keep.append(pred); existing.add((repo,path)); totals["issued"]+=1
+    n=totals["scored"]
+    return seal({"schema":"janus.oei.anticipatory.r13.v1","run_id":run_id,"manifest_sha":manifest,
+                 "parent_sha256":parent,"contract_commit":"4e3643182215a497a854a549ca0c53dc69c7afc2",
+                 "pending":keep,"resolved_this_cycle":resolved,"totals":totals,
+                 "brier_base":totals["brier_base_sum"]/n if n else None,
+                 "brier_recent":totals["brier_recent_sum"]/n if n else None,
+                 "prevention_proven":False,"nimb_ack":None,"training_admission":False,
+                 "authority_delta":0,"gs_delta":0})
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -198,7 +306,8 @@ def main():
     req(len(ids)<=4096,"LEDGER_BOUND")
     oei=oei_r11(obs,repair,selected,prior_oei,os.environ["GITHUB_RUN_ID"])
     heredity=oei_r12_followup(memory,organs,selected,prev,os.environ["GITHUB_RUN_ID"],obs["manifest_sha"])
-    r=seal({"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    anticipation=oei_r13(obs,organs,selected,old,os.environ["GITHUB_RUN_ID"])
+    r=seal({"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
