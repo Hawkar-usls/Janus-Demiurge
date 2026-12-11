@@ -780,6 +780,8 @@ def main() -> int:
     if a.organism_audit_only:
         from tools.conductor_organism_observation import collect
         report = collect()
+        from tools.conductor_four_scientific_gates_r1 import collect_four_gates
+        report["four_scientific_gates_r1"] = collect_four_gates()
         output = pathlib.Path(a.organism_audit_only)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
