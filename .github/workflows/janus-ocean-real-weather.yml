@@ -175,7 +175,7 @@ jobs:
           echo "Immutable forecast file: $dest" >> "$GITHUB_STEP_SUMMARY"
 
   osiris-r15-transfer:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == '6d2410dcc5aeea56d42b00826a55f60b5984d5a6'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -258,5 +258,135 @@ jobs:
           path: |
             osiris-r15-report.json
             osiris-r15-snapshot.json
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16a-selective:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48775635286
+          name: osiris-r15-transfer-falsification
+          path: r15-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Execute bounded method competition with original MAAT guard
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,random,statistics,math,time
+          from pathlib import Path
+          import torch
+          import torch.nn.functional as F
+          from experiments.ocean_transformer import real_weather_forecast as w
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          from janus_model.train_registry import maat_guarded_step,maat_parameter_observation
+          assert torch.__version__=='2.6.0+cpu'
+          snapshot_path=Path('r15-source/osiris-r15-snapshot.json')
+          assert w.hash_file(snapshot_path)=='a3ccbb1008fa8c693c7a70be7242f3362ae25c980eebbc91d997292b73670260'
+          prior=json.loads(Path('r15-source/osiris-r15-report.json').read_bytes())
+          assert prior['run_id']=='48775635286' and prior['receipt_sha256']=='c0d489cd9f70f1d7b51cd03905b05b93626edefc5dfcc329c210380443f7f353'
+          assert hashlib.sha256(json.dumps({k:v for k,v in prior.items() if k!='receipt_sha256'},sort_keys=True,separators=(',',':')).encode()).hexdigest()==prior['receipt_sha256']
+          snap=json.loads(snapshot_path.read_bytes());temps=snap['hourly_era5']['temperature_2m']
+          values=torch.tensor(temps,dtype=torch.float32);tokens=w.temps_to_tokens(values);n=len(values)
+          a,b,c=int(.6*n),int(.7*n),int(.85*n)
+          pre=list(range(w.WINDOW-1,a-w.HORIZON_HOURS));old=list(range(a+48,b-w.HORIZON_HOURS));adapt=list(range(b+48,c-w.HORIZON_HOURS));held=list(range(c+48,n-w.HORIZON_HOURS))
+          assert dict(parent=len(pre),old=len(old),adapt=len(adapt),held=len(held))==prior['splits']
+          def batches(ids,seed,count):
+              rng=random.Random(seed);return [rng.choices(ids,k=32) for _ in range(count)]
+          def logits_loss(m,ids):
+              x,y,_=w.minibatch(tokens,values,ids);m.train();logits=m(x)[0][:,-1,:w.BUCKETS]
+              return logits,F.cross_entropy(logits,y)
+          def train(m,lr,bs,mask=None,parent=None):
+              opt=torch.optim.AdamW(m.parameters(),lr=lr,weight_decay=.0005)
+              hooks=[]
+              if mask is not None:
+                  for name,p in m.named_parameters():
+                      hooks.append(p.register_hook(lambda grad,locked=mask[name]:grad.masked_fill(locked,0)))
+              try:
+                  for i,ids in enumerate(bs,1):
+                      logits,loss=logits_loss(m,ids)
+                      maat_guarded_step(m,opt,logits,loss,i)
+                      if mask is not None:
+                          with torch.no_grad():
+                              for name,p in m.named_parameters():
+                                  p[mask[name]]=parent[name][mask[name]]
+                                  assert torch.equal(p[mask[name]],parent[name][mask[name]])
+              finally:
+                  for h in hooks:h.remove()
+          def score(m):
+              return {k:w.regression_metrics(w.inferred_logits(m,values,idx),values,idx) for k,idx in [('old',old),('new',held)]}
+          def importance(m,seed):
+              accum={k:torch.zeros_like(p) for k,p in m.named_parameters()};observations=[]
+              for ids in batches(pre,seed+20000,8):
+                  m.zero_grad(set_to_none=True);_,loss=logits_loss(m,ids);assert bool(torch.isfinite(loss));loss.backward()
+                  observation=maat_parameter_observation(m.named_parameters())
+                  assert all(x['state']=='OBSERVED' for x in observation)
+                  observations.append(observation)
+                  for k,p in m.named_parameters():accum[k]+=p.grad.detach().abs()
+              m.zero_grad(set_to_none=True);mask={}
+              for k,t in accum.items():
+                  assert bool(torch.isfinite(t).all())
+                  flat=t.flatten();order=torch.argsort(flat,descending=True,stable=True);locked=torch.zeros_like(flat,dtype=torch.bool);locked[order[:len(flat)//4]]=True;mask[k]=locked.reshape(t.shape)
+              return mask,observations
+          rows=[]
+          for seed in (15001,15002,15003):
+              m=w.make_model();train(m,.003,batches(pre,seed,120))
+              parent={k:v.detach().clone() for k,v in m.state_dict().items()};pd=tensor_digest(parent)
+              frozen=score(m);bs=batches(adapt,seed+10000,60)
+              historic=next(r for r in prior['rows'] if r['seed']==seed)
+              # Same code path and batches; if exact historical parent diverges, refuse comparison.
+              assert pd==historic['parent_tensor'],('R15_PARENT_MISMATCH',seed,pd)
+              assert frozen==historic['frozen']
+              assert hashlib.sha256(json.dumps(bs).encode()).hexdigest()==historic['batch_sha256']
+              mask,observations=importance(m,seed)
+              count=sum(int(t.sum()) for t in mask.values());total=sum(t.numel() for t in mask.values())
+              row={'seed':seed,'parent_tensor':pd,'frozen':frozen,'batch_sha256':historic['batch_sha256'],'importance_maat_observations':observations,'protected_count':count,'parameter_count':total,'mask_tensor_sha256':tensor_digest(mask),'arms':{}}
+              old_bs=batches(pre,seed+30000,60)
+              for arm,lr in [('standard',.003),('half',.0015),('replay',.003),('selective',.003)]:
+                  m=w.make_model();m.load_state_dict(parent,strict=True);assert tensor_digest(m.state_dict())==pd
+                  selected=[new[:16]+past[:16] for new,past in zip(bs,old_bs)] if arm=='replay' else bs
+                  t0=time.process_time()
+                  train(m,lr,selected,mask if arm=='selective' else None,parent)
+                  cpu=time.process_time()-t0
+                  td=tensor_digest(m.state_dict());assert td!=pd
+                  scores=score(m)
+                  if arm=='selective':
+                      assert all(torch.equal(p.detach()[mask[name]],parent[name][mask[name]]) for name,p in m.named_parameters())
+                  row['arms'][arm]={'lr':lr,'tensor_sha256':td,'scores':scores,'adaptation_cpu_seconds':cpu,'adaptation_backward_passes':60,'importance_backward_passes':8 if arm=='selective' else 0,'old_examples':960 if arm=='replay' else 0,'new_examples':960 if arm=='replay' else 1920,'protected_exact':True if arm=='selective' else None}
+              assert tensor_digest(parent)==pd
+              rows.append(row)
+          means={'frozen':statistics.mean(r['frozen']['new']['model_mae_c'] for r in rows)}
+          for arm in ('standard','half','replay','selective'):
+              means[arm]=statistics.mean(r['arms'][arm]['scores']['new']['model_mae_c'] for r in rows)
+          retention={arm:all(r['arms'][arm]['scores']['old'][k]<=r['frozen']['old'][k] for r in rows for k in ('model_mae_c','model_discrete_nll')) for arm in ('standard','half','replay','selective')}
+          baseline=rows[0]['frozen']['new']['persist_24h_mae_c']
+          qualified=[arm for arm in ('half','replay','selective') if retention[arm] and means[arm]<min(means['standard'],means['frozen'],baseline)]
+          report={'schema':'janus.osiris.r16a.selective.development.v1','run_id':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'source_run':48775635286,'source_artifact':16518491325,'snapshot_sha256':w.hash_file(snapshot_path),'rows':rows,'mean_new_mae':means,'retention':retention,'persistence_baseline':baseline,'qualified_development_methods':qualified,'status':'DEVELOPMENT_CANDIDATE_ONLY' if qualified else 'NO_QUALIFIED_METHOD','scope':'PREVIOUSLY_OBSERVED_HOLDOUT_DEVELOPMENT_ONLY','production_promotion':False,'training_label_admitted':False,'gs_delta':0}
+          report['receipt_sha256']=hashlib.sha256(json.dumps(report,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          w.write_json('osiris-r16a-report.json',report)
+          print('OSIRIS_R16A_RESULT='+json.dumps({k:v for k,v in report.items() if k!='rows'},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16a-method-competition
+          path: osiris-r16a-report.json
           retention-days: 30
           if-no-files-found: error
