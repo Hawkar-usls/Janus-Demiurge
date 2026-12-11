@@ -1,0 +1,58 @@
+name: JANUS runner resource witness
+description: Bounded Linux runner VM snapshot, observation only
+inputs:
+  phase:
+    description: Explicit measurement phase
+    required: true
+  slot:
+    description: Fixed workflow job slot; not a physical host identity
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Observe actual runner VM counters
+      id: sample
+      shell: bash
+      env:
+        PHASE: ${{ inputs.phase }}
+        SLOT: ${{ inputs.slot }}
+      run: |
+        python3 - <<'PY'
+        import datetime, hashlib, json, os, pathlib, re, time
+        env=os.environ
+        slot=env["SLOT"]
+        phase=env["PHASE"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]{1,60}",slot)
+        assert phase in ("start","end")
+        assert env["GITHUB_REPOSITORY"].startswith("Hawkar-usls/")
+        def ticks():
+            v=[int(x) for x in pathlib.Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+            return sum(v),v[3]+v[4]
+        a,b=ticks()
+        time.sleep(.25)
+        c,d=ticks()
+        assert c>a and 0<=d-b<=c-a
+        mem={}
+        for l in pathlib.Path("/proc/meminfo").read_text().splitlines():
+            k,_,v=l.partition(":")
+            if k in ("MemTotal","MemAvailable"):mem[k]=int(v.split()[0])
+        assert 0<=mem["MemAvailable"]<=mem["MemTotal"]
+        r={"schema":"janus.runner.resource_witness.v1","repository":env["GITHUB_REPOSITORY"],
+           "run_id":env["GITHUB_RUN_ID"],"run_attempt":env["GITHUB_RUN_ATTEMPT"],
+           "event_sha":env["GITHUB_SHA"],"slot":slot,"phase":phase,
+           "observed_at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+           "scope":"LINUX_RUNNER_VM_NOT_PHYSICAL_HOST","cpu_busy_percent":round(100*(1-(d-b)/(c-a)),2),
+           "memory_total_kib":mem["MemTotal"],"memory_available_kib":mem["MemAvailable"],
+           "logical_cpu_count":os.cpu_count(),"sample_window_seconds":0.25,"authority_delta":0}
+        r["sha256"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+        p=pathlib.Path(env["RUNNER_TEMP"])/("terminal-resource-"+slot+"-"+phase+".json")
+        p.write_text(json.dumps(r,sort_keys=True)+"\n",encoding="utf-8")
+        with open(env["GITHUB_OUTPUT"],"a") as f:f.write("file="+str(p)+"\n")
+        PY
+    - name: Publish bounded data-only resource witness
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: terminal-resource-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.slot }}-${{ inputs.phase }}
+        path: ${{ steps.sample.outputs.file }}
+        retention-days: 1
+        if-no-files-found: error
