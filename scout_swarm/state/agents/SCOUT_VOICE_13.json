@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_VOICE_13",
   "role": "VOICE_RECON",
-  "created_at_utc": "2026-12-10T23:31:49Z",
+  "created_at_utc": "2026-12-11T11:10:39Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/The-Voice-of-Janus",
@@ -12,8 +12,8 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/The-Voice-of-Janus",
     "target_ref": "main",
-    "target_commit": "ae118b6eef7c693a99be91846424b882c333f6fe",
-    "file_count": 83,
+    "target_commit": "9139c68a799aa62abef22dc45225fe04267886a4",
+    "file_count": 88,
     "top_level": [
       ".github",
       ".gitignore",
@@ -31,16 +31,16 @@
       "tests"
     ],
     "recent_commits": [
+      "9139c68a799aa62abef22dc45225fe04267886a4\t2026-12-11T13:08:23+02:00\tVOICE R2.1: inherit decoder regression and repair evidence",
+      "5100288f560389021af5da78e772697b2fb3bdf9\t2026-12-11T13:07:48+02:00\tVOICE R2.1: reject forbidden UTF-8 second byte before sampling",
+      "08c43e8042a7b12fa014277a5685d55fe94e8669\t2026-12-11T13:07:23+02:00\tVOICE R2.1: inherit expanded living speech evidence",
+      "19471ba49585869c1717aed612ef46201e82c9da\t2026-12-11T13:06:10+02:00\tVOICE R2.1: native UTF-8 guarded decoding and typed request preparation",
+      "e82d525598224612e6bb58a29f39ccb25a2bfc69\t2026-12-11T12:55:42+02:00\tVOICE R2: inherit extended registry and exact-head CI result",
+      "171224b4410bb927a630a52f5a22147ae6155692\t2026-12-11T12:54:37+02:00\tVOICE R2: bounded local native-text articulation via original Silero",
+      "2ceb08f0636d47bebd1cfa17d3423607f21de798\t2026-12-11T12:53:28+02:00\tVOICE R2: inherit Meta Registry knowledge bundle",
       "ae118b6eef7c693a99be91846424b882c333f6fe\t2026-12-10T22:20:04+02:00\tBEETLE R1.1: local bounded receiver recovery from original pinned policy (#14)",
       "602a49803c3d7a4eb82031c3217595fbe4d462ff\t2026-12-10T00:09:39+02:00\tR1.6 launch original node evidence capture and second-runner verification",
-      "8f81c1fd269f8fa2cf712af8b3bcf7cfc69af5a4\t2026-12-10T00:09:37+02:00\tR1.6 register candidate evidence catalog proposal",
-      "3b9f4de70aa9905a909504b84ff1261d8026db57\t2026-12-09T22:42:14+02:00\tCONDUCTOR SEED G0: canonical local node (#13)",
-      "60deff2d299fef97b82fa973af6c97be2332281a\t2026-12-09T16:42:43+02:00\tNIMB R3.1: use standalone verified workflow after reusable-call failure",
-      "402c99ce0b887dbfe6e24c117b85413b8dededc0\t2026-12-09T16:41:25+02:00\tNIMB R3.1: automatic overflow discovery and local cache replica",
-      "3df43d0dbb85e312006f86a8d2253a444e6f2ad5\t2026-12-09T16:26:30+02:00\tNIMB R2: verified assigned checkpoint bundle",
-      "323f31702a50218c477ff21ce88a8d805ff9adcc\t2026-12-09T16:16:43+02:00\tNIMB: provision verified local cache buffer, no paid storage",
-      "21443c4314e61b11420389a7aafc4dad729109ab\t2026-11-14T01:17:05+02:00\ttest(essence): verified read-only six-role root CI and replay",
-      "ca1271b16211a603026c07bca58223bb037318b7\t2026-11-13T20:41:41+02:00\tfeat(ESSENCE v0.8): operate inherited role advisory (#9)"
+      "8f81c1fd269f8fa2cf712af8b3bcf7cfc69af5a4\t2026-12-10T00:09:37+02:00\tR1.6 register candidate evidence catalog proposal"
     ],
     "selected_sources": [
       {
@@ -49,7 +49,7 @@
       },
       {
         "path": "README.md",
-        "excerpt": "# The Voice of Janus\n\n**Geometry → Resonance → Sound.**\n\n`The-Voice-of-Janus` is the executable audio branch of JANUS: JSON describes geometry, evidence boundaries, presets and render instructions; Python performs deterministic acoustic calculations and DSP rendering.\n\n## Design rule\n\n```text\nJSON = contract / configuration / provenance / receipt\nPython = calculation / validation / DSP / rendering\nAI audio = optional texture layer, never the precision-frequency authority\n```\n\n## Initial pipeline\n\n```text\nGEOMETRY\n  -> MODAL_SOLVER\n  -> EVIDENCE_GATE\n  -> PHYSICAL_MODAL_BANK\n  -> OPTIONAL_CREATIVE_TRANSLATION\n  -> WAV_RENDER\n  -> PROVENANCE_RECEIPT\n```\n\nThe first implementation models rectangular chambers with:\n\n`f_pqr = (c / 2) * sqrt((p/Lx)^2 + (q/Ly)^2 + (r/Lz)^2)`\n\nwhere `p,q,r` are non-negative integers and are not all zero.\n\n## Repository layout\n\n- `data/` — canonical JSON instructions and system contracts.\n- `presets/` — JSON room/chamber presets.\n- `src/` — Python implementation.\n- `receipts/` — generated provenance receipts; large audio should not be committed by default.\n\n## First run\n\n```bash\npython src/voice_of_janus.py presets/great_pyramid_kings_chamber.example.json --out voice_of_janus.wav --receipt receipts/last_render.json\n```\n\nThe Great Pyramid preset is explicitly **illustrative/model-based** until its dimensions and acoustic measurements are source-verified.\n\n## Epistemic boundary\n\n- A chamber can support acoustic eigenmodes and standing waves.\n- A room has many modes, not one universal magical frequency.\n- Predicted modal frequencies are not the same thing as measured resonances.\n- Structural vibration modes and air-acoustic room modes are separate phenomena.\n- Creative octave translation must preserve the original physical frequency in metadata.\n- Generative audio systems may be used later for texture/orchestration, but exact frequency synthesis belongs to deterministic DSP.\n\n**METAPHOR != PHYSICS**\n"
+        "excerpt": "# The Voice of Janus\n\n**Geometry → Resonance → Sound.**\n\n`The-Voice-of-Janus` is the executable audio branch of JANUS: JSON describes geometry, evidence boundaries, presets and render instructions; Python performs deterministic acoustic calculations and DSP rendering.\n\n## Design rule\n\n```text\nJSON = contract / configuration / provenance / receipt\nPython = calculation / validation / DSP / rendering\nAI audio = optional texture layer, never the precision-frequency authority\n```\n\n## Initial pipeline\n\n```text\nGEOMETRY\n  -> MODAL_SOLVER\n  -> EVIDENCE_GATE\n  -> PHYSICAL_MODAL_BANK\n  -> OPTIONAL_CREATIVE_TRANSLATION\n  -> WAV_RENDER\n  -> PROVENANCE_RECEIPT\n```\n\nThe first implementation models rectangular chambers with:\n\n`f_pqr = (c / 2) * sqrt((p/Lx)^2 + (q/Ly)^2 + (r/Lz)^2)`\n\nwhere `p,q,r` are non-negative integers and are not all zero.\n\n## Repository layout\n\n- `data/` — canonical JSON instructions and system contracts.\n- `presets/` — JSON room/chamber presets.\n- `src/` — Python implementation.\n- `receipts/` — generated provenance receipts; large audio should not be committed by default.\n\n## First run\n\n```bash\npython src/voice_of_janus.py presets/great_pyramid_kings_chamber.example.json --out voice_of_janus.wav --receipt receipts/last_render.json\n```\n\nThe Great Pyramid preset is explicitly **illustrative/model-based** until its dimensions and acoustic measurements are source-verified.\n\n## Epistemic boundary\n\n- A chamber can support acoustic eigenmodes and standing waves.\n- A room has many modes, not one universal magical frequency.\n- Predicted modal frequencies are not the same thing as measured resonances.\n- Structural vibration modes and air-acoustic room modes are separate phenomena.\n- Creative octave translation must preserve the original physical frequency in metadata.\n- Generative audio systems may be used later for texture/orchestration, but exact frequency synthesis belongs to deterministic DSP.\n\n**METAPHOR != PHYSICS**\n\n## VOICE R2 — Native expressive intelligence\n\n**Status: implementation candidate · live native text and neural WAV HOLD.**  \n**Status recorded:** 2026-12-11, Europe/Kyiv. This is a dated engineering status, not a live heartbeat.\n\nThe original frozen OSIRIS recitation, geometry, resonance and sonification\nremain unchanged. The new free-text edge consumes an authorized Russian\ntext payload from the native computation path and uses the existing Silero\nlarynx. It does not generate, translate, correct or independently authenticate\nthe text. The trusted NEXUS caller must verify native trace and checkpoint\nprovenance before supplying the expected request digest.\n\n- [Registry lineage, mechanisms, algorithms, gates](data/VOICE_R2_NATIVE_EXPRESSIVE_INTELLIGENCE.json)\n- [Free-text executor](src/free_text_voice_adapter.py)\n- [Contract tests (not a capability exam)](tests/test_free_text_voice_adapter.py)\n- [CI and runtime status](https://github.com/Hawkar-usls/The-Voice-of-Janus/actions)\n\nRun only with a trusted, locally provisioned Silero package (the model pin\nmust be obtained independently via KEY; never from the request). The model\ndirectory must not be writable by untrusted callers.\n\n```bash\npython src/free_text_voice_adapter.py request.json \\\n  --expected-request-sha \"$TRUSTED_REQUEST_SHA\" \\\n  --model models/v5_5_ru.pt --expected-model-sha \"$TRUSTED_MODEL_SHA\" \\\n  --out-root outputs/voice-r2 --execute\n```\n\nResult is a request-addressed directory containing a WAV and receipt.\nReplays in the same output root fail closed. An interrupted reservation\nrequires explicit inspection before cleanup; no automatic playback.\nA successful render is not a speech-generation, semantic-accuracy or GS pass.\nLive NEXUS dispatch, real native token evidence, trusted model availability\nand three causal CONDUCTOR generations remain separate admission gates.\n"
       },
       {
         "path": "models/README.md",
@@ -106,9 +106,9 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 373,
-    "parent_report_sha256": "8f9892604c5a3ce5fd4c6ccad5ca17c02d51f62a5d6f9b4375f8e6bae6098bcb",
-    "previous_target_commit": "602a49803c3d7a4eb82031c3217595fbe4d462ff",
+    "turn": 374,
+    "parent_report_sha256": "a26f7879ad74b2d109c8eb0efc9113efd58039dcfa41c546d0576214c76330ef",
+    "previous_target_commit": "ae118b6eef7c693a99be91846424b882c333f6fe",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
@@ -172,7 +172,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "a6f25bb24a63411d",
+    "fingerprint": "120654c26d17efd8",
     "raw_token_persisted": false
   },
   "evidence_gate": {
