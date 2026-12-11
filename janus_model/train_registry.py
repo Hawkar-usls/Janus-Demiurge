@@ -60,6 +60,41 @@ def maat_gradient_observation(params, tau=1e-8):
             "diagnostic_threshold": tau}
 
 
+def maat_parameter_observation(named_params, tau=1e-8):
+    """Read-only preclip observations per named parameter; no diagnosis."""
+    rows = []
+    for name, p in named_params:
+        row = {"name": name, "elements": p.numel(), "requires_grad": p.requires_grad,
+               "rms": None, "small_fraction": None}
+        if not p.requires_grad:
+            row["state"] = "FROZEN"
+        elif p.grad is None:
+            row["state"] = "MISSING"
+        elif p.grad.numel() == 0 or not _maat_finite(p.grad):
+            row["state"] = "UNKNOWN_EMPTY_OR_NONFINITE"
+        else:
+            g = p.grad.detach().to(dtype=torch.float64)
+            rms = float(g.square().mean().sqrt().item())
+            if math.isfinite(rms):
+                row.update(state="OBSERVED", rms=rms,
+                           small_fraction=float((g.abs() < tau).double().mean().item()))
+            else:
+                row["state"] = "UNKNOWN_NONFINITE_DERIVED"
+        rows.append(row)
+    return rows
+
+
+def _maat_emit_r14(ordinal, stage, status, **fields):
+    event = {"schema": "janus.maat.parameter_observation.r14.v1",
+             "run_id": os.environ.get("GITHUB_RUN_ID"),
+             "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+             "github_event_sha": os.environ.get("GITHUB_SHA"),
+             "ordinal": ordinal, "stage": stage, "status": status,
+             "authority_delta": 0, **fields}
+    print("MAAT_R14_OBSERVATION=" + json.dumps(event, sort_keys=True, allow_nan=False),
+          flush=True)
+
+
 def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     """MAAT P0: fail-stop numerical integrity only, not an admission gate.
 
@@ -69,8 +104,14 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     invalidates it; this is deliberately not a claim of in-place rollback.
     No retries, changed hyperparameters, or replacement of NaNs.
     """
+    r14_enabled = bool(os.environ.get("JANUS_NEURAL_ACTIVITY_DIR")
+                       and os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
+                       and os.environ.get("GITHUB_REF") == "refs/heads/main")
+
     def reject(stage):
         optimizer.zero_grad(set_to_none=True)
+        if r14_enabled:
+            _maat_emit_r14(ordinal, stage, "NUMERIC_REJECTED")
         print(f"MAAT_NUMERIC_REJECTION stage={stage} ordinal={ordinal}", flush=True)
         raise FloatingPointError(f"MAAT_NUMERIC_REJECTION:{stage}:{ordinal}")
 
@@ -94,11 +135,21 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
             and os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
             and os.environ.get("GITHUB_REF") == "refs/heads/main"):
         observation = maat_gradient_observation(params)
+        try:
+            rows = maat_parameter_observation(model.named_parameters())
+        except Exception as exc:
+            _maat_emit_r14(ordinal, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
+                           error_type=type(exc).__name__)
+        else:
+            _maat_emit_r14(ordinal, "PRECLIP", "OBSERVATION_ONLY",
+                           diagnostic_threshold=1e-8, parameters=rows)
     try:
         norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
     except RuntimeError:
         # Preserve the original exception as well as the bounded diagnostic.
         optimizer.zero_grad(set_to_none=True)
+        if r14_enabled:
+            _maat_emit_r14(ordinal, "CLIP", "CLIP_REFUSED")
         print(f"MAAT_CLIP_REFUSED ordinal={ordinal}", flush=True)
         raise
     if not _maat_finite(norm) or any(not _maat_finite(g) for g in grads):
