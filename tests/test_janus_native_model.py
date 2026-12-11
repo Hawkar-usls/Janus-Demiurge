@@ -49,6 +49,53 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertIsNone(m.features(revised, 512)["features"][2])
         self.assertIsNone(m.features(revised, 512)["features"][4])
 
+    def test_tachyon_pinned_nimb_archive(self):
+        from janus_model.extensions import tachyon_causal_memory as m
+        from janus_model.extensions import nimb_gradient_memory as g, temporal_address as t
+        row_scope = {"schema": "janus.maat.gradient_receipt.r14b.v1",
+                     "run_id": "123", "run_attempt": "1", "source_sha": "a"*40,
+                     "training_identity_sha256": "b"*64, "ordinal": 1,
+                     "observed_utc_ns": 1, "authority_delta": 0,
+                     "training_authority": False, "promotion_authority": False}
+        pre = t.seal({**row_scope, "stage": "PRECLIP", "slot": "preclip",
+                      "status": "OBSERVATION_ONLY", "parameters": [
+                          {"name": "weight", "state": "OBSERVED", "rms": 0.25,
+                           "small_fraction": 0.5}]})
+        terminal = t.seal({**row_scope, "stage": "POST_STEP", "slot": "terminal",
+                           "status": "STEP_COMPLETED", "preclip_norm": 2.0})
+        scope = {"run": "123", "attempt": "1", "source_sha": "a"*40,
+                 "training_identity_sha256": "b"*64,
+                 "timeline_sha256": "d"*64, "training_receipt_sha256": "e"*64}
+        def archive_with(rows):
+            record = t.seal({**scope, "schema": "janus.nimb.maat.gradient_memory.v1",
+                             "steps": 1, "rows": rows, "unknown_preclip_count": 0,
+                             "training_status": "REJECTED", "authority_delta": 0,
+                             "training_authority": False, "promotion_authority": False})
+            payload = g.pack(record)
+            return payload, {**scope, "archive_sha256": record["sha256"],
+                             "payload_sha256": hashlib.sha256(payload).hexdigest()}
+        def plan(payload, pins):
+            return m.freeze_plan_from_pinned_archive(
+                payload, expected=pins, base_lr=0.0003, parent_sha256="c"*64,
+                seed=12345, steps=240)
+        payload, pins = archive_with([pre, terminal])
+        result = plan(payload, pins)
+        self.assertTrue(t.verified(result))
+        self.assertEqual(result["archive_payload_sha256"], pins["payload_sha256"])
+        self.assertEqual(result["memory_lr"], result["control_lr"]*0.5)
+        self.assertFalse(result["promotion_authority"])
+        with self.assertRaisesRegex(ValueError, "ARCHIVE_BYTES"):
+            plan(payload[:-1], pins)
+        with self.assertRaisesRegex(ValueError, "ARCHIVE_SCOPE"):
+            plan(payload, dict(pins, source_sha="f"*40))
+        with self.assertRaisesRegex(ValueError, "ARCHIVE_PINS"):
+            plan(payload, {k:v for k,v in pins.items() if k != "timeline_sha256"})
+        bad = t.seal({**{k:v for k,v in terminal.items() if k != "sha256"},
+                      "stage": "PRECLIP"})
+        payload, pins = archive_with([pre, bad])
+        with self.assertRaisesRegex(ValueError, "MAAT_RECEIPT_SLOT"):
+            plan(payload, pins)
+
     def test_tachyon_causal_memory_pilot_plan_is_frozen_and_bounded(self):
         from janus_model.extensions import tachyon_causal_memory as m, temporal_address as t
         scope = {"schema": "janus.maat.gradient_receipt.r14b.v1",
