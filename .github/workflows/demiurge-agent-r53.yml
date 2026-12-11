@@ -1,0 +1,101 @@
+name: DEMIURGE R5.3 neural biodiversity and NIMB custody
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_agent_r53.py'
+      - '.github/workflows/demiurge-agent-r53.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: demiurge-agent-r53
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48880678250
+          name: agent-r52a-shadow-48880678250-1
+          path: runtime/r53-input
+      - name: Cold restore two agents, compare matched budget and continue G2
+        run: |
+          python -m tools.demiurge_agent_r53
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r53-population-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r53/
+          if-no-files-found: error
+          retention-days: 30
+  custody:
+    needs: compare
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: r53-population-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r53
+      - name: Verify all four models on separate runner before custody
+        run: python -m tools.demiurge_agent_r53 runtime/r53
+      - name: Append research weights to existing NIMB population archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=janus/nimb-neural-population-r12
+          git fetch --depth=1 origin "refs/heads/$branch"
+          git worktree add --detach "$RUNNER_TEMP/nimb-r53" FETCH_HEAD
+          root="$RUNNER_TEMP/nimb-r53/research/nimb_neural_population"
+          dest="$root/agent-r53/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test -d "$root"
+          test ! -e "$dest"
+          test -z "$(find "$root" -type l -print -quit)"
+          used=$(du -sb "$root" | cut -f1)
+          add=$(du -sb runtime/r53 | cut -f1)
+          test "$((used+add))" -le 134217728
+          mkdir -p "$dest"
+          cp runtime/r53/* "$dest/"
+          python -m tools.demiurge_agent_r53 "$dest"
+          git -C "$RUNNER_TEMP/nimb-r53" add -f -- "research/nimb_neural_population/agent-r53/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git -C "$RUNNER_TEMP/nimb-r53" -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R5.3: preserve distinct G1 and G2 research weights"
+          git -C "$RUNNER_TEMP/nimb-r53" push origin "HEAD:refs/heads/$branch"
+          remote=$(git -C "$RUNNER_TEMP/nimb-r53" rev-parse HEAD)
+          git fetch --depth=1 origin "refs/heads/$branch"
+          git worktree add --detach "$RUNNER_TEMP/nimb-r53-readback" FETCH_HEAD
+          python -m tools.demiurge_agent_r53 "$RUNNER_TEMP/nimb-r53-readback/research/nimb_neural_population/agent-r53/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          echo "NIMB_R53_REMOTE_ACK=$remote"
