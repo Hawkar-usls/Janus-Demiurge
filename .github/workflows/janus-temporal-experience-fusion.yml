@@ -1,0 +1,38 @@
+name: JANUS Temporal Experience Fusion R1.3
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/temporal_experience_fusion.py'
+      - '.github/workflows/janus-temporal-experience-fusion.yml'
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b9f437c0aa404aa75c3b2796ab1b211a6a48895
+          path: archive
+          sparse-checkout: research/living_timeline/47683672193/1
+          persist-credentials: false
+      - name: Actual historical weight recall and matched-budget branch learning
+        run: python -m janus_model.extensions.temporal_experience_fusion --archive archive/research/living_timeline/47683672193/1 --out result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: temporal-experience-fusion-evidence
+          path: result/
+          if-no-files-found: warn
+          retention-days: 30
