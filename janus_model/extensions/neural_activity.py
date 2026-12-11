@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import time
+import sys
 
 SCHEMA = "janus.neural.activity.span.v1"
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -40,19 +41,26 @@ def observe(kind, state_sha, ordinal):
         or not SHA.fullmatch(source) or kind not in KINDS
         or not isinstance(state_sha,str) or not HEX.fullmatch(state_sha)
         or type(ordinal) is not int or not 1<=ordinal<=MAX_SPANS):
-        raise ValueError("NEURAL_TELEMETRY_SCOPE")
+        print("NEURAL_METROLOGY_HOLD=SCOPE",file=sys.stderr)
+        yield
+        return
     wall0, mono0, cpu0 = time.time_ns(),time.monotonic_ns(),time.process_time_ns()
     yield
     cpu1, mono1, wall1 = time.process_time_ns(),time.monotonic_ns(),time.time_ns()
     row={"schema":SCHEMA,"run_id":run,"attempt":attempt,"source_sha":source,
          "operation":kind,"state_reference_sha256":state_sha,"ordinal":ordinal,
+         "state_reference_kind":"TRAINING_ATTEMPT_IDENTITY" if kind=="TRAIN_STEP" else "BASE_CHECKPOINT_BYTES",
          "process_id":os.getpid(),"start_utc_ns":wall0,"end_utc_ns":wall1,
          "elapsed_monotonic_ns":mono1-mono0,"process_cpu_ns":cpu1-cpu0,
          "clock_cross_runner_verified":False,"authority_delta":0}
     row["sha256"]=seal(row)
-    root=Path(directory)
-    root.mkdir(parents=True,exist_ok=True)
-    path=root/f"{kind}-{ordinal:04d}.json"
-    # Exclusive creation prevents duplicate measurements on resume/replay.
-    with path.open("x",encoding="utf-8") as f:
-        f.write(json.dumps(row,sort_keys=True)+"\n")
+    try:
+        root=Path(directory)
+        root.mkdir(parents=True,exist_ok=True)
+        path=root/f"{kind}-{ordinal:04d}.json"
+        # Exclusive creation prevents duplicate measurements on resume/replay.
+        with path.open("x",encoding="utf-8") as f:
+            f.write(json.dumps(row,sort_keys=True)+"\n")
+    except OSError:
+        # A sensor fault must never change a training/inference decision.
+        print("NEURAL_METROLOGY_HOLD=WRITE",file=sys.stderr)
