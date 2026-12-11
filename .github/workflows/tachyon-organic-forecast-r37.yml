@@ -35,3 +35,16 @@ jobs:
           path: ${{ runner.temp }}/tachyon-r37/forecast.json
           retention-days: 14
           if-no-files-found: error
+      - name: Read TERMINAL attention memory for TACHYON
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.tachyon_terminal_attention_intake_r40
+      - name: Preserve separate attention intake receipt
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-terminal-attention-r40-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/terminal-attention-intake.json
+          retention-days: 14
+          if-no-files-found: ignore
