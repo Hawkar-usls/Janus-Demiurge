@@ -1,0 +1,789 @@
+{
+  "authority": {
+    "authority_delta": 0,
+    "child_success_is_world_truth": false,
+    "conductor_bypasses_auditor": false,
+    "conductor_bypasses_nexus": false,
+    "conductor_grants_code_admission": false,
+    "conductor_grants_evidence_status": false,
+    "conductor_grants_lifecycle": false,
+    "conductor_is_admission": false
+  },
+  "authority_delta": 0,
+  "blueprint_cycle_review": {
+    "authority_delta": 0,
+    "blueprint_blob": "8d3a36211724f9d6002782a7fa05d707384124df",
+    "blueprint_main_sha": "3f9d88a5212f87cd6a7fc6cd88c34fb2307a0be8",
+    "conductor_source_sha": "a53980816ecec934c984881093aee2aa25e1c280",
+    "cycle_before_review_sha256": "02791c9e8029457b147cd22c48b1a3e06373a7292f17ba909b7d8c9fb1ae4880",
+    "cycle_id": "demiurge-20261211T161448Z-a5398081",
+    "graph_sha256": "60bd52255e2b939cd9b44191787ef6e10f59aa073f5e656b757b493f9d6d2850",
+    "input_cycle_complete": true,
+    "invoked": true,
+    "output": "REVIEW_READY",
+    "production_admission": false,
+    "provider_calls": 0,
+    "schema": "janus.conductor.blueprint_cycle_review.v1",
+    "scope": "TERMINAL_RECEIPT_ROUTING_ONLY",
+    "simulation": {
+      "authority_delta": 0,
+      "editor_compiled": false,
+      "external_effect": false,
+      "graph_sha256": "60bd52255e2b939cd9b44191787ef6e10f59aa073f5e656b757b493f9d6d2850",
+      "output": [
+        "REVIEW_READY"
+      ],
+      "runtime": "LOCAL_IR_SIMULATOR",
+      "trace": [
+        "start",
+        "branch",
+        "yes"
+      ]
+    },
+    "source_sha256": "954540369a7b4a1e003df9c0a575452f59b18d0b1ce6292cf6f3a2e217522812",
+    "status": "OBSERVED",
+    "training_admission": false
+  },
+  "child_runs": [
+    {
+      "child_head_sha": "efede9faa61208f68da5e41ee5676a2d56d2699d",
+      "child_status": "completed",
+      "child_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48822755719",
+      "conclusion": "success",
+      "dispatch_command": [
+        "gh",
+        "workflow",
+        "run",
+        "janus-research-spine.yml",
+        "--repo",
+        "Hawkar-usls/Janus-Demiurge",
+        "--ref",
+        "main"
+      ],
+      "dispatch_returncode": 0,
+      "dispatch_source_sha": "efede9faa61208f68da5e41ee5676a2d56d2699d",
+      "dispatch_started_at": "2026-12-11T16:14:52.847388+00:00",
+      "dispatch_stderr": "",
+      "dispatch_stdout": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48822755719",
+      "phase": "SENSE",
+      "run_id": 48822755719,
+      "status": "CHILD_TERMINAL",
+      "terminal": true,
+      "workflow": "janus-research-spine.yml"
+    },
+    {
+      "authority_delta": 0,
+      "brain_base_sha": "44e52dc13f180686fc713768d7480daa591fc168",
+      "child_head_sha": "44e52dc13f180686fc713768d7480daa591fc168",
+      "child_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48822921114",
+      "conclusion": "success",
+      "context_sha256": "1fe01a482acd3b58f87b78a14ec80ba963a3dfd075b0bc80538aa2dccdb38383",
+      "dispatch_origin": "RESEARCH_SPINE",
+      "persisted_context_sha": "44e52dc13f180686fc713768d7480daa591fc168",
+      "phase": "THINK",
+      "run_id": 48822921114,
+      "sense_computation_base_sha": "efede9faa61208f68da5e41ee5676a2d56d2699d",
+      "sense_run_id": 48822755719,
+      "status": "CAUSAL_HANDOFF_VERIFIED",
+      "terminal": true,
+      "think_attempt": 1,
+      "think_event_sha": "44e52dc13f180686fc713768d7480daa591fc168",
+      "workflow": "janus-native-model.yml"
+    },
+    {
+      "child_head_sha": "b692e3c1e61fd4a4206817e9ff9717bd83145e3d",
+      "child_status": "completed",
+      "child_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48823197660",
+      "conclusion": "success",
+      "dispatch_command": [
+        "gh",
+        "workflow",
+        "run",
+        "janus-rex-lifecycle.yml",
+        "--repo",
+        "Hawkar-usls/Janus-Demiurge",
+        "--ref",
+        "main",
+        "-f",
+        "target_sha=b692e3c1e61fd4a4206817e9ff9717bd83145e3d",
+        "-f",
+        "trigger_mode=schedule"
+      ],
+      "dispatch_returncode": 0,
+      "dispatch_source_sha": "b692e3c1e61fd4a4206817e9ff9717bd83145e3d",
+      "dispatch_started_at": "2026-12-11T16:17:09.300623+00:00",
+      "dispatch_stderr": "",
+      "dispatch_stdout": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48823197660",
+      "phase": "VERIFY",
+      "run_id": 48823197660,
+      "status": "CHILD_TERMINAL",
+      "terminal": true,
+      "workflow": "janus-rex-lifecycle.yml"
+    },
+    {
+      "child_head_sha": "b692e3c1e61fd4a4206817e9ff9717bd83145e3d",
+      "child_status": "completed",
+      "child_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48823377109",
+      "conclusion": "success",
+      "dispatch_command": [
+        "gh",
+        "workflow",
+        "run",
+        "janus-outcome-learning.yml",
+        "--repo",
+        "Hawkar-usls/Janus-Demiurge",
+        "--ref",
+        "main"
+      ],
+      "dispatch_returncode": 0,
+      "dispatch_source_sha": "b692e3c1e61fd4a4206817e9ff9717bd83145e3d",
+      "dispatch_started_at": "2026-12-11T16:18:06.369668+00:00",
+      "dispatch_stderr": "",
+      "dispatch_stdout": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48823377109",
+      "phase": "REMEMBER",
+      "run_id": 48823377109,
+      "status": "CHILD_TERMINAL",
+      "terminal": true,
+      "workflow": "janus-outcome-learning.yml"
+    }
+  ],
+  "claim_ceiling": {
+    "child_success_is_world_truth": false,
+    "conductor_bypasses_child_gates": false,
+    "dispatch_is_success": false,
+    "native_choice_is_admission": false
+  },
+  "created_at": "2026-12-11T16:19:01.154792+00:00",
+  "cycle_id": "demiurge-20261211T161448Z-a5398081",
+  "decision_count": 5,
+  "decisions": [
+    {
+      "candidate_count": 1,
+      "chosen": {
+        "kind": "WORKFLOW",
+        "phase": "SENSE",
+        "workflow": "janus-research-spine.yml"
+      },
+      "current_phase": "START",
+      "prompt_sha256": "182273bb49e43a3f36e4ed07231937de08f03df8a9d66ed773ab4793c18524ab",
+      "scores": [
+        {
+          "adjusted_nll": 2.6531308327282135,
+          "phase": "SENSE",
+          "policy_penalty_nll": 0.0,
+          "raw_nll": 2.6531308327282135,
+          "workflow": "janus-research-spine.yml"
+        }
+      ],
+      "signals": [
+        {
+          "path": "janus_model/state/JANUS_LATEST_DECISION.json",
+          "sha256": "c8a42cea366818a4b92c174fe64b597287e9857aa7a5019f15c8165d067b52ab",
+          "summary": {
+            "schema": "janus.native_repair_decision.v1",
+            "status": "NO_ACTION"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+          "sha256": "d7a5885ad70a5755e89f0d19d52bebdd9c31e5d5bacc7e41edf8dce2ebf06231",
+          "summary": {
+            "schema": "janus.research_spine.v1",
+            "status": "READY"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
+          "sha256": "9fa612a2fb18b6051a7925121da46ebbdeb233f806a177616fcebc7cd7bdda53",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.verified_outcome_memory.v1",
+            "status": "VERIFIED_OUTCOME_MEMORY_READY",
+            "training_eligible_count": 1
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_MODEL_STATE.json",
+          "sha256": "7016f6996004d265876705b8f6a964a9b8068b8bd2d1295a4e876f27d2c76512",
+          "summary": {
+            "last_training_status": "REJECTED",
+            "promotion_count": 62,
+            "rejection_count": 2331,
+            "schema": "janus.model.state.v1",
+            "source_attempt_count": 1,
+            "status": "NATIVE_MODEL_PROMOTED"
+          }
+        },
+        {
+          "path": "protocol/KEY_RESOURCE_ROUTE_MEMORY.json",
+          "sha256": "105fbbf80fa5bad5a8c6a13e50af11381f928e54071410e8fd969a81e521ef9b",
+          "summary": {
+            "record_count": 4,
+            "schema": "janus.key.resource_route_memory.v1",
+            "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+            "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json",
+          "sha256": "5897003c88b47648df8dae140b1ee8e9795e814e3d51e4932b834803ee4bfbcf",
+          "summary": {
+            "record_count": 2,
+            "schema": "janus.aifc.causal_readmission.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "VERIFIED_CANDIDATE_DATA_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json",
+          "sha256": "5bfaf2ae250ea6f4c3389dce278a4f27942dd8367182e9a2bcc072650c9e6a52",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.causal_homeostasis.state.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "CANDIDATE_EVIDENCE_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json",
+          "sha256": "0d688eb3844d676b1920752cd55750cbc00c4d4043719804893bb6d16852a697",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "gap_count": 0,
+            "reconstructed_links": 2,
+            "record_count": 6,
+            "status": "REAL_REGISTRY_AUDIT_OBSERVED",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json",
+          "sha256": "6db5864c49d55c4e3bdad473159b913ff94e6f3a7eca518779ccbe39c05ef4dc",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "new_failure_count": 0,
+            "observed_repositories": 24,
+            "record_count": 5,
+            "selected_count": 4,
+            "status": "REAL_FAILURE_INTAKE_READY",
+            "training_eligible_count": 0
+          }
+        }
+      ],
+      "step": 1
+    },
+    {
+      "candidate_count": 1,
+      "chosen": {
+        "kind": "WORKFLOW",
+        "phase": "THINK",
+        "workflow": "janus-native-model.yml"
+      },
+      "current_phase": "SENSE",
+      "prompt_sha256": "fc60678dafa122ecd9c0bfacca4f93e45a2547e1bba92e54e35138a8ba2b58ef",
+      "scores": [
+        {
+          "adjusted_nll": 2.4060877248921315,
+          "phase": "THINK",
+          "policy_penalty_nll": 0.0,
+          "raw_nll": 2.4060877248921315,
+          "workflow": "janus-native-model.yml"
+        }
+      ],
+      "signals": [
+        {
+          "path": "janus_model/state/JANUS_LATEST_DECISION.json",
+          "sha256": "c8a42cea366818a4b92c174fe64b597287e9857aa7a5019f15c8165d067b52ab",
+          "summary": {
+            "schema": "janus.native_repair_decision.v1",
+            "status": "NO_ACTION"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+          "sha256": "756bcec724dc240e2aa7741ad294d4b2a3d2eacebd1f4e66f2b593021a8d9a14",
+          "summary": {
+            "schema": "janus.research_spine.v1",
+            "status": "READY"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
+          "sha256": "9fa612a2fb18b6051a7925121da46ebbdeb233f806a177616fcebc7cd7bdda53",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.verified_outcome_memory.v1",
+            "status": "VERIFIED_OUTCOME_MEMORY_READY",
+            "training_eligible_count": 1
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_MODEL_STATE.json",
+          "sha256": "7016f6996004d265876705b8f6a964a9b8068b8bd2d1295a4e876f27d2c76512",
+          "summary": {
+            "last_training_status": "REJECTED",
+            "promotion_count": 62,
+            "rejection_count": 2331,
+            "schema": "janus.model.state.v1",
+            "source_attempt_count": 1,
+            "status": "NATIVE_MODEL_PROMOTED"
+          }
+        },
+        {
+          "path": "protocol/KEY_RESOURCE_ROUTE_MEMORY.json",
+          "sha256": "105fbbf80fa5bad5a8c6a13e50af11381f928e54071410e8fd969a81e521ef9b",
+          "summary": {
+            "record_count": 4,
+            "schema": "janus.key.resource_route_memory.v1",
+            "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+            "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json",
+          "sha256": "5897003c88b47648df8dae140b1ee8e9795e814e3d51e4932b834803ee4bfbcf",
+          "summary": {
+            "record_count": 2,
+            "schema": "janus.aifc.causal_readmission.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "VERIFIED_CANDIDATE_DATA_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json",
+          "sha256": "5bfaf2ae250ea6f4c3389dce278a4f27942dd8367182e9a2bcc072650c9e6a52",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.causal_homeostasis.state.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "CANDIDATE_EVIDENCE_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json",
+          "sha256": "0d688eb3844d676b1920752cd55750cbc00c4d4043719804893bb6d16852a697",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "gap_count": 0,
+            "reconstructed_links": 2,
+            "record_count": 6,
+            "status": "REAL_REGISTRY_AUDIT_OBSERVED",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json",
+          "sha256": "6db5864c49d55c4e3bdad473159b913ff94e6f3a7eca518779ccbe39c05ef4dc",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "new_failure_count": 0,
+            "observed_repositories": 24,
+            "record_count": 5,
+            "selected_count": 4,
+            "status": "REAL_FAILURE_INTAKE_READY",
+            "training_eligible_count": 0
+          }
+        }
+      ],
+      "step": 2
+    },
+    {
+      "candidate_count": 1,
+      "chosen": {
+        "kind": "WORKFLOW",
+        "phase": "VERIFY",
+        "workflow": "janus-rex-lifecycle.yml"
+      },
+      "current_phase": "THINK",
+      "prompt_sha256": "4c20f03beeb16498bc8bc5e7636a058b3facede8ce250659de989f8794d28432",
+      "scores": [
+        {
+          "adjusted_nll": 3.2333722906998554,
+          "phase": "VERIFY",
+          "policy_penalty_nll": 0.0,
+          "raw_nll": 3.2333722906998554,
+          "workflow": "janus-rex-lifecycle.yml"
+        }
+      ],
+      "signals": [
+        {
+          "path": "janus_model/state/JANUS_LATEST_DECISION.json",
+          "sha256": "7ab068d9c4cfafcc053a49100314f4ea4127e05e5c0a5a11973008a2a53c6d79",
+          "summary": {
+            "schema": "janus.native_repair_decision.v1",
+            "status": "NO_ACTION"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+          "sha256": "756bcec724dc240e2aa7741ad294d4b2a3d2eacebd1f4e66f2b593021a8d9a14",
+          "summary": {
+            "schema": "janus.research_spine.v1",
+            "status": "READY"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
+          "sha256": "9fa612a2fb18b6051a7925121da46ebbdeb233f806a177616fcebc7cd7bdda53",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.verified_outcome_memory.v1",
+            "status": "VERIFIED_OUTCOME_MEMORY_READY",
+            "training_eligible_count": 1
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_MODEL_STATE.json",
+          "sha256": "7016f6996004d265876705b8f6a964a9b8068b8bd2d1295a4e876f27d2c76512",
+          "summary": {
+            "last_training_status": "REJECTED",
+            "promotion_count": 62,
+            "rejection_count": 2331,
+            "schema": "janus.model.state.v1",
+            "source_attempt_count": 1,
+            "status": "NATIVE_MODEL_PROMOTED"
+          }
+        },
+        {
+          "path": "protocol/KEY_RESOURCE_ROUTE_MEMORY.json",
+          "sha256": "105fbbf80fa5bad5a8c6a13e50af11381f928e54071410e8fd969a81e521ef9b",
+          "summary": {
+            "record_count": 4,
+            "schema": "janus.key.resource_route_memory.v1",
+            "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+            "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json",
+          "sha256": "5897003c88b47648df8dae140b1ee8e9795e814e3d51e4932b834803ee4bfbcf",
+          "summary": {
+            "record_count": 2,
+            "schema": "janus.aifc.causal_readmission.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "VERIFIED_CANDIDATE_DATA_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json",
+          "sha256": "5bfaf2ae250ea6f4c3389dce278a4f27942dd8367182e9a2bcc072650c9e6a52",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.causal_homeostasis.state.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "CANDIDATE_EVIDENCE_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json",
+          "sha256": "0d688eb3844d676b1920752cd55750cbc00c4d4043719804893bb6d16852a697",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "gap_count": 0,
+            "reconstructed_links": 2,
+            "record_count": 6,
+            "status": "REAL_REGISTRY_AUDIT_OBSERVED",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json",
+          "sha256": "6db5864c49d55c4e3bdad473159b913ff94e6f3a7eca518779ccbe39c05ef4dc",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "new_failure_count": 0,
+            "observed_repositories": 24,
+            "record_count": 5,
+            "selected_count": 4,
+            "status": "REAL_FAILURE_INTAKE_READY",
+            "training_eligible_count": 0
+          }
+        }
+      ],
+      "step": 3
+    },
+    {
+      "candidate_count": 1,
+      "chosen": {
+        "kind": "WORKFLOW",
+        "phase": "REMEMBER",
+        "workflow": "janus-outcome-learning.yml"
+      },
+      "current_phase": "VERIFY",
+      "prompt_sha256": "1fabd3d2583f5999ddd106e0b8472f45edc9fed83aa47acc45a47934eeb0b8f8",
+      "scores": [
+        {
+          "adjusted_nll": 2.016211518491036,
+          "phase": "REMEMBER",
+          "policy_penalty_nll": 0.0,
+          "raw_nll": 2.016211518491036,
+          "workflow": "janus-outcome-learning.yml"
+        }
+      ],
+      "signals": [
+        {
+          "path": "janus_model/state/JANUS_LATEST_DECISION.json",
+          "sha256": "7ab068d9c4cfafcc053a49100314f4ea4127e05e5c0a5a11973008a2a53c6d79",
+          "summary": {
+            "schema": "janus.native_repair_decision.v1",
+            "status": "NO_ACTION"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+          "sha256": "756bcec724dc240e2aa7741ad294d4b2a3d2eacebd1f4e66f2b593021a8d9a14",
+          "summary": {
+            "schema": "janus.research_spine.v1",
+            "status": "READY"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
+          "sha256": "9fa612a2fb18b6051a7925121da46ebbdeb233f806a177616fcebc7cd7bdda53",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.verified_outcome_memory.v1",
+            "status": "VERIFIED_OUTCOME_MEMORY_READY",
+            "training_eligible_count": 1
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_MODEL_STATE.json",
+          "sha256": "7016f6996004d265876705b8f6a964a9b8068b8bd2d1295a4e876f27d2c76512",
+          "summary": {
+            "last_training_status": "REJECTED",
+            "promotion_count": 62,
+            "rejection_count": 2331,
+            "schema": "janus.model.state.v1",
+            "source_attempt_count": 1,
+            "status": "NATIVE_MODEL_PROMOTED"
+          }
+        },
+        {
+          "path": "protocol/KEY_RESOURCE_ROUTE_MEMORY.json",
+          "sha256": "105fbbf80fa5bad5a8c6a13e50af11381f928e54071410e8fd969a81e521ef9b",
+          "summary": {
+            "record_count": 4,
+            "schema": "janus.key.resource_route_memory.v1",
+            "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+            "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json",
+          "sha256": "5897003c88b47648df8dae140b1ee8e9795e814e3d51e4932b834803ee4bfbcf",
+          "summary": {
+            "record_count": 2,
+            "schema": "janus.aifc.causal_readmission.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "VERIFIED_CANDIDATE_DATA_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json",
+          "sha256": "5bfaf2ae250ea6f4c3389dce278a4f27942dd8367182e9a2bcc072650c9e6a52",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.causal_homeostasis.state.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "CANDIDATE_EVIDENCE_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json",
+          "sha256": "0d688eb3844d676b1920752cd55750cbc00c4d4043719804893bb6d16852a697",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "gap_count": 0,
+            "reconstructed_links": 2,
+            "record_count": 6,
+            "status": "REAL_REGISTRY_AUDIT_OBSERVED",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json",
+          "sha256": "6db5864c49d55c4e3bdad473159b913ff94e6f3a7eca518779ccbe39c05ef4dc",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "new_failure_count": 0,
+            "observed_repositories": 24,
+            "record_count": 5,
+            "selected_count": 4,
+            "status": "REAL_FAILURE_INTAKE_READY",
+            "training_eligible_count": 0
+          }
+        }
+      ],
+      "step": 4
+    },
+    {
+      "candidate_count": 1,
+      "chosen": {
+        "kind": "COMPLETE",
+        "phase": "COMPLETE",
+        "workflow": null
+      },
+      "current_phase": "REMEMBER",
+      "prompt_sha256": "53dccf236aa218654dee5727095d562b953bf432f4207f3bbe503c7b59d46c95",
+      "scores": [
+        {
+          "adjusted_nll": 3.602504619530269,
+          "phase": "COMPLETE",
+          "policy_penalty_nll": 0.0,
+          "raw_nll": 3.602504619530269,
+          "workflow": null
+        }
+      ],
+      "signals": [
+        {
+          "path": "janus_model/state/JANUS_LATEST_DECISION.json",
+          "sha256": "7ab068d9c4cfafcc053a49100314f4ea4127e05e5c0a5a11973008a2a53c6d79",
+          "summary": {
+            "schema": "janus.native_repair_decision.v1",
+            "status": "NO_ACTION"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_RESEARCH_SPINE.json",
+          "sha256": "756bcec724dc240e2aa7741ad294d4b2a3d2eacebd1f4e66f2b593021a8d9a14",
+          "summary": {
+            "schema": "janus.research_spine.v1",
+            "status": "READY"
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",
+          "sha256": "9fa612a2fb18b6051a7925121da46ebbdeb233f806a177616fcebc7cd7bdda53",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.verified_outcome_memory.v1",
+            "status": "VERIFIED_OUTCOME_MEMORY_READY",
+            "training_eligible_count": 1
+          }
+        },
+        {
+          "path": "janus_model/state/JANUS_MODEL_STATE.json",
+          "sha256": "7016f6996004d265876705b8f6a964a9b8068b8bd2d1295a4e876f27d2c76512",
+          "summary": {
+            "last_training_status": "REJECTED",
+            "promotion_count": 62,
+            "rejection_count": 2331,
+            "schema": "janus.model.state.v1",
+            "source_attempt_count": 1,
+            "status": "NATIVE_MODEL_PROMOTED"
+          }
+        },
+        {
+          "path": "protocol/KEY_RESOURCE_ROUTE_MEMORY.json",
+          "sha256": "105fbbf80fa5bad5a8c6a13e50af11381f928e54071410e8fd969a81e521ef9b",
+          "summary": {
+            "record_count": 4,
+            "schema": "janus.key.resource_route_memory.v1",
+            "selected_candidate_id": "NVIDIA_NEMOTRON_EMBED_1B",
+            "status": "EXTERNAL_RETRIEVAL_CANDIDATE__PRODUCTION_EXECUTION_HOLD",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_READMISSION.json",
+          "sha256": "5897003c88b47648df8dae140b1ee8e9795e814e3d51e4932b834803ee4bfbcf",
+          "summary": {
+            "record_count": 2,
+            "schema": "janus.aifc.causal_readmission.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "VERIFIED_CANDIDATE_DATA_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json",
+          "sha256": "5bfaf2ae250ea6f4c3389dce278a4f27942dd8367182e9a2bcc072650c9e6a52",
+          "summary": {
+            "record_count": 1,
+            "schema": "janus.causal_homeostasis.state.v1",
+            "state": "SCIENTIFIC_HOLD",
+            "status": "CANDIDATE_EVIDENCE_AVAILABLE",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json",
+          "sha256": "0d688eb3844d676b1920752cd55750cbc00c4d4043719804893bb6d16852a697",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "gap_count": 0,
+            "reconstructed_links": 2,
+            "record_count": 6,
+            "status": "REAL_REGISTRY_AUDIT_OBSERVED",
+            "training_eligible_count": 0
+          }
+        },
+        {
+          "path": "demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json",
+          "sha256": "6db5864c49d55c4e3bdad473159b913ff94e6f3a7eca518779ccbe39c05ef4dc",
+          "source": "CURRENT_CYCLE_VERIFIED_LOCAL",
+          "summary": {
+            "new_failure_count": 0,
+            "observed_repositories": 24,
+            "record_count": 5,
+            "selected_count": 4,
+            "status": "REAL_FAILURE_INTAKE_READY",
+            "training_eligible_count": 0
+          }
+        }
+      ],
+      "step": 5
+    }
+  ],
+  "dispatch_count": 4,
+  "final_phase": "COMPLETE",
+  "key_inventory": {
+    "bulk_count": 200,
+    "key_in_bulk": false,
+    "state": "active",
+    "targeted_lookup": true
+  },
+  "launcher_policy_sha256": "0db13be26a06cc00907ada2fb1029dfb390355b7487ac9ba2a74c134d0023f6a",
+  "law": "JANUS_MAY_CHOOSE_WHICH_BUTTON_TO_PRESS_NE_JANUS_MAY_BYPASS_THE_BUTTONS_OWN_LAWS",
+  "native_checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+  "policy_sha256": "821e51f935d820ee5cdf5f1a08b796cb9baecde2e0a3d6cd375d8adf05044b0e",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "schema": "janus.demiurge.conductor_receipt.v1",
+  "source_sha": "a53980816ecec934c984881093aee2aa25e1c280",
+  "startup_inventory": [
+    {
+      "source": "targeted",
+      "state": "active",
+      "workflow": "janus-research-spine.yml"
+    },
+    {
+      "source": "targeted",
+      "state": "active",
+      "workflow": "janus-native-model.yml"
+    },
+    {
+      "source": "targeted",
+      "state": "active",
+      "workflow": "janus-rex-lifecycle.yml"
+    },
+    {
+      "source": "targeted",
+      "state": "active",
+      "workflow": "janus-outcome-learning.yml"
+    }
+  ],
+  "terminal_reason": "JANUS_SELECTED_COMPLETE"
+}
