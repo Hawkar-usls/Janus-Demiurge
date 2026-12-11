@@ -80,11 +80,16 @@ def restore(root,ident,expected,model,opt,g):
     o=s["optimizer"];default=opt.state_dict()
     if type(o) is not dict or set(o)!={"state","param_groups"} or o["param_groups"]!=default["param_groups"]:raise ValueError("OPTIMIZER_GROUP")
     ids=default["param_groups"][0]["params"];params=list(model.parameters())
+    # State IDs are positional; shape compatibility alone cannot prove binding.
+    if len(opt.param_groups)!=1 or len(default["param_groups"])!=1:raise ValueError("OPTIMIZER_BINDING")
+    bound=opt.param_groups[0]["params"]
+    if len(bound)!=len(params) or any(a is not b for a,b in zip(bound,params)):raise ValueError("OPTIMIZER_BINDING")
     if set(o["state"])!=set(ids) or len(ids)!=len(params):raise ValueError("OPTIMIZER_IDS")
     for i,param in zip(ids,params):
         v=o["state"][i]
         if set(v)!={"step","exp_avg","exp_avg_sq"} or v["step"].numel()!=1 or v["step"].item()!=m["step"]:raise ValueError("OPTIMIZER_STEP")
         if any(v[k].shape!=param.shape or v[k].dtype!=param.dtype for k in ("exp_avg","exp_avg_sq")):raise ValueError("OPTIMIZER_TENSOR")
+        if not bool((v["exp_avg_sq"]>=0).all().item()):raise ValueError("OPTIMIZER_SECOND_MOMENT")
     for key in ("torch_rng","batch_rng"):
         if s[key].dtype!=torch.uint8 or s[key].ndim!=1:raise ValueError("RNG_SCHEMA")
     # Validate RNG blobs before changing the candidate.

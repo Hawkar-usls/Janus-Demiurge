@@ -20,6 +20,29 @@ class Continuity(unittest.TestCase):
         restored=JanusTinyTransformer(self.model.config);o=torch.optim.AdamW(restored.parameters(),lr=.001);g=torch.Generator()
         trace=c.restore(t,self.ident,r["manifest_sha256"],restored,o,g)
         self.assertEqual(trace,self.trace);self.assertTrue(all(torch.equal(v,restored.state_dict()[k]) for k,v in self.model.state_dict().items()))
+ def test_optimizer_bound_to_wrong_model_refused(self):
+    with tempfile.TemporaryDirectory() as t:
+        r=c.save(t,self.ident,self.model,self.opt,self.g,self.trace)
+        restored=JanusTinyTransformer(self.model.config)
+        other=JanusTinyTransformer(self.model.config)
+        o=torch.optim.AdamW(other.parameters(),lr=.001)
+        g=torch.Generator()
+        before={k:v.clone() for k,v in restored.state_dict().items()}
+        with self.assertRaisesRegex(ValueError,"OPTIMIZER_BINDING"):
+            c.restore(t,self.ident,r["manifest_sha256"],restored,o,g)
+        self.assertTrue(all(torch.equal(v,restored.state_dict()[k]) for k,v in before.items()))
+ def test_negative_second_moment_refused(self):
+    with tempfile.TemporaryDirectory() as t:
+        next(iter(self.opt.state.values()))["exp_avg_sq"].fill_(-1)
+        r=c.save(t,self.ident,self.model,self.opt,self.g,self.trace)
+        restored=JanusTinyTransformer(self.model.config)
+        o=torch.optim.AdamW(restored.parameters(),lr=.001)
+        g=torch.Generator()
+        before={k:v.clone() for k,v in restored.state_dict().items()}
+        with self.assertRaisesRegex(ValueError,"OPTIMIZER_SECOND_MOMENT"):
+            c.restore(t,self.ident,r["manifest_sha256"],restored,o,g)
+        self.assertTrue(all(torch.equal(v,restored.state_dict()[k]) for k,v in before.items()))
+        self.assertFalse(o.state)
  def test_wrong_lineage(self):
     with tempfile.TemporaryDirectory() as t:
         r=c.save(t,self.ident,self.model,self.opt,self.g,self.trace)

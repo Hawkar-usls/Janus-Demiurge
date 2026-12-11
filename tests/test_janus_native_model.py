@@ -34,6 +34,19 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(loss))
         self.assertGreater(parameter_count(model), 100_000)
 
+    def test_maat_gradient_observation_is_read_only(self):
+        from janus_model.train_registry import maat_gradient_observation
+        model = torch.nn.Linear(2, 1)
+        model.weight.grad = torch.tensor([[0.0, 0.5]])
+        before = model.weight.grad.clone()
+        result = maat_gradient_observation(tuple(model.parameters()))
+        self.assertEqual(result["status"], "OBSERVED")
+        self.assertEqual(result["small_fraction"], 0.5)
+        self.assertEqual(result["missing_parameter_gradients"], 1)
+        self.assertTrue(torch.equal(model.weight.grad, before))
+        model.weight.grad.fill_(float("nan"))
+        self.assertIsNone(maat_gradient_observation(tuple(model.parameters()))["small_fraction"])
+
     def test_maat_refuses_nonfinite_loss_before_optimizer(self):
         from janus_model.train_registry import maat_guarded_step
         for value in (float("nan"), float("inf"), -float("inf")):

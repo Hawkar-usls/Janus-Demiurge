@@ -46,6 +46,20 @@ def _maat_check_optimizer_state(optimizer, reject, stage):
                 reject(stage)
 
 
+def maat_gradient_observation(params, tau=1e-8):
+    """Read-only BlackholeGuard donor statistics; no control of learning."""
+    grads = tuple(p.grad.detach() for p in params if p.grad is not None)
+    count = sum(g.numel() for g in grads)
+    missing = sum(p.requires_grad and p.grad is None for p in params)
+    if not count or any(not _maat_finite(g) for g in grads):
+        return {"status": "UNKNOWN_NONFINITE_OR_EMPTY", "gradient_elements": count,
+                "missing_parameter_gradients": missing, "small_fraction": None}
+    return {"status": "OBSERVED", "gradient_elements": count,
+            "missing_parameter_gradients": missing,
+            "small_fraction": sum(int((g.abs() < tau).sum().item()) for g in grads) / count,
+            "diagnostic_threshold": tau}
+
+
 def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     """MAAT P0: fail-stop numerical integrity only, not an admission gate.
 
@@ -75,6 +89,11 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
         reject("NO_GRADIENT")
     if any(not _maat_finite(g) for g in grads):
         reject("GRADIENT")
+    observation = None
+    if (os.environ.get("JANUS_NEURAL_ACTIVITY_DIR")
+            and os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"):
+        observation = maat_gradient_observation(params)
     try:
         norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
     except RuntimeError:
@@ -88,6 +107,12 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     if any(not _maat_finite(p) for p in params):
         reject("PARAMETERS_AFTER")
     _maat_check_optimizer_state(optimizer, reject, "OPTIMIZER_AFTER")
+    if observation is not None:
+        observation.update(schema="janus.maat.gradient_observation.v1",
+                           ordinal=ordinal, preclip_norm=float(norm.item()),
+                           authority_delta=0, ema_inherited=False)
+        print("MAAT_GRADIENT_OBSERVATION=" + json.dumps(observation, sort_keys=True,
+                                                     allow_nan=False), flush=True)
     return float(loss.item())
 
 
