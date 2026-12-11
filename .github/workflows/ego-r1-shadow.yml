@@ -61,6 +61,58 @@ jobs:
                   raise ValueError("historical replay exceeded batch limit")
           PY
 
+      - name: Original EGO reviews exact Copilot candidate as reported evidence
+        env:
+          PYTHONPATH: research/ego
+          COPILOT_CANDIDATE: 83ac3a4bb50bc23bf83af12b2f59709207ec97ce
+        run: |
+          set -euo pipefail
+          # Read a fixed public Git object, never execute candidate code.
+          git fetch --no-tags --no-recurse-submodules origin "$COPILOT_CANDIDATE"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          import critic
+
+          candidate = os.environ["COPILOT_CANDIDATE"]
+          assert candidate == "83ac3a4bb50bc23bf83af12b2f59709207ec97ce"
+          def git(*args):
+              env = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1")
+              return subprocess.check_output(["git", *args], env=env, timeout=20)
+          assert git("rev-parse",candidate+"^{commit}").decode().strip() == candidate
+          parents = git("rev-list","--parents","-n","1",candidate).decode().split()
+          assert len(parents)==2 and parents[0]==candidate
+          parent = parents[1]
+          paths = sorted(p for p in git("diff-tree","--no-commit-id","--name-only","-r","-z",parent,candidate).decode().split("\0") if p)
+          assert paths == ["tests/test_conductor_ego_dormammu.py","tools/conductor_ego_dormammu.py"]
+          patch = git("diff","--no-ext-diff","--no-textconv","--binary",parent,candidate,"--")
+          assert 0 < len(patch) <= 256000
+          evidence = {"schema":"janus.ego.copilot_candidate_observation.v1","candidate":candidate,
+                      "parent":parent,"patch_sha256":hashlib.sha256(patch).hexdigest(),
+                      "paths":paths,"task_issue":1162,"pull_request":1163,
+                      "status":"EXACT_PATCH_OBSERVED__REPAIR_UNVERIFIED",
+                      "independent_exam":False,"native_authorship":False}
+          digest = critic.seal(evidence)
+          prior = critic.review(parent,{})
+          current = critic.review(candidate,{"AUTONOMOUS_ENGINEERING":{
+              "verdict":"UNKNOWN","receipt_sha256":digest,"change_sha":candidate}},previous=prior)
+          assert current["parent_review_sha256"]==prior["review_sha256"]
+          assert current["results"]["AUTONOMOUS_ENGINEERING"]["verdict"]=="UNKNOWN"
+          assert current["new_score"] is None and current["ego_tears"]=="LOCKED"
+          out = {"schema":"janus.ego.dormammu.candidate_feedback.v1","observation":evidence,
+                 "observation_sha256":digest,"prior_review":prior,"candidate_review":current,
+                 "provider_calls":0,"dispatch_authority":False,"training_authority":False,"gs_delta":0}
+          out["seal"]=critic.seal(out)
+          file=pathlib.Path(os.environ["RUNNER_TEMP"])/"ego-copilot-feedback.json"
+          file.write_text(json.dumps(out,sort_keys=True)+"\n")
+          print("EGO_COPILOT_FEEDBACK",json.dumps(out,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-copilot-feedback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ego-copilot-feedback.json
+          if-no-files-found: error
+          retention-days: 7
+
   checkpoint-history:
     needs: shadow
     runs-on: ubuntu-latest
