@@ -283,3 +283,100 @@ def vascular_transport_observation_r27(receipt):
         "scope":"MEASURED_TRANSPORT_ONLY_EXCLUDES_NATIVE_MODULE_CHECKOUT",
         "roots_native_ack":None,"nimb_ack":None,"independent_exam":False,
         "training_admission":False,"authority_delta":0,"gs_delta":0})
+
+
+def vascular_forecast_r28(plan, prior_receipts):
+    """Pre-acquisition historical baseline, never a fitted neural model.
+    Caller must restore independently pinned prior receipts before freezing
+    this plan; a self-hash or smaller GitHub run ID is not proof of custody.
+    Use only the exact source identity and same native module version.
+    """
+    from tools.beacon_external_receiver import check
+    check(plan)
+    if (plan.get("schema")!="janus.physarius.cognitive_economy.r25.plan.v1"
+            or plan.get("scope")!="ONE_PUBLIC_PINNED_DOCUMENT_READ_ONLY"
+            or plan.get("authority_delta")!=0
+            or plan.get("arms") not in (["API","PHYSARIUS"],["PHYSARIUS","API"])
+            or not isinstance(plan.get("run"),str) or not plan["run"].isdigit()
+            or len(plan["run"])>20
+            or type(plan.get("max_output_bytes")) is not int
+            or not 0<plan["max_output_bytes"]<=65536):
+        raise ValueError("VASCULAR_FORECAST_PLAN")
+    for key in ("head","commit","blob","native_module_commit","native_module_blob"):
+        if not isinstance(plan.get(key),str) or not re.fullmatch(r"[a-f0-9]{40}",plan[key]):
+            raise ValueError("VASCULAR_FORECAST_PIN")
+    keys=("repository","commit","path","blob","native_module_commit",
+          "native_module_blob","max_output_bytes")
+    if not isinstance(prior_receipts,list) or len(prior_receipts)>64:
+        raise ValueError("VASCULAR_FORECAST_HISTORY_BOUND")
+    history=[];seen=set();seen_runs=set();sizes=set()
+    for raw in prior_receipts:
+        observation=vascular_transport_observation_r27(raw)
+        old=raw["plan"]
+        if int(old["run"])>=int(plan["run"]):
+            raise ValueError("VASCULAR_FORECAST_NONPRIOR")
+        if raw["sha256"] in seen:
+            raise ValueError("VASCULAR_FORECAST_REPLAY")
+        seen.add(raw["sha256"])
+        if any(old[k]!=plan[k] for k in keys):
+            continue
+        if old["run"] in seen_runs:
+            raise ValueError("VASCULAR_FORECAST_DUPLICATE_RUN")
+        seen_runs.add(old["run"])
+        for a in observation["attempts"]:
+            if a["status"]=="VERIFIED":
+                sizes.add(a["document_bytes"])
+        history.append(observation)
+    if len(sizes)>1:
+        raise ValueError("VASCULAR_FORECAST_SIZE_DRIFT")
+    estimates={}
+    for route in ("API","PHYSARIUS"):
+        attempts=[a for h in history for a in h["attempts"] if a["route"]==route]
+        verified=[a["elapsed_ns"] for a in attempts if a["status"]=="VERIFIED"]
+        # Include unsuccessful attempt cost, without imputing a failure
+        # probability or claiming completion cost for unsuccessful attempts.
+        all_costs=sorted(a["elapsed_ns"] for a in attempts)
+        mid=len(all_costs)//2
+        med=(all_costs[mid]+all_costs[(len(all_costs)-1)//2])//2 if all_costs else None
+        estimates[route]={"historical_attempts":len(attempts),
+            "verified_attempts":len(verified),"unknown_attempts":len(attempts)-len(verified),
+            "historical_total_attempt_ns":sum(all_costs),
+            "estimated_attempt_wall_ns":med,
+            "availability_probability":None,"expected_complete_delivery_ns":None}
+    return t.seal({"schema":"janus.tachyon.vascular_forecast.r28.v1",
+        "plan_sha256":plan["sha256"],"run":plan["run"],"head":plan["head"],
+        "history_receipts":sorted(h["source_receipt_sha256"] for h in history),
+        "historical_document_bytes":next(iter(sizes)) if sizes else None,
+        "size_scope":"EXACT_IMMUTABLE_BLOB_HISTORY_NOT_NETWORK_BYTES",
+        "routes":estimates,"matched_prior_runs":len(history),
+        "status":"HISTORICAL_POINT_BASELINE_UNCALIBRATED" if history else "ABSTAIN_NO_MATCHED_HISTORY",
+        "selected_route":None,"neural_prediction":None,"knowledge_utility":None,
+        "independent_exam":False,"training_admission":False,"authority_delta":0,"gs_delta":0})
+
+
+def vascular_forecast_feedback_r28(frozen, receipt):
+    """Evaluate a previously frozen baseline; caller must verify freeze
+    chronology from independently recorded logs. No training or authority.
+    """
+    if not isinstance(frozen,dict) or not t.verified(frozen):
+        raise ValueError("VASCULAR_FORECAST_SEAL")
+    actual=vascular_transport_observation_r27(receipt)
+    if (frozen.get("schema")!="janus.tachyon.vascular_forecast.r28.v1"
+            or frozen.get("plan_sha256")!=actual["source_plan_sha256"]
+            or frozen.get("run")!=actual["run"] or frozen.get("head")!=actual["head"]
+            or frozen.get("training_admission") is not False
+            or frozen.get("authority_delta")!=0
+            or set(frozen["routes"])!={"API","PHYSARIUS"}):
+        raise ValueError("VASCULAR_FORECAST_BINDING")
+    rows=[]
+    for a in actual["attempts"]:
+        predicted=frozen["routes"][a["route"]]["estimated_attempt_wall_ns"]
+        if predicted is not None and (type(predicted) is not int or not 0<=predicted<=10**12):
+            raise ValueError("VASCULAR_FORECAST_PREDICTION")
+        rows.append({"route":a["route"],"predicted_attempt_ns":predicted,
+            "actual_attempt_ns":a["elapsed_ns"],"actual_status":a["status"],
+            "absolute_error_ns":abs(predicted-a["elapsed_ns"]) if predicted is not None else None})
+    return t.seal({"schema":"janus.tachyon.vascular_forecast_feedback.r28.v1",
+        "forecast_sha256":frozen["sha256"],"observation_sha256":actual["sha256"],
+        "rows":rows,"chronology_independently_verified":False,
+        "training_admission":False,"independent_exam":False,"authority_delta":0,"gs_delta":0})
