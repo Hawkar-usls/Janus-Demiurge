@@ -683,6 +683,16 @@ jobs:
         continue-on-error: true
         run: python -m tools.neural_activity_metrology_r28 runtime/neural-activity runtime/neural-activity-window-start.txt runtime/NEURAL_ACTIVITY_R28.json
 
+      - name: Publish compact original neural activity observation for TERMINAL
+        if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-neural-activity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/NEURAL_ACTIVITY_R28.json
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Upload native run evidence
         if: always()
         uses: actions/upload-artifact@v4
