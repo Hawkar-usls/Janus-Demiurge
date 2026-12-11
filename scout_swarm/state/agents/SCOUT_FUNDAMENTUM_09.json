@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_FUNDAMENTUM_09",
   "role": "FUNDAMENT_RECON",
-  "created_at_utc": "2026-12-11T11:10:21Z",
+  "created_at_utc": "2026-12-11T11:22:53Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/Janus-Fundamentum",
@@ -96,7 +96,219 @@
         "excerpt": "{\n  \"schema\": \"janus.physarius.hemispheric_commissure_contract.v1\",\n  \"contract_id\": \"PHYSARIUS_HEMISPHERIC_COMMISSURE_V1\",\n  \"created_at\": \"2026-08-31\",\n  \"purpose\": \"Provide a duplex, provenance-preserving, zero-authority conduit between LEFT_HRAIN structural context and RIGHT_INAIHR associative context without merging the hemispheres or bypassing DemiHead disagreement preservation.\",\n  \"endpoints\": {\n    \"LEFT_HRAIN\": {\n      \"repository\": \"Hawkar-usls/Hrain\",\n      \"role\": \"STRUCTURAL_CONTEXT\",\n      \"packet_schema\": \"janus.demihead.hemisphere_packet.v3\",\n      \"unattested_packet_schema\": \"janus.demihead.hemisphere_packet.v1\"\n    },\n    \"RIGHT_INAIHR\": {\n      \"repository\": \"Hawkar-usls/iNaiHR\",\n      \"role\": \"ASSOCIATIVE_CONTEXT\",\n      \"packet_schema\": \"janus.demihead.hemisphere_packet.v3\",\n      \"unattested_packet_schema\": \"janus.demihead.hemisphere_packet.v1\"\n    }\n  },\n  \"duplex_lanes\": [\n    \"LEFT_TO_RIGHT\",\n    \"RIGHT_TO_LEFT\"\n  ],\n  \"message_classes\": [\n    \"ATTENTION_POINTER\",\n    \"CONTEXT_REQUEST\",\n    \"CONTEXT_RETURN\",\n    \"HYPOTHESIS_CANDIDATE\",\n    \"CONTRADICTION_OR_DISAGREEMENT\",\n    \"AMBIGUITY_SET\",\n    \"PROVENANCE_POINTER\",\n    \"DEBT_POINTER\"\n  ],\n  \"exchange_envelope\": {\n    \"schema\": \"janus.physarius.hemispheric_exchange.v1\",\n    \"required\": [\n      \"exchange_id\",\n      \"source_hemisphere\",\n      \"target_hemisphere\",\n      \"source_packet_sha256\",\n      \"message_class\",\n      \"payload\",\n      \"previous_exchange_sha256\",\n      \"control\"\n    ],\n    \"payload_rule\": \"Payload may contain semantic/structural pointers and candidate statements, but must not claim authority greater than its source packet.\",\n    \"chain_rule\": \"Every non-genesis exchange binds the previous accepted exchange SHA-256; forks remain explicit and are not silently linearized.\"\n  },\n  \"demihead_role\": {\n    \"mode\": \"BIND_COMPARE_PRESERVE_DISAGREEMENT\",\n    \"rule\": \"The commissure transports context. DemiHead remains the comparison/reconciliation layer and must preserve disagreement unless a separate receipt resolves it.\",\n    \"direct_merge\": false\n  },\n  \"authority\": {\n    \"transfer\": \"READ_ONLY_CONTEXT_TRANSFER\",\n    \"authority_delta\": 0,\n    \"mass_effect_budget_delta\": 0,\n    \"source_mutation\": false,\n    \"cross_hemisphere_mutation\": false,\n    \"scientific_claim_promotion\": false,\n    \"proof_authority\": false\n  },\n  \"laws\": [\n    \"HEMISPHERE_DIFFERENCE_IS_PRESERVED_NOT_ERASED\",\n    \"STRUCTURAL_CONTEXT_NE_ASSOCIATIVE_CONTEXT\",\n    \"BOTH_HEMISPHERES_AGREE_NE_TRUTH\",\n    \"CROSS_HEMISPHERE_RECURRENCE_NE_INDEPENDENT_REPLICATION\",\n    \"COMMISSURE_TRANSPORT_NE_EVIDENCE\",\n    \"DISAGREEMENT_IS_A_FIRST_CLASS_STATE\",\n    \"NO_DIRECT_CROSS_HEMISPHERE_MUTATION\",\n    \"EVERY_EXCHANGE_MUST_PRESERVE_SOURCE_PACKET_PROVENANCE\",\n    \"FORKED_EXCHANGE_HISTORY_MUST_NOT_BE_LAUNDERED_INTO_A_SINGLE_LINEAR_HISTORY\"\n  ],\n  \"physarius\": {\n    \"left_external_intake\": \"PHYSARIUS_NETWORK_HRAIN_LIVE_v1\",\n    \"left_internal_intake\": \"PHYSARIUS_INTERNAL_REPO_HRAIN_LIVE_v1\",\n    \"right_external_intake\": \"PHYSARIUS_NETWORK_HRAIN_LIVE_v1\",\n    \"right_internal_intake\": \"PHYSARIUS_INTERNAL_REPO_HRAIN_LIVE_v1\",\n    \"right_internal_trunk_repo_id\": \"inaihr_trunk\"\n  },\n  \"terminal\": {\n    \"healthy\": \"COMMISSURE_DUPLEX_PASS\",\n    \"degraded\": \"COMMISSURE_ONE_LANE_DEGRADED\",\n    \"blocked\": \"COMMISSURE_FAIL_CLOSED\",\n    \"promotion\": \"NO_AUTOMATIC_PROMOTION\"\n  }\n}\n"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/Janus-Fundamentum",
+      "target_ref": "main",
+      "target_commit": "f5848c7e931f1d3f883df6faa2fc56c1bb05387e",
+      "tracked_regular_blob_count": 1423,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "interface": {
+          "matching_count": 23,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/janus-essence-readonly-contract.yml",
+              "git_blob": "09a98c663872dcca6f0b19ff98031e7d2b062233"
+            },
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "0c1bfef793be483048a3249a24fa61fb38ee0e3c"
+            },
+            {
+              "path": ".janus/JANUS_ORGANISM_LINK.json",
+              "git_blob": "2f79428caf6bf460131a7f96a53a2b4f3452b41d"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "f3ed7000e90b14752a58832309fe74f5963b334d"
+            },
+            {
+              "path": "archive/nas_dovod_sha_20261031/manifests/original_source_manifest.json",
+              "git_blob": "44b9abd07fd3ef42d48331dd387af05ab80a3020"
+            },
+            {
+              "path": "experiment_manifest.json",
+              "git_blob": "ff78b4200e3517117900acbafb1f84699d9b32b9"
+            },
+            {
+              "path": "registry/PHYSARIUS_5D_SPIRAL_CONTRACT_v1.json",
+              "git_blob": "bf05cc1d99c53f26d7c81b3aff38a853a5acdee7"
+            },
+            {
+              "path": "registry/PHYSARIUS_HEMISPHERIC_COMMISSURE_CONTRACT_v1.json",
+              "git_blob": "2b7e15ff81e9e8341054b0dc54522dc79837d174"
+            },
+            {
+              "path": "registry/TRUMP_CONTEXT_MANIFEST.json",
+              "git_blob": "9518da68969f00e39450dc50d6d6b4a0252652a0"
+            },
+            {
+              "path": "registry/TRUMP_CONTEXT_MANIFEST_2026-09-16_v3.20.json",
+              "git_blob": "c855f4966835aa01908cc23d02a6066b8fb84010"
+            },
+            {
+              "path": "registry/TRUMP_CONTEXT_MANIFEST_2026-09-16_v3.21.json",
+              "git_blob": "b0b0bb71dec3f2c06869f9f5f0ea0142b61dfe8e"
+            },
+            {
+              "path": "registry/TRUMP_CONTEXT_MANIFEST_2026-09-16_v3.22.json",
+              "git_blob": "815b4fd332726544a55f149e33236330c286e33d"
+            },
+            {
+              "path": "registry/TRUMP_CONTEXT_MANIFEST_2026-09-16_v3.23.json",
+              "git_blob": "72af54233ebb2427894192c9904e179ece6f2708"
+            },
+            {
+              "path": "registry/seed-manifest-c014.json",
+              "git_blob": "1a56afb85ce9f3b2f9b8d228f38d0fe7da0fcd47"
+            },
+            {
+              "path": "research/R1_POSTEXEC_2026-09-20/R1_EXECUTION_MANIFEST_2026-09-20.json",
+              "git_blob": "8a1083bcdda0a5851fedd2e07ba18fd916f607f7"
+            },
+            {
+              "path": "research/R4_G_RQ_PAIR_FIXED_FOREST_LIFT_THEOREM_EXECUTION_MANIFEST_2026-09-20_v1.0.json",
+              "git_blob": "7c00e12cbccd40b55731b5fde3d07e10c8663f5b"
+            },
+            {
+              "path": "research/R4_ROUTER_EXECUTION/R4_ROUTER_EXECUTION_MANIFEST_2026-09-20_v1.0.json",
+              "git_blob": "0b63dff52f07a9f77f1e2a0617620d9a9d9fd967"
+            },
+            {
+              "path": "research/R5_B1A_THREE_LAYER_COMPONENT_INCIDENCE_EXECUTION_MANIFEST_2026-09-21_v1.0.json",
+              "git_blob": "a18f378a8331e9188aa968dc9bf9c5e809d8120d"
+            },
+            {
+              "path": "research/R5_B1B0_LIST3_RESTRICTION_TO_NORMAL_SUBCASE_EXECUTION_MANIFEST_2026-09-21_v1.0.json",
+              "git_blob": "5ae1e38d8e48190447b4aa7665f7b72dec5c0117"
+            },
+            {
+              "path": "research/R5_C11_P7_PROTECTED_CLASS_ELIMINATION_EXECUTION_MANIFEST_2026-09-20_v1.0.json",
+              "git_blob": "d687601b0239c1ad47682a1739eef8da03944bd6"
+            },
+            {
+              "path": "research/R5_C11_PII_L11_SEED_TWO_VI_UNIFORMITY_EXECUTION_MANIFEST_2026-09-20_v2.0.json",
+              "git_blob": "d5a493c9f68f453e541d3464b12a3a82c7662520"
+            },
+            {
+              "path": "research/R5_CHAOS_INSPIRED_ESCAPE_DYNAMICS_DIAGNOSTIC_MANIFEST_2026-09-20_v1.0.json",
+              "git_blob": "8fa0344a99063d4a5e3b5773a1450646ab2483c8"
+            },
+            {
+              "path": "research/R5_L2_NONEDGE_Z_SURVIVOR_COMPRESSION_B0_MANIFEST_2026-09-20_v1.0.json",
+              "git_blob": "5ee8397ff9fc84c1f6f0c1cc7106c11700470545"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 20,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "experiments/v2.0-selective-distributed/src/adaptive.py",
+              "git_blob": "45bd9d62106a00eb3688c1433ec9cbea08623d33"
+            },
+            {
+              "path": "experiments/v2.0-selective-distributed/src/run_holdout.py",
+              "git_blob": "f2dce54a1a8c432c7a2f76ced4b255daee0bf95a"
+            },
+            {
+              "path": "experiments/v2.0-selective-distributed/src/sat_core.py",
+              "git_blob": "ae0788ab5d6bcbffbc35292ed2c1bb01dd3ac745"
+            },
+            {
+              "path": "experiments/v2.0-selective-distributed/src/selective_swarm_v20.py",
+              "git_blob": "57c2ad43bf6067830e9836844da2db636dd3d57a"
+            },
+            {
+              "path": "experiments/v2.0-selective-distributed/src/solvers.py",
+              "git_blob": "fd04eb6c5865b6799637e690923ca00f8195dc86"
+            },
+            {
+              "path": "tools/OdontoForge_PNP_EXP.py",
+              "git_blob": "3a6397f4201f2471a237a0be664d48da806ab285"
+            },
+            {
+              "path": "tools/hrain_internal_physarius_bridge.py",
+              "git_blob": "ff17d6b4d85adb07c8395e847137e4beb0a31445"
+            },
+            {
+              "path": "tools/hrain_physarius_bridge.py",
+              "git_blob": "74ae808c47024ff5b749905510212a95836f860e"
+            },
+            {
+              "path": "tools/physarius_5d_spiral.py",
+              "git_blob": "59f0d9145eeaa2849e2600a5d6774ba9e3c44089"
+            },
+            {
+              "path": "tools/physarius_git_pull.py",
+              "git_blob": "5c8098bac1a4dcba6dab974f24f78697956009a0"
+            },
+            {
+              "path": "tools/physarius_git_trunks.py",
+              "git_blob": "82ac9af5d0b5dbbc63d298f676fa15021be1f800"
+            },
+            {
+              "path": "tools/physarius_hemispheric_commissure.py",
+              "git_blob": "bb972bba40a6a06fa9589c0b32e07bee99c49baa"
+            },
+            {
+              "path": "tools/physarius_network.py",
+              "git_blob": "23a244d924f8f008899560a38ee6d1b728cdf7a6"
+            },
+            {
+              "path": "tools/physarius_probe_safe.py",
+              "git_blob": "fd72475576b8b1e5b74f210ff1e460de2b082533"
+            },
+            {
+              "path": "tools/physarius_tube.py",
+              "git_blob": "4172b80e32a40bd660b89c0e9a0a7a8eaa5c9edc"
+            },
+            {
+              "path": "tools/validate_cycle_pressure.py",
+              "git_blob": "69c286eefc1425f5a9d6582ccbaa36c665177bd8"
+            },
+            {
+              "path": "tools/validate_inversion_matrix.py",
+              "git_blob": "29174639c7915b9b9b340cef743939d0659b2438"
+            },
+            {
+              "path": "tools/validate_lineage.py",
+              "git_blob": "7a7e32201672447cbd5c62a9e5aeb4a78467c9fa"
+            },
+            {
+              "path": "tools/validate_registry.py",
+              "git_blob": "8788f0b122d68021b20c7f8f2a14bdfa8346a9a9"
+            },
+            {
+              "path": "tools/validate_total_attack_sweep.py",
+              "git_blob": "d2d8175c041cf120ba656d6fe614833e6d09f3ea"
+            }
+          ]
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -110,8 +322,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "738d31af70305729b8a94f2ce328c76eb93f32bbcf3a15033f78bd4ce35e80e6",
+    "turn": 375,
+    "parent_report_sha256": "90749a8a5b43c1f35e407bfd55176c65c6a94eb9caefb1a4c4a43c9883a3fcd1",
     "previous_target_commit": "f5848c7e931f1d3f883df6faa2fc56c1bb05387e",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -176,7 +388,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "cd21a71f40416780",
+    "fingerprint": "ffae2677061d3ef8",
     "raw_token_persisted": false
   },
   "evidence_gate": {

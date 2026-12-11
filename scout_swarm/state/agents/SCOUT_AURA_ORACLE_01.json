@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_AURA_ORACLE_01",
   "role": "ORACLE_LIAISON",
-  "created_at_utc": "2026-12-11T11:09:48Z",
+  "created_at_utc": "2026-12-11T11:22:18Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/aura-oracle-tg",
@@ -95,7 +95,156 @@
         "excerpt": "name: ESSENCE single-root offline contract\non:\n  pull_request:\n    paths:\n      - '.janus/essence/**'\n      - '.github/workflows/essence-root-contract.yml'\npermissions:\n  contents: read\njobs:\n  root-contract:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 4\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.11'\n      - name: Verify exactly one inert ESSENCE root and bounded factory\n        env:\n          ESSENCE_REPO: ${{ github.repository }}\n        run: |\n          python - <<'PY'\n          import importlib.util,json,os,pathlib\n          base=pathlib.Path('.janus/essence')\n          m=json.loads((base/'manifest.json').read_text())\n          spec=importlib.util.spec_from_file_location('essence_root',base/'kernel.py')\n          root=importlib.util.module_from_spec(spec);spec.loader.exec_module(root)\n          root.validate_manifest(m,os.environ['ESSENCE_REPO'])\n          spec=importlib.util.spec_from_file_location('collective_seed',base/'collective_seed.py')\n          factory=importlib.util.module_from_spec(spec);spec.loader.exec_module(factory)\n          factory.validate_manifest(m,os.environ['ESSENCE_REPO'])\n          factory.validate_innovations(json.loads((base/'innovations.json').read_text()),os.environ['ESSENCE_REPO'])\n          assert len(list(base.glob('kernel.py')))==1\n          assert set(x['role'] for x in m['microkernels'])==set(factory.ROLES)\n          assert m['enabled'] is False and all(not v for v in m['capabilities'].values())\n          print('ESSENCE_ROOT_SINGLETON_OFFLINE_PASS')\n          PY\n"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/aura-oracle-tg",
+      "target_ref": "main",
+      "target_commit": "51278c02d68eeb29deaddb91efea0b88a06f6a8e",
+      "tracked_regular_blob_count": 128,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 4,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V2_LATEST.json",
+              "git_blob": "8f11e874e039c6a2495ecd407c5c726425ddef97"
+            },
+            {
+              "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V3_LATEST.json",
+              "git_blob": "0f288cfa4a125eb7132d542d71ecc23f0325b451"
+            },
+            {
+              "path": "receipts/AURA_V2_OWNER_SMOKE_LATEST.json",
+              "git_blob": "50bcde697e246d42c99222fe62c53d931ce7c6b3"
+            },
+            {
+              "path": "receipts/AURA_V3_BUNDLE_STATIC_VALIDATION_2026-08-21.json",
+              "git_blob": "63e7960d008362fba559f2cb6d4a6342506e9f21"
+            }
+          ]
+        },
+        "interface": {
+          "matching_count": 6,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/essence-root-contract.yml",
+              "git_blob": "99fb78dc04dd6fcd8cec4119b0d0a192dee781d6"
+            },
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "8e6fc4932bcdfb922f9dcba388cfa1adc5986a59"
+            },
+            {
+              "path": ".janus/JANUS_ORGANISM_LINK.json",
+              "git_blob": "90b40a8e4d5ca9799c470b6eaede702b4fe37aea"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "3ac22eb4b06da2d20fc5e75057f3f95e4a9ebe53"
+            },
+            {
+              "path": "contracts/AURA_ORACLE_SEMANTIC_PREDICTIVE_SPIRAL_V2.json",
+              "git_blob": "8969de3273078e80272dcfb1153b5731ba93da17"
+            },
+            {
+              "path": "contracts/AURA_ORACLE_SEMANTIC_PREDICTIVE_SPIRAL_V3.json",
+              "git_blob": "d0cdd4f710872b0912163261a27fbd0ebe7cfd00"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 17,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "tools/aura_5d_spiral_v2.py",
+              "git_blob": "ae691a59d95e5b69a1d6f21e59b5b40d6593c9cd"
+            },
+            {
+              "path": "tools/aura_cat_genital_bundle_v2_4.py",
+              "git_blob": "c00e21b675faa4a0efb620e28273730c9e3e8212"
+            },
+            {
+              "path": "tools/aura_cg53469_surface_reverse.py",
+              "git_blob": "2edf2488b94aaa43a87d1b0c9059953b171f914c"
+            },
+            {
+              "path": "tools/aura_contextual_fallback.py",
+              "git_blob": "beadc6126867ad89b7dbb84752df5ad292af0746"
+            },
+            {
+              "path": "tools/aura_demihead_osiris_v2_7.py",
+              "git_blob": "1cd290363de9bebe627f9fd44cac2365f915f190"
+            },
+            {
+              "path": "tools/aura_fortune_cookie.py",
+              "git_blob": "a846c5bd0ca27c6f8d9b12c64254fe1039263781"
+            },
+            {
+              "path": "tools/aura_full_registry_gate_v2.py",
+              "git_blob": "e4e37a83bb1d396348e323b7bd7cf5decc23309a"
+            },
+            {
+              "path": "tools/aura_habitat_spiral_peer_v1.py",
+              "git_blob": "388f4f1f7f158b28996636fdba1c042609d5abdc"
+            },
+            {
+              "path": "tools/aura_habitat_spiral_peer_v2.py",
+              "git_blob": "e8d22f0b4ddb6cc5f93728c17b236ff3c9dfbcd6"
+            },
+            {
+              "path": "tools/aura_intelligence_http_v2.py",
+              "git_blob": "aad2a95b56e5ecc326411eaf0c52d91f469f7220"
+            },
+            {
+              "path": "tools/aura_offline_fallback.py",
+              "git_blob": "989b28edd4af891f263ee22527ec0a844e2b48fb"
+            },
+            {
+              "path": "tools/aura_predictive_input_v2.py",
+              "git_blob": "3d493007f935748bb15f37678563330e700ab7a1"
+            },
+            {
+              "path": "tools/aura_registry_watch_v2.py",
+              "git_blob": "cc85d9336961a3a662176051ca768b38ba4e69f9"
+            },
+            {
+              "path": "tools/aura_rowan_research.py",
+              "git_blob": "1d9982468ade5e92376d7cb34673c567e4302bda"
+            },
+            {
+              "path": "tools/aura_semantic_predictive_core_v2.py",
+              "git_blob": "9993659b1cab5878cc9da3769bd87e23068dc65f"
+            },
+            {
+              "path": "tools/aura_shabitat_heuristic.py",
+              "git_blob": "982477504885b3719feaf70d8a44c250b9872c06"
+            },
+            {
+              "path": "tools/aura_v3_materialize.py",
+              "git_blob": "8f7f2ed45bc0c7a5019c5b1739f9451417547446"
+            }
+          ]
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -109,9 +258,9 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "7fa72e2d1c1a776e371f89a206484e69fbbfed0c8d8695db0dc7d03298789edb",
-    "previous_target_commit": "0e56e3d86d98f0176028aa2012562a02dda78128",
+    "turn": 375,
+    "parent_report_sha256": "9c82e0028943f6c96448910a90135d512207dfe4c66fe1daee60dbac854a466a",
+    "previous_target_commit": "51278c02d68eeb29deaddb91efea0b88a06f6a8e",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
@@ -161,7 +310,7 @@
     "new_lessons": [
       "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
-    "ascent_status": "ASCENDED_NEW_EVIDENCE",
+    "ascent_status": "NO_ASCENT",
     "logical_ring": false
   },
   "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
@@ -175,7 +324,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "1d0ac3b0991c7072",
+    "fingerprint": "d847b280a93466b0",
     "raw_token_persisted": false
   },
   "evidence_gate": {

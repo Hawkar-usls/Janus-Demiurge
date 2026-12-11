@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_HRAIN_02",
   "role": "COGNITION_RECON",
-  "created_at_utc": "2026-12-11T11:09:50Z",
+  "created_at_utc": "2026-12-11T11:22:20Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/Hrain",
@@ -118,7 +118,224 @@
         "excerpt": "{\n  \"schema\": \"janus.hrain.topa_semantic_flywheel_contract.v1\",\n  \"version\": \"1.0\",\n  \"status\": \"CANDIDATE_UNTIL_LIVE_WITNESS\",\n  \"model\": \"JANUS\",\n  \"organ\": \"HRAiN\",\n  \"source_database\": \"Hawkar-usls/janus-meta-registry\",\n  \"semantic_weaver\": {\n    \"repository\": \"Hawkar-usls/TOPA\",\n    \"path\": \"tools/topa_spider_v2.py\",\n    \"mode\": \"WEAVE\",\n    \"exact_head_recorded_per_cycle\": true\n  },\n  \"projection\": {\n    \"schema\": \"janus.hrain.registry_graph_index.v1_0\",\n    \"url\": \"https://hawkar-usls.github.io/janus-meta-registry/assets/hrain-registry-index.json\",\n    \"read_only\": true\n  },\n  \"overlay\": {\n    \"schema\": \"janus.hrain.topa_semantic_overlay.v1\",\n    \"state_branch\": \"janus/hrain-semantic-state\",\n    \"path\": \"assets/hrain-semantic-overlay.json\",\n    \"minimum_similarity\": 0.22,\n    \"max_semantic_degree\": 8,\n    \"semantic_edge_relation\": \"TOPA_SEMANTIC_SIMILARITY\",\n    \"semantic_edge_status\": \"SPECULATIVE_SEMANTIC_EDGE\",\n    \"claim_verified\": false,\n    \"evidence_weight\": 0\n  },\n  \"runtime\": {\n    \"schedule\": \"HOURLY_GIT_NATIVE_REINSTANTIATION\",\n    \"persistent_runner_required\": false,\n    \"run_on_first_main_merge\": true,\n    \"no_input_change_policy\": \"NOOP_NOT_NEW_LEARNING\",\n    \"registry_change_triggers_new_weave\": true,\n    \"topa_change_triggers_new_weave\": true\n  },\n  \"conversation_memory\": {\n    \"lexical_anchor_required_before_semantic_expansion\": true,\n    \"empty_lexical_anchor_semantic_fill\": false,\n    \"selection_limit_remains_upper_bound\": true,\n    \"semantic_neighbour_is_attention\": true,\n    \"semantic_neighbour_is_evidence\": false\n  },\n  \"visualization\": {\n    \"semantic_cross_links_visible\": true,\n    \"semantic_cross_links_distinct\": true,\n    \"node_radius_depends_on_total_visible_degree\": true,\n    \"degree_growth_bounded\": true\n  },\n  \"authority\": {\n    \"registry_write_authority\": false,\n    \"registry_delete_authority\": false,\n    \"command_authority\": false,\n    \"claim_promotion_authority\": false,\n    \"scientific_evidence_authority\": false,\n    \"world_truth_authority\": false,\n    \"external_effect_authority\": false\n  },\n  \"laws\": [\n    \"META_REGISTRY_DB -> HRAIN -> JANUS -> TERMINAL\",\n    \"TOPA_OVERLAY != META_REGISTRY_MUTATION\",\n    \"GRAPH_EDGE_IS_NOT_CAUSATION\",\n    \"SEMANTIC_SIMILARITY_IS_NOT_MECHANISM\",\n    \"GRAPH_DENSITY_IS_NOT_EVIDENCE\",\n    \"ATTENTION_WEIGHT_IS_NOT_EVIDENCE_WEIGHT\",\n    \"TOPA_SEMANTIC_NEIGHBOR != EVIDENCE\",\n    \"SEMANTIC_NEIGHBOR_IS_NOT_CLAIM_VERIFICATION\",\n    \"EMPTY_LEXICAL_ANCHOR_SET != SEMANTIC_FILL\",\n    \"NO_STRONG_MATCH != FILL_WITH_NOISE\",\n    \"LIMIT != TARGET_COUNT\",\n    \"REPLAY != NEW_EVIDENCE\",\n    \"UNCHANGED_INPUTS -> NOOP\",\n    \"STALE_OVERLAY = IGNORE_FAIL_CLOSED\"\n  ]\n}\n"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/Hrain",
+      "target_ref": "main",
+      "target_commit": "d310c3dba0385d9395c42e7b288aeee37fa2fd5d",
+      "tracked_regular_blob_count": 415,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 4,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "state/neural-link/HEAD.json",
+              "git_blob": "c02b7804269df941195495309c6aefcb5ffdf906"
+            },
+            {
+              "path": "state/neural-link/MANIFEST.json",
+              "git_blob": "480d596d39267c619d8736cfe826aea27b46dfb9"
+            },
+            {
+              "path": "state/neural-link/PROVENANCE.json",
+              "git_blob": "4e3260349a37f50481e64d2d0d6faeada1c9d162"
+            },
+            {
+              "path": "state/neural-link/RECENT.json",
+              "git_blob": "1c7dd00716785ecc57886f7b6a93401aea48ca61"
+            }
+          ]
+        },
+        "interface": {
+          "matching_count": 17,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/janus-essence-readonly-contract.yml",
+              "git_blob": "09a98c663872dcca6f0b19ff98031e7d2b062233"
+            },
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "4b70d68f594441bae0c5df7d5fefd815f8a37dce"
+            },
+            {
+              "path": ".janus/HRAIN_CONVERSATION_CONTEXT_CONTRACT.json",
+              "git_blob": "b9f9b27ad9eb2cf8afc978e2f5389f509dd168e2"
+            },
+            {
+              "path": ".janus/HRAIN_FULL_MEMORY_SURFACE_CONTRACT.json",
+              "git_blob": "a1c3a54084d3f07c3ceceeeb14ad3a6fcab9e105"
+            },
+            {
+              "path": ".janus/HRAIN_FUNDAMENTUM_MEMORY_CONTRACT.json",
+              "git_blob": "2fc13eb0519ae10da928008de048db419fb99ee2"
+            },
+            {
+              "path": ".janus/HRAIN_META_REGISTRY_TRUMP_AUDIT_CONTRACT.json",
+              "git_blob": "379055ce4817c91afc5f4945d4065de2d7cbd914"
+            },
+            {
+              "path": ".janus/HRAIN_NEURAL_LINK_MEMORY_CONTRACT.json",
+              "git_blob": "c10759dd0874e24964690c312a45f669ce18ac87"
+            },
+            {
+              "path": ".janus/HRAIN_TOPA_SEMANTIC_FLYWHEEL_CONTRACT.json",
+              "git_blob": "574fd7650e0bf21465bf2e6fe752a4c13cbed97f"
+            },
+            {
+              "path": ".janus/HRAIN_TRUMP_PCNER_GPEI_SECOND_PASS_CONTRACT.json",
+              "git_blob": "55d814d1656a31e3910c29dae68f71b235a68570"
+            },
+            {
+              "path": ".janus/JANUS_ORGANISM_LINK.json",
+              "git_blob": "4ace72f13493c8e5c7c8d46b3fd8a296f681e107"
+            },
+            {
+              "path": ".janus/PHYSARIUS_INTAKE_CONTRACT_v1.json",
+              "git_blob": "86dd34f8be36705fabb99bec05fd4d274e384b1e"
+            },
+            {
+              "path": ".janus/PHYSARIUS_INTERNAL_INTAKE_CONTRACT_v1.json",
+              "git_blob": "93272c9e1e14d6c1ad84b35375864a4c568681b2"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "0802b0edce25358c6be4edc15c626d0bbe71ab78"
+            },
+            {
+              "path": ".janus/essence/module_manifest_v13.json",
+              "git_blob": "3c8f8b61c1a4809410cd2ba5603ee171fa420ad2"
+            },
+            {
+              "path": "assets/janus-json-atlas/manifest.json",
+              "git_blob": "80cab7bc7561a813dfd0bf86d4c1a8239a007770"
+            },
+            {
+              "path": "assets/janus-json-relations/manifest.json",
+              "git_blob": "a5f7bcd52fb7f2c2ffb4dba32a6ea385869a344a"
+            },
+            {
+              "path": "state/neural-link/MANIFEST.json",
+              "git_blob": "480d596d39267c619d8736cfe826aea27b46dfb9"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 23,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "tools/apply_janus_network_v3.py",
+              "git_blob": "9e1aebe12d21ae0919ba56eae8cd2c2c803bcebf"
+            },
+            {
+              "path": "tools/fundamentum_json_mirror.py",
+              "git_blob": "15fd1905390d4f1dbec52c78c08d54c59f57e589"
+            },
+            {
+              "path": "tools/gallica_cg_extract.py",
+              "git_blob": "965dac227926d0ad9eedc8f0b01a4388922c6929"
+            },
+            {
+              "path": "tools/gallica_retry_target_pages_v25.py",
+              "git_blob": "d0a0e239dd19cdb6b0a0795213425fc7f0895913"
+            },
+            {
+              "path": "tools/hrain_conversation_context.py",
+              "git_blob": "c36c00069ab1645f2a164ea89d8873ade2b22139"
+            },
+            {
+              "path": "tools/hrain_topa_semantic_overlay.py",
+              "git_blob": "0b25a01a0d127df195b565da020718a62eb2e832"
+            },
+            {
+              "path": "tools/hrain_trump_meta_registry_audit.py",
+              "git_blob": "df01fbac29388d1b4d6649a868da61f44c15b6d4"
+            },
+            {
+              "path": "tools/hrain_trump_pcner_gpei_second_pass.py",
+              "git_blob": "bfadea83b8ba512405e9d2c2879067d1112fe2aa"
+            },
+            {
+              "path": "tools/hrain_v77_readonly_bridge.py",
+              "git_blob": "973c8cf1d90eb837b181d3d006212e444e5bb071"
+            },
+            {
+              "path": "tools/hrain_workspace_local_wipe_guard.py",
+              "git_blob": "e1071b3a386e0a892bf5a29a9d0eb81ad0b35d2b"
+            },
+            {
+              "path": "tools/inverse_semantic_oracle.py",
+              "git_blob": "d43a96dc66cc1d5ae92a0241a2dc7cd9a6903ec6"
+            },
+            {
+              "path": "tools/janus_allstar_local_projection.py",
+              "git_blob": "106f91c38f95ad052fff62bebf8c532213dfb8ba"
+            },
+            {
+              "path": "tools/janus_full_json_relations.py",
+              "git_blob": "859af17fa49109a898b011b6b7e7f60a7bad9745"
+            },
+            {
+              "path": "tools/janus_json_constellation.py",
+              "git_blob": "49e98b236e18b8aa90497ce17e4491f83daa28d6"
+            },
+            {
+              "path": "tools/janus_mindmap_query.py",
+              "git_blob": "65da9246ac239afee07d3589a2d23db4082d5a1e"
+            },
+            {
+              "path": "tools/janus_verified_source.py",
+              "git_blob": "19f6fef7923cfbf16436e3d7ecfa202d6ed07465"
+            },
+            {
+              "path": "tools/mendes_sister_and_sex_cover_extract_v25.py",
+              "git_blob": "2e1ff295cf312eea97f1e2304574d0215523f08b"
+            },
+            {
+              "path": "tools/phallus_mandrel_gate.py",
+              "git_blob": "52d493ff0edd5cbc251367f75220ae1f98995af5"
+            },
+            {
+              "path": "tools/terracotta_phallus_morphometry_gate.py",
+              "git_blob": "db63b31808e1d2cfe61c25af65fdcf11cfe22e3f"
+            },
+            {
+              "path": "tools/vernier_genital_gold_corpus_v25.py",
+              "git_blob": "8f1389b7347ccead5e3fe57a4cd683af9dc94243"
+            },
+            {
+              "path": "tools/vernier_genital_term_locator_v25.py",
+              "git_blob": "e11df824d19b5d84bb17b2cb8a17527b5b19e16f"
+            },
+            {
+              "path": "tools/vernier_plate_lxxxvii_extract.py",
+              "git_blob": "d98ff74fa3879dba17f2748c5e59e808f01d8665"
+            },
+            {
+              "path": "tools/vernier_plate_lxxxvii_locator.py",
+              "git_blob": "5ede1a0919378b25a90b5f9207465ac82c299905"
+            }
+          ]
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -132,9 +349,9 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "8924db37b4f57464960a717b5e501b12d3d204686329710b9377562945a460d9",
-    "previous_target_commit": "5f19978c8702d189cf954267437ac49991b6a605",
+    "turn": 375,
+    "parent_report_sha256": "49a4ad3f3dade71f7a83b9f1476e723662db8c3b6d8f9541440b356d855edec4",
+    "previous_target_commit": "d310c3dba0385d9395c42e7b288aeee37fa2fd5d",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
@@ -184,7 +401,7 @@
     "new_lessons": [
       "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
-    "ascent_status": "ASCENDED_NEW_EVIDENCE",
+    "ascent_status": "NO_ASCENT",
     "logical_ring": false
   },
   "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
@@ -198,7 +415,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "75dbb8233d078464",
+    "fingerprint": "324b9142eeec5040",
     "raw_token_persisted": false
   },
   "evidence_gate": {

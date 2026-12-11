@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_LAPIS_12",
   "role": "MATERIAL_SYMBOL_RECON",
-  "created_at_utc": "2026-12-11T11:10:30Z",
+  "created_at_utc": "2026-12-11T11:23:10Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/janus-lapis",
@@ -97,7 +97,177 @@
         "excerpt": "#!/usr/bin/env python3\n\"\"\"ESSENCE Collective Seeding v0.4 — one root per repository, many local microcores.\n\nAll network access is read-only. Public repository roots contribute verified\nmanifest genes and their content hashes; no donor code/weights are executed.\nSeed and grow write only into a caller-chosen STAGING DIRECTORY, never a Git\nworking tree or remote repository. An ordinary reviewed PR imports the bundle.\nNo scheduled jobs, credentials escalation, autoinstall, or automatic merges.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport base64\nfrom collections import Counter\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport os\nfrom pathlib import Path\nimport re\nimport urllib.error\nimport urllib.parse\nimport urllib.request\n\nOWNER = \"Hawkar-usls\"\nSCHEMA = \"janus.essence.collective_seed/0.4\"\nIDEA_SCHEMA = \"janus.essence.innovations/0.1\"\nFITNESS_SCHEMA = \"janus.essence.independent_fitness/0.1\"\nEVOLUTION_SCHEMA = \"janus.essence.evolution_memory/0.1\"\nMAX_IDEAS_PER_REPO = 12\nROOT_SCHEMA = \"janus.essence.microkernel/0.1\"\nROLES = (\"sensing\", \"memory\", \"planning\", \"verification\", \"recovery\", \"coding\")\nDENIED = (\"network\", \"shell\", \"repo_write\", \"workflow_dispatch\", \"secrets\", \"hardware\")\nMAX_REPOS = 100\nMAX_FILE = 100_000\nMAX_MODULES = 16\nMIN_DONORS = 3\nCANONICAL = \".janus/essence\"\nPATTERN = re.compile(r\"^Hawkar-usls/[A-Za-z0-9_.-]{1,90}$\")\nMODULE_PATTERN = re.compile(r\"^[a-z][a-z0-9_-]{0,30}$\")\n\ndef canonical(x):\n    return json.dumps(x, sort_keys=True, ensure_ascii=False, separators=(\",\", \":\"), allow_nan=False).encode()\n\ndef digest(x):\n    return hashlib.sha256(canonical(x)).hexdigest()\n\ndef file_sha(x):\n    return hashlib.sha256(x).hexdigest()\n\ndef write_new(path, contents):\n    path = Path(path)\n    path.parent.mkdir(parents=True, exist_ok=True)\n    if path.exists():\n        raise FileExistsError(\"NO_OVERWRITE: \" + str(path))\n    with path.open(\"x\", encoding=\"utf-8\") as f:\n        f.write(contents)\n\ndef save(path, data):\n    write_new(path, json.dumps(data, sort_keys=True, ensure_ascii=False, indent=2) + \"\\n\")\n\ndef load(path):\n    p=Path(path)\n    if p.stat().st_size > 1_000_000:\n        raise ValueError(\"OVERSIZED_JSON\")\n    with p.open(encoding=\"utf-8\") as f:\n        return json.load(f)\n\ndef allowed_repo(name):\n    if not isinstance(name, str) or not PATTERN.fullmatch(name):\n        raise ValueError(\"INVALID_REPOSITORY\")\n    return name\n\ndef validate_manifest(m, repo):\n    if not isinstance(m,dict) or m.get(\"schema\") != ROOT_SCHEMA:\n        raise ValueError(\"INVALID_MANIFEST_SCHEMA\")\n    if m.get(\"repository\") != repo:\n        raise ValueError(\"WRONG_REPOSITORY_BINDING\")\n    if m.get(\"enabled\") is not False or m.get(\"activation\") != \"EXPLICIT_READONLY_TEST_ONLY\":\n        raise ValueError(\"ACTIVE_DONOR_FORBIDDEN\")\n    if m.get(\"birth_policy\") != \"PROPOSAL_ONLY\":\n        raise ValueError(\"UNBOUNDED_BIRTH_POLICY\")\n    rights = m.get(\"capabilities\")\n    if not isinstance(rights,dict) or set(rights)!=set(DENIED) or any(rights.values()):\n        raise ValueError(\"ACTIVE_CAPABILITY_FORBIDDEN\")\n    cells=m.get(\"microkernels\")\n    if not isinstance(cells,list) or not (6 <= len(cells) <= MAX_MODULES):\n        raise ValueError(\"INVALID_CELL_COUNT\")\n    roles=set()\n    for c in cells:\n        if not isinstance(c,dict) or c.get(\"role\") not in ROLES:\n            raise ValueError(\"INVALID_ROLE\")\n        if not isinstance(c.get(\"id\"),str) or not MODULE_PATTERN.fullmatch(c[\"id\"]):\n            raise ValueError(\"INVALID_CELL_ID\")\n        if not isinstance(c.get(\"generation\"),int) or not (0 <= c[\"generation\"] <= 32):\n            raise ValueError(\"INVALID_GENERATION\")\n        genes=c.get(\"gene_sources\")\n        if not isinstance(genes,list) or len(genes)>5 or any(\n            not isinstance(g,str) or not 0 < len(g) <= 64 for g in genes\n        ):\n            raise ValueError(\"INVALID_GENES\")\n        roles.add(c[\"role\"])\n    if set(ROLES) != roles:\n        raise ValueError(\"INCOMPLETE_ROLES\")\n    return True\n\nimport math\n\ndef empty_innovations(repo):\n    return {\"schema\":IDEA_SCHEMA,\"repository\":allowed_repo(repo),\n            \"entries\":[],\"authority\":\"RESEARCH_PROPOSAL_ONLY\"}\n\ndef validate_innovations(obj, repo):\n    if not isinstance(obj,dict) or set(obj)!={\"schema\",\"repository\",\"entries\",\"authority\"}:\n        raise ValueError(\"INVALID_INNOVATION_SCHEMA\")\n    if obj[\"schema\"]!=IDEA_SCHEMA or obj[\"repository\"]!=repo or obj[\"authority\"]!=\"RESEARCH_PROPOSAL_ONLY\":\n        raise ValueError(\"INNOVATION_REPOSITORY_OR_AUTHORITY_MISMATCH\")\n    entries=obj[\"entries\"]\n    if not isinstance(entries,list) or len(entries)>MAX_IDEAS_PER_REPO:\n        raise ValueError(\"UNBOUNDED_INNOVATIONS\")\n    seen=set()\n    for c in entries:\n        if not isinstance(c,dict) or set(c)!={\"id\",\"role\",\"idea\",\"evidence_sha256\",\n                                               \"precommit_sha256\",\"origin_receipt_sha256\"}:\n            raise ValueError(\"INVALID_IDEA_SHAPE\")\n        if not isinstance(c[\"id\"],str) or not MODULE_PATTERN.fullmatch(c[\"id\"]):\n            raise ValueError(\"INVALID_IDEA_ID\")\n        if c[\"id\"] in seen:\n            raise ValueError(\"DUPLICATE_IDEA\")\n        seen.add(c[\"id\"])\n        if c[\"role\"] not in ROLES or not isinstance(c[\"idea\"],str) or not 12<=len(c[\"idea\"])<=240:\n            raise ValueError(\"BAD_IDEA_OR_ROLE\")\n        for k in (\"evidence_sha256\",\"precommit_sha256\",\"origin_receipt_sha256\"):\n            if not isinstance(c[k],str) or not re.fullmatch(r\"[0-9a-f]{64}\",c[k]):\n                raise ValueError(\"INVALID_IDEA_PROVENANCE\")\n    return True\n\ndef propose_idea(repo, role, idea, evidence_sha256, precommit_sha256,\n                 origin_receipt_sha256, out, existing=None):\n    repo=allowed_repo(repo)\n    raw={\"role\":role,\"idea\":idea,\"evidence_sha256\":evidence_sha256,\n         \"precommit_sha256\":precommit_sha256,\n         \"origin_receipt_sha256\":origin_receipt_sha256}\n    result=load(existing) if existing else empty_innovations(repo)\n    validate_innovations(result,repo)\n    result[\"entries\"].append({\"id\":\"idea-\"+digest({\"repo\":repo,**raw})[:20],**raw})\n    validate_innovations(result,repo)\n    save(out,result)\n    return result\n\ndef empty_evolution(repo):\n    state={\"schema\":EVOLUTION_SCHEMA,\"repository\":allowed_repo(repo),\n           \"generation\":0,\"evaluations\":[],\"fitness_by_candidate\":{},\n           \"status\":\"RESEARCH_ONLY_NO_PRODUCTION_AUTHORITY\",\n           \"automatic_activation\":False}\n    state[\"state_sha256\"]=digest(state)\n    return state\n\ndef learn_evolution(repo, independent_ranking, previous=None):\n    \"\"\"Persistent bounded experience update, not gradient training or self-modification.\n\n    Each independent immutable evaluation changes a candidate's online sample\n    mean gain. Exact evidence hashes prevent double-counting; origin chain is\n    preserved. Inputs must already have passed outside-source authentication.\n    \"\"\"\n    repo=allowed_repo(repo)\n    state=previous if previous is not None else empty_evolution(repo)\n    if not isinstanc"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/janus-lapis",
+      "target_ref": "main",
+      "target_commit": "20e6993971429b01a485a244184ca2309ebfa46e",
+      "tracked_regular_blob_count": 138,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "interface": {
+          "matching_count": 7,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/beetle-durable-push-contract.yml",
+              "git_blob": "5ff0edca328e1fad148f48a2e0085820f57b8228"
+            },
+            {
+              "path": ".github/workflows/essence-beetle-core-contract.yml",
+              "git_blob": "b42bdd1b1624375fd4d7df23d9255ea12aceae8a"
+            },
+            {
+              "path": ".github/workflows/janus-essence-readonly-contract.yml",
+              "git_blob": "09a98c663872dcca6f0b19ff98031e7d2b062233"
+            },
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "0c1bfef793be483048a3249a24fa61fb38ee0e3c"
+            },
+            {
+              "path": ".janus/JANUS_ORGANISM_LINK.json",
+              "git_blob": "2d54b5d3b48d46c19044e7ad349422903e83cb39"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "f5d81c307545700d5ebef101328f70f0ea7d7d22"
+            },
+            {
+              "path": "reports/2026-08-25/DRA008948_MATRIX_TRAJECTORY_STAGE1_MANIFEST_PASS_v0.2.json",
+              "git_blob": "f05779a30b3ff4a5bee6c7f973dadf5ce99e0f2c"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 28,
+          "truncated": true,
+          "fragments": [
+            {
+              "path": "tools/Pv11Gofre.py",
+              "git_blob": "4151985a77174f0f9c48a8bb7b896dc84f6b4f2d"
+            },
+            {
+              "path": "tools/agape_simptomat_foraging_r22.py",
+              "git_blob": "24d9298f38ce165d099262b4a1f8df9327aa6809"
+            },
+            {
+              "path": "tools/beetle_chronosync.py",
+              "git_blob": "8f05968a263154259e34642a10d9fe6d0f71af7f"
+            },
+            {
+              "path": "tools/beetle_context_projector.py",
+              "git_blob": "6a0e6c2ac724a2a97c79440457f8a96d99de7e75"
+            },
+            {
+              "path": "tools/beetle_delivery_health.py",
+              "git_blob": "64ff48272b5b64d416982746a42a6daee2528ce3"
+            },
+            {
+              "path": "tools/beetle_director_overlay.py",
+              "git_blob": "5c9088e78251a4b941c1d148a3e455d078df86bc"
+            },
+            {
+              "path": "tools/beetle_essence_core_binding.py",
+              "git_blob": "66d77fe314e9bdcf601179612efd287cd76bd210"
+            },
+            {
+              "path": "tools/beetle_git_push.py",
+              "git_blob": "9b8dbb28b2261eebd497b6b4e93c288b4842be58"
+            },
+            {
+              "path": "tools/beetle_heritage_scout.py",
+              "git_blob": "812b0db769b05da9eb98af9c95a8c921334fdb6b"
+            },
+            {
+              "path": "tools/beetle_home_highwater.py",
+              "git_blob": "9a6f2638f79a91b26ca87b3df7ca3d492ba03d3d"
+            },
+            {
+              "path": "tools/beetle_home_watchdog.py",
+              "git_blob": "f1a4461c385907b108dd2ca4d6a088c30a10f4ec"
+            },
+            {
+              "path": "tools/beetle_incident_issues.py",
+              "git_blob": "5fd293610fcba8cddf9d99d42260085f245195e0"
+            },
+            {
+              "path": "tools/beetle_local_receiver_recovery.py",
+              "git_blob": "dc09324d561dbcdf52c56d4d03a7118d3fe9938c"
+            },
+            {
+              "path": "tools/beetle_memory_receiver.py",
+              "git_blob": "86f63de16deb500cbc6d887162cf77820a4bab2f"
+            },
+            {
+              "path": "tools/beetle_mirror_router.py",
+              "git_blob": "b058a6f069a5a2b04ace9360eab0fda9745d754e"
+            },
+            {
+              "path": "tools/beetle_observation_blindness.py",
+              "git_blob": "1f2b2a25e34a690fa47dcd677f513d178432e3b3"
+            },
+            {
+              "path": "tools/beetle_partial_checkpoint.py",
+              "git_blob": "b7f6de50a1e89de0cfeb365c8844de84c17bafd1"
+            },
+            {
+              "path": "tools/beetle_producer_recovery.py",
+              "git_blob": "c3d5690eda07fa7239205c95fed2a8a0b46b6077"
+            },
+            {
+              "path": "tools/beetle_producer_routing_gate.py",
+              "git_blob": "c0595e14ae383a241dc243add349db3f87361ed1"
+            },
+            {
+              "path": "tools/beetle_recovery_observation.py",
+              "git_blob": "e2b4f66e2bfd0ed29d86e9820a793e2790a88cce"
+            },
+            {
+              "path": "tools/beetle_shard_store.py",
+              "git_blob": "57b537f707db15fdc978fa9b533f9ec7da9a7870"
+            },
+            {
+              "path": "tools/beetle_watchdog_receipt.py",
+              "git_blob": "78fa1ff2c8f70e3701d3d14119de3f0052f55a3a"
+            },
+            {
+              "path": "tools/lapis_converter.py",
+              "git_blob": "ee0a0bb28d5dc00124b8fb3d432ba8ec472e055f"
+            },
+            {
+              "path": "tools/ocean_beetle.py",
+              "git_blob": "d420e0f96dfffce14d92b82dcbf4e7b5dd002eb4"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "path": "data/beetle/directions.json",
+          "git_blob": "44ae1d84d964e3294b1317aba721b60212a9ac69",
+          "status": "TRACKED_BLOB_PRESENT"
+        }
+      ],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -111,8 +281,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "630bed8492da41b00244742cec807299a3a61f165ca35d2c4a0064e60ef2a5c7",
+    "turn": 375,
+    "parent_report_sha256": "09b6b530eed021a50c1b1906bd296eea4ffc634f1729b31d2a8c27f17f951196",
     "previous_target_commit": "20e6993971429b01a485a244184ca2309ebfa46e",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -177,7 +347,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "63243137aae6388a",
+    "fingerprint": "06a1890c650fc71c",
     "raw_token_persisted": false
   },
   "evidence_gate": {

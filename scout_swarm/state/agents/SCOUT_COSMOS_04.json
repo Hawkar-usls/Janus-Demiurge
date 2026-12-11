@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_COSMOS_04",
   "role": "COSMOS_RECON",
-  "created_at_utc": "2026-12-11T11:09:58Z",
+  "created_at_utc": "2026-12-11T11:22:18Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/Janus-Cosmos",
@@ -92,7 +92,179 @@
         "excerpt": "{\n  \"schema\": \"janus.cosmos.love_edem.legacy_v21_replay.receipt.v1\",\n  \"experiment_id\": \"LOVE-EDEM-LEGACY-V21-REPLAY-v1\",\n  \"run_id\": 32280824991,\n  \"job_id\": 96158937369,\n  \"run_conclusion\": \"success\",\n  \"legacy_authority\": {\n    \"commit_sha\": \"964546bbca8361a00cc3acc754bd5eafbfb65312\",\n    \"protocol_sha256\": \"19513a026bd96519f048aa36b3cd01ee35d639acbc6eadeeaed4d3b287bc561d\",\n    \"real_sky_control_count\": 20,\n    \"hst_control_count\": 20,\n    \"source_verification\": \"PASS\"\n  },\n  \"data\": {\n    \"downloaded_products\": 88,\n    \"target_surveys\": [\"DSS2/RED\", \"DSS2/BLUE\", \"2MASS/J\", \"2MASS/K\"],\n    \"fov_deg\": 5.0,\n    \"pixels\": 512,\n    \"artifact_id\": 9375818044,\n    \"artifact_sha256\": \"9127ad365c5df62a00c0ff76c1e82d80e279e377f243e3953d7f9d4670ae4967\"\n  },\n  \"control_distribution\": {\n    \"score_min\": 0.01805151753416572,\n    \"score_median\": 0.047623191719036354,\n    \"score_max\": 0.5031941689510457\n  },\n  \"targets\": [\n    {\n      \"analysis_label\": \"TARGET_A\",\n      \"semantic_alias_unblinded_after_scoring\": \"LOVE\",\n      \"ra_deg_icrs\": 204.30267916666668,\n      \"dec_deg_icrs\": -36.78240527777778,\n      \"morphology_score\": 0.10995852002648043,\n      \"cross_family_correlations\": [0.12411573508995728, 0.08335857368003362, 0.13251083529632107, 0.09580130496300357],\n      \"control_exceedances\": 4,\n      \"empirical_p\": 0.23809523809523808,\n      \"gate_status\": \"LEGACY_V21_CROSS_SURVEY_MORPHOLOGY_FAIL\"\n    },\n    {\n      \"analysis_label\": \"TARGET_B\",\n      \"semantic_alias_unblinded_after_scoring\": \"EDEM_ZAPORIZHZHIA_DIRECTION_CANDIDATE\",\n      \"ra_deg_icrs\": 139.22409686590188,\n      \"dec_deg_icrs\": 30.26038779947318,\n      \"morphology_score\": 0.03214122071908782,\n      \"cross_family_correlations\": [0.08908759310142826, 0.042140708795641114, 0.02214173264253453, 0.010030688482189295],\n      \"control_exceedances\": 18,\n      \"empirical_p\": 0.9047619047619048,\n      \"gate_status\": \"LEGACY_V21_CROSS_SURVEY_MORPHOLOGY_FAIL\"\n    }\n  ],\n  \"interpretation\": {\n    \"key_result\": \"The original pinned Janus-Cosmos v2.1 DSS2-to-2MASS cross-survey morphology gate does not classify either frozen direction as an outlier relative to the 20 frozen real-sky controls.\",\n    \"love_is_more_cross_survey_coherent_than_control_median\": true,\n    \"love_outperforms_all_controls\": false,\n    \"edem_is_below_control_median\": true,\n    \"edem_outperforms_all_controls\": false,\n    \"this_does_not_mean_empty_sky\": true,\n    \"this_does_not_identify_or_exclude_a_planet\": true\n  },\n  \"firewall\": {\n    \"full_v21_admission_claimed\": false,\n    \"edem_identity_confirmed\": false,\n    \"love_candidate_activated\": false,\n    \"posthoc_threshold_tuning\": false,\n    \"claim_ceiling\": \"LEGACY_V21_CROSS_SURVEY_MORPHOLOGY_REPLAY_ONLY__NO_ASTRONOMICAL_DISCOVERY_CLAIM\"\n  }\n}\n"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/Janus-Cosmos",
+      "target_ref": "research/love-g1-007-multieye-v2",
+      "target_commit": "bd02b307856d696b103f8da800b03266698a2517",
+      "tracked_regular_blob_count": 217,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "interface": {
+          "matching_count": 10,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/expanded-mast-manifest.yml",
+              "git_blob": "52e672e1cec91bd8be6155367628cc835885da4c"
+            },
+            {
+              "path": "data/hst_source_manifest.json",
+              "git_blob": "a1cf5505d354aec5ca1675cd59eaf719aff8ea3f"
+            },
+            {
+              "path": "data/luci_palomar/JANUS-TACHYON-STAR-T1-LOOKBACK-HOLDOUT-MANIFEST.csv",
+              "git_blob": "52e4690ee44efc55f902e6d291e2332f49de7df0"
+            },
+            {
+              "path": "data/runtime/expanded_corpus/latest-manifest.json",
+              "git_blob": "10c87258b4876ef3bc86fe641dbee0ad041b011b"
+            },
+            {
+              "path": "data/tachyon_star/JANUS-TACHYON-STAR-T2B-ZTF-MANIFEST-DIGEST-AMENDMENT-001.json",
+              "git_blob": "b96a531dd64efe0eda5911a85efa6e3c6de2e747"
+            },
+            {
+              "path": "data/tachyon_star/JANUS-TACHYON-STAR-T2B-ZTF-MANIFEST-SHA256-CORRECTION-001.json",
+              "git_blob": "c2afc476dbe65cf99d45cc55235f817cb358af22"
+            },
+            {
+              "path": "data/tachyon_star/JANUS-TACHYON-STAR-T2B-ZTF-PREPOINTED-MANIFEST.csv",
+              "git_blob": "902ac74624b8c30c365544555f5071c78ec4cae2"
+            },
+            {
+              "path": "data/tachyon_star/JANUS-TACHYON-STAR-T3A-TESS-SECTOR-MANIFEST.csv",
+              "git_blob": "098d9313e003dc69f202d05df26fd9732d7b27fd"
+            },
+            {
+              "path": "experiments/hst/build_expanded_mast_manifest.py",
+              "git_blob": "019621907a7b659fd4ec9030ef9c1b23ad128f6e"
+            },
+            {
+              "path": "experiments/luci/build_luci_archive_manifest.py",
+              "git_blob": "9a1d3d60de0107805e883479c3f5127ccf8a28b6"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 23,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "janus_cosmos/__init__.py",
+              "git_blob": "68e126759b7d14267c523771b5705ce42c9aa4b5"
+            },
+            {
+              "path": "janus_cosmos/core.py",
+              "git_blob": "99215958d799934b7329b38c27eebb7b709a65f1"
+            },
+            {
+              "path": "janus_cosmos/discovery.py",
+              "git_blob": "0fbd8735ca08718b8b7043e9da4a1f7c802a569a"
+            },
+            {
+              "path": "janus_cosmos/edem_catalog_probe.py",
+              "git_blob": "3269c35a89057fbe835d36927b33437ee974e695"
+            },
+            {
+              "path": "janus_cosmos/edem_giza_resolver.py",
+              "git_blob": "22de649a3e0f8c15b048816bcd98be01ec5b2494"
+            },
+            {
+              "path": "janus_cosmos/edem_observer_resolver.py",
+              "git_blob": "79d356a92349c50cbbad87f3e232777ffd0b9e09"
+            },
+            {
+              "path": "janus_cosmos/exploratory.py",
+              "git_blob": "c734ac3154e845939f23bf7c486e11d7f1d974b1"
+            },
+            {
+              "path": "janus_cosmos/love_edem_center_object_probe.py",
+              "git_blob": "53c467d678e18c04d7556522c6fc1264ad146928"
+            },
+            {
+              "path": "janus_cosmos/love_edem_coordinate_resolver.py",
+              "git_blob": "f404a91f8f63a1d7f211defee2a0f18c75fdb0e5"
+            },
+            {
+              "path": "janus_cosmos/love_edem_gaia_mirror_cluster.py",
+              "git_blob": "a9311479e95f4c60ce8bd5c7fbc2d328b562b13d"
+            },
+            {
+              "path": "janus_cosmos/love_edem_hst_direct.py",
+              "git_blob": "074590014d5488faea0f30c13f938e9c0deb0169"
+            },
+            {
+              "path": "janus_cosmos/love_edem_legacy_v21_replay.py",
+              "git_blob": "9b3847f6c3a1196c14e058085166d670b1b4bebd"
+            },
+            {
+              "path": "janus_cosmos/love_edem_open_sky_scan.py",
+              "git_blob": "cc93ba08b7a51ea28291bd5de00feb258f84ee0b"
+            },
+            {
+              "path": "janus_cosmos/love_edem_physical_source_identification.py",
+              "git_blob": "d623dfe190034f34b6f512ea463397cfe7a15344"
+            },
+            {
+              "path": "janus_cosmos/love_giza_frame.py",
+              "git_blob": "2ecf8dfa37097f37aa441f2d46bc3e99074328a7"
+            },
+            {
+              "path": "janus_cosmos/love_multieye.py",
+              "git_blob": "c0f45ba19c047a8a6186d400f6dabeb2ebd4d73a"
+            },
+            {
+              "path": "janus_cosmos/love_tess_bls.py",
+              "git_blob": "cfaa52516d43ad3617cc8cd1f125fc0ef3d1eb10"
+            },
+            {
+              "path": "janus_cosmos/love_toi_unblind.py",
+              "git_blob": "1b5110036f1ba5a8f4325d9c661f5a6dc02f6d5e"
+            },
+            {
+              "path": "janus_cosmos/luci.py",
+              "git_blob": "778f9238b7fce59526dd9e880053357f32f9c0dd"
+            },
+            {
+              "path": "janus_cosmos/luci_pipeline.py",
+              "git_blob": "19ff8984410f8bd5c237038a392d6b4628a23453"
+            },
+            {
+              "path": "janus_cosmos/luci_psf.py",
+              "git_blob": "1716e327947d0e95d972be6d2f614832b0bf4d79"
+            },
+            {
+              "path": "janus_cosmos/luci_psf_r1.py",
+              "git_blob": "106548453dc66ea580d44838c9f158b5dc8a26f6"
+            },
+            {
+              "path": "janus_cosmos/pipeline.py",
+              "git_blob": "82b50fc2bea5fa3b071e97f780d1dea300469d64"
+            }
+          ]
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -106,8 +278,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "ca10660ba70fc94405923f4e105202e710cd2a0febc6085a8f5f1f4e8c65c914",
+    "turn": 375,
+    "parent_report_sha256": "aee1c429a374a84f5ed09a23a9ff1c0ebf5e93820afbda866106f1f3f71023f3",
     "previous_target_commit": "bd02b307856d696b103f8da800b03266698a2517",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -172,7 +344,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "f927be3b0ac6cc93",
+    "fingerprint": "7174eeff390e11a5",
     "raw_token_persisted": false
   },
   "evidence_gate": {

@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_TRANCEPTION_15",
   "role": "METHOD_RECON",
-  "created_at_utc": "2026-12-11T11:10:50Z",
+  "created_at_utc": "2026-12-11T11:23:38Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/tranception",
@@ -84,7 +84,54 @@
         "excerpt": "#!/usr/bin/env python3\n\"\"\"ESSENCE v0.1: inert-by-default, offline, bounded repository-local microkernel.\n\nThis is a policy/provenance scaffold, NOT a trained language model or an\nautonomous software agent.  No GitHub, network, shell, or model invocation.\nChild kernels are proposals, never executed or persisted by the runtime.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport hashlib\nimport json\nimport math\nimport re\nfrom pathlib import Path\n\nSCHEMA = \"janus.essence.microkernel/0.1\"\nROLES = (\"sensing\", \"memory\", \"planning\", \"verification\", \"recovery\", \"coding\")\nDENIED_CAPABILITIES = (\"network\", \"shell\", \"repo_write\", \"workflow_dispatch\", \"secrets\", \"hardware\")\nMAX_BYTES = 65536\nROOT_HASH = \"0\" * 64\n\n\ndef canonical(obj):\n    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(\",\", \":\"), allow_nan=False).encode(\"utf-8\")\n\n\ndef digest(obj):\n    return hashlib.sha256(canonical(obj)).hexdigest()\n\n\ndef load_json(path):\n    target = Path(path)\n    if target.stat().st_size > MAX_BYTES:\n        raise ValueError(\"JSON exceeds offline safety limit\")\n    with target.open(\"r\", encoding=\"utf-8\") as stream:\n        value = json.load(stream, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(\"nonfinite JSON\")))\n    return value\n\n\ndef validate_manifest(manifest, expected_repo=None):\n    if not isinstance(manifest, dict) or manifest.get(\"schema\") != SCHEMA:\n        raise ValueError(\"unknown ESSENCE schema\")\n    repo = manifest.get(\"repository\")\n    if not isinstance(repo, str) or not re.fullmatch(r\"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\", repo):\n        raise ValueError(\"invalid repository binding\")\n    if expected_repo is not None and repo != expected_repo:\n        raise ValueError(\"repository identity mismatch\")\n    if manifest.get(\"enabled\") is not False or manifest.get(\"activation\") != \"EXPLICIT_READONLY_TEST_ONLY\":\n        raise ValueError(\"manifest must remain inert by default\")\n    rights = manifest.get(\"capabilities\")\n    if not isinstance(rights, dict) or set(rights) != set(DENIED_CAPABILITIES) or any(rights.values()):\n        raise ValueError(\"non-read-only capability requested\")\n    if manifest.get(\"birth_policy\") != \"PROPOSAL_ONLY\":\n        raise ValueError(\"automatic birth not permitted\")\n    cells = manifest.get(\"microkernels\")\n    if not isinstance(cells, list) or not 6 <= len(cells) <= 16:\n        raise ValueError(\"unbounded or incomplete microkernel set\")\n    ids = set()\n    observed_roles = set()\n    for cell in cells:\n        if not isinstance(cell, dict) or set(cell) != {\"id\", \"role\", \"generation\", \"gene_sources\"}:\n            raise ValueError(\"invalid microkernel descriptor\")\n        ident, role = cell[\"id\"], cell[\"role\"]\n        if not isinstance(ident, str) or not re.fullmatch(r\"[a-z][a-z0-9_-]{0,47}\", ident):\n            raise ValueError(\"invalid microkernel id\")\n        if role not in ROLES or ident in ids:\n            raise ValueError(\"duplicate microkernel or unknown role\")\n        if type(cell[\"generation\"]) is not int or not 0 <= cell[\"generation\"] <= 32:\n            raise ValueError(\"invalid generation\")\n        sources = cell[\"gene_sources\"]\n        if not isinstance(sources, list) or len(sources) > 5 or any(not isinstance(s, str) or len(s) > 64 for s in sources):\n            raise ValueError(\"invalid donor gene source\")\n        ids.add(ident)\n        observed_roles.add(role)\n    if set(ROLES) - observed_roles:\n        raise ValueError(\"six role families required\")\n    return cells\n\n\ndef validate_fixture(fixture):\n    if not isinstance(fixture, dict) or set(fixture) != {\"kind\", \"id\", \"metrics\"}:\n        raise ValueError(\"unknown input shape\")\n    if fixture[\"kind\"] != \"SYNTHETIC_FIXTURE\":\n        raise ValueError(\"v0.1 accepts only synthetic fixtures\")\n    if not isinstance(fixture[\"id\"], str) or not re.fullmatch(r\"[A-Za-z0-9_-]{1,64}\", fixture[\"id\"]):\n        raise ValueError(\"invalid fixture id\")\n    metrics = fixture[\"metrics\"]\n    if not isinstance(metrics, dict) or not 1 <= len(metrics) <= 16:\n        raise ValueError(\"metrics required\")\n    for key, value in metrics.items():\n        if not isinstance(key, str) or not re.fullmatch(r\"[a-z_]{1,40}\", key):\n            raise ValueError(\"invalid metric name\")\n        if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 1:\n            raise ValueError(\"metrics must be finite normalized numbers\")\n    return metrics\n\n\ndef observe_role(role, metrics, evidence_hash):\n    \"\"\"Deterministic per-role adapter: no training, execution, or external effects.\"\"\"\n    if role == \"sensing\":\n        return {\"count\": len(metrics), \"mean\": round(sum(metrics.values()) / len(metrics), 6)}\n    if role == \"memory\":\n        return {\"observation_sha256\": evidence_hash, \"persistence\": \"NOT_ENABLED\"}\n    if role == \"planning\":\n        return {\"action\": \"HOLD\", \"execution\": False}\n    if role == \"verification\":\n        return {\"finite_and_normalized\": True, \"claim_limit\": \"SYNTHETIC_ONLY\"}\n    if role == \"recovery\":\n        return {\"numeric_guard\": \"PASS\", \"external_recovery\": False}\n    if role == \"coding\":\n        return {\"patch_authority\": False, \"proposal_only\": True}\n    raise ValueError(\"unknown role\")\n\n\ndef evaluate(manifest, fixture, *, explicit_readonly=False, propose_child=None, expected_repo=None):\n    if not explicit_readonly:\n        raise PermissionError(\"ESSENCE is inert; explicit read-only test flag required\")\n    cells = validate_manifest(manifest, expected_repo)\n    metrics = validate_fixture(fixture)\n    evidence_hash = digest(fixture)\n    chain = ROOT_HASH\n    receipts = []\n    for seq, cell in enumerate(cells):\n        receipt = {\n            \"sequence\": seq,\n            \"microkernel_id\": cell[\"id\"],\n            \"role\": cell[\"role\"],\n            \"generation\": cell[\"generation\"],\n            \"status\": \"SYNTHETIC_OBSERVATION_ONLY\",\n            \"result\": observe_role(cell[\"role\"], metrics, evidence_hash),\n            \"previous_sha256\": chain,\n        }\n        receipt[\"receipt_sha256\"] = digest(receipt)\n        chain = receipt[\"receipt_sha256\"]\n        receipts.append(receipt)\n    proposals = []\n    if propose_child is not None:\n        if propose_child not in ROLES:\n            raise ValueError(\"unsupported child role\")\n        parent = next(c for c in cells if c[\"role\"] == propose_child)\n        candidate_id = \"proposed-\" + digest({\n            \"repository\": manifest[\"repository\"], \"parent\": parent[\"id\"],\n            \"fixture\": evidence_hash, \"role\": propose_child\n        })[:16]\n        proposals.append({\n            \"id\": candidate_id,\n            \"parent_id\": parent[\"id\"],\n            \"role\": propose_child,\n            \"generation\": parent[\"generation\"] + 1,\n            \"state\": \"PROPOSED_NOT_ACTIVE\",\n            \"activation_allowed\": False,\n            \"admission_gates\": [\"human_review\", \"baseline_comparison\", \"independent_verification\", \"rollback\"],\n        })\n    report = {\n        \"schema\": SCHEMA,\n        \"repository\": manifest[\"repository\"],\n    "
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/tranception",
+      "target_ref": "main",
+      "target_commit": "96dea4f4760fe150991782779920fb540a1ae745",
+      "tracked_regular_blob_count": 52,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "interface": {
+          "matching_count": 2,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "0c1bfef793be483048a3249a24fa61fb38ee0e3c"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "4d7b50c7eb291b480abba9e2f1c02d441e3e2510"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -98,8 +145,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "1d39d4fde1c07b739c2c780e8b970a65d124b5c660d9b9b9548cc0da2ce775ce",
+    "turn": 375,
+    "parent_report_sha256": "427222c2cb686b12d5c9a748774e0271d9b99ab2786fd0cd60d1329d5e8aaf74",
     "previous_target_commit": "96dea4f4760fe150991782779920fb540a1ae745",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -164,7 +211,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "559ff90670141ca2",
+    "fingerprint": "f5f404b31be51984",
     "raw_token_persisted": false
   },
   "evidence_gate": {

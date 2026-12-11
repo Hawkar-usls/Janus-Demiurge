@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_SCOBY_11",
   "role": "BIO_MATERIAL_RECON",
-  "created_at_utc": "2026-12-11T11:10:29Z",
+  "created_at_utc": "2026-12-11T11:23:07Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/SCOBY-D0",
@@ -124,7 +124,103 @@
         "excerpt": "#!/usr/bin/env python3\n\"\"\"ESSENCE Collective Seeding v0.4 — one root per repository, many local microcores.\n\nAll network access is read-only. Public repository roots contribute verified\nmanifest genes and their content hashes; no donor code/weights are executed.\nSeed and grow write only into a caller-chosen STAGING DIRECTORY, never a Git\nworking tree or remote repository. An ordinary reviewed PR imports the bundle.\nNo scheduled jobs, credentials escalation, autoinstall, or automatic merges.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport base64\nfrom collections import Counter\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport os\nfrom pathlib import Path\nimport re\nimport urllib.error\nimport urllib.parse\nimport urllib.request\n\nOWNER = \"Hawkar-usls\"\nSCHEMA = \"janus.essence.collective_seed/0.4\"\nIDEA_SCHEMA = \"janus.essence.innovations/0.1\"\nFITNESS_SCHEMA = \"janus.essence.independent_fitness/0.1\"\nEVOLUTION_SCHEMA = \"janus.essence.evolution_memory/0.1\"\nMAX_IDEAS_PER_REPO = 12\nROOT_SCHEMA = \"janus.essence.microkernel/0.1\"\nROLES = (\"sensing\", \"memory\", \"planning\", \"verification\", \"recovery\", \"coding\")\nDENIED = (\"network\", \"shell\", \"repo_write\", \"workflow_dispatch\", \"secrets\", \"hardware\")\nMAX_REPOS = 100\nMAX_FILE = 100_000\nMAX_MODULES = 16\nMIN_DONORS = 3\nCANONICAL = \".janus/essence\"\nPATTERN = re.compile(r\"^Hawkar-usls/[A-Za-z0-9_.-]{1,90}$\")\nMODULE_PATTERN = re.compile(r\"^[a-z][a-z0-9_-]{0,30}$\")\n\ndef canonical(x):\n    return json.dumps(x, sort_keys=True, ensure_ascii=False, separators=(\",\", \":\"), allow_nan=False).encode()\n\ndef digest(x):\n    return hashlib.sha256(canonical(x)).hexdigest()\n\ndef file_sha(x):\n    return hashlib.sha256(x).hexdigest()\n\ndef write_new(path, contents):\n    path = Path(path)\n    path.parent.mkdir(parents=True, exist_ok=True)\n    if path.exists():\n        raise FileExistsError(\"NO_OVERWRITE: \" + str(path))\n    with path.open(\"x\", encoding=\"utf-8\") as f:\n        f.write(contents)\n\ndef save(path, data):\n    write_new(path, json.dumps(data, sort_keys=True, ensure_ascii=False, indent=2) + \"\\n\")\n\ndef load(path):\n    p=Path(path)\n    if p.stat().st_size > 1_000_000:\n        raise ValueError(\"OVERSIZED_JSON\")\n    with p.open(encoding=\"utf-8\") as f:\n        return json.load(f)\n\ndef allowed_repo(name):\n    if not isinstance(name, str) or not PATTERN.fullmatch(name):\n        raise ValueError(\"INVALID_REPOSITORY\")\n    return name\n\ndef validate_manifest(m, repo):\n    if not isinstance(m,dict) or m.get(\"schema\") != ROOT_SCHEMA:\n        raise ValueError(\"INVALID_MANIFEST_SCHEMA\")\n    if m.get(\"repository\") != repo:\n        raise ValueError(\"WRONG_REPOSITORY_BINDING\")\n    if m.get(\"enabled\") is not False or m.get(\"activation\") != \"EXPLICIT_READONLY_TEST_ONLY\":\n        raise ValueError(\"ACTIVE_DONOR_FORBIDDEN\")\n    if m.get(\"birth_policy\") != \"PROPOSAL_ONLY\":\n        raise ValueError(\"UNBOUNDED_BIRTH_POLICY\")\n    rights = m.get(\"capabilities\")\n    if not isinstance(rights,dict) or set(rights)!=set(DENIED) or any(rights.values()):\n        raise ValueError(\"ACTIVE_CAPABILITY_FORBIDDEN\")\n    cells=m.get(\"microkernels\")\n    if not isinstance(cells,list) or not (6 <= len(cells) <= MAX_MODULES):\n        raise ValueError(\"INVALID_CELL_COUNT\")\n    roles=set()\n    for c in cells:\n        if not isinstance(c,dict) or c.get(\"role\") not in ROLES:\n            raise ValueError(\"INVALID_ROLE\")\n        if not isinstance(c.get(\"id\"),str) or not MODULE_PATTERN.fullmatch(c[\"id\"]):\n            raise ValueError(\"INVALID_CELL_ID\")\n        if not isinstance(c.get(\"generation\"),int) or not (0 <= c[\"generation\"] <= 32):\n            raise ValueError(\"INVALID_GENERATION\")\n        genes=c.get(\"gene_sources\")\n        if not isinstance(genes,list) or len(genes)>5 or any(\n            not isinstance(g,str) or not 0 < len(g) <= 64 for g in genes\n        ):\n            raise ValueError(\"INVALID_GENES\")\n        roles.add(c[\"role\"])\n    if set(ROLES) != roles:\n        raise ValueError(\"INCOMPLETE_ROLES\")\n    return True\n\nimport math\n\ndef empty_innovations(repo):\n    return {\"schema\":IDEA_SCHEMA,\"repository\":allowed_repo(repo),\n            \"entries\":[],\"authority\":\"RESEARCH_PROPOSAL_ONLY\"}\n\ndef validate_innovations(obj, repo):\n    if not isinstance(obj,dict) or set(obj)!={\"schema\",\"repository\",\"entries\",\"authority\"}:\n        raise ValueError(\"INVALID_INNOVATION_SCHEMA\")\n    if obj[\"schema\"]!=IDEA_SCHEMA or obj[\"repository\"]!=repo or obj[\"authority\"]!=\"RESEARCH_PROPOSAL_ONLY\":\n        raise ValueError(\"INNOVATION_REPOSITORY_OR_AUTHORITY_MISMATCH\")\n    entries=obj[\"entries\"]\n    if not isinstance(entries,list) or len(entries)>MAX_IDEAS_PER_REPO:\n        raise ValueError(\"UNBOUNDED_INNOVATIONS\")\n    seen=set()\n    for c in entries:\n        if not isinstance(c,dict) or set(c)!={\"id\",\"role\",\"idea\",\"evidence_sha256\",\n                                               \"precommit_sha256\",\"origin_receipt_sha256\"}:\n            raise ValueError(\"INVALID_IDEA_SHAPE\")\n        if not isinstance(c[\"id\"],str) or not MODULE_PATTERN.fullmatch(c[\"id\"]):\n            raise ValueError(\"INVALID_IDEA_ID\")\n        if c[\"id\"] in seen:\n            raise ValueError(\"DUPLICATE_IDEA\")\n        seen.add(c[\"id\"])\n        if c[\"role\"] not in ROLES or not isinstance(c[\"idea\"],str) or not 12<=len(c[\"idea\"])<=240:\n            raise ValueError(\"BAD_IDEA_OR_ROLE\")\n        for k in (\"evidence_sha256\",\"precommit_sha256\",\"origin_receipt_sha256\"):\n            if not isinstance(c[k],str) or not re.fullmatch(r\"[0-9a-f]{64}\",c[k]):\n                raise ValueError(\"INVALID_IDEA_PROVENANCE\")\n    return True\n\ndef propose_idea(repo, role, idea, evidence_sha256, precommit_sha256,\n                 origin_receipt_sha256, out, existing=None):\n    repo=allowed_repo(repo)\n    raw={\"role\":role,\"idea\":idea,\"evidence_sha256\":evidence_sha256,\n         \"precommit_sha256\":precommit_sha256,\n         \"origin_receipt_sha256\":origin_receipt_sha256}\n    result=load(existing) if existing else empty_innovations(repo)\n    validate_innovations(result,repo)\n    result[\"entries\"].append({\"id\":\"idea-\"+digest({\"repo\":repo,**raw})[:20],**raw})\n    validate_innovations(result,repo)\n    save(out,result)\n    return result\n\ndef empty_evolution(repo):\n    state={\"schema\":EVOLUTION_SCHEMA,\"repository\":allowed_repo(repo),\n           \"generation\":0,\"evaluations\":[],\"fitness_by_candidate\":{},\n           \"status\":\"RESEARCH_ONLY_NO_PRODUCTION_AUTHORITY\",\n           \"automatic_activation\":False}\n    state[\"state_sha256\"]=digest(state)\n    return state\n\ndef learn_evolution(repo, independent_ranking, previous=None):\n    \"\"\"Persistent bounded experience update, not gradient training or self-modification.\n\n    Each independent immutable evaluation changes a candidate's online sample\n    mean gain. Exact evidence hashes prevent double-counting; origin chain is\n    preserved. Inputs must already have passed outside-source authentication.\n    \"\"\"\n    repo=allowed_repo(repo)\n    state=previous if previous is not None else empty_evolution(repo)\n    if not isinstanc"
       }
     ],
-    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS"
+    "snapshot_policy": "READ_ONLY_METADATA_AND_BOUNDED_TEXT_EXCERPTS",
+    "osiris_inventory": {
+      "schema": "janus.osiris.fragment_inventory.v1",
+      "target_repo": "Hawkar-usls/SCOBY-D0",
+      "target_ref": "main",
+      "target_commit": "71187242b14fc08cddad3f36293e35ccb26624a8",
+      "tracked_regular_blob_count": 169,
+      "categories": {
+        "weights": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "state": {
+          "matching_count": 0,
+          "truncated": false,
+          "fragments": []
+        },
+        "interface": {
+          "matching_count": 4,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": ".github/workflows/janus-essence-readonly-contract.yml",
+              "git_blob": "09a98c663872dcca6f0b19ff98031e7d2b062233"
+            },
+            {
+              "path": ".janus/HABITAT_LINK.json",
+              "git_blob": "0c1bfef793be483048a3249a24fa61fb38ee0e3c"
+            },
+            {
+              "path": ".janus/JANUS_ORGANISM_LINK.json",
+              "git_blob": "c01f5092629970f45c5ae5997f7ba3287c5d1678"
+            },
+            {
+              "path": ".janus/essence/manifest.json",
+              "git_blob": "d663b7d587f80cc770d121fa53f569b05e0a8662"
+            }
+          ]
+        },
+        "implementation": {
+          "matching_count": 10,
+          "truncated": false,
+          "fragments": [
+            {
+              "path": "src/candidate_ledger.py",
+              "git_blob": "fd4de713a0e4b03e67a6503ff67e74d19790d63e"
+            },
+            {
+              "path": "src/comparable_context.py",
+              "git_blob": "86e6168a4f48e327d66e8c4e0599d2660dc997e7"
+            },
+            {
+              "path": "src/context_search.py",
+              "git_blob": "6d61cd4b2d1485ca4732a024b8353a975d610336"
+            },
+            {
+              "path": "src/cross_study_hardening.py",
+              "git_blob": "f9de417a4b8f6b2b70f5102a3dd8e4e9720f9bff"
+            },
+            {
+              "path": "src/extraction_lineage.py",
+              "git_blob": "fe20b4e40a8284741f743f0968f550b38016e62f"
+            },
+            {
+              "path": "src/multicontext_admission.py",
+              "git_blob": "d3f2371a56e8ef2339ea1a02b7d2fc84a2bdb5e4"
+            },
+            {
+              "path": "src/pair_search_frontier.py",
+              "git_blob": "66abaa007eee9527e7e3bc2aaa5dad161d93011c"
+            },
+            {
+              "path": "src/reference_admission.py",
+              "git_blob": "ba369970638e2c886d9fa9a6efabb0ffc70b88bc"
+            },
+            {
+              "path": "src/reference_context.py",
+              "git_blob": "5abcdb0109a6f53fab1e400864b3df0befebb988"
+            },
+            {
+              "path": "src/resolution_frontier.py",
+              "git_blob": "f2372a4fd561761f89298faf426ab0d8f8862f1b"
+            }
+          ]
+        }
+      },
+      "expected": [],
+      "previous_target_commit": null,
+      "previous_inventory_sha256": null,
+      "previous_sample_changes": [],
+      "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
+      "weights_loaded": false,
+      "compatibility_verified": false,
+      "restore_authority": false,
+      "authority_delta": 0
+    }
   },
   "analysis": {
     "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
@@ -138,8 +234,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 374,
-    "parent_report_sha256": "03a46394ee2fdbe74d7dc8b3dc1296dd4c930bcf668cef739c06dfeb77f4d9b5",
+    "turn": 375,
+    "parent_report_sha256": "75f48d86afa92f0c03b8dd073a77fda7007794835fee68943f6ad7d6e95424e8",
     "previous_target_commit": "71187242b14fc08cddad3f36293e35ccb26624a8",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -204,7 +300,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "287cc7a551baa19f",
+    "fingerprint": "9a90fe62b8845d4c",
     "raw_token_persisted": false
   },
   "evidence_gate": {
