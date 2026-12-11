@@ -1,10 +1,16 @@
 name: JANUS Ocean / Meta Registry Next-JSON Forecast
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-ocean-meta-next.yml'
+      - 'experiments/ocean_transformer/meta_next_train.py'
   push:
     branches: [main]
     paths:
       - '.github/workflows/janus-ocean-meta-next.yml'
+      - 'experiments/ocean_transformer/meta_next_train.py'
   schedule:
     - cron: '17 07 * * *' # after R3 intake 06:27 UTC; GitHub scheduling is best-effort
   workflow_dispatch:
@@ -18,6 +24,7 @@ concurrency:
 
 jobs:
   snapshot:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'janus/river-r11-ocean-heredity')
     name: Meta Registry JSON-addition chronology, source HEAD pinned
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -167,7 +174,7 @@ jobs:
           set -euo pipefail
           python experiments/ocean_transformer/meta_next_train.py aggregate \
             --snapshot data/janus_meta_additions_snapshot.json \
-            --workers 4 --input rivers --output ocean
+            --workers 4 --input rivers --output ocean --heredity
       - name: Link real Ocean model test metrics to verified R3 registry receipt (read-only)
         run: |
           set -euo pipefail
@@ -184,10 +191,13 @@ jobs:
             ocean/meta_next_precommit.json
             ocean/meta_next_candidate.pt
             ocean/ocean_r3_evaluation.json
+            ocean/river-r11-heredity.json
+            ocean/river-r11-g*.pt
             data/ocean_r3_witness.json
           retention-days: 60
           if-no-files-found: error
       - name: Append-only research report and forecast on dedicated branch, no production writes
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
