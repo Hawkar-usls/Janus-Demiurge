@@ -763,9 +763,23 @@ jobs:
           python - <<'PY'
           import json
           from pathlib import Path
-          s=json.loads(Path('runtime/janus-conductor-summary.json').read_text())
+          # Stdout contains live module events as well as the final JSON.
+          # Accept exactly the last nonempty line, then bind the durable receipt.
+          import re
+          lines=Path('runtime/janus-conductor-summary.json').read_text().splitlines()
+          s=json.loads(next(line for line in reversed(lines) if line.strip()))
           assert s['status']=='PASS' and s['final_phase']=='COMPLETE' and s['authority_delta']==0
           assert s['dispatch_count']>=4
+          assert re.fullmatch(r'demiurge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}',s['cycle_id'])
+          p=Path('demiurge/conductor/runs')/(s['cycle_id']+'.json')
+          assert s['receipt']==str(p)
+          r=json.loads(p.read_text())
+          assert r['schema']=='janus.demiurge.conductor_receipt.v1'
+          assert r['cycle_id']==s['cycle_id'] and r['authority_delta']==0
+          assert r['final_phase']=='COMPLETE' and r['terminal_reason']=='JANUS_SELECTED_COMPLETE'
+          assert r['dispatch_count']==s['dispatch_count']
+          assert r['authority']['conductor_is_admission'] is False
+          assert r['claim_ceiling']['conductor_bypasses_child_gates'] is False
           PY
           pending=$(gh run list -R "$GITHUB_REPOSITORY" -w janus-demiurge-conductor.yml -L 50 --json databaseId,status | jq --arg id "$GITHUB_RUN_ID" '[.[] | select((.databaseId|tostring)!=$id and .status!="completed")] | length')
           [[ "$pending" == 0 ]] || { echo 'CONDUCTOR_RELAY_EXISTING_SUCCESSOR'; exit 0; }
