@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'tools/river_native_rejection_audit_r12.py'
+      - 'tools/tachyon_native_memory_r44.py'
       - '.github/workflows/janus-river-native-rejection-audit-r12.yml'
 permissions:
   contents: read
@@ -23,10 +24,16 @@ jobs:
         run: |
           python3 -m py_compile tools/river_native_rejection_audit_r12.py
           python3 -m tools.river_native_rejection_audit_r12 --out runtime/river/native-rejection-audit.json
+      - name: Backtest JGPT-inspired TACHYON on original native receipt history
+        run: |
+          python3 -m py_compile tools/tachyon_native_memory_r44.py
+          python3 -m tools.tachyon_native_memory_r44 --out runtime/river/tachyon-native-memory-r44.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: river-native-rejection-audit-${{ github.run_id }}-${{ github.run_attempt }}
-          path: runtime/river/native-rejection-audit.json
+          path: |
+            runtime/river/native-rejection-audit.json
+            runtime/river/tachyon-native-memory-r44.json
           if-no-files-found: error
           retention-days: 14
