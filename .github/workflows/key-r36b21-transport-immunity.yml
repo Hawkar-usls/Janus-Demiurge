@@ -1,0 +1,43 @@
+name: KEY R3.6B.21 - teacher transport immunity
+on:
+  push:
+    branches: [feature/key-r36b21-transport-immunity]
+    paths: [.github/workflows/key-r36b21-transport-immunity.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: key-r36b21-offline
+  cancel-in-progress: false
+jobs:
+  transport-preflight:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b20-credit-metabolism-receipt
+          run-id: 48620077308
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned CLI without provider credentials
+        run: npm install -g @github/copilot@1.0.124
+      - name: Verify prior failure and run credential-free preflight
+        run: |
+          set -euo pipefail
+          (cd prior && sha256sum -c manifest.sha256)
+          python -m tools.key_teacher_transport_immunity_r36b21
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b21-transport-diagnostics
+          path: transport/
+          if-no-files-found: error
+          retention-days: 30
