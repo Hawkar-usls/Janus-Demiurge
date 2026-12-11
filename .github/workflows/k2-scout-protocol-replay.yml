@@ -1,0 +1,42 @@
+name: K2 Scout protocol replay
+
+on:
+  pull_request:
+    paths:
+      - 'tools/demiurge_scout_swarm.py'
+      - 'tools/demiurge_scout_snapshot_only.py'
+      - 'tools/demiurge_conductor.py'
+      - 'tests/test_scout_protocol_replay.py'
+      - 'tests/test_scout_evidence_schema.py'
+      - 'scout_swarm/SCOUT_SWARM_MANIFEST-v1.json'
+      - '.github/workflows/k2-scout-protocol-replay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run offline protocol controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT head=$GITHUB_SHA" | tee replay-result.txt
+          python -m unittest discover -s tests -p 'test_scout_protocol_replay.py' -v 2>&1 | tee -a replay-result.txt
+          python -m unittest discover -s tests -p 'test_scout_evidence_schema.py' -v 2>&1 | tee -a replay-result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k2-scout-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          path: replay-result.txt
+          if-no-files-found: warn
+          retention-days: 14
