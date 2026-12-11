@@ -217,6 +217,93 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.demiurge_conductor --organism-audit-only runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
+      - name: Load original PHYSARIUS from exact FUNDAMENTUM revision
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.5 PHYSARIUS:')
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: Hawkar-usls/Janus-Fundamentum
+          ref: a4b52c0355e434298c823d68639e416a0527223f
+          sparse-checkout: tools/physarius_git_pull.py
+          sparse-checkout-cone-mode: false
+          path: runtime/physarius-native
+          persist-credentials: false
+      - name: PHYSARIUS R2.5 — paired read-only acquisition cost
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.5 PHYSARIUS:')
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import base64,hashlib,json,os,subprocess,sys,tempfile,time
+          from pathlib import Path
+          from tools.beacon_external_receiver import seal
+          from tools.conductor_organism_observation import gh_read
+          repo="Hawkar-usls/janus-meta-registry"
+          ref="92365edfbd61a197049e81f5812792723f64bf16"
+          path="data/ETERNAL_IMMUNITY_R22_AUTHENTIC_LEARNING_AUDIT_2026-12-11.json"
+          blob="1044ac20fff0e01de9e80eeee10f83f5c957a48c"
+          module_ref="a4b52c0355e434298c823d68639e416a0527223f"
+          module_blob="5c8098bac1a4dcba6dab974f24f78697956009a0"
+          root=Path("runtime/physarius-native")
+          script=root/"tools/physarius_git_pull.py"
+          def git_blob(data):
+              return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
+          plan=seal({"schema":"janus.physarius.cognitive_economy.r25.plan.v1","run":os.environ["GITHUB_RUN_ID"],"head":os.environ["GITHUB_SHA"],"repository":repo,"commit":ref,"path":path,"blob":blob,"native_module_commit":module_ref,"native_module_blob":module_blob,"arms":["API","PHYSARIUS"],"scope":"ONE_PUBLIC_PINNED_DOCUMENT_READ_ONLY","max_output_bytes":65536,"authority_delta":0})
+          print("PHYSARIUS_R25_FROZEN",json.dumps(plan,sort_keys=True),flush=True)
+          result={"schema":"janus.physarius.cognitive_economy.r25.result.v1","plan":plan,"status":"HOLD","arms":{},"output_parity":None,"network_bytes":None,"neural_training":False,"independent_exam":False,"training_admission":False,"authority_delta":0,"gs_delta":0}
+          def bounded(raw):
+              if not 0<len(raw)<=65536 or git_blob(raw)!=blob:
+                  raise ValueError("SOURCE_BLOB")
+              obj=json.loads(raw)
+              if obj.get("schema")!="janus.eternal_immunity.r22.authentic_learning_audit.v1":
+                  raise ValueError("SOURCE_SCHEMA")
+              return hashlib.sha256(raw).hexdigest()
+          def api():
+              obj=gh_read(f"repos/{repo}/contents/{path}?ref={ref}")
+              if not isinstance(obj,dict) or obj.get("sha")!=blob or obj.get("encoding")!="base64" or len(obj.get("content",""))>100000:
+                  raise ValueError("API_SOURCE")
+              raw=base64.b64decode("".join(obj["content"].split()),validate=True)
+              return {"sha256":bounded(raw),"document_bytes":len(raw)}
+          def physarius():
+              if script.is_symlink() or not script.is_file() or script.stat().st_size>65536 or git_blob(script.read_bytes())!=module_blob:
+                  raise ValueError("MODULE_BLOB")
+              if subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True,timeout=10).strip()!=module_ref:
+                  raise ValueError("MODULE_COMMIT")
+              with tempfile.TemporaryDirectory() as td:
+                  out=Path(td)/"source.json";receipt=Path(td)/"receipt.json"
+                  subprocess.run([sys.executable,str(script.resolve()),"--repo",repo,"--ref",ref,"--path",path,"--expected-blob-sha",blob,"--out",str(out),"--receipt",str(receipt),"--max-bytes","65536"],check=True,capture_output=True,timeout=120)
+                  if out.is_symlink() or receipt.is_symlink() or out.stat().st_size>65536 or receipt.stat().st_size>16384:
+                      raise ValueError("NATIVE_OUTPUT_BOUND")
+                  raw=out.read_bytes();r=json.loads(receipt.read_bytes());digest=bounded(raw)
+                  if not (r["schema"]=="janus.physarius.git_selective_pull_receipt.v1" and r["repo"]==repo and r["requested_ref"]==r["resolved_commit_sha"]==ref and r["path"]==path and r["git_blob_sha"]==blob and r["content_sha256"]==digest and r["bytes"]==len(raw) and r["source_mutation_authority"] is False and r["status"]=="BOUND_BLOB_PULL_OK"):
+                      raise ValueError("NATIVE_RECEIPT")
+                  return {"sha256":digest,"document_bytes":len(raw),"native_receipt":r}
+          for name,fn in (("API",api),("PHYSARIUS",physarius)):
+              start=time.monotonic_ns()
+              try:
+                  row=fn();row["status"]="VERIFIED"
+              except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
+                  row={"status":"HOLD","reason":type(e).__name__}
+              row["elapsed_ns"]=time.monotonic_ns()-start;result["arms"][name]=row
+          a,b=result["arms"]["API"],result["arms"]["PHYSARIUS"]
+          if a["status"]==b["status"]=="VERIFIED":
+              result["output_parity"]=a["sha256"]==b["sha256"]
+              if result["output_parity"]:
+                  result["status"]="MEASURED_NATIVE_PHYSARIUS_PAIR"
+                  result["delta_wall_ns"]=a["elapsed_ns"]-b["elapsed_ns"]
+          result["limits"]=["One fixed public source; API then PHYSARIUS; timing noise and order effects","PHYSARIUS module checkout overhead excluded; Git transport bytes unmeasured","Read-only advisory exam; not production route selection or independent scientific attestation"]
+          result=seal(result)
+          Path("runtime/PHYSARIUS_R25.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+          print("PHYSARIUS_R25_RESULT",json.dumps(result,sort_keys=True),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.5 PHYSARIUS:')
+        with:
+          name: physarius-r25-${{ github.run_id }}
+          path: runtime/PHYSARIUS_R25.json
+          if-no-files-found: error
+          retention-days: 14
       - name: LIVING README R1.1 — validate and propose documentation only
         env:
           GH_TOKEN: ${{ github.token }}
