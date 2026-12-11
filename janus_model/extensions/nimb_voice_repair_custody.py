@@ -52,7 +52,7 @@ def verify(root,model_root,cold=False):
         scores[arm]=sum((q-row["value"])**2 for q,row in zip(probs,r["rows"]))/6
         require(scores[arm]==r["scores"][arm]["brier"],"SCORE_REPLAY")
     require(all(scores[x]>max(scores["frozen"],scores["empirical"]) for x in ("control","learned")),"REJECTION_REQUIRED")
-    tensors=load_file(str(files["adapter_model.safetensors"]))
+    tensors=load_file(str(files["learned/adapter_model.safetensors"]))
     require(tensor_hash(tensors)==TENSOR and all(bool(torch.isfinite(v).all()) for v in tensors.values()),"TENSOR_IDENTITY")
     control=load_file(str(files["control/adapter_model.safetensors"]))
     cr=p["arm_receipts"]["control"]
