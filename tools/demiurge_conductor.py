@@ -573,6 +573,12 @@ def run_cycle(
     max_steps = int(policy["max_steps_per_cycle"])
     terminal_reason = "STEP_BUDGET_EXHAUSTED"
 
+    # Stars/JanusConductor boot order is the local admitted startup policy.
+    # A planned module is never evidence that the workflow ran.
+    boot_order = list(policy.get("startup_sequence") or [])
+    for rank, name in enumerate(boot_order):
+        module_event("MODULE_PLANNED", cycle_id, name, "START", priority=rank)
+
     for step in range(max_steps):
         signals = refresh_signals(policy)
         candidates = admitted_buttons(
@@ -615,6 +621,7 @@ def run_cycle(
             current_phase = "COMPLETE"
             break
         module_event("PHASE_SELECTED", cycle_id, chosen["workflow"], chosen["phase"])
+        started_ns = time.monotonic_ns()
         if startup and chosen["workflow"] == "janus-native-model.yml" and history and history[-1].get("workflow") == "janus-research-spine.yml":
             result = follow_research_handoff(repo, source_sha, history[-1], policy)
         else:
@@ -622,8 +629,9 @@ def run_cycle(
                 chosen=chosen, repo=repo, source_sha=source_sha,
                 launcher_policy=launcher_policy, policy=policy, prompt=prompt,
             )
+        result = dict(result, observation_ms=(time.monotonic_ns()-started_ns)//1_000_000)
         module_event("PHASE_OBSERVED_RESULT", cycle_id, chosen["workflow"], chosen["phase"],
-                     child_run_id=result.get("run_id"), status=result.get("status"),
+                     child_run_id=result.get("run_id"), status=result.get("status"), observation_ms=result["observation_ms"],
                      conclusion=result.get("conclusion"), terminal=result.get("terminal") is True)
         history.append(result)
         used.add(str(chosen["workflow"]))
@@ -672,6 +680,12 @@ def run_cycle(
         "last_final_phase": current_phase,
         "last_terminal_reason": terminal_reason,
         "last_dispatch_count": len(history),
+        "module_boot_order": boot_order,
+        "module_events": [
+            {key: h.get(key) for key in ("workflow", "phase", "run_id", "status",
+                                        "conclusion", "terminal", "observation_ms")}
+            for h in history
+        ],
         "last_child_conclusions": [
             {"workflow": h.get("workflow"), "phase": h.get("phase"), "conclusion": h.get("conclusion")}
             for h in history
