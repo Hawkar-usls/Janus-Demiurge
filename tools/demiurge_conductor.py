@@ -11,6 +11,7 @@ import subprocess
 import time
 import tempfile
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
 from tools.demiurge_full_launcher import (
@@ -542,6 +543,22 @@ def dispatch_and_wait(
     )
 
 
+def module_event(event, cycle_id, workflow, phase, **fields):
+    """Emit bounded lifecycle metadata; never expose command, prompt or token."""
+    try:
+        if os.environ.get("GITHUB_REPOSITORY") != "Hawkar-usls/Janus-Demiurge" or os.environ.get("GITHUB_REF") != "refs/heads/main":
+            return
+        row = {"schema": "janus.conductor.module_lifecycle.r35.v1",
+               "event": event, "cycle_id": cycle_id, "workflow": workflow, "phase": phase,
+               "conductor_run_id": os.environ.get("GITHUB_RUN_ID"),
+               "conductor_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+               "observed_utc": datetime.now(timezone.utc).isoformat(),
+               "authority_delta": 0, **fields}
+        print("CONDUCTOR_MODULE_EVENT=" + json.dumps(row, sort_keys=True), flush=True)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
 def run_cycle(
     *, policy: dict[str, Any], launcher_policy: dict[str, Any], repo: str,
     source_sha: str, workflow_dir: pathlib.Path, active_rows: list[dict[str, Any]],
@@ -597,6 +614,7 @@ def run_cycle(
             terminal_reason = "JANUS_SELECTED_COMPLETE"
             current_phase = "COMPLETE"
             break
+        module_event("PHASE_SELECTED", cycle_id, chosen["workflow"], chosen["phase"])
         if startup and chosen["workflow"] == "janus-native-model.yml" and history and history[-1].get("workflow") == "janus-research-spine.yml":
             result = follow_research_handoff(repo, source_sha, history[-1], policy)
         else:
@@ -604,6 +622,9 @@ def run_cycle(
                 chosen=chosen, repo=repo, source_sha=source_sha,
                 launcher_policy=launcher_policy, policy=policy, prompt=prompt,
             )
+        module_event("PHASE_OBSERVED_RESULT", cycle_id, chosen["workflow"], chosen["phase"],
+                     child_run_id=result.get("run_id"), status=result.get("status"),
+                     conclusion=result.get("conclusion"), terminal=result.get("terminal") is True)
         history.append(result)
         used.add(str(chosen["workflow"]))
         current_phase = chosen["phase"]
@@ -683,13 +704,12 @@ def key_observer_inventory(repo: str, rows: list[dict[str, Any]]) -> tuple[list[
 
 
 def startup_workflow_inventory(repo, rows, policy):
-    """Resolve exact startup controls even when the 200-entry bulk list is truncated."""
+    """Resolve independent startup inventory reads in parallel, preserving ordered gates."""
     known = normalize_active(rows)
-    observed = []
-    for filename in policy.get("startup_sequence") or []:
+    filenames = policy.get("startup_sequence") or []
+    def probe(filename):
         if filename in known:
-            observed.append({"workflow": filename, "state": known[filename]["state"], "source": "bulk"})
-            continue
+            return {"workflow": filename, "state": known[filename]["state"], "source": "bulk"}, None
         try:
             p = subprocess.run(["gh", "api", f"repos/{repo}/actions/workflows/{filename}"],
                                capture_output=True, text=True, timeout=30)
@@ -698,10 +718,12 @@ def startup_workflow_inventory(repo, rows, policy):
             obj = {}
         valid = isinstance(obj, dict) and obj.get("path") == ".github/workflows/" + filename
         state = obj.get("state", "UNKNOWN") if valid else "UNKNOWN"
-        observed.append({"workflow": filename, "state": state, "source": "targeted"})
-        if state == "active":
-            rows = rows + [{"path": obj["path"], "name": str(obj.get("name") or filename), "state": "active"}]
-    return rows, observed
+        row = {"path": obj["path"], "name": str(obj.get("name") or filename), "state": "active"} if state == "active" else None
+        return {"workflow": filename, "state": state, "source": "targeted"}, row
+    # COOLING TOWER: independent bounded reads. No parallel state mutation or dispatch.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(probe, filenames))
+    return rows + [row for _, row in results if row is not None], [obs for obs, _ in results]
 
 
 # Blueprint is an existing Demi_Head reference module, pinned to its reviewed main.
@@ -836,8 +858,22 @@ def main() -> int:
         raise SystemExit("CONDUCTOR_REPO_AND_EXACT_SOURCE_SHA_REQUIRED")
     policy = load_json(pathlib.Path(a.policy))
     launcher = load_json(pathlib.Path(a.launcher_policy))
-    active, key_inventory = key_observer_inventory(a.repo, gh_workflow_inventory(a.repo))
-    active, startup_inventory = startup_workflow_inventory(a.repo, active, policy)
+    inventory_started = time.monotonic()
+    active = gh_workflow_inventory(a.repo)
+    # Both readers see the same initial inventory; combine only their own
+    # explicit additions, keeping startup policy and dispatch order intact.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        key_future = pool.submit(key_observer_inventory, a.repo, active)
+        startup_future = pool.submit(startup_workflow_inventory, a.repo, active, policy)
+        key_rows, key_inventory = key_future.result()
+        startup_rows, startup_inventory = startup_future.result()
+    active = list(active)
+    known_paths = {r.get("path") for r in active}
+    for r in key_rows + startup_rows:
+        if r.get("path") not in known_paths:
+            active.append(r)
+            known_paths.add(r.get("path"))
+    print("CONDUCTOR_R35_INVENTORY_SECONDS=" + str(round(time.monotonic()-inventory_started, 3)), flush=True)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
         workflow_dir=pathlib.Path(a.workflow_dir), active_rows=active,
