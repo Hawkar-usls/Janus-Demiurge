@@ -34,6 +34,71 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(loss))
         self.assertGreater(parameter_count(model), 100_000)
 
+    def test_maat_refuses_nonfinite_loss_before_optimizer(self):
+        from janus_model.train_registry import maat_guarded_step
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value):
+                model = torch.nn.Linear(2, 1)
+                opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+                before = [p.detach().clone() for p in model.parameters()]
+                logits = model(torch.ones(1, 2))
+                loss = logits.sum() * value
+                with patch.object(opt, "step", wraps=opt.step) as step:
+                    with self.assertRaisesRegex(FloatingPointError, "MAAT_NUMERIC_REJECTION:LOSS"):
+                        maat_guarded_step(model, opt, logits, loss, 1)
+                    step.assert_not_called()
+                self.assertFalse(opt.state)
+                self.assertTrue(all(torch.equal(p, q) for p, q in zip(model.parameters(), before)))
+
+    def test_maat_refuses_nonfinite_gradient_before_optimizer(self):
+        from janus_model.train_registry import maat_guarded_step
+        model = torch.nn.Linear(2, 1)
+        opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+        before = [p.detach().clone() for p in model.parameters()]
+        handle = model.weight.register_hook(lambda g: torch.full_like(g, float("nan")))
+        try:
+            logits = model(torch.ones(1, 2))
+            with patch.object(opt, "step", wraps=opt.step) as step:
+                with self.assertRaisesRegex(FloatingPointError, "MAAT_NUMERIC_REJECTION:GRADIENT"):
+                    maat_guarded_step(model, opt, logits, logits.square().mean(), 1)
+                step.assert_not_called()
+            self.assertTrue(all(torch.equal(p, q) for p, q in zip(model.parameters(), before)))
+            self.assertFalse(opt.state)
+        finally:
+            handle.remove()
+
+    def test_maat_finite_update_matches_existing_update(self):
+        from janus_model.train_registry import maat_guarded_step
+        model = torch.nn.Linear(2, 1)
+        control = torch.nn.Linear(2, 1)
+        control.load_state_dict(model.state_dict())
+        opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+        reference = torch.optim.AdamW(control.parameters(), lr=0.001)
+        x = torch.ones(1, 2)
+        logits = model(x)
+        maat_guarded_step(model, opt, logits, logits.square().mean(), 1)
+        reference.zero_grad(set_to_none=True)
+        control(x).square().mean().backward()
+        torch.nn.utils.clip_grad_norm_(control.parameters(), 1.0)
+        reference.step()
+        for p, q in zip(model.parameters(), control.parameters()):
+            self.assertTrue(torch.equal(p, q))
+            for key in opt.state[p]:
+                self.assertTrue(torch.equal(opt.state[p][key], reference.state[q][key]))
+
+    def test_maat_refuses_nonfinite_optimizer_output(self):
+        from janus_model.train_registry import maat_guarded_step
+        model = torch.nn.Linear(2, 1)
+        opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+        original = opt.step
+        def invalid_step():
+            original()
+            opt.state[model.weight]["exp_avg"].fill_(float("inf"))
+        logits = model(torch.ones(1, 2))
+        with patch.object(opt, "step", side_effect=invalid_step):
+            with self.assertRaisesRegex(FloatingPointError, "MAAT_NUMERIC_REJECTION:OPTIMIZER_AFTER"):
+                maat_guarded_step(model, opt, logits, logits.square().mean(), 1)
+
     def test_training_seed_is_local_deterministic_and_actions_exploratory(self):
         with patch.dict(os.environ, {}, clear=True):
             local_seed, local_source = resolve_training_seed(1337)

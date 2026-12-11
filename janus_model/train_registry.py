@@ -32,6 +32,65 @@ from janus_model.model import (
 )
 
 
+def _maat_finite(tensor):
+    return bool(torch.isfinite(tensor.detach()).all().item())
+
+
+def _maat_check_optimizer_state(optimizer, reject, stage):
+    # Native AdamW uses tensor-valued step/moments; do not mask bad state.
+    for state in optimizer.state.values():
+        for value in state.values():
+            if isinstance(value, torch.Tensor) and not _maat_finite(value):
+                reject(stage)
+            if isinstance(value, float) and not math.isfinite(value):
+                reject(stage)
+
+
+def maat_guarded_step(model, optimizer, logits, loss, ordinal):
+    """MAAT P0: fail-stop numerical integrity only, not an admission gate.
+
+    Source contract: Meta Registry data/MAAT.json at
+    3a87e2b3c5d1f384abe87c6ac6c515aeba53c730.
+    The candidate is isolated from the incumbent. A post-step failure
+    invalidates it; this is deliberately not a claim of in-place rollback.
+    No retries, changed hyperparameters, or replacement of NaNs.
+    """
+    def reject(stage):
+        optimizer.zero_grad(set_to_none=True)
+        print(f"MAAT_NUMERIC_REJECTION stage={stage} ordinal={ordinal}", flush=True)
+        raise FloatingPointError(f"MAAT_NUMERIC_REJECTION:{stage}:{ordinal}")
+
+    optimizer.zero_grad(set_to_none=True)
+    if not _maat_finite(logits):
+        reject("LOGITS")
+    if loss.ndim != 0 or not _maat_finite(loss):
+        reject("LOSS")
+    params = tuple(model.parameters())
+    if any(not _maat_finite(p) for p in params):
+        reject("PARAMETERS_BEFORE")
+    _maat_check_optimizer_state(optimizer, reject, "OPTIMIZER_BEFORE")
+    loss.backward()
+    grads = tuple(p.grad for p in params if p.grad is not None)
+    if not grads:
+        reject("NO_GRADIENT")
+    if any(not _maat_finite(g) for g in grads):
+        reject("GRADIENT")
+    try:
+        norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
+    except RuntimeError:
+        # Preserve the original exception as well as the bounded diagnostic.
+        optimizer.zero_grad(set_to_none=True)
+        print(f"MAAT_CLIP_REFUSED ordinal={ordinal}", flush=True)
+        raise
+    if not _maat_finite(norm) or any(not _maat_finite(g) for g in grads):
+        reject("CLIPPED_GRADIENT")
+    optimizer.step()
+    if any(not _maat_finite(p) for p in params):
+        reject("PARAMETERS_AFTER")
+    _maat_check_optimizer_state(optimizer, reject, "OPTIMIZER_AFTER")
+    return float(loss.item())
+
+
 def seed_everything(seed):
     random.seed(seed)
     torch.manual_seed(seed)
@@ -396,12 +455,8 @@ def main():
             g,
         )
         with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
-            _, loss = candidate(x, y)
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(candidate.parameters(), 1.0)
-            opt.step()
-            loss_value = float(loss.item())
+            logits, loss = candidate(x, y)
+            loss_value = maat_guarded_step(candidate, opt, logits, loss, index + 1)
         losses.append(loss_value)
         if a.continuity_dir:
             step = index + 1
