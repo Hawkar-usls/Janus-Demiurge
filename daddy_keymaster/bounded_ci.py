@@ -20,6 +20,7 @@ from daddy_keymaster.queue_rotation import rotate_if_ready, status as archive_st
 from daddy_keymaster.git_cas_queue import (
     Conflict, GitCAS, RUNTIME_BRANCH, claim, checkpoint, complete,
     enqueue, reconcile_expired, skip_unclaimed_obsolete, verify,
+    retire_known_lost_ci, LOST_CI_DISPOSITION,
 )
 
 KINDS = ("contract_test", "pure_module_eval")
@@ -115,7 +116,13 @@ def prepare(store, env, *, now):
         held = _advance(store, recover)
         if not held:
             break
-    # Archive fully completed prior sources in one atomic Git ref update.
+    # An explicit, exact historical disposition cannot promote lost evidence.
+    # Only the known old CI incident can retire, and never on its own source.
+    if source != LOST_CI_DISPOSITION["source_sha256"]:
+        retired = _advance(store, retire_known_lost_ci)
+        if retired is not None:
+            print("DADDY_RETIRED_UNVERIFIED_NO_REPLAY", retired, flush=True)
+    # Archive terminal prior sources in one atomic Git ref update.
     first = rotate_if_ready(store, source)
     if first["status"] == "UNRESOLVED_LEASE":
         raise ValueError("DADDY_ARCHIVE_UNCERTAIN_LEASE_HOLD")
