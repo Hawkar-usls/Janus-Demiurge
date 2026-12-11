@@ -1,0 +1,73 @@
+name: EGO R1.4I Qwen 2.5 direct lexical transplant
+on:
+  pull_request:
+    paths:
+      - 'research/ego/qwen_donor.py'
+      - '.github/workflows/ego-r14i-qwen-donor.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ego-r14i-qwen25
+  cancel-in-progress: false
+jobs:
+  lexical-transplant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '120'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '3'
+      MKL_NUM_THREADS: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU dependencies
+        run: |
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==1.26.4 transformers==4.48.3 tokenizers==0.21.0 safetensors==0.5.3
+      - name: Retrieve exact R1.4H predecessor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16095740011/zip" \
+            -o "$RUNNER_TEMP/ego-r14h.zip"
+          echo "22b7209ef3fb4044cbb37b1d40055c66ec983b2931be22a67db4fc5b7d510d43  $RUNNER_TEMP/ego-r14h.zip" | sha256sum -c -
+      - name: Train native perception bridge with real Qwen2.5 rows and shuffled control
+        run: |
+          set -euo pipefail
+          script="$GITHUB_WORKSPACE/research/ego/qwen_donor.py"
+          git worktree add --detach "$RUNNER_TEMP/ego-base" f63c8385688391dad17b01907413b190e4348461
+          cd "$RUNNER_TEMP/ego-base"
+          PYTHONPATH="$PWD" python -u "$script" --archive "$RUNNER_TEMP/ego-r14h.zip" --qwen25 --out "$RUNNER_TEMP/ego-r14i" --steps 160 --threads 3
+          cat "$RUNNER_TEMP/ego-r14i/result.json"
+      - name: Retain upstream Apache license and origin
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/ego-r14i" ]; then
+            python - <<'PY'
+          import os,shutil,pathlib
+          from huggingface_hub import hf_hub_download
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])/"ego-r14i"
+          for name in ("LICENSE","README.md"):
+              p=hf_hub_download("Qwen/Qwen2.5-1.5B-Instruct",name,revision="989aa7980e4cf806f80c7fef2b1adb7bc71aa306",token=False)
+              shutil.copyfile(p,d/("UPSTREAM_"+name))
+          PY
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ego-r14i-qwen25-evidence
+          path: ${{ runner.temp }}/ego-r14i/
+          if-no-files-found: warn
+          retention-days: 14
