@@ -410,12 +410,15 @@ class JanusAgent:
         clauses = task.clauses
         n_clauses = len(clauses)
 
-        # Проверка корректности задачи
-        if clauses:
-            max_var = max(abs(lit[0]) for clause in clauses for lit in clause)
-            if max_var > n_vars:
-                logger.warning(f"Некорректная задача: максимальная переменная {max_var} > {n_vars}. Решение невозможно.")
-                return False, [], 0.0
+        if type(n_vars) is not int or n_vars < 0 or any(
+            type(var) is not int or not 1 <= var <= n_vars or type(neg) is not bool
+            for clause in clauses for var, neg in clause
+        ):
+            return False, [], 0.0
+        if any(not clause for clause in clauses):
+            return False, [], 0.0
+        if not clauses:
+            return True, [False] * n_vars, 1.0
 
         # Защита от слишком низких параметров из мета-режима
         base_gain = max(0.8, self.current_config.get('gain', 1.0))
@@ -447,18 +450,17 @@ class JanusAgent:
             ranked = sorted(zip(population, scores), key=lambda x: x[1], reverse=True)
             population = [x[0] for x in ranked]
 
-            current_fitness = ranked[0][1]
-            if current_fitness > best_fitness:
-                best_fitness = current_fitness
-                best_solution = population[0].copy()
-
-            if best_fitness >= total_weight:
-                if best_solution and len(best_solution) == n_vars:
-                    self.sat_memory.append(best_solution)
+            # Weighted fitness ranks candidates only; it is never a SAT proof.
+            for candidate in population:
+                satisfied = sum(self._clause_satisfied(c, candidate) for c in clauses)
+                if satisfied > best_fitness:
+                    best_fitness = satisfied
+                    best_solution = candidate.copy()
+                if satisfied == n_clauses and task.check_solution(candidate):
+                    self.sat_memory.append(candidate.copy())
                     if len(self.sat_memory) > 50:
                         self.sat_memory.pop(0)
-                reward_mult = 1.0 + task.difficulty() * 0.1
-                return True, best_solution, reward_mult
+                    return True, candidate.copy(), 1.0 + task.difficulty() * 0.1
 
             weights = self._update_clause_weights(weights, population[0], clauses)
             total_weight = sum(weights)
@@ -475,15 +477,24 @@ class JanusAgent:
                 new_pop.append(child)
             population = new_pop
 
-        if best_solution and best_fitness > 0.8 * n_clauses:
-            if len(best_solution) == n_vars:
-                self.sat_memory.append(best_solution)
-                if len(self.sat_memory) > 50:
-                    self.sat_memory.pop(0)
-
-        solved = best_fitness == n_clauses
-        reward_mult = (best_fitness / n_clauses) * (1 + task.difficulty() * 0.1) if not solved else 1.0 + task.difficulty() * 0.1
+        # Partial assignments are not verified acquired knowledge.
+        solved = best_solution is not None and best_fitness == n_clauses and task.check_solution(best_solution)
+        reward_mult = (best_fitness / n_clauses) * (1 + task.difficulty() * 0.1)
         return solved, best_solution, reward_mult
+
+    def split_task(self, task, n_parts):
+        """Titan cooperative decomposition, bounded and contradiction preserving."""
+        from .cooperative_sat import split_task
+        return split_task(task, n_parts)
+
+    def solve_subtask(self, subtask, fixed_assignment, mapping, timeout=2.0):
+        from .cooperative_sat import solve_subtask
+        return solve_subtask(self, subtask, fixed_assignment, mapping, timeout)
+
+    def merge_solutions(self, subtask_results, original_task):
+        """Only the original formula can authorize a merged SAT result."""
+        from .cooperative_sat import merge_solutions
+        return merge_solutions(subtask_results, original_task)
 
     # ---------- Сериализация ----------
     def to_dict(self) -> Dict[str, Any]:

@@ -1,0 +1,25 @@
+name: DEMIURGE R5.1 Agent Cooperation Regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - janus_genesis/agent.py
+      - janus_genesis/cooperative_sat.py
+      - tests/test_r51_agent_cooperation.py
+      - .github/workflows/demiurge-r51-agent-cooperation.yml
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Original Agent cooperative SAT truth-boundary regression (unit fixtures)
+        run: python tests/test_r51_agent_cooperation.py
