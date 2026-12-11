@@ -248,3 +248,131 @@ def collect_four_gates(read=gh_read):
                 "full_counterfactual_utility_ns":None,"training_admission":False},
             "native_training": False, "dispatch_count": 0, "paid_api_calls": 0,
             "promotion": False, "gs_delta": 0, "authority_delta": 0}
+
+
+def independent_runner_r20(observation, read=gh_read):
+    """Second-runner replay and actual full-read cost pair on pinned real inputs.
+    Same implementation and GitHub failure domain; not independent EGO/SNAP.
+    No production route changes, no model fit, and no new permissions.
+    """
+    import hashlib
+    import json
+    import os
+    import re
+    from tools.beacon_external_receiver import check, seal
+    from tools.conductor_resource_economy_r36b6 import timed
+
+    gates = observation["four_scientific_gates_r1"]
+    refs = gates["sources"]
+    cohort = gates["utility_diversity_r18"]
+    check(cohort)
+    expected_groups = {"collective": ("unity",),
+                       "epistemic_intelligence": ("akinator", "graf"),
+                       "hereditary_plasticity": ("river", "custody")}
+    def encode(x):
+        return json.dumps(x, sort_keys=True, separators=(",", ":"),
+                          allow_nan=False).encode()
+    rows = []
+    for item in cohort["groups"][:3]:
+        gate = item["gate"]
+        try:
+            if gate not in expected_groups or item["status"] != "LOCAL_PAIRED_COST_CANDIDATE":
+                raise ValueError("R20_NO_CANDIDATE")
+            check(item)
+            plan = item["plan"]
+            check(plan)
+            names = expected_groups[gate]
+            if set(plan["source_digests"]) != set(names) or plan["gate"] != gate:
+                raise ValueError("R20_SOURCE_SET")
+            expected = set()
+            for row in item["observations"]:
+                if (row["output_parity"] is not True or row["delta_wall_ns"] !=
+                        row["cost"]["compute"]["wall_ns"] - row["cost"]["reuse"]["wall_ns"]):
+                    raise ValueError("R20_ARITHMETIC")
+                expected.add(row["output_sha256"])
+            if len(expected)!=1 or len(item["observations"])!=2:
+                raise ValueError("R20_OUTPUT_IDENTITY")
+            digest = next(iter(expected))
+            if not re.fullmatch(r"[a-f0-9]{64}",digest):
+                raise ValueError("R20_DIGEST")
+            for k in names:
+                repo,path,schema=SOURCES[k]
+                r=refs[k]
+                if (r["repository"]!=repo or r["path"]!=path
+                        or r["sha256"]!=plan["source_digests"][k]
+                        or not re.fullmatch(r"[a-f0-9]{40}",r["commit"])):
+                    raise ValueError("R20_PIN")
+            def retrieve():
+                inputs={}
+                for k in names:
+                    repo,path,schema=SOURCES[k]
+                    doc,h=pinned_file(read,repo,path,refs[k]["commit"])
+                    if h!=plan["source_digests"][k] or doc.get("schema")!=schema:
+                        raise ValueError("R20_PIN_REPLAY")
+                    inputs[k]=doc
+                raw=encode(inputs)
+                if len(raw)!=plan["input_bytes"]:
+                    raise ValueError("R20_INPUT_REPLAY")
+                result=encode(evaluate(inputs)[gate])
+                if hashlib.sha256(result).hexdigest()!=digest:
+                    raise ValueError("R20_OUTPUT_REPLAY")
+                return result
+            # Freeze pair before reads. Both arms read and verify at least once.
+            # Reuse is within this fixed two-consumption task only, not a
+            # substitute for the live Conductor's required source checks.
+            demand=2
+            order=("control","reuse") if len(rows)%2==0 else ("reuse","control")
+            frozen=seal({"schema":"janus.tachyon.utility.r20.pair_plan.v1",
+                "run_id":os.environ.get("GITHUB_RUN_ID"),"head":os.environ.get("GITHUB_SHA"),
+                "group":plan["group"],"source_plan_sha256":plan["sha256"],
+                "source_digests":plan["source_digests"],"expected_output_sha256":digest,
+                "demand":demand,"order":list(order),"max_source_reads":3*len(names),
+                "scope":"PINNED_DOCUMENT_READ_AND_VERIFICATION_CONTROLLED_DEMAND",
+                "authority_delta":0})
+            print("ETERNAL_IMMUNITY_R20_FROZEN",json.dumps(frozen,sort_keys=True),flush=True)
+            def control():
+                return [retrieve() for _ in range(demand)]
+            def reuse():
+                value=retrieve()
+                return [value for _ in range(demand)
+                        if hashlib.sha256(value).hexdigest()==digest]
+            costs={}
+            for arm in order:
+                out,metric=timed(control if arm=="control" else reuse)
+                if len(out)!=demand or any(hashlib.sha256(v).hexdigest()!=digest for v in out):
+                    raise ValueError("R20_PAIR_PARITY")
+                costs[arm]=metric
+            rows.append(seal({"schema":"janus.tachyon.utility.r20.pair.v1",
+                "group":plan["group"],"gate":gate,"plan":frozen,
+                "source_cohort_sha256":cohort["sha256"],"source_group_sha256":item["sha256"],
+                "cost":costs,"delta_wall_ns":costs["control"]["wall_ns"]-costs["reuse"]["wall_ns"],
+                "source_reads_control":demand*len(names),"source_reads_reuse":len(names),
+                "output_parity":True,"source_and_output_replayed":True,
+                "status":"SECOND_RUNNER_PAIRED_COST_CANDIDATE",
+                "independent_ego_snap":False,"training_admission":False}))
+        except (ValueError,KeyError,TypeError,OSError,AttributeError,OverflowError):
+            rows.append({"gate":gate,"status":"HOLD_REPLAY_OR_PAIR_INVALID","training_admission":False})
+    good=[r for r in rows if r["status"]=="SECOND_RUNNER_PAIRED_COST_CANDIDATE"]
+    return seal({"schema":"janus.tachyon.utility.r20.second_runner.v1",
+        "run_id":os.environ.get("GITHUB_RUN_ID"),"head":os.environ.get("GITHUB_SHA"),
+        "source_cohort_sha256":cohort["sha256"],"rows":rows,"pairs":len(good),
+        "status":"SECOND_RUNNER_MEASURED" if good else "HOLD_NO_REPLAY",
+        "scope":"SEPARATE_RUNNER_SAME_EVALUATOR_AND_PLATFORM_NOT_INDEPENDENT_EGO",
+        "eligible_training_rows":0,"neural_training":False,"nimb_ack":None,
+        "training_admission":False,"authority_delta":0,"gs_delta":0})
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+    from pathlib import Path
+    if len(sys.argv)!=4 or sys.argv[1]!="--r20-second-runner":
+        raise SystemExit("usage: --r20-second-runner OBSERVATION OUTPUT")
+    p=Path(sys.argv[2])
+    if p.is_symlink() or not p.is_file() or not 0<p.stat().st_size<=2_000_000:
+        raise SystemExit("R20_OBSERVATION_BOUND")
+    result=independent_runner_r20(json.loads(p.read_bytes()))
+    out=Path(sys.argv[3])
+    out.parent.mkdir(parents=True,exist_ok=True)
+    out.write_text(json.dumps(result,sort_keys=True,indent=2,allow_nan=False)+"\n")
+    print("ETERNAL_IMMUNITY_R20_RESULT",json.dumps(result,sort_keys=True),flush=True)
