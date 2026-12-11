@@ -1,0 +1,32 @@
+name: JANUS RIVER R1.2 Native Negative Experience Audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/river_native_rejection_audit_r12.py'
+      - '.github/workflows/janus-river-native-rejection-audit-r12.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-river-native-rejection-audit-r12
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reconcile original historical native receipts
+        run: |
+          python3 -m py_compile tools/river_native_rejection_audit_r12.py
+          python3 -m tools.river_native_rejection_audit_r12 --out runtime/river/native-rejection-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: river-native-rejection-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/river/native-rejection-audit.json
+          if-no-files-found: error
+          retention-days: 14
