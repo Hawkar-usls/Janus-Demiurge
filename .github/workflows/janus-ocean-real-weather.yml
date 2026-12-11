@@ -897,7 +897,7 @@ jobs:
           if-no-files-found: error
 
   osiris-r16f-update-geometry:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == 'c89b677e60d1f180e08a20fea1213dec9cebd449'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1094,5 +1094,177 @@ jobs:
         with:
           name: osiris-r16f-update-geometry
           path: osiris-r16f-report.json
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16g-memory:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48775635286
+          name: osiris-r15-transfer-falsification
+          path: r15-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Measure map calibration drift and archive bounded research evidence
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,random,statistics,math,time
+          from pathlib import Path
+          import torch
+          import torch.nn.functional as F
+          from experiments.ocean_transformer import real_weather_forecast as w
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          from janus_model.train_registry import maat_guarded_step,maat_parameter_observation
+          assert torch.__version__=='2.6.0+cpu'
+          snapshot_path=Path('r15-source/osiris-r15-snapshot.json')
+          assert w.hash_file(snapshot_path)=='a3ccbb1008fa8c693c7a70be7242f3362ae25c980eebbc91d997292b73670260'
+          prior=json.loads(Path('r15-source/osiris-r15-report.json').read_bytes())
+          assert prior['run_id']=='48775635286' and prior['receipt_sha256']=='c0d489cd9f70f1d7b51cd03905b05b93626edefc5dfcc329c210380443f7f353'
+          assert hashlib.sha256(json.dumps({k:v for k,v in prior.items() if k!='receipt_sha256'},sort_keys=True,separators=(',',':')).encode()).hexdigest()==prior['receipt_sha256']
+          snap=json.loads(snapshot_path.read_bytes());temps=snap['hourly_era5']['temperature_2m']
+          values=torch.tensor(temps,dtype=torch.float32);tokens=w.temps_to_tokens(values);n=len(values)
+          a,b,c=int(.6*n),int(.7*n),int(.85*n)
+          pre=list(range(w.WINDOW-1,a-w.HORIZON_HOURS));old=list(range(a+48,b-w.HORIZON_HOURS));adapt=list(range(b+48,c-w.HORIZON_HOURS));held=list(range(c+48,n-w.HORIZON_HOURS))
+          assert dict(parent=len(pre),old=len(old),adapt=len(adapt),held=len(held))==prior['splits']
+          def batches(ids,seed,count):
+              rng=random.Random(seed);return [rng.choices(ids,k=32) for _ in range(count)]
+          def logits_loss(m,ids):
+              x,y,_=w.minibatch(tokens,values,ids);m.train();logits=m(x)[0][:,-1,:w.BUCKETS]
+              return logits,F.cross_entropy(logits,y)
+          def train(m,lr,bs,mask=None,parent=None):
+              opt=torch.optim.AdamW(m.parameters(),lr=lr,weight_decay=.0005)
+              hooks=[]
+              if mask is not None:
+                  for name,p in m.named_parameters():
+                      hooks.append(p.register_hook(lambda grad,locked=mask[name]:grad.masked_fill(locked,0)))
+              try:
+                  for i,ids in enumerate(bs,1):
+                      logits,loss=logits_loss(m,ids)
+                      maat_guarded_step(m,opt,logits,loss,i)
+                      if mask is not None:
+                          with torch.no_grad():
+                              for name,p in m.named_parameters():
+                                  p[mask[name]]=parent[name][mask[name]]
+                                  assert torch.equal(p[mask[name]],parent[name][mask[name]])
+              finally:
+                  for h in hooks:h.remove()
+          def score(m):
+              return {k:w.regression_metrics(w.inferred_logits(m,values,idx),values,idx) for k,idx in [('old',old),('new',held)]}
+          from janus_model.extensions import native_portable as codec, temporal_address as temporal
+          out=Path('osiris-r16g-memory');out.mkdir(exist_ok=False)
+          seed=16071
+          torch.manual_seed(seed);random.seed(seed)
+          m=w.make_model();train(m,.003,batches(pre,seed,120))
+          parent={k:p.detach().clone() for k,p in m.state_dict().items()};pd=tensor_digest(parent)
+          def save_state(name,state):
+              tree,raw=codec.pack(state)
+              assert tensor_digest(codec.unpack(tree,raw))==tensor_digest(state)
+              (out/(name+'.json')).write_bytes(codec.canonical(tree))
+              (out/(name+'.bin')).write_bytes(raw)
+              return tensor_digest(state)
+          assert save_state('parent',parent)==pd
+          def subpools(idx):
+              # Four ordered, disjoint anchor pools with 48-hour boundary gaps.
+              n=len(idx);return [idx[(n*k)//4+(48 if k else 0):(n*(k+1))//4-(48 if k<3 else 0)] for k in range(4)]
+          def pairs(idx,offset):
+              pools=subpools(idx);assert min(map(len,pools))>=128
+              return [[random.Random(seed+offset+k).sample(p,128)[i:i+32] for i in range(0,128,32)] for k,p in enumerate(pools)]
+          op=pairs(pre,7000);np=pairs(adapt,8000)
+          def grads(model,ids):
+              model.zero_grad(set_to_none=True);_,loss=logits_loss(model,ids);loss.backward()
+              obs=maat_parameter_observation(model.named_parameters())
+              assert all(x['state']=='OBSERVED' for x in obs)
+              g={k:p.grad.detach().clone() for k,p in model.named_parameters()}
+              assert all(bool(torch.isfinite(v).all()) for v in g.values());model.zero_grad(set_to_none=True)
+              return g,obs
+          @torch.no_grad()
+          def probe(model,ids):
+              model.eval();x,y,_=w.minibatch(tokens,values,ids)
+              z=float(F.cross_entropy(model(x)[0][:,-1,:w.BUCKETS],y));assert math.isfinite(z);return z
+          def map_probe(model,part):
+              d=tensor_digest(model.state_dict());rows=[]
+              for idx in range(4):
+                  g,obs=grads(model,np[part][idx]);old0=probe(model,op[part+1][idx]);new0=probe(model,np[part+1][idx]);ts=[]
+                  for name,p in model.named_parameters():
+                      n=float(g[name].double().norm())
+                      if n==0:
+                          ts.append({'name':name,'status':'ABSTAIN_ZERO_GRADIENT'});continue
+                      before=p.detach().clone()
+                      try:
+                          with torch.no_grad():p.add_(g[name],alpha=-.01/n)
+                          old_delta=probe(model,op[part+1][idx])-old0;new_delta=probe(model,np[part+1][idx])-new0
+                      finally:
+                          with torch.no_grad():p.copy_(before)
+                      assert torch.equal(p,before)
+                      ts.append({'name':name,'status':'MEASURED','old_delta':old_delta,'new_delta':new_delta})
+                  assert tensor_digest(model.state_dict())==d
+                  rows.append({'pair':idx,'maat':obs,'tensors':ts})
+              return rows
+          def aggregate(rows):
+              names=sorted({t['name'] for r in rows for t in r['tensors']})
+              result={}
+              for k in names:
+                  a=[t['old_delta'] for r in rows for t in r['tensors'] if t['name']==k and t['status']=='MEASURED']
+                  if a:result[k]=statistics.mean(a)
+              return result
+          parent_cal=map_probe(m,0);parent_eval=map_probe(m,2)
+          parent_map=aggregate(parent_cal);before_score=score(m)
+          opt=torch.optim.AdamW(m.parameters(),lr=.003,weight_decay=.0005)
+          ob=batches(pre,seed+51000,60);nb=batches(adapt,seed+52000,60);steps=[]
+          for step,(oi,ni) in enumerate(zip(ob,nb),1):
+              go,o0=grads(m,oi);gn,o1=grads(m,ni)
+              before={k:p.detach().clone() for k,p in m.named_parameters()}
+              update={k:(go[k]+gn[k])*.5 for k in go}
+              surrogate=sum((p*update[k]).sum() for k,p in m.named_parameters())
+              maat_guarded_step(m,opt,surrogate.reshape(1),surrogate,step)
+              step_rows=[]
+              with torch.no_grad():
+                  for k,p in m.named_parameters():
+                      delta=(p-before[k]).double()
+                      step_rows.append({'name':k,'update_l2':float(delta.norm()),'old_gradient_dot_update':float((go[k].double()*delta).sum()),'new_gradient_dot_update':float((gn[k].double()*delta).sum())})
+              steps.append({'step':step,'old_maat':o0,'new_maat':o1,'updates':step_rows})
+          child={k:p.detach().clone() for k,p in m.state_dict().items()};cd=tensor_digest(child);assert cd!=pd and tensor_digest(parent)==pd
+          assert save_state('child',child)==cd
+          child_cal=map_probe(m,0);child_eval=map_probe(m,2);child_map=aggregate(child_cal)
+          after_score=score(m)
+          shared=sorted(set(parent_map)&set(child_map))
+          assert shared
+          target=[(t['name'],t['old_delta']) for r in child_eval for t in r['tensors'] if t['status']=='MEASURED' and t['name'] in shared]
+          assert target
+          def quality(pred):
+              return {'mae':statistics.mean(abs(pred[k]-v) for k,v in target),'sign_accuracy':statistics.mean((pred[k]>0)==(v>0) for k,v in target),'n':len(target)}
+          report={'schema':'janus.osiris.r16g.research_memory.v1','run_id':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'snapshot_sha256':w.hash_file(snapshot_path),'parent_tensor':pd,'child_tensor':cd,'seed':seed,'batch_sha256':hashlib.sha256(json.dumps([op,np,ob,nb]).encode()).hexdigest(),'parent_calibration':parent_cal,'parent_evaluation':parent_eval,'child_calibration':child_cal,'child_evaluation':child_eval,'parent_map':parent_map,'child_map':child_map,'gradient_and_update_summaries':steps,'before':before_score,'after':after_score,'map_metrics':{'stale':quality(parent_map),'recalibrated':quality(child_map),'zero':quality({k:0. for k in shared})},'scope':'ONE_RESEARCH_LINEAGE_DEVELOPMENT_ONLY','native_nimb_ack':False,'production_promotion':False,'gs_delta':0}
+          report=temporal.seal(report);assert temporal.verified(report)
+          (out/'report.json').write_bytes(temporal.canonical(report))
+          files={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.iterdir())}
+          manifest=temporal.seal({'schema':'janus.osiris.r16g.research_custody.v1','parent_tensor':pd,'child_tensor':cd,'files':files,'report_sha256':report['sha256'],'authority_delta':0,'native_nimb_ack':False})
+          (out/'manifest.json').write_bytes(temporal.canonical(manifest))
+          assert temporal.verified(manifest)
+          assert sum(p.stat().st_size for p in out.iterdir())<=16*1024*1024
+          print('OSIRIS_R16G_RESULT='+json.dumps({'map_metrics':report['map_metrics'],'before':before_score,'after':after_score,'parent_tensor':pd,'child_tensor':cd,'manifest_sha256':manifest['sha256'],'native_nimb_ack':False,'gs_delta':0},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16g-research-memory
+          path: osiris-r16g-memory/
           retention-days: 30
           if-no-files-found: error
