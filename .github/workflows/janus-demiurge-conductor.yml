@@ -16,6 +16,9 @@ on:
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_organic_synchronization_r27.py'
       - 'tests/test_conductor_organic_synchronization_r27.py'
+      - 'janus_model/extensions/neural_activity.py'
+      - 'tools/neural_activity_metrology_r28.py'
+      - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
       - 'protocol/DESERT_ROSE_R12.json'
@@ -49,6 +52,9 @@ on:
       - 'tools/conductor_organism_observation.py'
       - 'tools/conductor_organic_synchronization_r27.py'
       - 'tests/test_conductor_organic_synchronization_r27.py'
+      - 'janus_model/extensions/neural_activity.py'
+      - 'tools/neural_activity_metrology_r28.py'
+      - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
       - 'protocol/DESERT_ROSE_R12.json'
@@ -313,7 +319,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pytest -q tests/test_conductor_organic_synchronization_r27.py
+          python -m py_compile janus_model/extensions/neural_activity.py janus_model/train_registry.py janus_model/cli.py tools/neural_activity_metrology_r28.py
+          python -m pytest -q tests/test_conductor_organic_synchronization_r27.py tests/test_neural_activity_metrology_r28.py
           python -m tools.conductor_organic_synchronization_r27 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json runtime/ORGANIC_SYNCHRONIZATION_R27.json
       - uses: actions/upload-artifact@v4
         with:
