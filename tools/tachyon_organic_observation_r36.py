@@ -7,6 +7,8 @@ import math
 import os
 import re
 import statistics
+import subprocess
+import hashlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -31,6 +33,41 @@ def file(repo,path,ref):
     return json.loads(raw)
 def timestamp(x):
     return dt.datetime.fromisoformat(x.replace("Z","+00:00"))
+
+def internal_catalog():
+    # Inspect the exact checked-out DEMIURGE source. Historic "active" is
+    # a catalog declaration, not a current runtime observation.
+    source=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+    if source!=os.environ.get("GITHUB_SHA"):raise ValueError("INTERNAL_SOURCE")
+    p=Path("Janus-Module-Registry-Expanded-v3.2.json")
+    raw=p.read_bytes()
+    catalog_status="STRICT_JSON"
+    try:
+        historic=json.loads(raw)
+    except json.JSONDecodeError:
+        text=raw.decode("utf-8")
+        # Legacy Python-style Unicode escapes are invalid JSON. Normalize
+        # only icon strings in memory; never rewrite the historical source.
+        def icon(m):
+            return m[1]+re.sub(r"\\U([0-9A-Fa-f]{8})",lambda x:chr(int(x[1],16)),m[2])+m[3]
+        normalized=re.sub(r'("icon"\s*:\s*")([^"\n]*)(")',icon,text)
+        historic=json.loads(normalized)
+        catalog_status="LEGACY_ICON_ESCAPE_NORMALIZED_IN_MEMORY"
+    nodes=historic["nodes"]
+    if len(nodes)!=len({n["id"] for n in nodes}):raise ValueError("CATALOG_DUPLICATE")
+    files=subprocess.check_output(["git","ls-tree","-r","--name-only",source],text=True).splitlines()
+    extensions=[f for f in files if re.fullmatch(r"janus_model/extensions/[^/]+\.py",f)]
+    essence=json.loads(Path(".janus/essence/manifest.json").read_text())
+    governor=json.loads(Path(".janus/essence/module_manifest_v13.json").read_text())
+    return {"source_sha":source,"historical_catalog_sha256":hashlib.sha256(raw).hexdigest(),
+        "historical_catalog_status":catalog_status,
+        "historical_modules":[{"id":n["id"],"declared_status":n.get("status"),"runtime_state":None} for n in nodes],
+        "native_extension_paths":extensions,
+        "essence_reference":{"enabled":essence["enabled"],"activation":essence["activation"],
+            "microkernels":[{"id":m["id"],"role":m["role"]} for m in essence["microkernels"]]},
+        "essence_governor_reference":{"enabled":governor["enabled"],"runtime_authority":governor["runtime_authority"],"modules":governor["modules"]},
+        "runtime_coverage":"UNKNOWN_PER_INTERNAL_MODULE","authority_delta":0}
+
 def audit():
     manifest,head,mhash=read_manifest()
     organs=defaultdict(list)
@@ -106,7 +143,7 @@ def audit():
        "manifest_commit":head,"manifest_sha256":mhash,"contour_commit":registry_head,
        "canonical_roles_total":len(manifest["members"]),"private_gated_roles":sum(v.get("class")=="PRIVATE_GATED" for v in manifest["members"].values()),
        "canonical_roles_missing":missing,"repositories":rows,"native_training":native,"scout_observation":scout,
-       "training_admission":False,"authority_delta":0})
+       "internal_catalog":internal_catalog(),"training_admission":False,"authority_delta":0})
 
 if __name__=="__main__":
     root=Path(os.environ["RUNNER_TEMP"])/"organic-r36";root.mkdir(exist_ok=True)
@@ -123,4 +160,6 @@ if __name__=="__main__":
        "active_runs_observed":sum(r["observed_active_runs"] or 0 for r in rows),
        "active_repositories":[{"repo":r["repository"],"runs":r["active_run_ids"]} for r in rows if r["active_run_ids"]],
        "native_training":d["native_training"],"scout":d["scout_observation"],"audit_sha":d["sha256"]}))
+    ic=d["internal_catalog"]
+    print("R36_INTERNAL_CATALOG",json.dumps({"source_sha":ic["source_sha"],"historical_modules":len(ic["historical_modules"]),"catalog_status":ic["historical_catalog_status"],"native_extensions":len(ic["native_extension_paths"]),"essence_reference_enabled":ic["essence_reference"]["enabled"],"essence_governor_enabled":ic["essence_governor_reference"]["enabled"],"runtime_coverage":ic["runtime_coverage"]}))
     print("R36_TACHYON",json.dumps({"rows":len(f["rows"]),"features":f["feature_names"],"receipt_sha":f["sha256"],"prediction_status":f["prediction_status"]}))
