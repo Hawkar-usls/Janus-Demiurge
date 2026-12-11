@@ -1,0 +1,36 @@
+name: TACHYON R3.8 prospective paired exam
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tachyon-organic-shadow-exam-r38.yml'
+  schedule:
+    - cron: '57 */2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-organic-shadow-exam-r38
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Score frozen forecasts against subsequent real outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile tools/tachyon_organic_plasticity_r38.py janus_model/extensions/tachyon_organic_plasticity.py
+          python3 -m tools.tachyon_organic_plasticity_r38 score
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-exam-r38-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tachyon-r38/exam.json
+          retention-days: 14
+          if-no-files-found: error
