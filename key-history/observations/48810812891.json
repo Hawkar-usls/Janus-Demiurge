@@ -1,0 +1,80 @@
+{
+  "schema": "janus.key.r21.observation.v1",
+  "observed_utc": "2026-12-11T15:12:28.854028+00:00",
+  "sources": {
+    "decision": {
+      "status": "OBSERVED",
+      "source": {
+        "commit": "8f61e73873eb941c893c69da626c92041988e4fc",
+        "sha256": "d0382b672e51c0f324a1218b3ea6115a531ea1ff58fd50c675bf22dbc6846970",
+        "path": "janus_model/state/JANUS_LATEST_DECISION.json"
+      },
+      "summary": {
+        "status": "NO_ACTION",
+        "external_task_authority": false
+      }
+    },
+    "queue": {
+      "status": "OBSERVED",
+      "source": {
+        "commit": "f89891552d09f9a716a2304ea84a8cecd24bcc34",
+        "sha256": "fea0fc3912ab34ea62e460cbf87ca59c785ec2ae248752aefcbe4ba5dd654d8a",
+        "path": "state/relay_queue.json"
+      },
+      "summary": {
+        "epoch": 6,
+        "tip_sha256": "6725c913c7e63ac0a31a181ca3ca8ec8cbe764521c0dd47c205c556b23ef0a4c",
+        "counts": {
+          "COMPLETE": 1,
+          "LEASED": 1
+        },
+        "expired_leases": 1,
+        "scope": "EXISTING_BOUNDED_CI_ONLY",
+        "external_task_authority": false
+      }
+    },
+    "rowan": {
+      "status": "OBSERVED",
+      "source": {
+        "commit": "d1442e6f72348d0871c2e3ed7e687398a76e4992",
+        "sha256": "e4093ce54b07a3c01f44d5519dc551207c9a7328d5a4ffdba3090c2bb514734d",
+        "path": "pantheon/ROWAN_GLOBAL.json"
+      },
+      "summary": {
+        "limit": 0,
+        "used": 0,
+        "remaining": 0,
+        "scope": "NVIDIA_ONLY",
+        "billing_verified": false,
+        "execution_authority": false
+      }
+    }
+  },
+  "meter_observations": [
+    {
+      "provider": "tavily",
+      "status": "READ_ONLY_PASS",
+      "plan_used": 58,
+      "plan_limit": 1000,
+      "remaining": 942,
+      "paygo_used": 0
+    },
+    {
+      "provider": "firecrawl",
+      "status": "READ_ONLY_PASS",
+      "remaining": 998,
+      "plan_credits": 1000
+    }
+  ],
+  "inventory_count": 14,
+  "status": "OBSERVATION_ONLY__EXECUTION_HOLD",
+  "provider_compute_calls": 0,
+  "search_calls": 0,
+  "paid_operations_requested": 0,
+  "quota_reservations": 0,
+  "external_execution_authority": false,
+  "provider_meter_attempts": 2,
+  "independent_snap": false,
+  "gs_delta": null,
+  "receipt_sha256": "c9f4b84c99a8fbe222297781ccd8a92b2b59aea8edf0ba0bffc77594375ce343"
+}
