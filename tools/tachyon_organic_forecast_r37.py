@@ -179,18 +179,20 @@ def main():
         print("R37_FROZEN",json.dumps({"sha256":f["sha256"],"targets":[{"workflow":x["workflow"],"n":len(x["history"]),**x["baseline"]} for x in f["targets"]],"anchor":{k:v for k,v in f["anchor"].items() if k!="history"},"anchor_n":len(f["anchor"]["history"])}))
     else:
         runs=read(run_url(FORECAST_WF)+"?branch=main&status=completed&per_page=24")["workflow_runs"]
-        records=[];pending=0
+        records=[];pending=0;verified=[];readback_gaps=[]
         for run in runs:
             if run.get("conclusion")!="success":continue
-            if now()-stamp(run["updated_at"])<dt.timedelta(seconds=HORIZON+60):pending+=1;continue
             try:
                 bundle=load_forecast(run)
-                if not bundle:continue
+                if not bundle:
+                    readback_gaps.append(run["id"]);continue
                 f,a,start=bundle
-                records.append(resolve(f,a,start))
-            except Exception:continue
-            if len(records)>=4:break
-        (root/"feedback.json").write_text(json.dumps(records,sort_keys=True,allow_nan=False)+"\n")
-        print("R37_FEEDBACK",json.dumps({"forecasts_checked":len(records),"pending_window":pending,
+                verified.append({"producer_run":run["id"],"artifact_id":a["id"],"forecast_sha256":f["sha256"],"eligible_after_utc":iso(start),"window_end_utc":iso(start+dt.timedelta(seconds=HORIZON))})
+                if now()<start+dt.timedelta(seconds=HORIZON):pending+=1
+                else:records.append(resolve(f,a,start))
+            except Exception:readback_gaps.append(run["id"])
+            if len(records)>=4 or len(verified)>=12:break
+        (root/"feedback.json").write_text(json.dumps({"schema":"janus.tachyon.organic.feedback.batch.r37.v1","verified":verified,"readback_gaps":readback_gaps,"records":records},sort_keys=True,allow_nan=False)+"\n")
+        print("R37_FEEDBACK",json.dumps({"forecasts_checked":len(records),"verified_precommitments":verified,"readback_gaps":readback_gaps,"pending_window":pending,
             "resolved_rows":sum(r["status"]=="RESOLVED" for d in records for r in d["rows"]),"training_admission":False}))
 if __name__=="__main__":main()
