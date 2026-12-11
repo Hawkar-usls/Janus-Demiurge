@@ -9,6 +9,22 @@ on:
         required: false
         default: '2'
         type: string
+      parent_cycle:
+        description: 'Exact predecessor cycle ID, supplied by bounded relay'
+        required: false
+        type: string
+      parent_receipt:
+        description: 'Canonical predecessor receipt SHA-256'
+        required: false
+        type: string
+      parent_run:
+        description: 'Predecessor GitHub run ID'
+        required: false
+        type: string
+      parent_state:
+        description: 'Canonical predecessor state SHA-256'
+        required: false
+        type: string
       voice_r29:
         description: 'Run bounded VOICE R2.9 research child after this verified cycle'
         required: false
@@ -666,6 +682,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CYCLE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          CONDUCTOR_PARENT_CYCLE: ${{ inputs.parent_cycle }}
+          CONDUCTOR_PARENT_RECEIPT: ${{ inputs.parent_receipt }}
+          CONDUCTOR_PARENT_RUN: ${{ inputs.parent_run }}
+          CONDUCTOR_PARENT_STATE: ${{ inputs.parent_state }}
         run: |
           mkdir -p runtime demiurge/conductor/runs demiurge/conductor/state
           set +e
@@ -783,7 +803,31 @@ jobs:
           PY
           pending=$(gh run list -R "$GITHUB_REPOSITORY" -w janus-demiurge-conductor.yml -L 50 --json databaseId,status | jq --arg id "$GITHUB_RUN_ID" '[.[] | select((.databaseId|tostring)!=$id and .status!="completed")] | length')
           [[ "$pending" == 0 ]] || { echo 'CONDUCTOR_RELAY_EXISTING_SUCCESSOR'; exit 0; }
-          child=$(gh workflow run janus-demiurge-conductor.yml -R "$GITHUB_REPOSITORY" --ref main -f "relay_remaining=$((RELAY_REMAINING-1))")
+          # Bind the handoff to the exact files independently read from remote main.
+          # Never accept merely local output or a mutable artifact name.
+          git fetch origin main
+          parent=$(python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from tools.demiurge_conductor import canonical_sha
+          s=json.loads(next(x for x in reversed(Path('runtime/janus-conductor-summary.json').read_text().splitlines()) if x.strip()))
+          cycle=s["cycle_id"]
+          path="demiurge/conductor/runs/"+cycle+".json"
+          statepath="demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json"
+          def remote(p):
+              return json.loads(subprocess.check_output(["git","show","origin/main:"+p]))
+          r=remote(path); st=remote(statepath)
+          assert r == json.loads(Path(path).read_text())
+          assert st == json.loads(Path(statepath).read_text())
+          assert st["last_cycle_id"]==cycle and st["last_receipt_sha256"]==canonical_sha(r)
+          lineage=r["lineage"]
+          assert lineage["run_id"]==os.environ["GITHUB_RUN_ID"] and lineage["run_attempt"]=="1"
+          assert lineage["depth"] == 2-int(os.environ["RELAY_REMAINING"])
+          print(cycle,canonical_sha(r),lineage["run_id"],canonical_sha(st))
+          PY
+          )
+          read -r cycle digest parent_run state_digest <<< "$parent"
+          child=$(gh workflow run janus-demiurge-conductor.yml -R "$GITHUB_REPOSITORY" --ref main -f "relay_remaining=$((RELAY_REMAINING-1))" -f "parent_cycle=$cycle" -f "parent_receipt=$digest" -f "parent_run=$parent_run" -f "parent_state=$state_digest")
           printf 'CONDUCTOR_RELAY_DISPATCH=%s\n' "$child"
 
   # One owner-requested integration exam, plus explicit bounded manual opt-in.
