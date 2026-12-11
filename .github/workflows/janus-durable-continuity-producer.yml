@@ -1,0 +1,133 @@
+name: JANUS Durable Continuity Producer R1.7
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/durable_continuity.py'
+      - '.github/workflows/janus-durable-continuity-producer.yml'
+      - '.github/workflows/janus-durable-continuity-consumer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/durable_continuity.py'
+      - '.github/workflows/janus-durable-continuity-producer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  produce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 2eedfefa4d3fd089d414321079041c123496829d
+          path: registry
+          sparse-checkout: |
+            data
+            EYE/training
+          persist-credentials: false
+      - name: Real SIGKILL after native checkpoint commit
+        env:
+          SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python -m janus_model.extensions.durable_continuity produce --registry registry --out result --head "$SOURCE_HEAD" --run "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: durable-transfer
+          path: result/transfer/
+          if-no-files-found: error
+          retention-days: 7
+  shadow-consume:
+    if: github.event_name == 'pull_request'
+    needs: produce
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 2eedfefa4d3fd089d414321079041c123496829d
+          path: registry
+          sparse-checkout: |
+            data
+            EYE/training
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: durable-transfer
+          path: transfer
+      - name: Independent runner shadow recovery
+        env:
+          SOURCE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python -m janus_model.extensions.durable_continuity consume --registry registry --transfer transfer --out result --head "$SOURCE_HEAD" --run "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: durable-shadow-result
+          path: result/exam.json
+  archive:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: produce
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: durable-transfer
+          path: transfer
+      - name: Persist immutable transfer with non-force Git push
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path('transfer');w=json.loads((root/'witness.json').read_text())
+          raw={k:v for k,v in w.items() if k!='sha256'}
+          assert hashlib.sha256(json.dumps(raw,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()==w['sha256']
+          assert w['head']==os.environ['GITHUB_SHA'] and w['run']==os.environ['GITHUB_RUN_ID'] and w['returncode']==-9 and w['promotion_authority'] is False
+          assert set(w['files'])=={'latest.json','latest-receipt.json','reference.json'}
+          for f,h in w['files'].items():assert hashlib.sha256((root/f).read_bytes()).hexdigest()==h
+          PY
+          BRANCH=janus/durable-continuity-r17
+          if git ls-remote --exit-code origin refs/heads/$BRANCH >/dev/null 2>&1; then
+            git fetch origin refs/heads/$BRANCH
+            git worktree add --detach ledger FETCH_HEAD
+          else
+            git worktree add --detach ledger HEAD
+          fi
+          DEST=ledger/research/durable_continuity/$GITHUB_RUN_ID
+          test ! -e "$DEST"
+          mkdir -p "$DEST"
+          cp transfer/{latest.json,latest-receipt.json,reference.json,witness.json} "$DEST/"
+          git -C ledger config user.name janus-durable-continuity
+          git -C ledger config user.email janus-durable-continuity@users.noreply.github.com
+          git -C ledger add -f -- "research/durable_continuity/$GITHUB_RUN_ID"
+          git -C ledger commit -m "Persist native training state $GITHUB_RUN_ID"
+          git -C ledger push origin HEAD:refs/heads/$BRANCH
+          test "$(git ls-remote origin refs/heads/$BRANCH | cut -f1)" = "$(git -C ledger rev-parse HEAD)"
+          echo "DURABLE_TRANSFER_COMMIT=$(git -C ledger rev-parse HEAD)"
