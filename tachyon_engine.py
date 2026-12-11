@@ -142,6 +142,11 @@ class TachyonEngine:
             logger.error(f"Ошибка обучения Tachyon: {e}", exc_info=True)
             return False
 
+    def predict_memory_value(self, archive: Dict[str, Any], archive_bytes: int) -> Dict[str, Any]:
+        """Separate R1.4E feature domain; never reuse the legacy outcome model."""
+        from janus_model.extensions.tachyon_memory_value import memory_value_status
+        return memory_value_status(archive, archive_bytes)
+
     def predict_outcome(self, features: Dict[str, Any]) -> Optional[Dict[str, float]]:
         if not self.trained or self.model is None:
             return None
