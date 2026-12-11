@@ -410,7 +410,7 @@ def aggregate(args):
         "production_promotion":False,
         "status":"EXPERIMENTAL_FORECAST__NO_ASSURANCE_OF_NEXT_JSON_PREDICTION",
     }
-    if args.heredity:
+    if getattr(args,"heredity",False):
         result["river_r11_heredity"]=heredity_exam(obj,args.snapshot,merged,args.workers,out)
     save(out/"meta_report.json",result)
     with open(os.environ.get("GITHUB_STEP_SUMMARY","/dev/null"),"a") as h:
