@@ -5,6 +5,7 @@ on:
     paths:
       - 'janus_model/**'
       - 'tests/test_janus_native_model.py'
+      - 'tests/test_dormammu_ramanujan.py'
       - 'tests/test_janus_native_prompt_budget.py'
       - 'tests/test_janus_trump_research_cycle.py'
       - 'tests/test_janus_trump_frontier_attention.py'
@@ -92,6 +93,58 @@ jobs:
               "training_executed": False, "gs_delta": 0,
           }, sort_keys=True, allow_nan=False))
           PY
+
+      - name: Verify bounded DORMAMMU Ramanujan feature adapter
+        run: python -m unittest -v tests/test_dormammu_ramanujan.py
+
+      - name: DORMAMMU R1A actual historical gradient replay
+        if: github.event.repository.private == false
+        timeout-minutes: 3
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          from janus_model.extensions import dormammu_ramanujan as r
+          from janus_model.extensions import temporal_address as t
+          plan = json.loads(Path(os.environ["RUNNER_TEMP"], "maat-historical-plan.json").read_text())
+          assert t.verified(plan)
+          pins = plan["archive_source_pins"]
+          assert pins["payload_sha256"] == "a73a29e529c18270dc054cd0595732e888c420c471df0db4ef6bd77b2c5e42ae"
+          url = "https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/4386c8a5797d14cde6a3eab874f2b205c4c19b9b/research/living_timeline/48755486393/1/maat-gradient-memory.json.gz"
+          with urllib.request.urlopen(url, timeout=30) as f:
+              payload = f.read(1024*1024+1)
+          report = r.replay(payload, expected=pins, parent_sha256=plan["parent_checkpoint_sha256"])
+          assert t.verified(report) and report["rows_verified"] == 480
+          assert report["next_step_count"] == 239
+          assert report["training_authority"] is False and report["promotion_authority"] is False
+          assert report["dispatch_authority"] is False
+          target = Path(os.environ["RUNNER_TEMP"], "dormammu-ramanujan-r1a.json")
+          target.write_text(json.dumps(report, sort_keys=True, allow_nan=False)+chr(10))
+          assert target.stat().st_size <= 4*1024*1024
+          print("DORMAMMU_RAMANUJAN_R1A="+json.dumps({
+              "sha256":report["sha256"],"rows_verified":report["rows_verified"],
+              "next_step_count":report["next_step_count"],"mae":report["mae"],
+              "q_values":sorted(report["mock_certificate_cache"]),
+              "certificate_statuses":{q:{k:v["status"] for k,v in pair.items()}
+                for q,pair in report["mock_certificate_cache"].items()},
+              "status":report["status"], "gs_delta":0},sort_keys=True))
+          # Corrupted original bytes must be rejected before feature extraction.
+          try:
+              r.replay(payload[:-1], expected=pins, parent_sha256=plan["parent_checkpoint_sha256"])
+          except ValueError as exc:
+              assert str(exc) == "CAUSAL_TRIAL_ARCHIVE_BYTES"
+          else:
+              raise AssertionError("CORRUPT_ARCHIVE_ACCEPTED")
+          PY
+
+      - name: Upload bounded DORMAMMU research evidence
+        if: github.event.repository.private == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: dormammu-ramanujan-r1a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dormammu-ramanujan-r1a.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Matched native training pilot on frozen actual registry corpus
         if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/maat-r14c-pinned-memory-intake' && github.event.pull_request.head.repo.full_name == github.repository
