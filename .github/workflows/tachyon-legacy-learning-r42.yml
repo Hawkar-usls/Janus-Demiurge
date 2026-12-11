@@ -1,0 +1,32 @@
+name: TACHYON R4.2 legacy memory attestation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tachyon-legacy-learning-r42.yml'
+      - 'tools/tachyon_legacy_learning_intake_r42.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  attest:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Independently read quarantined archive and verify numerical structure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile tools/tachyon_legacy_learning_intake_r42.py
+          python3 -m tools.tachyon_legacy_learning_intake_r42
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-legacy-learning-r42-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/legacy-learning-r42.json
+          retention-days: 14
+          if-no-files-found: error
