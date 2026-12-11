@@ -126,11 +126,108 @@ def evaluate(data):
         measure(k, f)
     return result
 
+
+def utility_diversity_r18(data, refs):
+    """Bounded paired reuse of real, already verified gate inputs.
+    Controlled demand, not observed production demand or independent SNAP.
+    No extra network reads, no skipped source checks, no training authority.
+    """
+    import hashlib, json, time
+    from statistics import median
+    from tools.beacon_external_receiver import seal
+    from tools.conductor_resource_economy_r36b6 import timed
+
+    # Disjoint source sets in the existing gate evaluator. All source bytes
+    # have already been acquired and verified by read_sources().
+    cohorts = (("collective", ("unity",)),
+               ("epistemic_intelligence", ("akinator", "graf")),
+               ("hereditary_plasticity", ("river", "custody")))
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                          allow_nan=False).encode()
+    rows = []
+    for gate, names in cohorts:
+        try:
+            if not all(k in data and refs[k]["status"] == "PINNED_REPORT_READ" for k in names):
+                raise ValueError("R18_SOURCE_UNKNOWN")
+            inputs = encode({k:data[k] for k in names})
+            if not 0 < len(inputs) <= 262144:
+                raise ValueError("R18_INPUT_BOUND")
+            sources = {k:refs[k]["sha256"] for k in names}
+            group = hashlib.sha256(encode({"gate":gate,"sources":sources})).hexdigest()
+            def compute():
+                return encode(evaluate(json.loads(inputs))[gate])
+            expected=compute()
+            if json.loads(expected)["historical_observation"] is None:
+                raise ValueError("R18_OBSERVATION_UNKNOWN")
+            if not 0 < len(expected) <= 65536:
+                raise ValueError("R18_RESULT_BOUND")
+            def prepare():
+                result=compute()
+                return result, hashlib.sha256(result).digest()
+            def reuse(memory):
+                raw,digest=memory
+                if hashlib.sha256(raw).digest()!=digest:
+                    raise ValueError("R18_MEMORY_DIGEST")
+                # Produce identical canonical output for both arms.
+                return raw
+            memory,setup=timed(prepare)
+            if reuse(memory)!=expected:
+                raise ValueError("R18_CAL_PARITY")
+            cold=[timed(compute)[1]["wall_ns"] for _ in range(5)]
+            warm=[timed(lambda:reuse(memory))[1]["wall_ns"] for _ in range(5)]
+            cal={"compute_ns":int(median(cold)), "reuse_ns":int(median(warm)),
+                 "setup_ns":setup["wall_ns"]}
+            plans=[]
+            for n in (1,16):
+                a=n*cal["compute_ns"]; b=cal["setup_ns"]+n*cal["reuse_ns"]
+                plans.append({"demand":n,"predicted_compute_ns":a,
+                    "predicted_reuse_ns":b,"baseline_choice":"reuse" if b<a else "compute"})
+            frozen=seal({"schema":"janus.tachyon.utility.r18.plan.v1","group":group,
+                "gate":gate,"source_digests":sources,"input_bytes":len(inputs),
+                "calibration":cal,"plans":plans,"scope":"LOCAL_CONTROLLED_REUSE_ALREADY_ACQUIRED_INPUT",
+                "authority_delta":0,"training_admission":False})
+            print("ETERNAL_IMMUNITY_R18_FROZEN",json.dumps(frozen,sort_keys=True),flush=True)
+            observations=[]
+            for index,p in enumerate(plans):
+                n=p["demand"]
+                costs={}
+                def control():
+                    return [compute() for _ in range(n)]
+                def retained():
+                    entry=prepare()
+                    return [reuse(entry) for _ in range(n)]
+                for arm in (("compute","reuse") if index%2==0 else ("reuse","compute")):
+                    out,metric=timed(control if arm=="compute" else retained)
+                    if len(out)!=n or any(x!=expected for x in out):
+                        raise ValueError("R18_OUTPUT_PARITY")
+                    costs[arm]=metric
+                a,b=costs["compute"]["wall_ns"],costs["reuse"]["wall_ns"]
+                observations.append({"demand":n,"cost":costs,"delta_wall_ns":a-b,
+                    "baseline_choice":p["baseline_choice"],"observed_best":"reuse" if b<a else "compute",
+                    "output_sha256":hashlib.sha256(expected).hexdigest(),"output_parity":True})
+            rows.append(seal({"group":group,"gate":gate,"plan":frozen,
+                "observations":observations,"status":"LOCAL_PAIRED_COST_CANDIDATE",
+                "independent_exam":False,"training_admission":False}))
+        except (ValueError,KeyError,TypeError,OSError,AttributeError,OverflowError):
+            rows.append({"gate":gate,"status":"HOLD_SOURCE_OR_PAIR_INVALID","training_admission":False})
+    groups=[r for r in rows if r["status"]=="LOCAL_PAIRED_COST_CANDIDATE"]
+    return seal({"schema":"janus.tachyon.utility.r18.cohort.v1",
+        "status":"LOCAL_COHORT_MEASURED" if groups else "HOLD_NO_PAIRS",
+        "groups":rows,"distinct_task_groups":len(groups),
+        "paired_observations":sum(len(r["observations"]) for r in groups),
+        "eligible_training_rows":0,"legacy_tachyon_min_samples":50,
+        "neural_prediction":None,"neural_status":"ABSTAIN_NO_ADMITTED_CAUSAL_LABELS",
+        "production_demand_observed":False,"independent_ego_snap":False,"nimb_ack":None,
+        "training_admission":False,"authority_delta":0,"gs_delta":0,
+        "scope":"REAL_SOURCE_DOCUMENTS_CONTROLLED_LOCAL_REPEATED_DEMAND_NO_NETWORK_COST_CLAIM"})
+
 def collect_four_gates(read=gh_read):
     data, refs = read_sources(read)
     return {"schema": "janus.conductor.four_scientific_gates.r1",
             "observed_at": datetime.now(timezone.utc).isoformat(),
             "scope": "PINNED_HISTORICAL_REPORT_INTAKE_NOT_NEW_TRAINING_OR_INDEPENDENT_ATTESTATION",
             "sources": refs, "gates": evaluate(data),
+            "utility_diversity_r18": utility_diversity_r18(data, refs),
             "native_training": False, "dispatch_count": 0, "paid_api_calls": 0,
             "promotion": False, "gs_delta": 0, "authority_delta": 0}
