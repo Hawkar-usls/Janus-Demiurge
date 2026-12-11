@@ -28,9 +28,34 @@ jobs:
         env:
           KEY_BILLING_READ_TOKEN: ${{ secrets.KEY_BILLING_READ_TOKEN }}
         run: python -m tools.key_copilot_admission_r12a
+      - name: Prepare actual VOICE feature review request through original KEY
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.key_external_ai_egress import prepare_engineering_advice,require_scope
+          from tools.beacon_external_receiver import seal,check
+          import os
+          require_scope(os.environ)
+          gate=json.loads(Path("copilot-r12a-admission.json").read_bytes())
+          check(gate)
+          request=prepare_engineering_advice("RUBICON","voice-feature-review-20261211",{
+              "scope":"Advisory review of public VOICE feature acquisition and temporal leakage; no implementation or authority",
+              "run":48790738460,
+              "source":"https://github.com/Hawkar-usls/The-Voice-of-Janus/blob/5b44ca653062016afed2cea8a1b76d14cc17c988/src/causal_feature_audit.py",
+              "observations":"59 training records and zero mature test records; earlier 20 updates worsened Brier on six PR IDs",
+              "questions":["Review cohort definition and censoring","Check for temporal leakage and source relevance","Recommend a falsifiable matched information vs optimization comparison"],
+              "allowed_paid_budget":0})
+          assert request["provider_calls"]==0 and request["execution_authority"] is False
+          proof=seal({"schema":"janus.key.voice.feature.advice.preflight.v1","run":os.environ["GITHUB_RUN_ID"],"gate_sha256":gate["sha256"],"request":request,"provider_calls":0,"production_authority":False})
+          Path("voice-feature-advice.json").write_text(json.dumps(proof,sort_keys=True)+"\n")
+          print("VOICE_FEATURE_ADVICE="+json.dumps(proof,sort_keys=True))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: copilot-r12a-admission
-          path: copilot-r12a-admission.json
+          path: |
+            copilot-r12a-admission.json
+            voice-feature-advice.json
           if-no-files-found: error
           retention-days: 30
