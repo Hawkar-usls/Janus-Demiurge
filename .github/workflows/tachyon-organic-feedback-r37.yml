@@ -1,0 +1,37 @@
+name: TACHYON R3.7 future outcome witness
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tachyon-organic-feedback-r37.yml'
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-organic-feedback-r37
+  cancel-in-progress: false
+jobs:
+  feedback:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read immutable forecasts and resolve eligible future outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile tools/tachyon_organic_forecast_r37.py janus_model/extensions/tachyon_memory_value.py
+          python3 -m tools.tachyon_organic_forecast_r37 resolve
+      - name: Preserve feedback receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-feedback-r37-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tachyon-r37/feedback.json
+          retention-days: 14
+          if-no-files-found: error
