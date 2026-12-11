@@ -188,16 +188,33 @@ def oei_r13(obs, organs, selected, old, run_id):
             bucket[rid]=row
     def rows_for(repo):
         return list(histories.get(repo,{}).values()) if repo not in conflicts else []
+    # Git commit time is a conservative local durability marker, not independent
+    # publication-time attestation. Missing marker prevents scoring.
+    durable=None
+    if parent:
+        try:
+            durable=oei_time(subprocess.check_output(
+                ["git","log","-1","--format=%cI","--",str(OUT)],
+                text=True,timeout=10).strip())
+        except (OSError,subprocess.SubprocessError):
+            pass
     keep=[]
-    for pred in pending:
+    for original in pending:
+        pred=dict(original)
         start=oei_time(pred["issued_at"]); deadline=oei_time(pred["deadline"])
+        if "durable_after" not in pred and durable and start and durable>=start:
+            pred["durable_after"]=durable.isoformat()
+        durable_after=oei_time(pred.get("durable_after"))
         repo=pred["repository"].lower(); rows=rows_for(repo)
         times=[oei_time(x.get("created_at")) for x in rows]
         covered=bool(asof and start and times and all(t is not None for t in times) and min(times)<=start)
         candidates=[x for x in rows if covered and x.get("path")==pred["workflow"] and x.get("head_branch")=="main"
                     and start<oei_time(x.get("created_at"))<=min(asof,deadline)]
         nxt=min(candidates,key=lambda x:(oei_time(x["created_at"]),x["id"])) if candidates else None
-        if nxt and nxt.get("status")=="completed" and oei_time(nxt.get("updated_at")) and oei_time(nxt["updated_at"])<=asof:
+        if nxt and (not durable_after or oei_time(nxt["created_at"])<=durable_after):
+            totals["censored"]+=1
+            resolved.append({"forecast":pred,"outcome":"UNKNOWN_OUTCOME_BEFORE_VERIFIED_LEDGER_COMMIT","run_id":nxt["id"]})
+        elif nxt and nxt.get("status")=="completed" and oei_time(nxt.get("updated_at")) and oei_time(nxt["updated_at"])<=asof:
             outcome=nxt.get("conclusion")
             if outcome in ("success","failure") and type(nxt.get("run_attempt")) is int and nxt["run_attempt"]==1:
                 y=int(outcome=="failure")
@@ -251,6 +268,7 @@ def oei_r13(obs, organs, selected, old, run_id):
                  "pending":keep,"resolved_this_cycle":resolved,"totals":totals,
                  "brier_base":totals["brier_base_sum"]/n if n else None,
                  "brier_recent":totals["brier_recent_sum"]/n if n else None,
+                 "freeze_scope":"PRIOR_GIT_LEDGER_COMMIT_TIME_NOT_INDEPENDENT_PUBLICATION_ATTESTATION",
                  "prevention_proven":False,"nimb_ack":None,"training_admission":False,
                  "authority_delta":0,"gs_delta":0})
 
