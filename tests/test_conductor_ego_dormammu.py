@@ -203,7 +203,7 @@ class HomeostasisTests(unittest.TestCase):
         repo="Hawkar-usls/Janus-Demiurge"
         row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
              "repository":{"full_name":repo},"head_repository":{"full_name":repo},
-             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress"}
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress","run_attempt":1}}
         fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
                        "run_id":"99","production_authority":False,"provider_calls":0})
         calls=[]
@@ -215,14 +215,14 @@ class HomeostasisTests(unittest.TestCase):
                                  ("pending","QUEUED"),("completed","COMPLETED"),
                                  ("unexpected","UNKNOWN")):
             row.update(status=status,conclusion="success")
-            result=observe_homeostasis(read,"99",fallback_receipt=fallback,expected_head="b"*40)
+            result=observe_homeostasis(read,"99",fallback_receipt=fallback,expected_head="b"*40,expected_attempt=1)
             check(result)
             self.assertEqual(result["observed_run_head"],"b"*40 if expected!="UNKNOWN" else None)
             self.assertEqual(result["workflow_observation"],expected)
             self.assertEqual(result["active_run_ids"],[99] if expected in ("CURRENT","QUEUED") else [])
             self.assertEqual(result["completed_runs"],[{"id":99,"conclusion":"success"}]
                              if expected == "COMPLETED" else [])
-            self.assertEqual(result["native_fallback"]["status"],"CURRENT_NATIVE_DIAGNOSTIC_INTAKE_OBSERVED")
+            self.assertEqual(result["native_fallback"]["status"],"CURRENT_NATIVE_DIAGNOSTIC_INTAKE_OBSERVED" if expected!="UNKNOWN" else "HOLD_NATIVE_RECEIPT_INVALID_OR_STALE")
             self.assertEqual(result["status"],"HOLD_FULL_REPAIR_NOT_ATTESTED")
         self.assertEqual(set(calls),{"repos/"+repo+"/actions/runs/99"})
 
@@ -231,9 +231,11 @@ class HomeostasisTests(unittest.TestCase):
         repo="Hawkar-usls/Janus-Demiurge"
         row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
              "repository":{"full_name":repo},"head_repository":{"full_name":repo},
-             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress"}
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress","run_attempt":1}}
         for update, expected in (
             ({"id":7},"STALE"),
+            ({"run_attempt":2},"STALE"),
+            ({"run_attempt":None},"UNKNOWN"),
             ({"head_sha":"c"*40},"STALE"),
             ({"head_sha":None},"UNKNOWN"),
             ({"head_branch":"old-pr"},"STALE"),
@@ -244,7 +246,7 @@ class HomeostasisTests(unittest.TestCase):
             ({"event":None},"UNKNOWN"),
         ):
             with self.subTest(update=update):
-                result=observe_homeostasis(lambda _:row | update,"99",expected_head="b"*40)
+                result=observe_homeostasis(lambda _:row | update,"99",expected_head="b"*40,expected_attempt=1)
                 self.assertEqual(result["workflow_observation"],expected)
                 self.assertEqual(result["active_run_ids"],[])
                 self.assertEqual(result["completed_runs"],[])
@@ -252,6 +254,23 @@ class HomeostasisTests(unittest.TestCase):
                 self.assertEqual(result["dispatch_calls"],0)
         result=observe_homeostasis(lambda _:None,"99",ref="refs/pull/1158/merge")
         self.assertEqual(result["workflow_observation"],"UNKNOWN")
+
+    def test_retry_cannot_reuse_attempt_unbound_native_intake(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        from tools.beacon_external_receiver import seal
+        repo="Hawkar-usls/Janus-Demiurge"
+        row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
+             "repository":{"full_name":repo},"head_repository":{"full_name":repo},
+             "head_branch":"main","head_sha":"b"*40,"event":"push",
+             "status":"in_progress","run_attempt":2}
+        fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
+                       "run_id":"99","production_authority":False,"provider_calls":0})
+        result=observe_homeostasis(lambda _:row,"99",fallback_receipt=fallback,
+                                   expected_head="b"*40,expected_attempt=2)
+        self.assertEqual(result["workflow_observation"],"CURRENT")
+        self.assertEqual(result["native_fallback"]["status"],"HOLD_NATIVE_RECEIPT_INVALID_OR_STALE")
+        self.assertEqual(result["dispatch_calls"],0)
+        self.assertFalse(result["execution_authority"])
 
     def test_historical_pr_duplicate_observations_are_deduplicated(self):
         from tools.conductor_ego_dormammu import observe_homeostasis
@@ -271,7 +290,7 @@ class HomeostasisTests(unittest.TestCase):
         self.assertEqual(result["active_run_ids"],[7])
         self.assertEqual(result["completed_runs"],[{"id":8,"conclusion":"success"}])
         calls=[]
-        result=observe_homeostasis(lambda path: calls.append(path), "99",expected_head="b"*40)
+        result=observe_homeostasis(lambda path: calls.append(path), "99",expected_head="b"*40,expected_attempt=1)
         self.assertEqual(result["workflow_observation"],"UNKNOWN")
         self.assertEqual(calls,["repos/"+repo+"/actions/runs/99"])
         calls.clear()
