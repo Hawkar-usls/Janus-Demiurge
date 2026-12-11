@@ -947,7 +947,10 @@ def main() -> int:
         expected_digest=os.environ.get("CONDUCTOR_PARENT_RECEIPT", ""),
         expected_run=os.environ.get("CONDUCTOR_PARENT_RUN", ""),
         expected_state=os.environ.get("CONDUCTOR_PARENT_STATE", ""))
-    if os.environ.get("CONDUCTOR_PARENT_CYCLE") and (predecessor is None or\n            str(2 - predecessor["depth"]) != os.environ.get("CONDUCTOR_RELAY_REMAINING")):\n        raise ValueError("CONDUCTOR_RELAY_DEPTH_BUDGET_MISMATCH")\n    if predecessor is not None:
+    if os.environ.get("CONDUCTOR_PARENT_CYCLE") and (predecessor is None or
+            str(2 - predecessor["depth"]) != os.environ.get("CONDUCTOR_RELAY_REMAINING")):
+        raise ValueError("CONDUCTOR_RELAY_DEPTH_BUDGET_MISMATCH")
+    if predecessor is not None:
         print("CONDUCTOR_PREDECESSOR=" + json.dumps(predecessor, sort_keys=True), flush=True)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
