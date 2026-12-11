@@ -203,7 +203,7 @@ class HomeostasisTests(unittest.TestCase):
         repo="Hawkar-usls/Janus-Demiurge"
         row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
              "repository":{"full_name":repo},"head_repository":{"full_name":repo},
-             "head_branch":"main","event":"push","status":"in_progress"}
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress"}
         fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
                        "run_id":"99","production_authority":False,"provider_calls":0})
         calls=[]
@@ -215,8 +215,9 @@ class HomeostasisTests(unittest.TestCase):
                                  ("pending","QUEUED"),("completed","COMPLETED"),
                                  ("unexpected","UNKNOWN")):
             row.update(status=status,conclusion="success")
-            result=observe_homeostasis(read,"99",fallback_receipt=fallback)
+            result=observe_homeostasis(read,"99",fallback_receipt=fallback,expected_head="b"*40)
             check(result)
+            self.assertEqual(result["observed_run_head"],"b"*40 if expected!="UNKNOWN" else None)
             self.assertEqual(result["workflow_observation"],expected)
             self.assertEqual(result["active_run_ids"],[99] if expected in ("CURRENT","QUEUED") else [])
             self.assertEqual(result["completed_runs"],[{"id":99,"conclusion":"success"}]
@@ -230,9 +231,11 @@ class HomeostasisTests(unittest.TestCase):
         repo="Hawkar-usls/Janus-Demiurge"
         row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
              "repository":{"full_name":repo},"head_repository":{"full_name":repo},
-             "head_branch":"main","event":"push","status":"in_progress"}
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress"}
         for update, expected in (
             ({"id":7},"STALE"),
+            ({"head_sha":"c"*40},"STALE"),
+            ({"head_sha":None},"UNKNOWN"),
             ({"head_branch":"old-pr"},"STALE"),
             ({"event":"pull_request"},"STALE"),
             ({"path":".github/workflows/unrelated.yml"},"UNKNOWN"),
@@ -241,7 +244,7 @@ class HomeostasisTests(unittest.TestCase):
             ({"event":None},"UNKNOWN"),
         ):
             with self.subTest(update=update):
-                result=observe_homeostasis(lambda _:row | update,"99")
+                result=observe_homeostasis(lambda _:row | update,"99",expected_head="b"*40)
                 self.assertEqual(result["workflow_observation"],expected)
                 self.assertEqual(result["active_run_ids"],[])
                 self.assertEqual(result["completed_runs"],[])
@@ -268,9 +271,13 @@ class HomeostasisTests(unittest.TestCase):
         self.assertEqual(result["active_run_ids"],[7])
         self.assertEqual(result["completed_runs"],[{"id":8,"conclusion":"success"}])
         calls=[]
-        result=observe_homeostasis(lambda path: calls.append(path), "99")
+        result=observe_homeostasis(lambda path: calls.append(path), "99",expected_head="b"*40)
         self.assertEqual(result["workflow_observation"],"UNKNOWN")
         self.assertEqual(calls,["repos/"+repo+"/actions/runs/99"])
+        calls.clear()
+        result=observe_homeostasis(lambda path: calls.append(path), "99")
+        self.assertEqual(result["workflow_observation"],"UNKNOWN")
+        self.assertEqual(calls,[])
 
     def test_unknown_stale_and_tampered_evidence_never_closes_cycle(self):
         from tools.conductor_ego_dormammu import observe_homeostasis
