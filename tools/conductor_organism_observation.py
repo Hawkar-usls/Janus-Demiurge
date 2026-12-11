@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -219,28 +220,44 @@ def environmental_immunity_observation(organs, observed_at, freshness_seconds=86
 
 def collect(read=gh_read):
     manifest, sha, digest = read_manifest(read)
-    organs = {}
-    for key, row in sorted(manifest["members"].items()):
-        if not isinstance(row, dict):
-            raise ValueError("CANONICAL_MEMBER_INVALID")
-        repo = row.get("repo")
-        kind = row.get("class")
-        if kind == "PRIVATE_GATED" or not repo:
-            observation = {"state": "PRIVATE_OR_UNBOUND_HOLD"}
-        else:
-            observation = observe_runs(repo, read)
-        organs[key] = {"repository": repo if kind != "PRIVATE_GATED" else None,
-                       "class": kind, "observation": observation,
-                       "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN",
-                       "lifecycle": lifecycle_observation(observation)}
-    controls = {}
-    for key, (repo, workflow) in CONTROLS.items():
+    # COOLING TOWER / WAVE RIDER: seal independent GET probes, drain
+    # all admitted work, and retain stable ordering. No dispatch authority.
+    members = sorted(manifest["members"].items())
+    if any(not isinstance(row, dict) for _, row in members):
+        raise ValueError("CANONICAL_MEMBER_INVALID")
+
+    def member_probe(item):
+        key, row = item
+        repo, kind = row.get("repo"), row.get("class")
+        observation = ({"state": "PRIVATE_OR_UNBOUND_HOLD"}
+                       if kind == "PRIVATE_GATED" or not repo
+                       else observe_runs(repo, read))
+        return key, {"repository": repo if kind != "PRIVATE_GATED" else None,
+                     "class": kind, "observation": observation,
+                     "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN",
+                     "lifecycle": lifecycle_observation(observation)}
+
+    def control_probe(item):
+        key, (repo, workflow) = item
         observation = observe_runs(repo, read, workflow)
-        controls[key] = {"repository": repo, "workflow": workflow,
-                         "observation": observation,
-                         "lifecycle": lifecycle_observation(observation),
-                         "proposed_dependencies": DEPENDENCIES[key],
-                         "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
+        return key, {"repository": repo, "workflow": workflow,
+                     "observation": observation,
+                     "lifecycle": lifecycle_observation(observation),
+                     "proposed_dependencies": DEPENDENCIES[key],
+                     "admission": "HOLD_PENDING_CAUSAL_RECEIPTS"}
+
+    control_items = list(CONTROLS.items())
+    if read is gh_read:
+        # Original Cooling Tower six-slot ceiling; one blocking GET per worker.
+        with ThreadPoolExecutor(max_workers=6, thread_name_prefix="janus-observe") as pool:
+            member_futures = [pool.submit(member_probe, item) for item in members]
+            control_futures = [pool.submit(control_probe, item) for item in control_items]
+            organs = dict(f.result() for f in member_futures)
+            controls = dict(f.result() for f in control_futures)
+    else:
+        # Preserve the existing injected-reader contract.
+        organs = dict(map(member_probe, members))
+        controls = dict(map(control_probe, control_items))
     # Workflow success, even at a real SHA, cannot satisfy dependency receipts.
     # The native choice / dispatch path is not expanded by this shadow audit.
     from tools.conductor_resource_routing_r36b4 import observe as resource_observe
