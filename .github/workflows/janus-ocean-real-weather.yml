@@ -1524,7 +1524,7 @@ jobs:
           if-no-files-found: error
 
   osiris-r16j-uncertainty:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == '38420bf2d8be78f51583b2b7da4d17b504df75b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1693,5 +1693,76 @@ jobs:
         with:
           name: osiris-r16j-uncertainty
           path: osiris-r16j-uncertainty.json
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16l-measurement-audit:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48790581881
+          name: osiris-r16j-uncertainty
+          path: r16j-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audit historical measurement utility at a fixed observation budget
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,math,statistics,os
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          p=Path('r16j-source/osiris-r16j-uncertainty.json')
+          assert p.is_file() and not p.is_symlink() and p.stat().st_size<=2_000_000
+          r=json.loads(p.read_bytes())
+          assert t.verified(r) and r['sha256']=='a53fdcf85cede24ee25ec0a82e4ac3a0ae7d9a43a1f31717bb2e30f565fd1834'
+          f=r['calibration_record'];assert t.verified(f) and f['sha256']==r['calibration_seal']
+          cal=f['calibration'];assert len(cal)==10
+          radius=f['radii']['zero'];names=sorted(f['centers']['zero'])
+          assert len(names)==16 and all(v==0 for v in f['centers']['zero'].values())
+          assert all(row['complete'] and set(row['targets'])==set(names) for row in cal)
+          ranks={}
+          ranks['mean_effect']=sorted(names,key=lambda k:(-statistics.mean(abs(row['targets'][k]) for row in cal),k))
+          ranks['max_effect']=sorted(names,key=lambda k:(-max(abs(row['targets'][k]) for row in cal),k))
+          rms={}
+          for k in names:
+              z=[v.get('rms') for row in cal for v in row['maat'] if v.get('name')==k and v.get('state')=='OBSERVED']
+              if len(z)==10 and all(type(x) in (int,float) and math.isfinite(x) and x>=0 for x in z):rms[k]=statistics.mean(z)
+          if len(rms)==16:ranks['maat_rms']=sorted(names,key=lambda k:(-rms[k],k))
+          plan=t.seal({'source':r['sha256'],'radius':radius,'rankings':ranks,'budget_per_block':1,'scope':'RETROSPECTIVE_ONLY'})
+          ev=r['evaluation'];assert len(ev)==10
+          rows=[]
+          for row in ev:
+              assert row['complete'] and set(row['targets'])==set(names)
+              failed=[k for k in names if abs(row['targets'][k])>radius]
+              selected={arm:{'tensor':rank[0],'observed_delta':row['targets'][rank[0]],'detected':rank[0] in failed} for arm,rank in ranks.items()}
+              rows.append({'block':row['block'],'failed_tensors':failed,'block_failed':bool(failed),'selected':selected,'uniform_random_detection_probability':len(failed)/len(names)})
+          failures=sum(row['block_failed'] for row in rows)
+          metrics={}
+          for arm in ranks:
+              found=sum(row['selected'][arm]['detected'] for row in rows)
+              metrics[arm]={'detections':found,'observations':10,'detections_per_observation':found/10,'recall':found/failures if failures else None,'false_alarms':sum(row['selected'][arm]['detected'] and not row['block_failed'] for row in rows)}
+          expected=sum(row['uniform_random_detection_probability'] for row in rows)
+          metrics['uniform_random']={'expected_detections':expected,'observations':10,'expected_detections_per_observation':expected/10,'expected_recall':expected/failures if failures else None}
+          result=t.seal({'schema':'janus.osiris.r16l.retrospective_measurement_audit.v1','run_id':os.environ['GITHUB_RUN_ID'],'source':r['sha256'],'plan':plan,'rows':rows,'metrics':metrics,'failed_blocks':failures,'independent_lineages':1,'status':'DESCRIPTIVE_ONLY','new_measurements':0,'native_akinator_invoked':False,'native_tachyon_trained':False,'native_nimb_ack':False,'training_admission':False,'production_promotion':False,'gs_delta':0})
+          Path('osiris-r16l-audit.json').write_bytes(t.canonical(result))
+          print('OSIRIS_R16L_RESULT='+json.dumps({k:v for k,v in result.items() if k!='rows'},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16l-measurement-audit
+          path: osiris-r16l-audit.json
           retention-days: 30
           if-no-files-found: error
