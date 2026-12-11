@@ -26,6 +26,13 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_bloom_r13.py'
+      - 'tools/desert_rose_value_r14.py'
+      - 'tools/desert_rose_fertile_r14a.py'
+      - 'tools/desert_rose_roots_r14b.py'
+      - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
+      - 'protocol/DESERT_ROSE_VALUE_R14.json'
+      - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -62,6 +69,13 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_bloom_r13.py'
+      - 'tools/desert_rose_value_r14.py'
+      - 'tools/desert_rose_fertile_r14a.py'
+      - 'tools/desert_rose_roots_r14b.py'
+      - 'protocol/DESERT_ROSE_FERTILE_R14A.json'
+      - 'protocol/DESERT_ROSE_VALUE_R14.json'
+      - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -239,6 +253,108 @@ jobs:
           path: runtime/DESERT_ROSE_R12.json
           if-no-files-found: error
           retention-days: 14
+      - name: DESERT ROSE BLOOM — precommit evidence priorities
+        run: |
+          python -m tools.desert_rose_bloom_r13 --self-test
+          python -m tools.desert_rose_bloom_r13 plan runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-bloom-plan-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_BLOOM_PLAN.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE BLOOM — evaluate precommitted bounded queries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_bloom_r13 evaluate runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json runtime/DESERT_ROSE_BLOOM_RESULT.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-bloom-result-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_BLOOM_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE R1.4 — freeze prospective documentation decisions
+        run: |
+          python -m tools.desert_rose_value_r14 --self-test
+          python -m tools.desert_rose_value_r14 freeze runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json runtime/DESERT_ROSE_BLOOM_RESULT.json runtime/DESERT_ROSE_VALUE_PLAN.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-value-plan-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_VALUE_PLAN.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE R1.4 — apply evidence to real documentation triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_value_r14 evaluate runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json runtime/DESERT_ROSE_BLOOM_RESULT.json runtime/DESERT_ROSE_VALUE_PLAN.json runtime/DESERT_ROSE_VALUE_RESULT.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-value-result-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_VALUE_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE FERTILE GROUND — validate pinned original AGAPE source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_fertile_r14a --self-test
+          python -m tools.desert_rose_fertile_r14a prepare-agape runtime/AGAPE_ORIGINAL_ADVISORY.py
+      - name: DESERT ROSE FERTILE GROUND — freeze availability and value plan
+        run: python -m tools.desert_rose_fertile_r14a plan runtime/DESERT_ROSE_R12.json runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/AGAPE_ORIGINAL_ADVISORY.py runtime/DESERT_ROSE_FERTILE_PLAN.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-fertile-plan-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_FERTILE_PLAN.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: ROOTS R2.1C — restore pinned previous candidate and freeze shadow route choice
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_roots_r14b --pilot-plan runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_ROOTS_PARENT.json runtime/VASCULAR_MEMORY_PRECOMMIT.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: vascular-memory-precommit-${{ github.run_id }}
+          path: runtime/VASCULAR_MEMORY_PRECOMMIT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE FERTILE GROUND — measure bounded alternative routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_fertile_r14a evaluate runtime/DESERT_ROSE_R12.json runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/AGAPE_ORIGINAL_ADVISORY.py runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-fertile-result-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_FERTILE_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE ROOTS — retain measured route outcomes without false utility labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_roots_r14b --self-test
+          python -m tools.desert_rose_roots_r14b runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json runtime/DESERT_ROSE_ROOTS_GENERATION.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-roots-generation-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_ROOTS_GENERATION.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: ROOTS R2.1C — extend real previous candidate and evaluate frozen shadow policy
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_roots_r14b --pilot-exam runtime/DESERT_ROSE_ROOTS_PARENT.json runtime/DESERT_ROSE_FERTILE_PLAN.json runtime/DESERT_ROSE_FERTILE_RESULT.json runtime/VASCULAR_MEMORY_PRECOMMIT.json runtime/DESERT_ROSE_ROOTS_G3.json runtime/VASCULAR_MEMORY_RESULT.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: vascular-memory-generation3-${{ github.run_id }}
+          path: |
+            runtime/DESERT_ROSE_ROOTS_G3.json
+            runtime/VASCULAR_MEMORY_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Read resource feedback without granting dispatch or training authority
         run: |
           python - <<'PY'
