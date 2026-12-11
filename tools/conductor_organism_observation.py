@@ -170,6 +170,53 @@ def discover_enrollment(manifest, read):
             "entries": proposals, "automatic_install": False, "authority_delta": 0}
 
 
+def environmental_immunity_observation(organs, observed_at, freshness_seconds=86400):
+    """OEI R1: descriptive observation coverage only, never organ health or contagion."""
+    if observed_at.tzinfo is None or type(freshness_seconds) is not int or freshness_seconds <= 0:
+        raise ValueError("OEI_WINDOW_INVALID")
+    def parse_time(value):
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt if dt.tzinfo is not None else None
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    members = {}
+    for key, organ in sorted(organs.items()):
+        obs = organ["observation"]
+        valid = []
+        for run in obs.get("runs", []):
+            if type(run.get("id")) is not int or run["id"] <= 0:
+                continue
+            updated = parse_time(run.get("updated_at"))
+            if updated is not None and updated <= observed_at:
+                valid.append((updated, run["id"]))
+        latest = max(valid) if valid else None
+        age = (observed_at - latest[0]).total_seconds() if latest else None
+        state = ("FRESH_RUN_METADATA" if age <= freshness_seconds else "STALE_RUN_METADATA") if age is not None else "UNKNOWN"
+        members[key] = {"repository": organ["repository"], "metadata_state": state,
+                        "latest_observed_run_id": latest[1] if latest else None,
+                        "latest_update_at": latest[0].isoformat() if latest else None,
+                        "age_seconds": age, "source_state": obs.get("state"),
+                        "organ_health": "UNKNOWN", "edge_exposure": "UNKNOWN",
+                        "contamination": "UNKNOWN"}
+    counts = {state: sum(row["metadata_state"] == state for row in members.values())
+              for state in ("FRESH_RUN_METADATA", "STALE_RUN_METADATA", "UNKNOWN")}
+    total = len(members)
+    fresh = counts["FRESH_RUN_METADATA"]
+    return {"schema": "janus.oei.environment_observation.r1.v1",
+            "scope": "CANONICAL_MEMBER_RUN_METADATA_ONLY",
+            "contract_commit": "34fb9a0ae367884af054887695a9aabb75c51bec",
+            "observed_at": observed_at.isoformat(), "freshness_seconds": freshness_seconds,
+            "members": members, "counts": counts, "member_count": total,
+            "fresh_metadata_coverage": fresh / total if total else None,
+            "risk_bounds": [0, 1] if total else None,
+            "risk_status": "UNKNOWN_NO_VERIFIED_EDGE_EXPOSURE_OR_OUTCOME",
+            "independent_replication": "NOT_EVALUATED",
+            "causal_claim": "NOT_ESTABLISHED", "repair_authorized": False,
+            "training_admission": False, "authority_delta": 0, "gs_delta": 0}
+
+
 def collect(read=gh_read):
     manifest, sha, digest = read_manifest(read)
     organs = {}
@@ -199,9 +246,11 @@ def collect(read=gh_read):
     from tools.conductor_resource_routing_r36b4 import observe as resource_observe
     enrollment = discover_enrollment(manifest, read)
     resource_feedback = resource_observe(manifest, enrollment, read)
+    observed_at = datetime.now(timezone.utc)
     return {
         "schema": "janus.demiurge.conductor_organism_observation.v2",
-        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "observed_at": observed_at.isoformat(),
+        "environmental_immunity_r1": environmental_immunity_observation(organs, observed_at),
         "manifest_repository": ROOT, "manifest_sha": sha,
         "manifest_sha256": digest, "manifest_version": manifest.get("version"),
         "member_count": len(organs), "organs": organs, "controls": controls,
