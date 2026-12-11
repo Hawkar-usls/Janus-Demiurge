@@ -63,7 +63,14 @@ def maat_gradient_observation(params, tau=1e-8):
 def maat_parameter_observation(named_params, tau=1e-8):
     """Read-only preclip observations per named parameter; no diagnosis."""
     rows = []
+    inspected_elements = 0
     for name, p in named_params:
+        # Bound additional diagnostic work; never report partial coverage as complete.
+        if len(rows) >= 256 or len(name) > 512:
+            raise ValueError("MAAT_R14_PARAMETER_BUDGET")
+        inspected_elements += p.numel()
+        if inspected_elements > 8_000_000:
+            raise ValueError("MAAT_R14_ELEMENT_BUDGET")
         row = {"name": name, "elements": p.numel(), "requires_grad": p.requires_grad,
                "rms": None, "small_fraction": None}
         if not p.requires_grad:
@@ -95,6 +102,16 @@ def _maat_emit_r14(ordinal, stage, status, **fields):
           flush=True)
 
 
+def _maat_try_emit_r14(ordinal, stage, status, **fields):
+    """Optional observer boundary; absent evidence must be treated as UNKNOWN downstream."""
+    try:
+        _maat_emit_r14(ordinal, stage, status, **fields)
+    except Exception:
+        # Only diagnostic output is caught. No retry through a broken sink.
+        return False
+    return True
+
+
 def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     """MAAT P0: fail-stop numerical integrity only, not an admission gate.
 
@@ -111,7 +128,7 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     def reject(stage):
         optimizer.zero_grad(set_to_none=True)
         if r14_enabled:
-            _maat_emit_r14(ordinal, stage, "NUMERIC_REJECTED")
+            _maat_try_emit_r14(ordinal, stage, "NUMERIC_REJECTED")
         print(f"MAAT_NUMERIC_REJECTION stage={stage} ordinal={ordinal}", flush=True)
         raise FloatingPointError(f"MAAT_NUMERIC_REJECTION:{stage}:{ordinal}")
 
@@ -138,10 +155,10 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
         try:
             rows = maat_parameter_observation(model.named_parameters())
         except Exception as exc:
-            _maat_emit_r14(ordinal, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
+            _maat_try_emit_r14(ordinal, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
                            error_type=type(exc).__name__)
         else:
-            _maat_emit_r14(ordinal, "PRECLIP", "OBSERVATION_ONLY",
+            _maat_try_emit_r14(ordinal, "PRECLIP", "OBSERVATION_ONLY",
                            diagnostic_threshold=1e-8, parameters=rows)
     try:
         norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
@@ -149,7 +166,7 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
         # Preserve the original exception as well as the bounded diagnostic.
         optimizer.zero_grad(set_to_none=True)
         if r14_enabled:
-            _maat_emit_r14(ordinal, "CLIP", "CLIP_REFUSED")
+            _maat_try_emit_r14(ordinal, "CLIP", "CLIP_REFUSED")
         print(f"MAAT_CLIP_REFUSED ordinal={ordinal}", flush=True)
         raise
     if not _maat_finite(norm) or any(not _maat_finite(g) for g in grads):
