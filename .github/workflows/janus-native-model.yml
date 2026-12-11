@@ -257,6 +257,8 @@ jobs:
       - name: Train native candidate
         id: train
         if: steps.decide.outputs.do_train == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           export JANUS_NEURAL_ACTIVITY_DIR="$PWD/runtime/neural-activity"
@@ -275,7 +277,7 @@ jobs:
           ARGS=(--train runtime/corpus/train.txt --holdout runtime/corpus/holdout.txt --corpus-manifest runtime/corpus/corpus_manifest.json "${INCUMBENT[@]}" --out runtime/candidate.pt --receipt runtime/training-receipt.json --steps "$STEPS" --batch-size 12 --lr "$LR" --seed 1337 --continuity-dir runtime/native-continuity --continuity-interval 40)
           HALF=$((STEPS / 2))
           set +e
-          python -m janus_model.train_registry "${ARGS[@]}" --stop-after "$HALF"
+          python tools/janus_terminal_training_relay.py "$STEPS" "$LR" -- python -m janus_model.train_registry "${ARGS[@]}" --stop-after "$HALF"
           RC=$?
           set -e
           test "$RC" -eq 75
@@ -285,7 +287,7 @@ jobs:
           cp runtime/native-continuity/{latest.json,latest-receipt.json} runtime/temporal-first/
           python -m janus_model.extensions.living_timeline clock runtime/temporal-first/chronos.json
           set +e
-          python -m janus_model.train_registry "${ARGS[@]}" --resume-seal "$SEAL"
+          python tools/janus_terminal_training_relay.py "$STEPS" "$LR" -- python -m janus_model.train_registry "${ARGS[@]}" --resume-seal "$SEAL"
           RC=$?
           set -e
           if [ "$RC" -ne 0 ] && [ "$RC" -ne 2 ]; then exit "$RC"; fi
