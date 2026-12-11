@@ -103,8 +103,9 @@ def stage(worktree, dest, source, brain):
                 or d.usage(root) + len(payload) > d.BUDGET):
             return {"status": "HOLD_GRADIENT_BYTE_BUDGET", "run": run, "attempt": attempt,
                     "needed_bytes": len(payload), "central_used": d.usage(root)}
-        with target.open("xb") as f:
-            f.write(payload)
+        # The isolated ledger worktree is committed by the existing native
+        # workflow. Atomic write avoids publishing a partially written pack.
+        c.atomic(target, payload)
         if unpack(target.read_bytes()) != record:
             raise ValueError("MAAT_ARCHIVE_WRITE_VERIFY")
         status = "STAGED_VERIFIED_NOT_REMOTE_ACK"
