@@ -65,6 +65,34 @@ def measure(rows,start,end):
             "claim_ceiling":"INSTRUMENTED_CALL_ENVELOPES_ONLY__UNOBSERVED_NOT_IDLE",
             "state_continuity_across_runs":"UNKNOWN"}
 
+def continuity_status(rows, timeline_root, run, attempt):
+    result={"within_attempt":"UNKNOWN","across_runs":"UNKNOWN",
+            "restored_step":None,"final_step":None,"timeline_sha256":None,
+            "all_training_step_spans_match":None}
+    if not (timeline_root/"receipt.json").is_file():
+        return result
+    try:
+        from janus_model.extensions.living_timeline import verify_bundle
+        receipt=verify_bundle(timeline_root)
+        first,final=receipt["first_receipt"],receipt["final_receipt"]
+        if (receipt["run"]!=run or receipt["attempt"]!=attempt
+            or receipt["scope"]!="SINGLE_NATIVE_TRAINING_ATTEMPT"
+            or receipt["prefix_exact"] is not True or receipt["payloads_verified"]!=2
+            or not 0<first["step"]<final["step"]==final["target"]
+            or first["identity_sha256"]!=final["identity_sha256"]):
+            raise ValueError("TIMELINE_SCOPE")
+        training=[r for r in rows if r["operation"]=="TRAIN_STEP"]
+        exact=(len(training)==final["step"]
+               and {r["ordinal"] for r in training}==set(range(1,final["step"]+1))
+               and all(r["state_reference_sha256"]==final["identity_sha256"] for r in training))
+        result.update(within_attempt="ORIGINAL_TIMELINE_RECEIPT_VERIFIED",
+                      restored_step=first["step"],final_step=final["step"],
+                      timeline_sha256=receipt["sha256"],all_training_step_spans_match=exact)
+    except (ValueError,TypeError,KeyError,OSError,ImportError):
+        result["within_attempt"]="HOLD_TIMELINE_INVALID_OR_UNAVAILABLE"
+    return result
+
+
 def main():
     root=Path(sys.argv[1])
     start=int(Path(sys.argv[2]).read_text().strip())
@@ -82,11 +110,11 @@ def main():
              "metrics":measure(rows,start,end),"training_step_receipts":sum(r["operation"]=="TRAIN_STEP" for r in rows),
              "generation_receipts":sum(r["operation"]=="NATIVE_GENERATE" for r in rows),
              "status":"OBSERVED_PARTIAL_INSTRUMENTATION" if rows else "UNKNOWN_NO_RECEIPTS",
-             "state_continuity":"REFER_TO_ORIGINAL_LIVING_TIMELINE__NOT_CERTIFIED_BY_TIMING",
+             "state_continuity":continuity_status(rows,root.parent/"living-timeline",os.environ.get("GITHUB_RUN_ID"),os.environ.get("GITHUB_RUN_ATTEMPT")),
              "authority_delta":0,"training_authority":False,"promotion_authority":False}
     summary["sha256"]=seal(summary)
     Path(sys.argv[3]).write_text(json.dumps(summary,sort_keys=True)+"\n")
-    print("NEURAL_ACTIVITY_R28",json.dumps(summary,sort_keys=True))
+    print("NEURAL_ACTIVITY_R28",json.dumps({"run_id":summary["run_id"],"status":summary["status"],"metrics":{k:v for k,v in summary["metrics"].items() if k!="unobserved_intervals_utc_ns"},"state_continuity":summary["state_continuity"],"receipt_sha256":summary["sha256"]},sort_keys=True))
 
 if __name__=="__main__":
     main()
