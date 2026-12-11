@@ -26,6 +26,8 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_bloom_r13.py'
+      - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -62,6 +64,8 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_bloom_r13.py'
+      - 'protocol/DESERT_ROSE_BLOOM_R13.json'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -239,6 +243,26 @@ jobs:
           path: runtime/DESERT_ROSE_R12.json
           if-no-files-found: error
           retention-days: 14
+      - name: DESERT ROSE BLOOM — precommit evidence priorities
+        run: |
+          python -m tools.desert_rose_bloom_r13 --self-test
+          python -m tools.desert_rose_bloom_r13 plan runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-bloom-plan-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_BLOOM_PLAN.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: DESERT ROSE BLOOM — evaluate precommitted bounded queries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.desert_rose_bloom_r13 evaluate runtime/DESERT_ROSE_R12.json runtime/DESERT_ROSE_BLOOM_PLAN.json runtime/DESERT_ROSE_BLOOM_RESULT.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-bloom-result-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_BLOOM_RESULT.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Read resource feedback without granting dispatch or training authority
         run: |
           python - <<'PY'
