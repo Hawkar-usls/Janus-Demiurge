@@ -1,0 +1,56 @@
+name: CHRONOSYNC read-only runner clock witness
+description: Observe existing runner clock service, without setting time or installing services
+inputs:
+  phase:
+    description: before or after operation window
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Measure existing local time synchronization state
+      shell: bash
+      env:
+        PHASE: ${{ inputs.phase }}
+      run: |
+        python3 - <<'PY'
+        import datetime, hashlib, json, math, os, pathlib, re, subprocess, time
+        phase=os.environ["PHASE"]
+        assert phase in ("before","after")
+        wall0,mono0=time.time_ns(),time.monotonic_ns()
+        fields={}
+        status="HOLD_NO_CHRONY_TRACKING"
+        try:
+            p=subprocess.run(["chronyc","-n","tracking"],capture_output=True,text=True,timeout=2)
+            if p.returncode==0:
+                for line in p.stdout.splitlines():
+                    k,sep,v=line.partition(":")
+                    if sep: fields[k.strip()]=v.strip()
+                status="HOLD_UNSYNCHRONIZED"
+        except (OSError,subprocess.SubprocessError):
+            pass
+        wall1,mono1=time.time_ns(),time.monotonic_ns()
+        report={}
+        try:
+            for name,key in (("System time","system_offset_s"),("Root delay","root_delay_s"),("Root dispersion","root_dispersion_s"),("Skew","skew_ppm")):
+                report[key]=float(fields[name].split()[0])
+            report["stratum"]=int(fields["Stratum"])
+            report["leap_normal"]=fields["Leap status"]=="Normal"
+            nums=[report[k] for k in ("system_offset_s","root_delay_s","root_dispersion_s","skew_ppm")]
+            if (all(math.isfinite(x) for x in nums) and all(x>=0 for x in nums[1:])
+                and 1<=report["stratum"]<=15 and report["leap_normal"]
+                and 0<mono1-mono0<=2_100_000_000 and abs((wall1-wall0)-(mono1-mono0))<=5_000_000):
+                report["estimated_error_ns"]=math.ceil((abs(nums[0])+nums[1]/2+nums[2])*1e9)
+                status="LOCAL_CHRONY_ESTIMATE"
+        except (KeyError,ValueError,OverflowError):
+            report={}
+        row={"schema":"janus.chronosync.runner_clock.r34.v1","repository":os.environ["GITHUB_REPOSITORY"],
+             "run_id":os.environ["GITHUB_RUN_ID"],"run_attempt":os.environ["GITHUB_RUN_ATTEMPT"],
+             "event_sha":os.environ["GITHUB_SHA"],"job":os.environ["GITHUB_JOB"],"phase":phase,
+             "wall_before_ns":wall0,"wall_after_ns":wall1,"mono_before_ns":mono0,"mono_after_ns":mono1,
+             "status":status,"chrony":report,"independent_utc_attestation":False,"authority_delta":0}
+        row["sha256"]=hashlib.sha256(json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+        root=pathlib.Path(os.environ["RUNNER_TEMP"])/"terminal-clock-r34"
+        root.mkdir(exist_ok=True)
+        (root/(phase+".json")).write_text(json.dumps(row,sort_keys=True)+"\n",encoding="utf-8")
+        print("CHRONOSYNC_R34",phase,status,report.get("estimated_error_ns"),flush=True)
+        PY
