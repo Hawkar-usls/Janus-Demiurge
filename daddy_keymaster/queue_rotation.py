@@ -123,12 +123,13 @@ def marker_at(store, head, source_digest):
         not isinstance(marker["terminal_states"], list) or
         len(marker["task_ids"]) != len(marker["terminal_states"])):
         raise ValueError("ARCHIVE_MARKER_SEGMENT_MISMATCH")
+    verify(segment["queue"])
     actual = sorted(
         (tid, row["state"]) for tid, row in segment["queue"]["tasks"].items()
         if row["source_sha256"] == source_digest
     )
     if (actual != sorted(zip(marker["task_ids"], marker["terminal_states"])) or
-        any(state not in ("COMPLETE", "SKIPPED") for _, state in actual)):
+        any(state not in ("COMPLETE", "SKIPPED", "RETIRED_UNVERIFIED") for _, state in actual)):
         raise ValueError("ARCHIVE_MARKER_PROJECTION_MISMATCH")
     return marker
 
@@ -155,7 +156,7 @@ def _plan(state, source_sha256):
         return "CURRENT_SOURCE_IN_ACTIVE"
     if any(row["state"] in ("LEASED", "HOLD") for row in state["tasks"].values()):
         return "UNRESOLVED_LEASE"
-    if any(row["state"] not in ("COMPLETE", "SKIPPED") for row in state["tasks"].values()):
+    if any(row["state"] not in ("COMPLETE", "SKIPPED", "RETIRED_UNVERIFIED") for row in state["tasks"].values()):
         return "NONTERMINAL_TASK"
     return "READY"
 
