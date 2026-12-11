@@ -379,6 +379,59 @@ def oei_r14a_compare(selected, memory, run_id, read_failure):
     return audit,reads
 
 
+def oei_r14b_custody(old, capacity, manifest, run_id):
+    """Candidate evidence custody in RUBICON, not native NIMB or training admission."""
+    check(capacity)
+    previous=(old or {}).get("oei_r14b")
+    candidates=[]; parent=None
+    if previous:
+        check(previous)
+        req(previous["schema"]=="janus.oei.heritable_antifragility.r14b.v1","OEI_CUSTODY_SCHEMA")
+        if previous["manifest_sha"]==manifest:
+            if previous["run_id"]==run_id:
+                return previous
+            parent=previous["sha256"]; candidates=list(previous["candidates"])
+    retained=len(candidates)
+    known={x["id"] for x in candidates}
+    admitted=[]; rejected=0
+    # Preserve the previous live measurement even when this is the first R1.4B cycle.
+    sources=[]
+    if old and old.get("oei_r14a") and old.get("manifest_sha")==manifest:
+        check(old)
+        sources.append((old["oei_r14a"],old["sha256"]))
+    sources.append((capacity,None))
+    for source,ledger_hash in sources:
+        check(source)
+        audit=source.get("paired_verification")
+        if not audit or audit.get("status")!="MATCH" or audit.get("cached_sha256")!=audit.get("fresh_sha256"):
+            continue
+        evidence={k:audit[k] for k in ("repository","run_id","attempt","head","fresh_sha256")}
+        identity=sha(evidence)
+        if identity in known:
+            continue
+        if len(candidates)>=64:
+            rejected+=1; continue
+        candidate=seal({"id":identity,"evidence":evidence,"diagnostic_id":audit["id"],
+                        "source_measurement_sha256":source["sha256"],
+                        "source_cycle":source["run_id"],"source_parent_ledger_sha256":ledger_hash,
+                        "scope":"EXACT_ATTEMPT_DIAGNOSTIC_EQUIVALENCE_ONLY",
+                        "training_admission":False,"transfer_attested":False})
+        candidates.append(candidate); known.add(identity); admitted.append(identity)
+    for row in candidates:
+        check(row)
+        req(row["training_admission"] is False and row["transfer_attested"] is False,"OEI_CANDIDATE_SCOPE")
+    return seal({"schema":"janus.oei.heritable_antifragility.r14b.v1","run_id":run_id,
+                 "manifest_sha":manifest,"parent_custody_sha256":parent,
+                 "contract_commit":"0b87ee65fdf51b5504925843c3767c1b6b665236",
+                 "candidates":candidates,"retained_count":retained,"new_candidate_ids":admitted,
+                 "capacity_hold_count":rejected,
+                 "status":"RUBICON_CANDIDATE_CUSTODY_ONLY",
+                 "autodidact":"HOLD_TARGET_LOCAL_TRAINING_ADMISSION",
+                 "nimb_ack":None,"tachyon":"HOLD_TYPED_CAUSAL_TRIAL",
+                 "maat":"HOLD_NO_ADMITTED_TRAINING",
+                 "transfer_attested":False,"training_admission":False,"authority_delta":0,"gs_delta":0})
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -444,7 +497,8 @@ def main():
                    "paired_verification":audit,"scope":"DIAGNOSTIC_HELPER_INVOCATIONS_NOT_NETWORK_REQUESTS_OR_LATENCY",
                    "status":"ENGINEERING_MEASUREMENT_ONLY","causal_antifragility_proven":False,
                    "training_admission":False,"nimb_ack":None,"gs_delta":0,"authority_delta":0})
-    r=seal({"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    custody=oei_r14b_custody(old,capacity,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
+    r=seal({"oei_r14b":custody,"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
