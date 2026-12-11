@@ -1,0 +1,38 @@
+name: TACHYON predictive sensory continuity
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/tachyon_sensory_state.py'
+      - '.github/workflows/tachyon-sensory-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  producer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/tachyon_sensory_state.py produce
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-mid-state
+          path: tachyon-state.json
+          if-no-files-found: error
+  resume:
+    needs: producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tachyon-mid-state
+      - run: python3 tools/tachyon_sensory_state.py resume
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-sensory-exam
+          path: |
+            tachyon-final-state.json
+            tachyon-sensory-exam.json
+          if-no-files-found: error

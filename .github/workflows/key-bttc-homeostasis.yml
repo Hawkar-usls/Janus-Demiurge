@@ -1,0 +1,38 @@
+name: KEY R5.3 information homeostasis
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/key_bttc_homeostasis.py'
+      - '.github/workflows/key-bttc-homeostasis.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: key-r53-homeostasis
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - run: python tools/key_bttc_homeostasis.py
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r53-homeostasis
+          path: |
+            r53-report.json
+            r53-checkpoint.json
+          retention-days: 14
+          if-no-files-found: error

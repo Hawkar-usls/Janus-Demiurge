@@ -1,0 +1,21 @@
+name: TACHYON KEY prequential shadow
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/tachyon_key_prequential.py'
+      - '.github/workflows/tachyon-key-prequential.yml'
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/tachyon_key_prequential.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-key-prequential
+          path: tachyon-key-prequential.json
+          if-no-files-found: error

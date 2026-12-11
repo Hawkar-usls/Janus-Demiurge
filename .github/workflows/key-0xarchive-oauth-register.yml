@@ -1,0 +1,21 @@
+name: JANUS OAuth public client registration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-0xarchive-register
+  cancel-in-progress: false
+jobs:
+  register:
+    if: false # Registration already succeeded; prevent duplicate clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/key_0xarchive_oauth_register.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-oauth-registration
+          path: janus-oauth-registration.json
+          if-no-files-found: error
