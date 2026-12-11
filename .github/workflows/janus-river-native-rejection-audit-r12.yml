@@ -42,7 +42,6 @@ jobs:
           retention-days: 14
 
   paired:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[r45]')
     needs: audit
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -156,4 +155,56 @@ jobs:
         with:
           name: r46-critic-${{ github.run_attempt }}
           path: runtime/r46/critic.json
+          retention-days: 90
+
+  autodidact:
+    needs: audit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/-Terminal-for-Janus
+          ref: c6174ee45e6d113aca3b413c661047738ffdfa79
+          sparse-checkout: tools/janus_autodidact_method_memory.py
+          sparse-checkout-cone-mode: false
+          path: inputs/terminal
+          persist-credentials: false
+      - name: AUTODIDACT append verified RIVER method outcomes and replay
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,"inputs/terminal/tools")
+          import janus_autodidact_method_memory as m
+          path="demiurge/conductor/evidence/RIVER_R46_48876940728.json"
+          raw=Path(path).read_bytes()
+          assert m.gitblob(raw)=="4516efba553333968af6bde4fbdb1539e63df8d0"
+          d=m.strict(raw)
+          rows=[]
+          for i,s in enumerate(d["shards"]):
+              for k,metrics in s.items():
+                  event=dict(source=dict(blob=m.gitblob(raw),path=path,commit="a0e67bef900a50dfc0168310cf0cfad244971277"),
+                      run=str(d["run"]),scope=f"r46_registry_shard_{i}",method=k,skill="native_registry_retention",
+                      model_family="JanusTinyTransformer",parent=d["parent"],candidate="UNEXPORTED_SHADOW",
+                      measurements=dict(metrics=metrics,order=d["order"],seeds=d["seeds"],lr=d["methods"][k]),
+                      cost=m.costs(optimizer_updates=72,gradient_evaluations=72),decision="HOLD")
+                  rows,added=m.append(rows,event)
+                  assert added and not m.append(rows,event)[1]
+          dst=Path("r46-journal.jsonl")
+          dst.write_text("".join(m.canon(row)+"\n" for row in rows))
+          restored=[m.strict(line) for line in dst.read_bytes().splitlines()]
+          assert len(restored)==8 and m.verify_chain(restored)==m.verify_chain(rows)
+          print("AUTODIDACT_R46",len(rows),m.verify_chain(rows))
+          for row in rows:
+              print("R46_EVENT="+m.canon(row))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autodidact-r46-${{ github.run_attempt }}
+          path: r46-journal.jsonl
           retention-days: 90
