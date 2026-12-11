@@ -700,3 +700,22 @@ def test_oei_r14b_custody_dedup_and_admission_boundary():
     assert retained["retained_count"]==1 and retained["new_candidate_ids"]==[]
     assert retained["parent_custody_sha256"]==result["sha256"]
     assert oei_r14b_custody(old2,second,"m","2")==result
+
+def test_causal_predecessor_real_git_state(monkeypatch):
+    from tools.demiurge_conductor import load_cycle_predecessor
+    monkeypatch.delenv("GITHUB_REF", raising=False)
+    # Exact historical live CONDUCTOR commit, not a fabricated success.
+    head = "bd4d291da06eae9970e46f4f379ace4598fb5aef"
+    state = pathlib.Path("demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json")
+    out = pathlib.Path("demiurge/conductor/runs")
+    prior = load_cycle_predecessor(head, state, out)
+    assert prior is not None
+    assert prior["source_sha"] == head
+    assert len(prior["receipt_sha256"]) == len(prior["state_sha256"]) == 64
+    assert prior["relay_verified"] is False and prior["depth"] == 0
+    with pytest.raises(ValueError, match="PARTIAL_PARENT"):
+        load_cycle_predecessor(head, state, out, expected_cycle=prior["cycle_id"])
+    with pytest.raises(ValueError, match="EXACT_PARENT"):
+        load_cycle_predecessor(head, state, out, expected_cycle=prior["cycle_id"],
+                               expected_digest="0"*64, expected_run="48879095910",
+                               expected_state=prior["state_sha256"])
