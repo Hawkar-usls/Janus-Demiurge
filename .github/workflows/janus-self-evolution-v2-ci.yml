@@ -81,12 +81,67 @@ jobs:
               parent_sha256="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
               seed=20261211, steps=240)
           assert plan.get("promotion_authority", False) is False
+          from pathlib import Path
+          import os
+          Path(os.environ["RUNNER_TEMP"], "maat-historical-plan.json").write_text(
+              json.dumps(plan, sort_keys=True, allow_nan=False), encoding="utf-8")
           print("MAAT_HISTORICAL_COLD_REPLAY=" + json.dumps({
               "git_blob": git_blob, "payload_sha256": pins["payload_sha256"],
               "records": len(archive["rows"]), "plan": plan,
               "scope": "HISTORICAL_READBACK_ONLY_NOT_LIVE_TRAINING_ADMISSION",
               "training_executed": False, "gs_delta": 0,
           }, sort_keys=True, allow_nan=False))
+          PY
+
+      - name: Matched native training pilot on frozen actual registry corpus
+        if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/maat-r14c-pinned-memory-intake' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+          TRIAL="$RUNNER_TEMP/maat-native-pair"
+          mkdir -p "$TRIAL"/{control,memory}
+          cp "$RUNNER_TEMP/maat-historical-plan.json" "$TRIAL/plan.json"
+          python - "$TRIAL/plan.json" <<'PY'
+          import json,sys
+          from janus_model.extensions import temporal_address as t
+          p=json.load(open(sys.argv[1]))
+          assert t.verified(p) and p["sha256"] == "fe9bafdd69e229668f71a2fcd4e5acddbb21cb3c269a1bcdee5fab1f1256c0de"
+          assert (p["control_lr"],p["memory_lr"],p["steps"],p["seed"]) == (0.0003,0.00015,240,20261211)
+          assert p["promotion_authority"] is False
+          PY
+          # Historical actual registry snapshot; internal development pilot,
+          # not an unseen external holdout or exact historical corpus replay.
+          git init -q "$TRIAL/registry"
+          git -C "$TRIAL/registry" fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git 7e2d9d290e92d2edc015f1339f215d4a3f2aa8bc
+          git -C "$TRIAL/registry" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$TRIAL/registry" rev-parse HEAD)" = 7e2d9d290e92d2edc015f1339f215d4a3f2aa8bc
+          curl --fail --location --max-time 60 --max-filesize 16000000 -sS https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/50f1bece41829725eb57b9d7cca0a7406f439c63/janus_model/checkpoints/promoted.pt -o "$TRIAL/parent.pt"
+          printf '%s  %s\n' 06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662 "$TRIAL/parent.pt" | sha256sum -c -
+          python -m janus_model.corpus --registry "$TRIAL/registry" --out "$TRIAL/corpus" --max-train-bytes 2000000 --max-holdout-bytes 300000
+          sha256sum "$TRIAL/parent.pt" "$TRIAL/plan.json" "$TRIAL/corpus/"{train.txt,holdout.txt,corpus_manifest.json} > "$TRIAL/frozen-inputs.sha256"
+          cat "$TRIAL/frozen-inputs.sha256"
+          # Isolated outputs; do not touch production weights or state.
+          for ARM in control memory; do
+            LR=0.0003
+            if [ "$ARM" = memory ]; then LR=0.00015; fi
+            RC=0
+            python -m janus_model.train_registry --train "$TRIAL/corpus/train.txt" --holdout "$TRIAL/corpus/holdout.txt" --corpus-manifest "$TRIAL/corpus/corpus_manifest.json" --incumbent "$TRIAL/parent.pt" --out "$TRIAL/$ARM/candidate.pt" --receipt "$TRIAL/$ARM/training.json" --continuity-dir "$TRIAL/$ARM/continuity" --continuity-interval 120 --steps 240 --batch-size 12 --seed 20261211 --lr "$LR" || RC=$?
+            test "$RC" = 0 || test "$RC" = 2
+            test -s "$TRIAL/$ARM/training.json"
+            sha256sum -c "$TRIAL/frozen-inputs.sha256"
+          done
+          python - "$TRIAL" <<'PY'
+          import json,sys
+          from pathlib import Path
+          from janus_model.extensions import tachyon_causal_memory as t
+          p=Path(sys.argv[1]); plan=json.loads((p/"plan.json").read_text())
+          report=t.compare_completed(plan,p/"control",p/"memory")
+          print("MAAT_REAL_MATCHED_PILOT="+json.dumps(report,sort_keys=True,allow_nan=False))
+          for arm in ("control","memory"):
+              r=json.loads((p/arm/"training.json").read_text())
+              print("MAAT_REAL_ARM="+json.dumps({"arm":arm,**{k:r[k] for k in ("status","incumbent_eval_loss","candidate_eval_loss","incumbent_anchor_eval_loss","candidate_anchor_eval_loss","candidate_checkpoint_sha256")}},sort_keys=True))
           PY
 
       - name: Verify native context-budget prompt packing
