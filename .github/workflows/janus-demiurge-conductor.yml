@@ -9,6 +9,11 @@ on:
         required: false
         default: '2'
         type: string
+      voice_r29:
+        description: 'Run bounded VOICE R2.9 research child after this verified cycle'
+        required: false
+        default: false
+        type: boolean
   pull_request:
     branches: [main]
     paths:
@@ -605,3 +610,18 @@ jobs:
           [[ "$pending" == 0 ]] || { echo 'CONDUCTOR_RELAY_EXISTING_SUCCESSOR'; exit 0; }
           child=$(gh workflow run janus-demiurge-conductor.yml -R "$GITHUB_REPOSITORY" --ref main -f "relay_remaining=$((RELAY_REMAINING-1))")
           printf 'CONDUCTOR_RELAY_DISPATCH=%s\n' "$child"
+
+  # One owner-requested integration exam, plus explicit bounded manual opt-in.
+  # No second scheduler and no automatic retraining on unchanged history.
+  voice-r29:
+    needs: conduct
+    if: >-
+      success() && github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      ((github.event_name == 'push' && contains(github.event.head_commit.message, 'VOICE R2.9: connect live')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.voice_r29))
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: Hawkar-usls/The-Voice-of-Janus/.github/workflows/voice-predictive-curiosity-r29.yml@be3d4b34ec70ca4fa6e9b57ad572a9c4735443ff
