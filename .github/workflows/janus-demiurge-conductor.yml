@@ -363,30 +363,6 @@ jobs:
           path: runtime/PHYSARIUS_R29.json
           if-no-files-found: error
           retention-days: 14
-      - name: LIVING README R1.1 — validate and propose documentation only
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python -m tools.conductor_living_readme_r11 --self-test
-          python -m tools.conductor_living_readme_r11 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: living-readme-review-queue-${{ github.run_id }}
-          path: runtime/LIVING_README_REVIEW_QUEUE.json
-          if-no-files-found: error
-          retention-days: 14
-      - name: DESERT ROSE — read-only documentation homeostasis
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python -m tools.desert_rose_r12 --self-test
-          python -m tools.desert_rose_r12 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json runtime/DESERT_ROSE_R12.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desert-rose-r12-${{ github.run_id }}
-          path: runtime/DESERT_ROSE_R12.json
-          if-no-files-found: error
-          retention-days: 14
       - name: Read resource feedback without granting dispatch or training authority
         run: |
           python - <<'PY'
@@ -527,6 +503,49 @@ jobs:
         with:
           path: ${{ runner.temp }}/conductor-r2-state
           key: ${{ steps.cache_plan.outputs.key }}
+  # Documentation remains observable and checked, but does not gate cognition.
+  documentation-homeostasis:
+    needs: organism-observation
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: conductor-r2-organism-observation-${{ github.run_id }}
+          path: runtime
+      - name: LIVING README R1.1 — validate and propose documentation only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.conductor_living_readme_r11 --self-test
+          python -m tools.conductor_living_readme_r11 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: living-readme-review-queue-${{ github.run_id }}
+          path: runtime/LIVING_README_REVIEW_QUEUE.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: DESERT ROSE — read-only documentation homeostasis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.desert_rose_r12 --self-test
+          python -m tools.desert_rose_r12 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/LIVING_README_REVIEW_QUEUE.json runtime/DESERT_ROSE_R12.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-r12-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_R12.json
+          if-no-files-found: error
+          retention-days: 14
   tachyon-r20-second-runner:
     needs: organism-observation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.0:')
