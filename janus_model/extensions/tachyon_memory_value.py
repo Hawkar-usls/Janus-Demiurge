@@ -422,3 +422,22 @@ def organic_observation_r36(audit):
         "prediction":None,"prediction_status":"HOLD_NO_PROSPECTIVE_MATCHED_OUTCOMES",
         "training_admission":False,"production_authority":False,
         "authority_delta":0,"gs_delta":0})
+
+
+def organic_workflow_baseline_r37(rows):
+    """Prospective reference estimator; not a trained neural model."""
+    import statistics
+    if not isinstance(rows,list) or len(rows)>20:
+        raise ValueError("ORGANIC_HISTORY_BOUND")
+    ids=set();times=[];good=0
+    for row in rows:
+        if (type(row.get("id")) is not int or row["id"] in ids
+                or row.get("conclusion") not in ("success","failure")):
+            raise ValueError("ORGANIC_HISTORY_IDENTITY")
+        ids.add(row["id"]);good+=row["conclusion"]=="success"
+        if row.get("wall_seconds") is not None:
+            times.append(_number(row["wall_seconds"],high=86400))
+    n=len(rows)
+    return {"p_workflow_success":(good+1)/(n+2) if n>=3 else None,
+            "p_workflow_failure":(n-good+1)/(n+2) if n>=3 else None,
+            "wall_seconds":statistics.median(times) if len(times)>=3 else None}
