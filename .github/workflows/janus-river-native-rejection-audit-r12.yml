@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'tools/tachyon_paired_r45.py'
       - 'tools/river_native_rejection_audit_r12.py'
       - 'tools/tachyon_native_memory_r44.py'
       - '.github/workflows/janus-river-native-rejection-audit-r12.yml'
@@ -35,5 +36,34 @@ jobs:
           path: |
             runtime/river/native-rejection-audit.json
             runtime/river/tachyon-native-memory-r44.json
+          if-no-files-found: error
+          retention-days: 14
+
+  paired:
+    needs: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Replay matched native training without checkpoint writes
+        run: |
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          git -C runtime/meta-registry rev-parse HEAD
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          python -m tools.tachyon_paired_r45
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-r45-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/river/paired-r45.json
+            runtime/corpus/corpus_manifest.json
           if-no-files-found: error
           retention-days: 14
