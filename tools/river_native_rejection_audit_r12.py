@@ -39,16 +39,19 @@ def audit(root):
             if len(raw) > 2_000_000:
                 raise ValueError("RECEIPT_BOUND")
             d = json.loads(raw)
-            if d.get("schema") != "janus.model.training_receipt.v2":
+            if d.get("schema") not in ("janus.model.training_receipt.v1", "janus.model.training_receipt.v2"):
                 raise ValueError("RECEIPT_SCHEMA")
             if d.get("status") not in ("PROMOTED", "REJECTED"):
                 raise ValueError("RECEIPT_STATUS")
-            row = {"run_id": m[1], "receipt_sha256": digest(raw)}
+            row = {"run_id": m[1], "receipt_sha256": digest(raw), "receipt_schema": d["schema"]}
             for k in ("status", "promotion_reason", "source_commit", "source_digest",
                       "parent_checkpoint_sha256", "anchor_sha256",
                       "evaluation_contract_sha256", "training_mode", "steps",
-                      "training_seed", "registry_source_digest"):
+                      "training_seed", "registry_source_digest", "candidate_checkpoint_sha256"):
                 row[k] = d.get(k)
+            config = d.get("config")
+            row["config"] = config if isinstance(config, dict) else None
+            row["evaluation_scope"] = ("DECLARED_CONTRACT" if isinstance(row["evaluation_contract_sha256"], str) and SHA.fullmatch(row["evaluation_contract_sha256"]) else "LEGACY_CONTRACT_UNKNOWN")
             for k in ("candidate_eval_loss", "incumbent_eval_loss",
                       "candidate_anchor_eval_loss", "incumbent_anchor_eval_loss",
                       "final_train_loss", "mean_last_20_train_loss"):
@@ -59,7 +62,7 @@ def audit(root):
                 row[exam + "_delta"] = row[a] - row[b] if row[a] is not None and row[b] is not None else None
             rows.append(row)
         except (OSError, ValueError, TypeError, KeyError) as exc:
-            unknown.append({"path": p.name, "reason": type(exc).__name__})
+            unknown.append({"path": p.name, "reason": str(exc) if isinstance(exc, ValueError) and str(exc) in {"RECEIPT_BOUND", "RECEIPT_SCHEMA", "RECEIPT_STATUS"} else type(exc).__name__})
     counts = Counter(r["status"] for r in rows)
     rejected = [r for r in rows if r["status"] == "REJECTED"]
     reasons = Counter(r["promotion_reason"] if isinstance(r["promotion_reason"], str)
@@ -86,6 +89,8 @@ def audit(root):
             "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
             "files_seen": len(paths), "valid_receipts": len(rows),
             "counts": dict(counts), "state_counts": expected, "unknown": unknown,
+            "receipt_schema_counts": dict(Counter(r["receipt_schema"] for r in rows)),
+            "evaluation_scope_counts": dict(Counter(r["evaluation_scope"] for r in rows)),
             "rejection_reasons": dict(reasons), "current_parent_rejections": len(cohort),
             "current_parent_paired_direction": dict(joint),
             "interpretation": "WITHIN_RECEIPT_PAIRED_DIRECTIONS_ONLY_NOT_POOLED_LOSS",
