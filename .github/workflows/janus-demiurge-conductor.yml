@@ -813,3 +813,136 @@ jobs:
       actions: read
       pull-requests: read
     uses: Hawkar-usls/The-Voice-of-Janus/.github/workflows/voice-causal-feature-audit.yml@731856def2e2bc60e979a0292001d1d8be06b8db
+
+  # Resident neural work belongs to the real Conductor cycle, never an independent scheduler.
+  agent-causal-symbiosis:
+    needs: conduct
+    if: success() && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      new_generation: ${{ steps.custody_check.outputs.new_generation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check existing NIMB lineage before spending resources
+        id: custody_check
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-neural-population-r12
+          if git cat-file -e FETCH_HEAD:research/nimb_neural_population/agent-r54c/48881598842/manifest.json 2>/dev/null; then
+            echo 'new_generation=false' >> "$GITHUB_OUTPUT"
+            echo 'CONDUCTOR_AGENT_R54C=ALREADY_ARCHIVED_NO_REPLAY'
+          else
+            echo 'new_generation=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          name: janus-demiurge-conductor-${{ github.run_id }}
+          path: runtime/conductor-cycle
+      - uses: actions/checkout@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          ref: f69406ac00885a7f0cbdb5f66b9d243041fc7fb0
+          path: nimb-source
+          sparse-checkout: research/nimb_neural_population/agent-r53/48881598842/1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          repository: Hawkar-usls/Janus-AGAPE
+          ref: 8c57e3bbba772306e1d94f645e6b665a995624808a6b8832289261be5faa2ccb
+          path: agape-native
+          sparse-checkout: agape
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48884297082
+          name: r54b-protected-48884297082-1
+          path: prior-r54b
+      - uses: actions/setup-python@v5
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.custody_check.outputs.new_generation == 'true'
+      - name: Train existing agents after verified live cycle, measure actual peer utility
+        if: steps.custody_check.outputs.new_generation == 'true'
+        run: |
+          python -m tools.conductor_agent_causal_symbiosis_r54c
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        if: steps.custody_check.outputs.new_generation == 'true'
+        with:
+          name: conductor-agent-r54c-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r54c/
+          if-no-files-found: error
+          retention-days: 30
+
+  agent-causal-custody:
+    needs: agent-causal-symbiosis
+    if: success() && needs.agent-causal-symbiosis.outputs.new_generation == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: conductor-agent-r54c-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r54c
+      - name: Cold restore and append exact research-only G3 to existing NIMB
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m tools.conductor_agent_causal_symbiosis_r54c runtime/r54c
+          branch=janus/nimb-neural-population-r12
+          git fetch --depth=1 origin "refs/heads/$branch"
+          git worktree add --detach "$RUNNER_TEMP/nimb-r54c" FETCH_HEAD
+          root="$RUNNER_TEMP/nimb-r54c/research/nimb_neural_population"
+          dest="$root/agent-r54c/48881598842"
+          test -d "$root"
+          test ! -e "$dest"
+          test -z "$(find "$root" -type l -print -quit)"
+          used=$(du -sb "$root" | cut -f1)
+          add=$(du -sb runtime/r54c | cut -f1)
+          test "$((used+add))" -le 134217728
+          mkdir -p "$dest"
+          cp runtime/r54c/* "$dest/"
+          python -m tools.conductor_agent_causal_symbiosis_r54c "$dest"
+          git -C "$RUNNER_TEMP/nimb-r54c" add -f -- research/nimb_neural_population/agent-r54c/48881598842
+          git -C "$RUNNER_TEMP/nimb-r54c" -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: archive live conductor causal symbiosis G3"
+          git -C "$RUNNER_TEMP/nimb-r54c" push origin "HEAD:refs/heads/$branch"
+          git fetch --depth=1 origin "refs/heads/$branch"
+          git worktree add --detach "$RUNNER_TEMP/nimb-r54c-readback" FETCH_HEAD
+          python -m tools.conductor_agent_causal_symbiosis_r54c "$RUNNER_TEMP/nimb-r54c-readback/research/nimb_neural_population/agent-r54c/48881598842"
+          echo "CONDUCTOR_AGENT_R54C_REMOTE_ACK=$(git -C "$RUNNER_TEMP/nimb-r54c-readback" rev-parse HEAD)"
