@@ -238,6 +238,27 @@ class RotationTests(unittest.TestCase):
             prepare(self.b, {**env,"GITHUB_SHA":"b"*40}, now=NOW)
         self.assertEqual(self.a.read()[1]["tasks"][token["task_id"]]["state"], "LEASED")
 
+    def test_expired_old_lease_is_quarantined_before_archive_gate(self):
+        from daddy_keymaster.bounded_ci import prepare, take
+        env = {"GITHUB_SHA": "a"*40, "GITHUB_RUN_ID": "41111111111"}
+        newer = {**env, "GITHUB_SHA": "b"*40}
+        prepare(self.a, env, now=NOW)
+        token = take(self.a, env, "X64", now=NOW)
+        self.assertIsNotNone(token)
+        before_head, before = self.a.read()
+        with self.assertRaisesRegex(ValueError, "DADDY_ARCHIVE_UNCERTAIN_LEASE_HOLD"):
+            prepare(self.b, newer, now=LATER)
+        head, held = self.a.read()
+        self.assertNotEqual(before_head, head)
+        self.assertEqual(held["epoch"], before["epoch"] + 1)
+        self.assertEqual(held["tasks"][token["task_id"]]["state"], "HOLD")
+        self.assertIsNone(held["tasks"][token["task_id"]]["result_sha256"])
+        self.assertEqual(set(held["tasks"]), set(before["tasks"]))
+        self.assertEqual(_archive_context(self.a, head)[0], 0)
+        with self.assertRaisesRegex(ValueError, "DADDY_ARCHIVE_UNCERTAIN_LEASE_HOLD"):
+            prepare(self.b, newer, now=LATER)
+        self.assertEqual(self.a.read()[0], head)
+
     def test_archive_requires_terminal_state(self):
         self.enqueue_one()
         self.assertEqual(rotate_once(self.a, B)["status"], "NONTERMINAL_TASK")
