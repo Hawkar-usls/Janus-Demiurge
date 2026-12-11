@@ -305,7 +305,7 @@ def verify_hold_feedback(*, ego_directory, repository, journal_path,
             return result
 
 
-def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/main", expected_head=None):
+def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/main", expected_head=None, expected_attempt=None):
     """Existing CONDUCTOR's read-only status check; never restart by dispatching.
     Native fallback means using admitted local diagnostic work, not authorizing
     an arbitrary patch. Unavailable evidence is not completion.
@@ -319,7 +319,8 @@ def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/
     active, completed = [], []
     observation = "UNKNOWN"
     observed_run_head = None
-    if ref == "refs/heads/main" and isinstance(expected_head, str) and SHA.fullmatch(expected_head):
+    if (ref == "refs/heads/main" and isinstance(expected_head, str) and SHA.fullmatch(expected_head)
+            and type(expected_attempt) is int and expected_attempt > 0):
         row = read("repos/" + repo + "/actions/runs/" + run_id)
         if (isinstance(row, dict)
                 and row.get("path") == ".github/workflows/" + workflow
@@ -328,10 +329,12 @@ def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/
                 and isinstance(row.get("head_repository"), dict)
                 and row["head_repository"].get("full_name") == repo
                 and type(row.get("id")) is int and row["id"] > 0
+                and type(row.get("run_attempt")) is int and row["run_attempt"] > 0
                 and isinstance(row.get("head_branch"), str)
                 and isinstance(row.get("event"), str)
                 and isinstance(row.get("head_sha"), str) and SHA.fullmatch(row["head_sha"])):
-            if (str(row["id"]) != run_id or row["head_sha"] != expected_head or row.get("head_branch") != "main"
+            if (str(row["id"]) != run_id or row["run_attempt"] != expected_attempt
+                    or row["head_sha"] != expected_head or row.get("head_branch") != "main"
                     or row.get("event") not in ("push", "schedule", "workflow_dispatch")):
                 observation = "STALE"
             elif row.get("status") == "in_progress":
@@ -388,6 +391,8 @@ def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/
             check(fallback_receipt)
             if (fallback_receipt.get("schema") != "janus.rubicon.organic_failure.r13c.v1"
                     or fallback_receipt.get("run_id") != run_id
+                    # Legacy intake does not bind attempt; retries cannot claim freshness.
+                    or (ref == "refs/heads/main" and (expected_attempt != 1 or observation not in ("CURRENT", "COMPLETED", "QUEUED")))
                     or fallback_receipt.get("production_authority") is not False
                     or fallback_receipt.get("provider_calls") != 0):
                 raise ValueError("NATIVE_RECEIPT_SCOPE")
@@ -398,7 +403,7 @@ def observe_homeostasis(read, run_id, *, fallback_receipt=None, ref="refs/heads/
         except (ValueError, TypeError, KeyError):
             local = {"status":"HOLD_NATIVE_RECEIPT_INVALID_OR_STALE"}
     return seal({"schema":"janus.dormammu.conductor_homeostasis.v1",
-                 "run_id":run_id,"observed_pr_head":head,"observed_run_head":observed_run_head,"workflow_observation":observation,
+                 "run_id":run_id,"run_attempt":expected_attempt,"observed_pr_head":head,"observed_run_head":observed_run_head,"workflow_observation":observation,
                  "active_run_ids":sorted(set(active)),"completed_runs":completed,
                  "key_status":plan["status"],"key_request_sha256":plan["payload_sha256"],
                  "status":"HOLD_FULL_REPAIR_NOT_ATTESTED",
@@ -426,7 +431,8 @@ def homeostasis_cli():
         except (ValueError, OSError):
             pass
     result = observe_homeostasis(gh_read, run_id, fallback_receipt=receipt,
-                                 ref=os.environ.get("GITHUB_REF", ""), expected_head=os.environ.get("GITHUB_SHA", ""))
+                                 ref=os.environ.get("GITHUB_REF", ""), expected_head=os.environ.get("GITHUB_SHA", ""),
+                                 expected_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]) if re.fullmatch(r"[1-9][0-9]{0,9}", os.environ.get("GITHUB_RUN_ATTEMPT", "")) else None)
     check(result)
     out = Path("runtime/DORMAMMU_HOMEOSTASIS.json")
     out.parent.mkdir(parents=True, exist_ok=True)
