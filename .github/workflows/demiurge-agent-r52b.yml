@@ -1,0 +1,48 @@
+name: DEMIURGE R5.2B paired environment specialization
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_agent_r52b.py'
+      - '.github/workflows/demiurge-agent-r52b.yml'
+permissions:
+  contents: read
+concurrency:
+  group: demiurge-agent-r52b
+  cancel-in-progress: false
+jobs:
+  replication:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Five matched seeds with mixed and frozen controls
+        run: |
+          python -m tools.demiurge_agent_r52b
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-r52b-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r52b/report.json
+          if-no-files-found: error
+          retention-days: 30
