@@ -1,0 +1,127 @@
+name: JANUS MCP CORE R2.3 persistent checkpoint producer
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r23/**'
+      - '.github/workflows/janus-mcp-core-r23-producer.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r23-producer
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  preserve:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23-persistent-learning' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m research.mcp_orchestrator.r23.test_persistent
+      - name: Verify historical artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/15988513273 > artifact.json
+          python - <<'PY'
+          import json
+          a=json.load(open('artifact.json'))
+          assert a['id']==15988513273 and a['workflow_run']['id']==47652715339 and a['digest']=='sha256:231ce49893467d120b5c4b5d1cb008b9c438425dc9f6ba6e5c3a9240a144ebad' and a['expired'] is False
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47652715339
+          artifact-ids: 15988513273
+          path: historical
+          merge-multiple: true
+      - run: python -m research.mcp_orchestrator.r23.persistent historical --source historical --out saved-historical
+      - run: python -m research.mcp_orchestrator.r22.recovery_exam interrupt --out stage
+      - run: python -m research.mcp_orchestrator.r23.persistent preserve --source stage --out saved-fresh
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - name: Archive actual checkpoint and NIMB bytes before cancellation
+        run: |
+          set -euo pipefail
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          python - <<'PY'
+          import hashlib,os,shutil
+          from pathlib import Path
+          root=Path('research/mcp_orchestrator/r23_ledger')
+          for src,dst in [(Path('../saved-historical'),root/'historical/47652715339/1'),(Path('../saved-fresh'),root/'producer'/os.environ['GITHUB_RUN_ID']/'1')]:
+              dst.mkdir(parents=True,exist_ok=True)
+              for p in src.iterdir():
+                  q=dst/p.name
+                  if q.exists():assert hashlib.sha256(q.read_bytes()).digest()==hashlib.sha256(p.read_bytes()).digest()
+                  else:shutil.copyfile(p,q)
+          PY
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- research/mcp_orchestrator/r23_ledger
+          if ! git diff --cached --quiet; then
+            test -z "$(git diff --cached --name-only | grep -v '^research/mcp_orchestrator/r23_ledger/' || true)"
+            git commit -m "Preserve verified R22 and fresh R23 checkpoint bytes"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23_PRODUCER_ARCHIVE=$(git rev-parse HEAD)"
+  cancel:
+    needs: preserve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Cancel only this isolated producer workflow
+        run: |
+          set -euo pipefail
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/$GITHUB_RUN_ID > self.json
+          python - <<'PY'
+          import json,os
+          x=json.load(open('self.json'))
+          assert x['id']==int(os.environ['GITHUB_RUN_ID']) and x['head_sha']==os.environ['WORKER_COMMIT'] and x['path']=='.github/workflows/janus-mcp-core-r23-producer.yml'
+          PY
+          gh api -X POST repos/Hawkar-usls/Janus-Demiurge/actions/runs/$GITHUB_RUN_ID/cancel
+          sleep 90
+          exit 1

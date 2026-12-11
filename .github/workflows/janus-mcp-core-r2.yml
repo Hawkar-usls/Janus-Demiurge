@@ -1,0 +1,183 @@
+name: JANUS MCP CORE R2 protected parallel training
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r2/**'
+      - '.github/workflows/janus-mcp-core-r2.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r2-training
+  cancel-in-progress: false
+jobs:
+  lease:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r2-parallel-training'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+    outputs:
+      lease_commit: ${{ steps.reserve.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: python research/mcp_orchestrator/r2/test_r2_policy.py
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          fetch-depth: 0
+          path: ledger
+      - id: reserve
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/research/mcp_orchestrator/r2"
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          export DEST="research/mcp_orchestrator/r2_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          import r2_policy as p
+          d=Path(os.environ['DEST']);d.mkdir(parents=True,exist_ok=True)
+          e=p.event(int(os.environ['GITHUB_RUN_ID']),int(os.environ['GITHUB_RUN_ATTEMPT']),os.environ['WORKER_COMMIT'],'LEASED',{'tasks':list(p.TASKS),'max_parallel':2,'timeout_minutes':12,'lease_scope':'THIS_RUN_ATTEMPT_ONLY'})
+          f=d/'lease.json';v=json.dumps(e,sort_keys=True,indent=2)+'\n'
+          if f.exists():assert f.read_text()==v,'LEASE_CONFLICT'
+          else:f.write_text(v)
+          assert not (d/'final.json').exists(),'FINALIZED_REPLAY'
+          PY
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST/lease.json"
+          if ! git diff --cached --quiet; then
+            git commit -m "Reserve bounded R2 run attempt"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "MCP_R2_LEASE_COMMIT=$(git rev-parse HEAD)"
+  workers:
+    needs: lease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        task: [byte_seed1, digit_seed1, byte_seed2, digit_seed2]
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      TASK_ID: ${{ matrix.task }}
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.lease.outputs.lease_commit }}
+          path: lease
+          persist-credentials: false
+      - run: |
+          PYTHONPATH="$PWD/research/mcp_orchestrator/r2" python - <<'PY'
+          import json,os
+          from pathlib import Path
+          import r2_policy as p
+          run=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
+          e=json.loads((Path('lease/research/mcp_orchestrator/r2_ledger')/str(run)/str(attempt)/'lease.json').read_text())
+          assert p.valid_event(e,run,attempt,os.environ['WORKER_COMMIT'],'LEASED')
+          assert os.environ['TASK_ID'] in e['details']['tasks']
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 87f85388e78a2ae0a2704ac7b0060a1abf6570c2
+          path: pinned-archive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d08437bc21cfba40017f731c7495774755be3a79
+          path: pinned-registry
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: |
+          PYTHONPATH="$PWD/pinned-native" python research/mcp_orchestrator/r2/train_worker.py --task "$TASK_ID" --source pinned-native --archive pinned-archive --registry pinned-registry --out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcp-r2-${{ matrix.task }}-${{ github.run_attempt }}
+          path: |
+            results/*.json
+            results/*.pt
+          if-no-files-found: warn
+          retention-days: 7
+  aggregate:
+    needs: [lease, workers]
+    if: always() && needs.lease.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r2-parallel-training'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: janus-mcp-orchestrator-receipts
+      cancel-in-progress: false
+    env:
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+      WORKER_RESULT: ${{ needs.workers.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: mcp-r2-*-${{ github.run_attempt }}
+          path: incoming
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          fetch-depth: 0
+          path: ledger
+      - run: |
+          set -euo pipefail
+          export DEST="research/mcp_orchestrator/r2_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          python research/mcp_orchestrator/r2/aggregate.py --incoming incoming --out batch --lease "ledger/$DEST/lease.json"
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          python - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          src=Path('../batch');dst=Path(os.environ['DEST'])
+          for p in src.rglob('*'):
+              if not p.is_file():continue
+              q=dst/p.relative_to(src);q.parent.mkdir(parents=True,exist_ok=True)
+              if q.exists():assert q.read_bytes()==p.read_bytes(),'IMMUTABLE_CONFLICT'
+              else:shutil.copyfile(p,q)
+          PY
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            test -z "$(git diff --cached --name-only | grep -v '^research/mcp_orchestrator/r2_ledger/' || true)"
+            git commit -m "Persist R2 training batch and all validated weights"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R2_ARCHIVE_COMMIT=$(git rev-parse HEAD)"
+          python -c 'import json;assert json.load(open("../batch/final.json"))["phase"]=="FINALIZED"'
