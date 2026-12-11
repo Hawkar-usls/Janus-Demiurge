@@ -1,0 +1,103 @@
+name: RUBICON R1.3D.2 offline neural baseline
+on:
+  push:
+    branches: [feature/rubicon-r13d2-offline-distillation]
+    paths: ['tools/rubicon_teacher_distillation_r13d2.py','.github/workflows/rubicon-r13d2-offline-distillation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12b-main-causal-routing
+          run-id: 48608533122
+          github-token: ${{ github.token }}
+          path: inputs/route
+      - uses: actions/download-artifact@v4
+        with:
+          name: r12c-live-receipt
+          run-id: 48611862532
+          github-token: ${{ github.token }}
+          path: inputs/advice
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-credit-metabolism-receipt
+          run-id: 48616191253
+          github-token: ${{ github.token }}
+          path: inputs/rejected
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 59211b8c836a1fbce014a516ca50f080cb9aa383
+          path: inputs/renaissance
+          sparse-checkout: /data/RENAISSANCE.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d55e64a13b7f27150e0de1ba3373235a00dde5b8
+          path: inputs/glow
+          sparse-checkout: /data/NIMB_GLOW_RUBICON.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 -m tools.rubicon_teacher_distillation_r13d2 prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d2-train
+          path: train/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d2-holdout
+          path: holdout/
+          if-no-files-found: error
+  train:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-train
+          path: train
+      - run: python3 -m tools.rubicon_teacher_distillation_r13d2 train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d2-weights
+          path: weights/
+          if-no-files-found: error
+          retention-days: 30
+  evaluate:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-weights
+          path: weights
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13d2-holdout
+          path: holdout
+      - run: python3 -m tools.rubicon_teacher_distillation_r13d2 evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13d2-offline-result
+          path: report/
+          if-no-files-found: error
+          retention-days: 30
