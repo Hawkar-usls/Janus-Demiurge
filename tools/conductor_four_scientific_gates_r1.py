@@ -236,11 +236,17 @@ def utility_diversity_r18(data, refs):
 
 def collect_four_gates(read=gh_read):
     data, refs = read_sources(read)
+    from janus_model.extensions.tachyon_memory_value import local_profitability_ceiling_r23, profitability_r23
+    cohort = utility_diversity_r18(data, refs)
+    ceiling = local_profitability_ceiling_r23(cohort)
+    print("ETERNAL_IMMUNITY_R23_CEILING", __import__("json").dumps(ceiling,sort_keys=True),flush=True)
     return {"schema": "janus.conductor.four_scientific_gates.r1",
             "observed_at": datetime.now(timezone.utc).isoformat(),
             "scope": "PINNED_HISTORICAL_REPORT_INTAKE_NOT_NEW_TRAINING_OR_INDEPENDENT_ATTESTATION",
             "sources": refs, "gates": evaluate(data),
-            "utility_diversity_r18": utility_diversity_r18(data, refs),
+            "utility_diversity_r18": cohort,
+            "profitability_ceiling_r23": ceiling,
+            "neural_profitability_r23": profitability_r23(None),
             "acquisition_accounting_r19": {"shared_head_lookup_ns":sum(r.get("shared_head_lookup_ns",0) for r in refs.values()),
                 "observed_file_read_and_verify_ns":sum(r.get("file_read_and_verify_ns",0) for r in refs.values()),
                 "verified_sources":sum(r["status"]=="PINNED_REPORT_READ" for r in refs.values()),
