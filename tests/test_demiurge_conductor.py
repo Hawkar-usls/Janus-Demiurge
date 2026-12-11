@@ -615,3 +615,21 @@ def test_oei_r13a_exam_requires_matched_prospective_outcome():
     assert oei_r13a_exam(c,{"oei_r13":c,"oei_r13a":ec})==ec
     bad=gen("3","wrong",[],[],1)
     assert oei_r13a_exam(bad,{"oei_r13":b,"oei_r13a":eb})["linked_ledger_generations"]==1
+
+
+def test_oei_r13a_preserves_real_pre_exam_generation():
+    from tools.beacon_external_receiver import seal
+    from tools.rubicon_organic_failure_intake_r13c import oei_r13a_exam
+    p={"id":"p","issuer_run":"1"}
+    a=seal({"schema":"janus.oei.anticipatory.r13.v1","run_id":"1",
+            "manifest_sha":"m","parent_sha256":None,"pending":[p],
+            "resolved_this_cycle":[],"totals":{"scored":0}})
+    b=seal({"schema":"janus.oei.anticipatory.r13.v1","run_id":"2",
+            "manifest_sha":"m","parent_sha256":a["sha256"],"pending":[p],
+            "resolved_this_cycle":[],"totals":{"scored":0}})
+    exam=oei_r13a_exam(b,{"run_id":"1","oei_r13":a})
+    assert exam["linked_ledger_generations"]==2
+    assert exam["history"][0]["issued_ids"]==["p"]
+    assert exam["history"][0]["origin"]=="PERSISTED_PRE_EXAM_LEDGER"
+    assert exam["status"]=="HOLD_PROSPECTIVE_EVIDENCE_INCOMPLETE"
+    assert oei_r13a_exam(b,{"run_id":"unbound","oei_r13":a})["linked_ledger_generations"]==1

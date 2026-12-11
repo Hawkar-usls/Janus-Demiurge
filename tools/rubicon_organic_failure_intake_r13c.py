@@ -292,6 +292,20 @@ def oei_r13a_exam(anticipation, old):
             and previous["run_id"]!=run_id
             and anticipation["parent_sha256"]==previous["sha256"]):
         history=list(previous_exam["history"])[-2:]
+    elif (previous and not previous_exam
+          and previous.get("schema")=="janus.oei.anticipatory.r13.v1"
+          and previous["manifest_sha"]==anticipation["manifest_sha"]
+          and previous["run_id"]!=run_id
+          and anticipation["parent_sha256"]==previous["sha256"]
+          and (old or {}).get("run_id")==previous["run_id"]):
+        # Bootstrap the first actually persisted forecast, not a fabricated exam receipt.
+        history=[{"run_id":previous["run_id"],"anticipation_sha256":previous["sha256"],
+                  "parent_sha256":previous["parent_sha256"],
+                  "issued_ids":[x["id"] for x in previous["pending"] if x["issuer_run"]==previous["run_id"]],
+                  "scored_ids":[x["forecast"]["id"] for x in previous["resolved_this_cycle"]
+                                if x.get("outcome") in ("success","failure")
+                                and "brier_base" in x and "brier_recent" in x],
+                  "totals":previous["totals"],"origin":"PERSISTED_PRE_EXAM_LEDGER"}]
     if previous_exam and previous_exam.get("run_id")==run_id:
         return previous_exam
     issued=[x["id"] for x in anticipation["pending"] if x["issuer_run"]==run_id]
