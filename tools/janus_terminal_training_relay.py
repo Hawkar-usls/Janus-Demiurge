@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 REPO = "Hawkar-usls/Janus-Demiurge"
 BRANCH = "janus/terminal-training-telemetry"
@@ -75,6 +76,42 @@ def publish(token, d):
     request(token,"PUT",URL,payload)
 
 
+def cpu_ticks():
+    try:
+        values = [int(v) for v in Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+        return sum(values), values[3] + values[4]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def host_sample(previous):
+    # VM-wide counters, not neural process occupancy. No host identifier or IP.
+    current = cpu_ticks()
+    cpu = None
+    if current and previous:
+        total, idle = current[0]-previous[0], current[1]-previous[1]
+        if total > 0 and 0 <= idle <= total:
+            cpu = round(100*(total-idle)/total, 2)
+    total_kib = available_kib = None
+    try:
+        fields = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, _, value = line.partition(":")
+            if key in ("MemTotal","MemAvailable"):
+                fields[key] = int(value.split()[0])
+        total_kib, available_kib = fields["MemTotal"], fields["MemAvailable"]
+        if not 0 <= available_kib <= total_kib:
+            total_kib = available_kib = None
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    return current, {"schema":"janus.runner.vm_resource_sample.v1",
+                     "scope":"LINUX_RUNNER_VM_NOT_PHYSICAL_HOST",
+                     "cpu_busy_percent":cpu,"memory_total_kib":total_kib,
+                     "memory_available_kib":available_kib,
+                     "logical_cpu_count":os.cpu_count(),
+                     "sampled_at_utc":dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
 def main():
     # Existing trainer command is forwarded byte-for-byte after "--".
     total=int(sys.argv[1])
@@ -116,6 +153,12 @@ def main():
                           text=True,encoding="utf-8",errors="replace",bufsize=1,env=env)
     latest=None
     last_sent=-1e20
+    previous_cpu=cpu_ticks() if enabled else None
+    def sample(d):
+        nonlocal previous_cpu
+        previous_cpu, resources=host_sample(previous_cpu)
+        return dict(d, resources=resources, repository=REPO, job=os.getenv("GITHUB_JOB"),
+                    model_id="DEMIURGE_NATIVE_TRANSFORMER", agent_id=None)
     for line in proc.stdout:
         print(line,end="",flush=True)
         if enabled:
@@ -124,11 +167,11 @@ def main():
                 latest=d
                 now=time.monotonic()
                 if now-last_sent>=15:
-                    offer(d)
+                    offer(sample(d))
                     last_sent=now
     rc=proc.wait()
     if enabled and latest:
-        offer(latest)
+        offer(sample(latest))
         deadline=time.monotonic()+12
         while events.unfinished_tasks and time.monotonic()<deadline:
             time.sleep(0.1)
