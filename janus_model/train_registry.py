@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gzip
+import io
 import json
 import math
 import os
 import random
+import re
+import time
 from pathlib import Path
 
 import torch
@@ -91,6 +95,112 @@ def maat_parameter_observation(named_params, tau=1e-8):
     return rows
 
 
+_MAAT_RECEIPT_LIMIT = 16 * 1024
+_MAAT_COMPRESSED_LIMIT = _MAAT_RECEIPT_LIMIT + 1024
+
+
+def maat_decode_gradient_receipt(payload, *, run, attempt, source, identity, ordinal, slot):
+    """Decode exact canonical bytes, validate scope, seal and bounded expansion.
+    Transport integrity only; this is not independent measurement attestation.
+    """
+    from janus_model.extensions.neural_activity import seal
+    if not isinstance(payload, bytes) or not 0 < len(payload) <= _MAAT_COMPRESSED_LIMIT:
+        raise ValueError("MAAT_COMPRESSED_BOUND")
+    with gzip.GzipFile(fileobj=io.BytesIO(payload), mode="rb") as stream:
+        raw = stream.read(_MAAT_RECEIPT_LIMIT + 1)
+    if not 0 < len(raw) <= _MAAT_RECEIPT_LIMIT:
+        raise ValueError("MAAT_EXPANSION_BOUND")
+    record = json.loads(raw)
+    if not isinstance(record, dict):
+        raise ValueError("MAAT_RECEIPT_TYPE")
+    canonical = (json.dumps(record, sort_keys=True, separators=(",", ":"),
+                            allow_nan=False) + "\n").encode("utf-8")
+    # Reject duplicate JSON keys, alternative encodings, trailing data and
+    # noncanonical values before using the digest.
+    if raw != canonical:
+        raise ValueError("MAAT_CANONICAL_BYTES")
+    if (record.get("schema") != "janus.maat.gradient_receipt.r14b.v1"
+            or not isinstance(run, str) or not re.fullmatch(r"[0-9]{1,20}", run)
+            or not isinstance(attempt, str) or not re.fullmatch(r"[0-9]{1,10}", attempt)
+            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity)
+            or type(ordinal) is not int or not 1 <= ordinal <= 512
+            or type(record.get("ordinal")) is not int
+            or type(record.get("authority_delta")) is not int or record["authority_delta"] != 0
+            or record.get("training_authority") is not False
+            or record.get("promotion_authority") is not False
+            or type(record.get("observed_utc_ns")) is not int or record["observed_utc_ns"] <= 0
+            or (record.get("run_id"), record.get("run_attempt"), record.get("source_sha"),
+                record.get("training_identity_sha256"), record.get("ordinal"), record.get("slot"))
+                != (run, attempt, source, identity, ordinal, slot)):
+        raise ValueError("MAAT_RECEIPT_SCOPE")
+    stage, status = record.get("stage"), record.get("status")
+    if not ((slot == "preclip" and stage == "PRECLIP"
+             and status in ("OBSERVATION_ONLY", "UNKNOWN_OBSERVER_ERROR"))
+            or (slot == "terminal" and (
+                (stage == "POST_STEP" and status == "STEP_COMPLETED")
+                or (stage == "CLIP" and status == "CLIP_REFUSED")
+                or (stage in ("LOGITS", "LOSS", "PARAMETERS_BEFORE", "OPTIMIZER_BEFORE",
+                              "NO_GRADIENT", "GRADIENT", "CLIPPED_GRADIENT",
+                              "PARAMETERS_AFTER", "OPTIMIZER_AFTER")
+                    and status == "NUMERIC_REJECTED")))):
+        raise ValueError("MAAT_RECEIPT_SLOT")
+    if record.get("sha256") != seal({k: v for k, v in record.items() if k != "sha256"}):
+        raise ValueError("MAAT_RECEIPT_DIGEST")
+    return record
+
+
+def _maat_store_r14(event):
+    """Bounded, write-once evidence in the existing native artifact tree.
+    Missing, malformed, duplicate or oversized records are not attestations.
+    """
+    from janus_model.extensions.neural_activity import seal
+    root = os.environ.get("JANUS_NEURAL_ACTIVITY_DIR")
+    source = os.environ.get("JANUS_NEURAL_ACTIVITY_SOURCE", "")
+    identity = event.get("training_identity_sha256")
+    run, attempt = event.get("run_id"), event.get("run_attempt")
+    ordinal = event.get("ordinal")
+    if (not root or os.environ.get("GITHUB_REPOSITORY") != "Hawkar-usls/Janus-Demiurge"
+            or os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or not isinstance(run, str) or not re.fullmatch(r"[0-9]{1,20}", run)
+            or not isinstance(attempt, str) or not re.fullmatch(r"[0-9]{1,10}", attempt)
+            or not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity)
+            or type(ordinal) is not int or not 1 <= ordinal <= 512):
+        return False
+    stage, status = event["stage"], event["status"]
+    if stage == "PRECLIP" and status in ("OBSERVATION_ONLY", "UNKNOWN_OBSERVER_ERROR"):
+        slot = "preclip"
+    elif (stage == "POST_STEP" and status == "STEP_COMPLETED") or status in (
+            "NUMERIC_REJECTED", "CLIP_REFUSED"):
+        slot = "terminal"
+    else:
+        return False
+    record = {**event, "schema": "janus.maat.gradient_receipt.r14b.v1",
+              "source_sha": source, "observed_utc_ns": time.time_ns(),
+              "slot": slot, "training_authority": False, "promotion_authority": False}
+    record["sha256"] = seal(record)
+    data = (json.dumps(record, sort_keys=True, separators=(",", ":"),
+                       allow_nan=False) + "\n").encode("utf-8")
+    # Retain every original JSON field and digest, not rounded statistics.
+    if len(data) > _MAAT_RECEIPT_LIMIT:
+        return False
+    compressed = gzip.compress(data, compresslevel=6, mtime=0)
+    if len(compressed) > _MAAT_COMPRESSED_LIMIT:
+        return False
+    if maat_decode_gradient_receipt(compressed, run=run, attempt=attempt,
+            source=source, identity=identity, ordinal=ordinal, slot=slot) != record:
+        return False
+    directory = Path(root) / "maat-r14b"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{ordinal:04d}-{slot}.json.gz"
+    # Exclusive create: no replacement on restart or replay. Partial writes
+    # are not admissible; consumer must verify exact digest and coverage.
+    with path.open("xb") as f:
+        f.write(compressed)
+    return True
+
+
 def _maat_emit_r14(ordinal, stage, status, **fields):
     event = {"schema": "janus.maat.parameter_observation.r14.v1",
              "run_id": os.environ.get("GITHUB_RUN_ID"),
@@ -98,6 +208,13 @@ def _maat_emit_r14(ordinal, stage, status, **fields):
              "github_event_sha": os.environ.get("GITHUB_SHA"),
              "ordinal": ordinal, "stage": stage, "status": status,
              "authority_delta": 0, **fields}
+    if "training_identity_sha256" in fields:
+        try:
+            _maat_store_r14(event)
+        except Exception:
+            # Optional evidence failure cannot affect optimizer decisions.
+            # Absent/corrupt receipts remain UNKNOWN at consumption.
+            pass
     print("MAAT_R14_OBSERVATION=" + json.dumps(event, sort_keys=True, allow_nan=False),
           flush=True)
 
@@ -112,7 +229,7 @@ def _maat_try_emit_r14(ordinal, stage, status, **fields):
     return True
 
 
-def maat_guarded_step(model, optimizer, logits, loss, ordinal):
+def maat_guarded_step(model, optimizer, logits, loss, ordinal, training_identity=None):
     """MAAT P0: fail-stop numerical integrity only, not an admission gate.
 
     Source contract: Meta Registry data/MAAT.json at
@@ -124,11 +241,13 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     r14_enabled = bool(os.environ.get("JANUS_NEURAL_ACTIVITY_DIR")
                        and os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
                        and os.environ.get("GITHUB_REF") == "refs/heads/main")
+    scope = ({"training_identity_sha256": training_identity}
+             if training_identity is not None else {})
 
     def reject(stage):
         optimizer.zero_grad(set_to_none=True)
         if r14_enabled:
-            _maat_try_emit_r14(ordinal, stage, "NUMERIC_REJECTED")
+            _maat_try_emit_r14(ordinal, stage, "NUMERIC_REJECTED", **scope)
         print(f"MAAT_NUMERIC_REJECTION stage={stage} ordinal={ordinal}", flush=True)
         raise FloatingPointError(f"MAAT_NUMERIC_REJECTION:{stage}:{ordinal}")
 
@@ -156,17 +275,17 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
             rows = maat_parameter_observation(model.named_parameters())
         except Exception as exc:
             _maat_try_emit_r14(ordinal, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
-                           error_type=type(exc).__name__)
+                           error_type=type(exc).__name__, **scope)
         else:
             _maat_try_emit_r14(ordinal, "PRECLIP", "OBSERVATION_ONLY",
-                           diagnostic_threshold=1e-8, parameters=rows)
+                           diagnostic_threshold=1e-8, parameters=rows, **scope)
     try:
         norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
     except RuntimeError:
         # Preserve the original exception as well as the bounded diagnostic.
         optimizer.zero_grad(set_to_none=True)
         if r14_enabled:
-            _maat_try_emit_r14(ordinal, "CLIP", "CLIP_REFUSED")
+            _maat_try_emit_r14(ordinal, "CLIP", "CLIP_REFUSED", **scope)
         print(f"MAAT_CLIP_REFUSED ordinal={ordinal}", flush=True)
         raise
     if not _maat_finite(norm) or any(not _maat_finite(g) for g in grads):
@@ -175,6 +294,9 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal):
     if any(not _maat_finite(p) for p in params):
         reject("PARAMETERS_AFTER")
     _maat_check_optimizer_state(optimizer, reject, "OPTIMIZER_AFTER")
+    if r14_enabled and scope:
+        _maat_try_emit_r14(ordinal, "POST_STEP", "STEP_COMPLETED",
+                           preclip_norm=float(norm.item()), train_loss=float(loss.item()), **scope)
     if observation is not None:
         observation.update(schema="janus.maat.gradient_observation.v1",
                            ordinal=ordinal, preclip_norm=float(norm.item()),
@@ -549,7 +671,8 @@ def main():
         )
         with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
             logits, loss = candidate(x, y)
-            loss_value = maat_guarded_step(candidate, opt, logits, loss, index + 1)
+            loss_value = maat_guarded_step(candidate, opt, logits, loss, index + 1,
+                                           training_identity=activity_identity)
         losses.append(loss_value)
         if a.continuity_dir:
             step = index + 1
