@@ -47,6 +47,94 @@ class JanusNativeModelTests(unittest.TestCase):
         model.weight.grad.fill_(float("nan"))
         self.assertIsNone(maat_gradient_observation(tuple(model.parameters()))["small_fraction"])
 
+    def test_maat_r14_parameter_observation_preserves_gradients_and_unknowns(self):
+        from janus_model.train_registry import maat_parameter_observation
+        model = torch.nn.Linear(2, 1)
+        model.weight.grad = torch.tensor([[0.0, 0.5]])
+        before = model.weight.grad.clone()
+        rows = {row["name"]: row for row in maat_parameter_observation(model.named_parameters())}
+        self.assertEqual(rows["weight"]["state"], "OBSERVED")
+        self.assertAlmostEqual(rows["weight"]["rms"], (0.125 ** 0.5))
+        self.assertEqual(rows["weight"]["small_fraction"], 0.5)
+        self.assertEqual(rows["bias"]["state"], "MISSING")
+        self.assertIsNone(rows["bias"]["rms"])
+        self.assertTrue(torch.equal(model.weight.grad, before))
+        model.bias.requires_grad_(False)
+        model.weight.grad.fill_(float("nan"))
+        rows = {row["name"]: row for row in maat_parameter_observation(model.named_parameters())}
+        self.assertEqual(rows["weight"]["state"], "UNKNOWN_EMPTY_OR_NONFINITE")
+        self.assertIsNone(rows["weight"]["rms"])
+        self.assertEqual(rows["bias"]["state"], "FROZEN")
+
+    def test_maat_r14_optional_observer_does_not_change_finite_update(self):
+        from janus_model import train_registry as tr
+        env = {"JANUS_NEURAL_ACTIVITY_DIR": "enabled",
+               "GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge",
+               "GITHUB_REF": "refs/heads/main"}
+        for target in ("_maat_emit_r14", "maat_parameter_observation"):
+            with self.subTest(target=target):
+                model = torch.nn.Linear(2, 1)
+                control = torch.nn.Linear(2, 1)
+                control.load_state_dict(model.state_dict())
+                opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+                reference = torch.optim.AdamW(control.parameters(), lr=0.001)
+                x = torch.ones(1, 2)
+                with patch.dict(os.environ, {}, clear=True):
+                    logits = control(x)
+                    tr.maat_guarded_step(control, reference, logits, logits.square().mean(), 1)
+                with patch.dict(os.environ, env, clear=True), patch.object(
+                        tr, target, side_effect=OSError("observer failed")) as failed:
+                    logits = model(x)
+                    tr.maat_guarded_step(model, opt, logits, logits.square().mean(), 1)
+                    failed.assert_called_once()
+                for p, q in zip(model.parameters(), control.parameters()):
+                    self.assertTrue(torch.equal(p, q))
+                    for key in opt.state[p]:
+                        self.assertTrue(torch.equal(opt.state[p][key], reference.state[q][key]))
+
+    def test_maat_r14_sink_failure_preserves_original_rejection(self):
+        from janus_model import train_registry as tr
+        env = {"JANUS_NEURAL_ACTIVITY_DIR": "enabled",
+               "GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge",
+               "GITHUB_REF": "refs/heads/main"}
+        for clip_failure in (False, True):
+            with self.subTest(clip_failure=clip_failure):
+                model = torch.nn.Linear(2, 1)
+                opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+                before = [p.detach().clone() for p in model.parameters()]
+                logits = model(torch.ones(1, 2))
+                loss = logits.square().mean() if clip_failure else logits.sum() * float("nan")
+                with patch.dict(os.environ, env, clear=True), patch.object(
+                        tr, "_maat_emit_r14", side_effect=OSError("sink")) as sink, patch.object(
+                        opt, "step", wraps=opt.step) as step:
+                    if clip_failure:
+                        with patch.object(torch.nn.utils, "clip_grad_norm_",
+                                          side_effect=RuntimeError("original clip failure")):
+                            with self.assertRaisesRegex(RuntimeError, "original clip failure"):
+                                tr.maat_guarded_step(model, opt, logits, loss, 1)
+                    else:
+                        with self.assertRaisesRegex(FloatingPointError, "MAAT_NUMERIC_REJECTION:LOSS"):
+                            tr.maat_guarded_step(model, opt, logits, loss, 1)
+                    step.assert_not_called()
+                    self.assertGreaterEqual(sink.call_count, 1)
+                self.assertFalse(opt.state)
+                self.assertTrue(all(torch.equal(p, q) for p, q in zip(model.parameters(), before)))
+
+    def test_maat_r14_observer_error_emits_unknown(self):
+        from janus_model import train_registry as tr
+        model = torch.nn.Linear(2, 1)
+        opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+        env = {"JANUS_NEURAL_ACTIVITY_DIR": "enabled",
+               "GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge",
+               "GITHUB_REF": "refs/heads/main"}
+        with patch.dict(os.environ, env, clear=True), patch.object(
+                tr, "maat_parameter_observation", side_effect=ValueError("budget")), patch.object(
+                tr, "_maat_emit_r14") as emit:
+            logits = model(torch.ones(1, 2))
+            tr.maat_guarded_step(model, opt, logits, logits.square().mean(), 1)
+            emit.assert_called_once_with(1, "PRECLIP", "UNKNOWN_OBSERVER_ERROR",
+                                         error_type="ValueError")
+
     def test_maat_refuses_nonfinite_loss_before_optimizer(self):
         from janus_model.train_registry import maat_guarded_step
         for value in (float("nan"), float("inf"), -float("inf")):
