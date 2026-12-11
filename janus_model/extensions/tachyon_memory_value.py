@@ -380,3 +380,45 @@ def vascular_forecast_feedback_r28(frozen, receipt):
         "forecast_sha256":frozen["sha256"],"observation_sha256":actual["sha256"],
         "rows":rows,"chronology_independently_verified":False,
         "training_admission":False,"independent_exam":False,"authority_delta":0,"gs_delta":0})
+
+
+# R3.6: independent operational feature domain. Never reuse memory-value or
+# legacy outcome weights for this task. Missing measurements remain null.
+ORGANIC_FEATURES_R36 = ("observed_active_runs","observed_recent_runs",
+                        "observed_recent_successes","observed_recent_failures",
+                        "observed_recent_completed","median_completed_wall_seconds")
+
+def organic_observation_r36(audit):
+    if (not isinstance(audit,dict) or not t.verified(audit)
+            or audit.get("schema")!="janus.organic.execution.audit.r36.v1"
+            or audit.get("authority_delta")!=0 or audit.get("training_admission") is not False
+            or audit.get("scope")!="PUBLIC_REPOSITORY_METADATA_ONLY"):
+        raise ValueError("ORGANIC_AUDIT")
+    rows=audit.get("repositories")
+    if not isinstance(rows,list) or not 1<=len(rows)<=200:
+        raise ValueError("ORGANIC_COVERAGE")
+    features_out=[]
+    seen=set()
+    for row in rows:
+        repo=row.get("repository")
+        if not isinstance(repo,str) or not re.fullmatch(r"Hawkar-usls/[A-Za-z0-9_.-]+",repo) or repo.lower() in seen:
+            raise ValueError("ORGANIC_IDENTITY")
+        seen.add(repo.lower())
+        if row.get("membership")!="CANONICAL":
+            continue
+        values=[row.get(k) for k in ORGANIC_FEATURES_R36]
+        for i,v in enumerate(values):
+            if v is not None:
+                _number(v)
+                if i<5 and type(v) is not int:raise ValueError("ORGANIC_COUNT")
+        features_out.append({"repository":repo,"organ_ids":row.get("organ_ids",[]),
+            "features":values,"missing_mask":[v is None for v in values],
+            "source_run_ids":row.get("recent_run_ids",[]),"source_head_sha":row.get("head_sha")})
+    return t.seal({"schema":"janus.tachyon.organic_observation.features.r36.v1",
+        "audit_sha256":audit["sha256"],"observed_utc":audit["observed_utc"],
+        "feature_names":list(ORGANIC_FEATURES_R36),"rows":features_out,
+        "global_native_training":audit.get("native_training"),
+        "scout_observation":audit.get("scout_observation"),
+        "prediction":None,"prediction_status":"HOLD_NO_PROSPECTIVE_MATCHED_OUTCOMES",
+        "training_admission":False,"production_authority":False,
+        "authority_delta":0,"gs_delta":0})
