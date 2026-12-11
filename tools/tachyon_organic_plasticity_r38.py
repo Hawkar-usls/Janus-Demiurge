@@ -104,6 +104,42 @@ def freeze():
         "targets":rows,"horizon_seconds":r37.HORIZON,"training_admission":False,
         "production_authority":False,"authority_delta":0,"gs_delta":0})
 
+
+def verify_training_row(row,wf,cutoff,memo):
+    """Independent runner reopens exact sealed input artifacts and GitHub outcome."""
+    fk=row["forecast_run"];wk=row["witness_run"]
+    if fk not in memo["forecast"]:
+        memo["forecast"][fk]=r37.load_forecast(run(fk))
+    f,a,start=memo["forecast"][fk]
+    end=start+dt.timedelta(seconds=r37.HORIZON)
+    if f["sha256"]!=row["forecast_sha256"] or end>=cutoff:return False
+    target=next(x for x in f["targets"] if x["workflow"]==wf)
+    p=target["baseline"]["p_workflow_success"]
+    if p!=row["p_success"]:return False
+    if wk not in memo["witness"]:
+        w=run(wk);memo["witness"][wk]=(w,download(w,"tachyon-feedback-r37","feedback.json"))
+    w,(d,wa)=memo["witness"][wk]
+    if r37.stamp(w["updated_at"])>=cutoff or wa["id"]!=row["witness_artifact"]:return False
+    if d.get("schema")!="janus.tachyon.organic.feedback.batch.r37.v1":return False
+    if not any(v["forecast_sha256"]==f["sha256"] and v["artifact_id"]==a["id"] and v["producer_run"]==fk for v in d["verified"]):return False
+    k=(fk,wf)
+    if k not in memo["outcome"]:memo["outcome"][k]=r37.outcome(wf,start,end)
+    actual,status=memo["outcome"][k]
+    if status!="RESOLVED" or actual["id"]!=row["outcome_run_id"] or actual["updated_at"]!=row["outcome_updated_at"] or r37.stamp(actual["updated_at"])>=cutoff:return False
+    y=int(actual["conclusion"]=="success")
+    if y!=row["actual_success"] or row["error"]!=y-p:return False
+    for rec in d["records"]:
+        if (not t.verified(rec) or rec.get("schema")!="janus.tachyon.organic.feedback.r37.v1"
+            or rec.get("resolver_run")!=str(wk) or rec.get("authority_delta")!=0 or rec.get("training_admission") is not False
+            or rec.get("forecast_sha256")!=f["sha256"] or rec.get("forecast_artifact_id")!=a["id"]
+            or rec.get("eligible_after_utc")!=r37.iso(start) or rec.get("window_end_utc")!=r37.iso(end)
+            or not max(end,r37.stamp(actual["updated_at"]))<=r37.stamp(rec["resolved_utc"])<=r37.stamp(wa["created_at"])):continue
+        if any(x.get("workflow")==wf and x.get("status")=="RESOLVED" and x.get("outcome_run_id")==actual["id"]
+            and x.get("outcome_head")==actual["head_sha"] and x.get("outcome_created_at")==actual["created_at"]
+            and x.get("outcome_updated_at")==actual["updated_at"] and x.get("actual_success")==y
+            and x.get("p_success")==p and x.get("brier")== (p-y)**2 for x in rec["rows"]):return True
+    return False
+
 def validate(d,r,a,ref):
     if (not t.verified(d) or d.get("schema")!="janus.tachyon.organic.shadow.r38.v1"
         or d.get("producer_run")!=str(r["id"]) or d.get("producer_attempt")!="1" or d.get("producer_sha")!=r["head_sha"]
@@ -113,11 +149,13 @@ def validate(d,r,a,ref):
     if (not t.verified(cur) or cur.get("producer_run")!=d["producer_run"] or cur.get("producer_sha")!=d["producer_sha"]
         or not r37.stamp(r["created_at"])<=cutoff<=r37.stamp(cur["observed_before_utc"])<=r37.stamp(a["created_at"])):return False
     if [x["workflow"] for x in d["targets"]]!=list(r37.TARGETS) or [x["workflow"] for x in cur["targets"]]!=list(r37.TARGETS):return False
+    memo={"forecast":{},"witness":{},"outcome":{}}
     for x,y,z in zip(d["targets"],cur["targets"],ref["targets"]):
         if (r37.baseline(y["history"])!=y["baseline"] or any(r37.stamp(v["updated_at"])>=r37.stamp(cur["observed_before_utc"]) for v in y["history"])
             or x["original_p"]!=z["baseline"]["p_workflow_success"] or x["current_p"]!=y["baseline"]["p_workflow_success"]):return False
         fit=model.fit(x["training_rows"])
         if fit!=x["fit"] or any(r37.stamp(v["outcome_updated_at"])>=cutoff for v in x["training_rows"]):return False
+        if not all(verify_training_row(v,x["workflow"],cutoff,memo) for v in x["training_rows"]):return False
         p=x["current_p"]
         if x["shadow_p"]!=(model.predict(p,fit["bias"]) if p is not None and fit["status"]=="SHADOW_TRAINED" else None):return False
     return True
