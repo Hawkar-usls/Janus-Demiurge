@@ -686,6 +686,7 @@ jobs:
           CONDUCTOR_PARENT_RECEIPT: ${{ inputs.parent_receipt }}
           CONDUCTOR_PARENT_RUN: ${{ inputs.parent_run }}
           CONDUCTOR_PARENT_STATE: ${{ inputs.parent_state }}
+          CONDUCTOR_RELAY_REMAINING: ${{ github.event.inputs.relay_remaining || '2' }}
         run: |
           mkdir -p runtime demiurge/conductor/runs demiurge/conductor/state
           set +e
