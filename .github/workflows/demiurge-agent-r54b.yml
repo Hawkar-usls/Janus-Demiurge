@@ -1,0 +1,61 @@
+name: DEMIURGE R5.4B protected symbiosis
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_agent_r54b.py'
+      - '.github/workflows/demiurge-agent-r54b.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: demiurge-agent-r54b
+  cancel-in-progress: false
+jobs:
+  protected-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f69406ac00885a7f0cbdb5f66b9d243041fc7fb0
+          path: nimb-source
+          sparse-checkout: research/nimb_neural_population/agent-r53/48881598842/1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48882505318
+          name: r54a-symbiosis-48882505318-1
+          path: prior-r54
+      - name: Native historical TACHYON and protected G3 transfer
+        run: |
+          python -m tools.demiurge_agent_r54b
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r54b-protected-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r54b/
+          if-no-files-found: error
+          retention-days: 30
