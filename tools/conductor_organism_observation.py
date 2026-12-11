@@ -92,7 +92,7 @@ def observe_runs(repo, read, workflow=None):
             continue
         observations.append({k: row.get(k) for k in (
             "id", "name", "path", "status", "conclusion", "event",
-            "head_sha", "head_branch", "created_at", "updated_at")})
+            "head_sha", "head_branch", "created_at", "run_started_at", "updated_at", "run_attempt")})
     return {"state": "RUN_HISTORY_OBSERVED" if observations else "NO_RUN_IN_WINDOW",
             "window": 10, "total_count": data.get("total_count"),
             "runs": observations}

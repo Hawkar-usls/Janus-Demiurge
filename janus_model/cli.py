@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import torch
 
+from janus_model.extensions.neural_activity import observe as observe_neural_activity
 from janus_model.model import ByteTokenizer
 from janus_model.train_registry import load_checkpoint, sha256_file
 from janus_model.checkpoint_admission import is_canonical_promoted
@@ -184,12 +186,14 @@ def main():
         raise SystemExit("JANUS_RUNTIME_PROMPT_EXCEEDS_CONTEXT")
     x = torch.tensor([ids], dtype=torch.long)
     torch.manual_seed(20260901)
-    out = model.generate(
-        x,
-        max_new_tokens=a.max_new_tokens,
-        temperature=a.temperature,
-        top_k=40,
-    )[0].tolist()
+    activity_checkpoint = sha256_file(path) if os.environ.get("JANUS_NEURAL_ACTIVITY_DIR") else None
+    with observe_neural_activity("NATIVE_GENERATE", activity_checkpoint, 1):
+        out = model.generate(
+            x,
+            max_new_tokens=a.max_new_tokens,
+            temperature=a.temperature,
+            top_k=40,
+        )[0].tolist()
     answer=ByteTokenizer.decode(out)
     if a.portable_state_dir:
         import hashlib

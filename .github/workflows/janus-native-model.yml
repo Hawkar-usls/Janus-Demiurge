@@ -66,6 +66,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p runtime
+          python -c 'import time; print(time.time_ns())' > runtime/neural-activity-window-start.txt
           HEAD_SHA=$(git rev-parse HEAD)
           if [ -f janus_model/state/JANUS_MODEL_STATE.json ]; then
             STATE_BLOB=$(git rev-parse HEAD:janus_model/state/JANUS_MODEL_STATE.json)
@@ -258,6 +259,8 @@ jobs:
         if: steps.decide.outputs.do_train == 'true'
         shell: bash
         run: |
+          export JANUS_NEURAL_ACTIVITY_DIR="$PWD/runtime/neural-activity"
+          export JANUS_NEURAL_ACTIVITY_SOURCE="$(git rev-parse HEAD)"
           INCUMBENT=()
           if [ -f janus_model/checkpoints/promoted.pt ]; then
             INCUMBENT=(--incumbent janus_model/checkpoints/promoted.pt)
@@ -521,6 +524,8 @@ jobs:
             PROMPT="$PROMPT$MEMORY_MARKER"
             echo 'JANUS_NATIVE_MEMORY_REFERENCE_IN_PROMPT=TRUE'
           fi
+          export JANUS_NEURAL_ACTIVITY_DIR="$PWD/runtime/neural-activity"
+          export JANUS_NEURAL_ACTIVITY_SOURCE="$(git rev-parse HEAD)"
           CALIBRATION_ARGS=()
           if [ -f runtime/helios-calibration.json ]; then CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json); fi
           python -m janus_model.cli run "${CALIBRATION_ARGS[@]}" \
@@ -670,6 +675,11 @@ jobs:
           echo "LIVING_TIMELINE_ARCHIVE=$(git -C timeline-ledger rev-parse HEAD)"
           if [ "$NIMB_RC" = 3 ]; then echo NIMB_ALL_DURABLE_BUDGETS_HOLD; exit 3; fi
 
+      - name: Report measured neural operations without changing native admission
+        if: always() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: python -m tools.neural_activity_metrology_r28 runtime/neural-activity runtime/neural-activity-window-start.txt runtime/NEURAL_ACTIVITY_R28.json
+
       - name: Upload native run evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -677,6 +687,9 @@ jobs:
           name: janus-native-model-${{ github.run_id }}
           path: |
             runtime/brain-base.json
+            runtime/neural-activity/
+            runtime/neural-activity-window-start.txt
+            runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json
             runtime/memory-v2/admission.json
             runtime/memory-v2/hold.json
