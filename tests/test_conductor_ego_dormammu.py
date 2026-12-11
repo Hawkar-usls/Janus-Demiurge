@@ -186,7 +186,8 @@ class HomeostasisTests(unittest.TestCase):
         fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
                        "run_id":"99","production_authority":False,"provider_calls":0,
                        "selected_count":1})
-        result=observe_homeostasis(read,"99",fallback_receipt=fallback)
+        result=observe_homeostasis(read,"99",fallback_receipt=fallback,
+                                   ref="refs/pull/1157/merge")
         check(result)
         self.assertEqual(result["active_run_ids"],[7])
         self.assertEqual(result["recovery"],"OBSERVE_ACTIVE_NO_DUPLICATE")
@@ -195,6 +196,107 @@ class HomeostasisTests(unittest.TestCase):
         self.assertEqual(result["provider_calls"],0)
         self.assertEqual(result["dispatch_calls"],0)
         self.assertEqual(len(calls),2)
+
+    def test_main_observes_only_exact_current_run(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        from tools.beacon_external_receiver import check, seal
+        repo="Hawkar-usls/Janus-Demiurge"
+        row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
+             "repository":{"full_name":repo},"head_repository":{"full_name":repo},
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress","run_attempt":1}}
+        fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
+                       "run_id":"99","production_authority":False,"provider_calls":0})
+        calls=[]
+        def read(path):
+            calls.append(path)
+            return row
+        for status, expected in (("in_progress","CURRENT"),("queued","QUEUED"),
+                                 ("requested","QUEUED"),("waiting","QUEUED"),
+                                 ("pending","QUEUED"),("completed","COMPLETED"),
+                                 ("unexpected","UNKNOWN")):
+            row.update(status=status,conclusion="success")
+            result=observe_homeostasis(read,"99",fallback_receipt=fallback,expected_head="b"*40,expected_attempt=1)
+            check(result)
+            self.assertEqual(result["observed_run_head"],"b"*40 if expected!="UNKNOWN" else None)
+            self.assertEqual(result["workflow_observation"],expected)
+            self.assertEqual(result["active_run_ids"],[99] if expected in ("CURRENT","QUEUED") else [])
+            self.assertEqual(result["completed_runs"],[{"id":99,"conclusion":"success"}]
+                             if expected == "COMPLETED" else [])
+            self.assertEqual(result["native_fallback"]["status"],"CURRENT_NATIVE_DIAGNOSTIC_INTAKE_OBSERVED" if expected!="UNKNOWN" else "HOLD_NATIVE_RECEIPT_INVALID_OR_STALE")
+            self.assertEqual(result["status"],"HOLD_FULL_REPAIR_NOT_ATTESTED")
+        self.assertEqual(set(calls),{"repos/"+repo+"/actions/runs/99"})
+
+    def test_main_rejects_stale_unrelated_and_incomplete_evidence(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        repo="Hawkar-usls/Janus-Demiurge"
+        row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
+             "repository":{"full_name":repo},"head_repository":{"full_name":repo},
+             "head_branch":"main","head_sha":"b"*40,"event":"push","status":"in_progress","run_attempt":1}}
+        for update, expected in (
+            ({"id":7},"STALE"),
+            ({"run_attempt":2},"STALE"),
+            ({"run_attempt":None},"UNKNOWN"),
+            ({"head_sha":"c"*40},"STALE"),
+            ({"head_sha":None},"UNKNOWN"),
+            ({"head_branch":"old-pr"},"STALE"),
+            ({"event":"pull_request"},"STALE"),
+            ({"path":".github/workflows/unrelated.yml"},"UNKNOWN"),
+            ({"repository":{"full_name":"other/repo"}},"UNKNOWN"),
+            ({"head_repository":{"full_name":"other/repo"}},"UNKNOWN"),
+            ({"event":None},"UNKNOWN"),
+        ):
+            with self.subTest(update=update):
+                result=observe_homeostasis(lambda _:row | update,"99",expected_head="b"*40,expected_attempt=1)
+                self.assertEqual(result["workflow_observation"],expected)
+                self.assertEqual(result["active_run_ids"],[])
+                self.assertEqual(result["completed_runs"],[])
+                self.assertIsNone(result["observed_pr_head"])
+                self.assertEqual(result["dispatch_calls"],0)
+        result=observe_homeostasis(lambda _:None,"99",ref="refs/pull/1158/merge")
+        self.assertEqual(result["workflow_observation"],"UNKNOWN")
+
+    def test_retry_cannot_reuse_attempt_unbound_native_intake(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        from tools.beacon_external_receiver import seal
+        repo="Hawkar-usls/Janus-Demiurge"
+        row={"id":99,"path":".github/workflows/janus-demiurge-conductor.yml",
+             "repository":{"full_name":repo},"head_repository":{"full_name":repo},
+             "head_branch":"main","head_sha":"b"*40,"event":"push",
+             "status":"in_progress","run_attempt":2}
+        fallback=seal({"schema":"janus.rubicon.organic_failure.r13c.v1",
+                       "run_id":"99","production_authority":False,"provider_calls":0})
+        result=observe_homeostasis(lambda _:row,"99",fallback_receipt=fallback,
+                                   expected_head="b"*40,expected_attempt=2)
+        self.assertEqual(result["workflow_observation"],"CURRENT")
+        self.assertEqual(result["native_fallback"]["status"],"HOLD_NATIVE_RECEIPT_INVALID_OR_STALE")
+        self.assertEqual(result["dispatch_calls"],0)
+        self.assertFalse(result["execution_authority"])
+
+    def test_historical_pr_duplicate_observations_are_deduplicated(self):
+        from tools.conductor_ego_dormammu import observe_homeostasis
+        repo="Hawkar-usls/Janus-Demiurge"
+        head="a"*40
+        active={"id":7,"head_sha":head,"path":".github/workflows/janus-demiurge-conductor.yml",
+                "status":"in_progress"}
+        completed=active | {"id":8,"status":"completed","conclusion":"success"}
+        def read(path):
+            if path.endswith("/pulls/1157"):
+                return {"number":1157,"state":"closed","merged":True,
+                        "head":{"sha":head,"repo":{"full_name":repo}},
+                        "base":{"repo":{"full_name":repo}}}
+            return {"workflow_runs":[active,active,completed,completed]}
+        result=observe_homeostasis(read,"99",ref="refs/pull/1157/merge")
+        self.assertEqual(result["workflow_observation"],"OBSERVED")
+        self.assertEqual(result["active_run_ids"],[7])
+        self.assertEqual(result["completed_runs"],[{"id":8,"conclusion":"success"}])
+        calls=[]
+        result=observe_homeostasis(lambda path: calls.append(path), "99",expected_head="b"*40,expected_attempt=1)
+        self.assertEqual(result["workflow_observation"],"UNKNOWN")
+        self.assertEqual(calls,["repos/"+repo+"/actions/runs/99"])
+        calls.clear()
+        result=observe_homeostasis(lambda path: calls.append(path), "99")
+        self.assertEqual(result["workflow_observation"],"UNKNOWN")
+        self.assertEqual(calls,[])
 
     def test_unknown_stale_and_tampered_evidence_never_closes_cycle(self):
         from tools.conductor_ego_dormammu import observe_homeostasis
