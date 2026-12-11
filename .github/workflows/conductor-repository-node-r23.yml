@@ -20,6 +20,13 @@ jobs:
       key: ${{ steps.node.outputs.key }}
       sha: ${{ steps.node.outputs.sha }}
     steps:
+      - name: TERMINAL resource witness start
+        if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+        continue-on-error: true
+        uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-runner-witness@a635df64fcaba2c3a8a09375d7b69a227400714c
+        with:
+          slot: seed
+          phase: start
       - name: Bind real local node to canonical membership and actual repository head
         id: node
         env:
@@ -95,6 +102,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/conductor-node-r23
           key: ${{ steps.node.outputs.key }}
+      - name: TERMINAL resource witness end
+        if: github.ref == 'refs/heads/main' && github.event.repository.private == false && always()
+        continue-on-error: true
+        uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-runner-witness@a635df64fcaba2c3a8a09375d7b69a227400714c
+        with:
+          slot: seed
+          phase: end
   restore:
     needs: seed
     permissions:
@@ -102,6 +116,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: TERMINAL resource witness start
+        if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+        continue-on-error: true
+        uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-runner-witness@a635df64fcaba2c3a8a09375d7b69a227400714c
+        with:
+          slot: restore
+          phase: start
       - if: needs.seed.outputs.transport == 'cache'
         uses: actions/cache/restore@v4
         with:
@@ -144,3 +165,10 @@ jobs:
           path: ${{ runner.temp }}/conductor-node-r23/state.json
           retention-days: 14
           if-no-files-found: error
+      - name: TERMINAL resource witness end
+        if: github.ref == 'refs/heads/main' && github.event.repository.private == false && always()
+        continue-on-error: true
+        uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-runner-witness@a635df64fcaba2c3a8a09375d7b69a227400714c
+        with:
+          slot: restore
+          phase: end
