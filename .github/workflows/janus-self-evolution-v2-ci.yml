@@ -49,6 +49,46 @@ jobs:
       - name: Verify native promotion and organ policy
         run: python -m unittest -v tests/test_janus_native_model.py
 
+      - name: Cold replay actual historical MAAT archive (read-only, no training)
+        if: github.event.repository.private == false
+        run: |
+          python - <<'PY'
+          import hashlib, json, urllib.request
+          from janus_model.extensions import nimb_gradient_memory as nimb
+          from janus_model.extensions import tachyon_causal_memory as tachyon
+          commit = "4386c8a5797d14cde6a3eab874f2b205c4c19b9b"
+          prefix = "https://raw.githubusercontent.com/Hawkar-usls/Janus-Demiurge/" + commit
+          path = "/research/living_timeline/48755486393/1/maat-gradient-memory.json.gz"
+          with urllib.request.urlopen(prefix + path, timeout=30) as stream:
+              payload = stream.read(nimb.MAX_PACK + 1)
+          assert len(payload) == 127745, "HISTORICAL_ARCHIVE_SIZE"
+          git_blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\\0" + payload).hexdigest()
+          assert git_blob == "db6b4211db6cafc8bcb434cd12ea944c9c503577", "HISTORICAL_GIT_BLOB"
+          # Independent pins from original timeline/training receipts and producer job 149882765342.
+          pins = {
+              "run": "48755486393", "attempt": "1",
+              "source_sha": "50f1bece41829725eb57b9d7cca0a7406f439c63",
+              "training_identity_sha256": "f552ba9187652c125d26e98c2d9d071437bf04872bfd695a1b235036684db4c3",
+              "timeline_sha256": "b9dbba2abcf1c7ab70971602ae481cdb444103e3fc02648b479d7db074ef1e06",
+              "training_receipt_sha256": "23e2b06b7aa8898dbf116d398406489a358495ad7b1c810af6797953c10b9530",
+              "archive_sha256": "65a246db64dd863d45bf0d0d6cd2ec9f16b9ba50fbac655314fb6450fdbabbe4",
+              "payload_sha256": hashlib.sha256(payload).hexdigest(),
+          }
+          archive = nimb.unpack(payload)
+          assert archive["steps"] == 240 and len(archive["rows"]) == 480
+          plan = tachyon.freeze_plan_from_pinned_archive(
+              payload, expected=pins, base_lr=0.0003,
+              parent_sha256="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+              seed=20261211, steps=240)
+          assert plan.get("promotion_authority", False) is False
+          print("MAAT_HISTORICAL_COLD_REPLAY=" + json.dumps({
+              "git_blob": git_blob, "payload_sha256": pins["payload_sha256"],
+              "records": len(archive["rows"]), "plan": plan,
+              "scope": "HISTORICAL_READBACK_ONLY_NOT_LIVE_TRAINING_ADMISSION",
+              "training_executed": False, "gs_delta": 0,
+          }, sort_keys=True, allow_nan=False))
+          PY
+
       - name: Verify native context-budget prompt packing
         run: python -m unittest -v tests/test_janus_native_prompt_budget.py
 
