@@ -80,6 +80,35 @@ jobs:
               except (ValueError,KeyError,RuntimeError,subprocess.TimeoutExpired,urllib.error.URLError) as e:
                   out.setdefault(k,{"status":"HOLD_"+type(e).__name__,"runs":[],"source":repo+"/"+file})
                   rhythm[k]={"status":"HOLD_"+type(e).__name__,"runs":[],"source":repo+"/"+file}
+          # A run ID may be returned with conflicting metadata. Preserve the
+          # previously sealed observation; quarantine the entire affected organ
+          # in both models until exact attempt provenance can be established.
+          # No overwrite, duplicate timing sample, or prospective score on HOLD.
+          from tools.mintaka_scheduler_advisor import verified
+          prior_root=Path("beacon-state/data/mintaka-beacon")
+          histories={}
+          for filename,field in (("state.json","events"),("rhythm-state.json","history")):
+              p=prior_root/filename
+              histories[field]=verified(json.loads(p.read_text()))[field] if p.exists() else {}
+          def conflicts(rows,prior):
+              seen={str(z["id"]):z for z in prior}
+              bad=set()
+              for z in rows:
+                  key=str(z["id"])
+                  if key in seen and seen[key]!=z:
+                      bad.add(key)
+                  else:
+                      seen[key]=z
+              return sorted(bad)
+          for k in sources:
+              bad=sorted(set(conflicts(out[k]["runs"],histories["events"].get(k,[]))) |
+                         set(conflicts(rhythm[k]["runs"],histories["history"].get(k,[]))))
+              if bad:
+                  for block in (out[k],rhythm[k]):
+                      block["status"]="HOLD_EVENT_ID_CONFLICT"
+                      block["runs"]=[]
+                      block["conflicting_run_ids"]=bad
+                  print("BEACON_EVENT_CONFLICT",k,json.dumps(bad),flush=True)
           snap={"schema":"janus.mintaka.beacon.snapshot.v1","observed_at":datetime.now(timezone.utc).isoformat(),"organs":out}
           (root/"rhythm-snapshot.json").write_text(json.dumps({"observed_at":snap["observed_at"],"organs":rhythm},sort_keys=True,indent=2)+"\n")
           (root/"beacon-snapshot.json").write_text(json.dumps(snap,sort_keys=True,indent=2)+"\n")
