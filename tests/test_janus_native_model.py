@@ -47,6 +47,25 @@ class JanusNativeModelTests(unittest.TestCase):
         model.weight.grad.fill_(float("nan"))
         self.assertIsNone(maat_gradient_observation(tuple(model.parameters()))["small_fraction"])
 
+    def test_maat_r14_parameter_observation_preserves_gradients_and_unknowns(self):
+        from janus_model.train_registry import maat_parameter_observation
+        model = torch.nn.Linear(2, 1)
+        model.weight.grad = torch.tensor([[0.0, 0.5]])
+        before = model.weight.grad.clone()
+        rows = {row["name"]: row for row in maat_parameter_observation(model.named_parameters())}
+        self.assertEqual(rows["weight"]["state"], "OBSERVED")
+        self.assertAlmostEqual(rows["weight"]["rms"], (0.125 ** 0.5))
+        self.assertEqual(rows["weight"]["small_fraction"], 0.5)
+        self.assertEqual(rows["bias"]["state"], "MISSING")
+        self.assertIsNone(rows["bias"]["rms"])
+        self.assertTrue(torch.equal(model.weight.grad, before))
+        model.bias.requires_grad_(False)
+        model.weight.grad.fill_(float("nan"))
+        rows = {row["name"]: row for row in maat_parameter_observation(model.named_parameters())}
+        self.assertEqual(rows["weight"]["state"], "UNKNOWN_EMPTY_OR_NONFINITE")
+        self.assertIsNone(rows["weight"]["rms"])
+        self.assertEqual(rows["bias"]["state"], "FROZEN")
+
     def test_maat_refuses_nonfinite_loss_before_optimizer(self):
         from janus_model.train_registry import maat_guarded_step
         for value in (float("nan"), float("inf"), -float("inf")):
