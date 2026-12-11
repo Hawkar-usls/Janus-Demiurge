@@ -146,6 +146,71 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Checkout original pinned EGO for historical inquiry review
+        if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/dormammu-ramanujan-r1b' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/checkout@v4
+        with:
+          ref: e72e7bcfc6978334b7df1a8b2e3d05aba759a200
+          path: ego-pinned-r1b
+          persist-credentials: false
+
+      - name: DORMAMMU R1B acquire exact evidence and invoke original EGO shadow
+        if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/dormammu-ramanujan-r1b' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 2
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from janus_model.extensions import dormammu_causal_inquiry as r
+          from janus_model.extensions import temporal_address as t
+          from tools.conductor_ego_dormammu import _load_ego, EGO_COMMIT
+          root=Path.cwd()
+          source=root/"ego-pinned-r1b"
+          assert subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()==EGO_COMMIT
+          journal,_=_load_ego(source/"research/ego",root)
+          # Freeze the question from the previously published R1A summary,
+          # before opening the per-step report.
+          q=r.freeze_question(report_sha=r.REPORT_SHA,q_values=["0.25"],
+              theta_mae=0.3011033121532362,mean_mae=0.2626255297582447)
+          dest=Path(os.environ["RUNNER_TEMP"])
+          (dest/"dormammu-r1b-question.json").write_text(json.dumps(q,sort_keys=True))
+          report=json.loads((dest/"dormammu-ramanujan-r1a.json").read_text())
+          answer=r.resolve(q,report)
+          assert t.verified(answer)
+          # Original shadow critic explicitly does not authenticate the claim.
+          head=os.environ["GITHUB_SHA"]
+          review=journal.review(head,{"SCIENTIFIC_FALSIFICATION":{
+              "verdict":"UNKNOWN","receipt_sha256":answer["sha256"],"change_sha":head}})
+          assert review["new_score"] is None and review["authority"] is False
+          assert review["results"]["SCIENTIFIC_FALSIFICATION"]["verdict"]=="UNKNOWN"
+          for bad in (dict(report,steps=1),t.seal({**{k:v for k,v in report.items() if k!="sha256"},"steps":1})):
+              try:
+                  r.resolve(q,bad)
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("R1B_TAMPER_ACCEPTED")
+          result={"question":q,"answer":answer,"original_ego_shadow":review,
+              "akinator":"HOLD_ORIGINAL_INTERFACE_NOT_ADMITTED",
+              "simptomat":"HOLD_MACHINE_DOMAIN_INTERFACE_NOT_ADMITTED",
+              "fundamentum":"HOLD_INDEPENDENT_WITNESS_NOT_ADMITTED",
+              "scope":"HISTORICAL_READBACK_NOT_NATIVE_CAUSAL_INQUIRY",
+              "training_executed":False,"gs_delta":0}
+          (dest/"dormammu-r1b-result.json").write_text(json.dumps(result,sort_keys=True,allow_nan=False))
+          print("DORMAMMU_R1B="+json.dumps(result,sort_keys=True,allow_nan=False))
+          PY
+
+      - name: Upload R1B question and answer
+        if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/dormammu-ramanujan-r1b' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: dormammu-r1b-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dormammu-r1b-question.json
+            ${{ runner.temp }}/dormammu-r1b-result.json
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Matched native training pilot on frozen actual registry corpus
         if: github.event.repository.private == false && github.event_name == 'pull_request' && github.head_ref == 'review/maat-r14c-pinned-memory-intake' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 8
