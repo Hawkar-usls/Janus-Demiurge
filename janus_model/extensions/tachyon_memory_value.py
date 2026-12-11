@@ -94,3 +94,43 @@ def memory_value_status(archive, archive_bytes):
             "feature_receipt": row, "expected_utility": None,
             "value_per_byte": None, "delete_authority": False,
             "training_authority": False, "promotion_authority": False}
+
+
+# Separate feature/target domain: no legacy encoder defaults or legacy pickle.
+EPISTEMIC_FEATURES_R19 = ("demand", "input_bytes", "compute_ns",
+                          "reuse_ns", "setup_ns", "source_read_ns")
+
+
+def epistemic_value_status_r19(plan, demand, source_read_ns):
+    """Read-only typed feature receipt and analytical baseline, not an MLP fit.
+    Source reads are measured common input costs, not counterfactual acquisition
+    costs. No causal label or neural forecast is invented.
+    """
+    if (not isinstance(plan, dict) or not t.verified(plan)
+            or plan.get("schema") != "janus.tachyon.utility.r18.plan.v1"
+            or plan.get("scope") != "LOCAL_CONTROLLED_REUSE_ALREADY_ACQUIRED_INPUT"
+            or plan.get("authority_delta") != 0 or plan.get("training_admission") is not False):
+        raise ValueError("EPISTEMIC_PLAN")
+    t.sha(plan["group"])
+    if type(demand) is not int or not 1 <= demand <= 8192:
+        raise ValueError("EPISTEMIC_DEMAND")
+    size = plan["input_bytes"]
+    if type(size) is not int or not 0 < size <= 262144:
+        raise ValueError("EPISTEMIC_INPUT")
+    cal = plan["calibration"]
+    vals = [cal[k] for k in ("compute_ns", "reuse_ns", "setup_ns")]
+    if any(type(v) is not int or not 0 <= v <= 10**12 for v in vals):
+        raise ValueError("EPISTEMIC_COST")
+    if source_read_ns is not None and (type(source_read_ns) is not int
+                                     or not 0 <= source_read_ns <= 10**12):
+        raise ValueError("EPISTEMIC_SOURCE_COST")
+    compute, reuse, setup = vals
+    return t.seal({"schema": "janus.tachyon.epistemic_value.features.r19.v1",
+                   "plan_sha256": plan["sha256"], "group": plan["group"],
+                   "feature_names": list(EPISTEMIC_FEATURES_R19),
+                   "features": [demand, size, compute, reuse, setup, source_read_ns],
+                   "analytic_local_utility_ns": demand*compute - setup - demand*reuse,
+                   "source_cost_scope": "OBSERVED_SHARED_INPUT_COST_NOT_COUNTERFACTUAL",
+                   "full_acquisition_utility_ns": None, "neural_prediction": None,
+                   "status": "HOLD_NO_ADMITTED_CAUSAL_UTILITY_MODEL",
+                   "training_admission": False, "authority_delta": 0, "gs_delta": 0})
