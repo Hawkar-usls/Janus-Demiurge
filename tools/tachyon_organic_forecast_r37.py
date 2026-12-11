@@ -147,14 +147,21 @@ def resolve(f,a,start):
             if wf=="janus-native-model.yml" and y:
                 try:
                     q=file(CORE,f"janus_model/receipts/training-{r['id']}.json",head)
-                    # Bind outcome to exact native receipt path and workflow source;
-                    # source_commit sometimes differs after checkout; abstain then.
-                    if (q.get("schema")!="janus.model.training_receipt.v2" or q.get("source_commit")!=r["head_sha"]
+                    # The native workflow checks out an authoritative head and
+                    # corpus source_commit is a distinct identity from event SHA.
+                    # Require the committed run-specific lineage entry as well.
+                    state=file(CORE,"janus_model/state/JANUS_MODEL_STATE.json",head)
+                    matches=[h for h in state.get("history",[]) if str(h.get("run_id"))==str(r["id"])]
+                    if len(matches)!=1:raise ValueError("missing lineage")
+                    h=matches[0]
+                    if (q.get("schema")!="janus.model.training_receipt.v2" or q.get("source_commit")!=h.get("source_commit")
+                        or q.get("source_digest")!=h.get("source_digest") or q.get("status")!=h.get("status")
+                        or any(q.get(k)!=h.get(k) for k in ("incumbent_anchor_eval_loss","candidate_anchor_eval_loss"))
                         or q.get("anchor_sha256")!=f["anchor"]["anchor_sha256"] or q.get("status") not in ("PROMOTED","REJECTED")):raise ValueError("anchor scope")
                     x0,x1=q["incumbent_anchor_eval_loss"],q["candidate_anchor_eval_loss"]
                     if not finite(x0) or not finite(x1):raise ValueError("anchor loss")
                     d=x1-x0;ap=f["anchor"]["p_candidate_anchor_regression"];md=f["anchor"]["median_delta"]
-                    row["anchor"]={"receipt_sha256":t.digest(q),"state_head":head,"actual_delta":d,
+                    row["anchor"]={"receipt_sha256":t.digest(q),"state_head":head,"corpus_source_commit":q["source_commit"],"actual_delta":d,
                         "brier":(ap-int(d>0))**2 if ap is not None else None,"absolute_error":abs(md-d) if md is not None else None}
                 except Exception:row["anchor"]={"status":"HOLD_RECEIPT_OR_IDENTITY"}
         rows.append(row)
