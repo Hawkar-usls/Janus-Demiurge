@@ -441,3 +441,73 @@ def organic_workflow_baseline_r37(rows):
     return {"p_workflow_success":(good+1)/(n+2) if n>=3 else None,
             "p_workflow_failure":(n-good+1)/(n+2) if n>=3 else None,
             "wall_seconds":statistics.median(times) if len(times)>=3 else None}
+
+
+def terminal_attention_observation_r40(packet):
+    """Accept sealed attention measurements as observations, not policy or learning admission."""
+    import datetime as dt
+    if (not t.verified(packet) or packet.get("schema")!="janus.terminal.adaptive_attention.r40.v1"
+        or packet.get("label_scope")!="WORKFLOW_FAILURE_PROXY_NOT_INTELLECTUAL_VALUE"
+        or packet.get("production_admission") is not False or packet.get("authority_delta")!=0
+        or packet.get("features")!=["history_failure_probability","last_failure","history_count_scaled","recent_failure_fraction","schedule_event"]):
+        raise ValueError("ATTENTION_PACKET")
+    def stamp(s):return dt.datetime.fromisoformat(s.replace("Z","+00:00"))
+    cutoff=stamp(packet["observed_before_utc"])
+    history=packet["source_history"]
+    samples=packet["training_samples"]
+    if not 0<=len(history)<=2400 or not 0<=len(samples)<=2400:raise ValueError("ATTENTION_BOUND")
+    by_id={}
+    for h in history:
+        k=(h["repo"],h["id"])
+        if (k in by_id or not re.fullmatch(r"Hawkar-usls/[A-Za-z0-9_.-]+",h["repo"])
+            or type(h["id"]) is not int or h["conclusion"] not in ("success","failure")
+            or stamp(h["updated_at"])>=cutoff):raise ValueError("ATTENTION_HISTORY")
+        by_id[k]=h
+    by_sample={}
+    for s in samples:
+        k=(s["repo"],s["id"])
+        if k in by_sample or k not in by_id:raise ValueError("ATTENTION_REPLAY")
+        h=by_id[k]
+        if any(s.get(field)!=h.get(field) for field in h):raise ValueError("ATTENTION_SOURCE")
+        prior=sorted((x for x in history if x["repo"]==s["repo"] and x["workflow_id"]==s["workflow_id"]
+            and x["id"]!=s["id"] and stamp(x["updated_at"])<stamp(s["created_at"])),
+            key=lambda x:(x["updated_at"],x["id"]))[-12:]
+        n=len(prior)
+        if n<3:raise ValueError("ATTENTION_PRIOR")
+        yy=[int(x["conclusion"]=="failure") for x in prior]
+        p=(sum(yy)+1)/(n+2)
+        expected=[p,yy[-1],n/12,sum(yy[-3:])/3,int(s["event"]=="schedule")]
+        if (s["x"]!=expected or s["baseline_p"]!=p or s["prior_run_ids"]!=[x["id"] for x in prior]
+            or s["y"]!=int(h["conclusion"]=="failure")):raise ValueError("ATTENTION_FEATURES")
+        by_sample[k]=s
+    fit=packet["fit"];weights=fit.get("weights")
+    result=None
+    if fit["status"]=="SHADOW_TRAINED":
+        if fit.get("production_admission") is not False or not isinstance(weights,list) or len(weights)!=6 or any(type(v) not in (int,float) or not math.isfinite(v) for v in weights):
+            raise ValueError("ATTENTION_WEIGHTS")
+        c=stamp(fit["cutoff_utc"])
+        train=[s for s in samples if stamp(s["updated_at"])<c]
+        test=[s for s in samples if stamp(s["created_at"])>=c]
+        if (len(train)!=fit["train_n"] or len(test)!=fit["test_n"] or not test or len(train)<30
+            or sorted(s["id"] for s in train)!=sorted(fit["train_ids"])
+            or sorted(s["id"] for s in test)!=sorted(fit["test_ids"])
+            or {s["id"] for s in train}&{s["id"] for s in test}):raise ValueError("ATTENTION_SPLIT")
+        def predict(x):
+            z=weights[0]+sum(a*b for a,b in zip(x,weights[1:]))
+            return 1/(1+math.exp(-max(-35,min(35,z))))
+        b=sum((s["baseline_p"]-s["y"])**2 for s in test)/len(test)
+        q=sum((predict(s["x"])-s["y"])**2 for s in test)/len(test)
+        if not (math.isclose(b,fit["baseline_brier"],abs_tol=1e-12) and math.isclose(q,fit["shadow_brier"],abs_tol=1e-12)):
+            raise ValueError("ATTENTION_SCORE")
+        result={"train_n":len(train),"test_n":len(test),"test_failures":sum(s["y"] for s in test),
+                "baseline_brier":b,"shadow_brier":q,"status":"HISTORICAL_SCORE_RECOMPUTED"}
+    return t.seal({"schema":"janus.tachyon.terminal_attention.observation.r40.v1",
+        "packet_sha256":packet["sha256"],"registry_run":packet["registry_run"],
+        "source_cutoff":packet["observed_before_utc"],"coverage":packet["coverage"],
+        "validated_historical_samples":len(samples),"fit_exam":result,
+        "native_training":packet.get("native_training"),
+        "attention_candidates":packet.get("attention_candidates",[]),
+        "mandatory_recent_failures":packet.get("mandatory_recent_failures",[]),
+        "feedback_observations":packet.get("feedback",{}).get("rows",[]),
+        "historical_feature_recomputation":True,"independent_platform_outcome_attestation":False,
+        "training_admission":False,"production_authority":False,"authority_delta":0,"gs_delta":0})
