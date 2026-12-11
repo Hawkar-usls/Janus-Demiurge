@@ -590,3 +590,28 @@ def test_oei_r12_inheritance_prioritizes_recurrence_and_refuses_attempt_replay()
     unrelated={**recurring,"workflow":"b.yml"}
     assert inherited_priority(recurring,memory)<inherited_priority(unrelated,memory)
     assert inherited_diagnostic(recurring,memory)[0] is None
+
+
+def test_oei_r13a_exam_requires_matched_prospective_outcome():
+    from tools.beacon_external_receiver import seal
+    from tools.rubicon_organic_failure_intake_r13c import oei_r13a_exam
+    def gen(run,parent,pending,resolved,scored):
+        return seal({"schema":"janus.oei.anticipatory.r13.v1","run_id":run,
+                     "manifest_sha":"m","parent_sha256":parent,"pending":pending,
+                     "resolved_this_cycle":resolved,"totals":{"scored":scored}})
+    pred={"id":"p1","issuer_run":"1"}
+    a=gen("1",None,[pred],[],0)
+    ea=oei_r13a_exam(a,None)
+    assert ea["linked_ledger_generations"]==1
+    b=gen("2",a["sha256"],[],[{"forecast":pred,"outcome":"failure",
+                              "brier_base":0.25,"brier_recent":0.16}],1)
+    eb=oei_r13a_exam(b,{"oei_r13":a,"oei_r13a":ea})
+    assert eb["linked_ledger_generations"]==2
+    c=gen("3",b["sha256"],[],[],1)
+    ec=oei_r13a_exam(c,{"oei_r13":b,"oei_r13a":eb})
+    assert ec["matched_forecast_ids"]==["p1"]
+    assert ec["prevention_proven"] is False
+    assert ec["full_conductor_cycles_attested"] is False
+    assert oei_r13a_exam(c,{"oei_r13":c,"oei_r13a":ec})==ec
+    bad=gen("3","wrong",[],[],1)
+    assert oei_r13a_exam(bad,{"oei_r13":b,"oei_r13a":eb})["linked_ledger_generations"]==1

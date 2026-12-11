@@ -167,6 +167,8 @@ def oei_r13(obs, organs, selected, old, run_id):
     totals={"issued":0,"scored":0,"censored":0,"brier_base_sum":0.0,"brier_recent_sum":0.0}
     if previous:
         check(previous)
+        if previous.get("run_id")==run_id and previous.get("manifest_sha")==manifest:
+            return previous
         if previous["schema"]=="janus.oei.anticipatory.r13.v1" and previous["manifest_sha"]==manifest and previous["run_id"]!=run_id:
             parent=previous["sha256"]
             pending=list(previous["pending"])
@@ -273,6 +275,51 @@ def oei_r13(obs, organs, selected, old, run_id):
                  "authority_delta":0,"gs_delta":0})
 
 
+def oei_r13a_exam(anticipation, old):
+    """Track three distinct ledger generations; never equate forecast with prevention."""
+    check(anticipation)
+    run_id=anticipation["run_id"]
+    previous=(old or {}).get("oei_r13")
+    previous_exam=(old or {}).get("oei_r13a")
+    history=[]
+    if previous:
+        check(previous)
+    if previous_exam:
+        check(previous_exam)
+    if (previous and previous_exam and previous_exam["schema"]=="janus.oei.prospective_exam.r13a.v1"
+            and previous_exam["manifest_sha"]==anticipation["manifest_sha"]
+            and previous_exam["anticipation_sha256"]==previous["sha256"]
+            and previous["run_id"]!=run_id
+            and anticipation["parent_sha256"]==previous["sha256"]):
+        history=list(previous_exam["history"])[-2:]
+    if previous_exam and previous_exam.get("run_id")==run_id:
+        return previous_exam
+    issued=[x["id"] for x in anticipation["pending"] if x["issuer_run"]==run_id]
+    scored=[x["forecast"]["id"] for x in anticipation["resolved_this_cycle"]
+            if x.get("outcome") in ("success","failure") and "brier_base" in x and "brier_recent" in x]
+    current={"run_id":run_id,"anticipation_sha256":anticipation["sha256"],
+             "parent_sha256":anticipation["parent_sha256"],"issued_ids":issued,
+             "scored_ids":scored,"totals":anticipation["totals"]}
+    history.append(current)
+    matched=[]
+    if len(history)==3:
+        first,second,third=history
+        if (len({x["run_id"] for x in history})==3
+                and second["parent_sha256"]==first["anticipation_sha256"]
+                and third["parent_sha256"]==second["anticipation_sha256"]
+                and third["totals"]["scored"]>=second["totals"]["scored"]>first["totals"]["scored"]):
+            matched=sorted(set(first["issued_ids"]) & set(second["scored_ids"]))
+    return seal({"schema":"janus.oei.prospective_exam.r13a.v1",
+                 "manifest_sha":anticipation["manifest_sha"],"run_id":run_id,
+                 "anticipation_sha256":anticipation["sha256"],"history":history,
+                 "linked_ledger_generations":len(history),"matched_forecast_ids":matched,
+                 "status":"THREE_LEDGER_GENERATIONS_WITH_MATCHED_FORECAST"
+                          if matched else "HOLD_PROSPECTIVE_EVIDENCE_INCOMPLETE",
+                 "full_conductor_cycles_attested":False,"independent_publication_attested":False,
+                 "preventive_intervention_attested":False,"prevention_proven":False,
+                 "nimb_ack":None,"training_admission":False,"authority_delta":0,"gs_delta":0})
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -325,7 +372,8 @@ def main():
     oei=oei_r11(obs,repair,selected,prior_oei,os.environ["GITHUB_RUN_ID"])
     heredity=oei_r12_followup(memory,organs,selected,prev,os.environ["GITHUB_RUN_ID"],obs["manifest_sha"])
     anticipation=oei_r13(obs,organs,selected,old,os.environ["GITHUB_RUN_ID"])
-    r=seal({"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    exam=oei_r13a_exam(anticipation,old)
+    r=seal({"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
