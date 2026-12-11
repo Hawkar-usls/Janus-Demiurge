@@ -34,14 +34,58 @@ def repair_receipt():
             req(b.get("head_branch")=="main" and b.get("path")==WORKFLOW and b.get("conclusion")=="failure","REPAIR_BEFORE")
         rows.append({"repository":repo,"before_run":before,"after_run":after,"after_head":head,"before_conclusion":b.get("conclusion") if b else None,"after_conclusion":"success","before_failed_steps":failures(repo,before) if before else None})
     return {"status":"OPERATOR_ASSISTED_REAL_REPAIR_RUNS_REVERIFIED","rows":rows,"cause":"HISTORIC_UNAUTHENTICATED_GITHUB_API_RATE_LIMIT","mechanism":"SCOPED_AUTHENTICATED_READ_NO_REDIRECT_NO_RETRY","autonomous_repair":False,"independent_snap":False,"weight_training":False,"source_pair_payload_sha256":"f029e8d6d57b53154482b11e3dde6b082884fbf6f1df2fbc7f3770b6a80b9c72","payload_basis":"OPERATOR_OBSERVED_MATCHING_JOB_LOGS_NOT_REDOWNLOADED"}
+def oei_r11(obs, repair, cases, previous, run_id):
+    """Read-only synthesis of original evidence; no repair or causal admission."""
+    r={"schema":"janus.oei.causal_observation.r11.v1","run_id":run_id,
+       "manifest_sha":obs["manifest_sha"],"observation_sha256":sha(obs),
+       "parent_oei_sha256":None,"parent_run_id":None,"parent_status":"UNKNOWN_NO_PRIOR_OEI",
+       "maat":{"status":"UNKNOWN_SOURCE"},"delivery":{"status":"UNKNOWN_SOURCE"},
+       "agape_simptomat":repair,"tachyon":{"status":"TREND_ONLY_NOT_CALIBRATED",
+           "cases":[{"id":x["id"],"run_id":x["run_id"],"forecast":x["forecast"]} for x in cases]},
+       "hypotheses":{"intrinsic_degradation":"UNKNOWN","environment_to_organ":"UNKNOWN",
+                     "organ_to_environment":"UNKNOWN"},
+       "causal_claim":"NOT_ESTABLISHED","training_admission":False,"repair_authorized":False,
+       "authority_delta":0,"gs_delta":0}
+    try:
+        if previous is not None:
+            check(previous)
+            if previous["schema"]=="janus.oei.causal_observation.r11.v1" and previous["run_id"]!=run_id and previous["manifest_sha"]==r["manifest_sha"]:
+                r.update(parent_oei_sha256=previous["sha256"],parent_run_id=previous["run_id"],
+                         parent_status="PRIOR_RECEIPT_CONSUMED_NOT_CAUSAL_PROOF")
+            else:
+                r["parent_status"]="HOLD_PARENT_SCOPE_OR_REPLAY"
+    except (ValueError,KeyError,TypeError,AttributeError):
+        r["parent_status"]="HOLD_INVALID_PARENT"
+    try:
+        raw=Path("janus_model/receipts/training-48743048736.json").read_bytes()
+        blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()
+        req(blob=="effc5748834a832fe48be8728d45d6e81897bda9","MAAT_BLOB")
+        m=json.loads(raw)
+        req(m["schema"]=="janus.model.training_receipt.v2" and m["status"]=="REJECTED","MAAT_SCOPE")
+        r["maat"]={"status":"HISTORICAL_REGRESSION_OBSERVED_CAUSE_UNKNOWN",
+                   "source_run":48743048736,"source_blob":blob,
+                   "adaptive_delta":m["candidate_eval_loss"]-m["incumbent_eval_loss"],
+                   "anchor_delta":m["candidate_anchor_eval_loss"]-m["incumbent_anchor_eval_loss"],
+                   "new_training":False}
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        pass
+    try:
+        route=obs["resource_routing_r36b4"];check(route)
+        req(route["schema"]=="janus.key.r36b4.routing_observation.v1","OEI_ROUTE")
+        r["delivery"]={"status":route["status"],"source_sha256":route["sha256"],
+                       "events":route["events"],"usefulness":"UNKNOWN","contamination":"UNKNOWN"}
+    except (ValueError,KeyError,TypeError,AttributeError):
+        pass
+    return seal(r)
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
     req(obs["schema"]=="janus.demiurge.conductor_organism_observation.v2" and obs["authority_delta"]==0 and obs["dispatch_count"]==0 and obs["member_count"]==len(obs["organs"]),"OBSERVATION")
-    prev=None;known=set()
+    prev=None;known=set();prior_oei=None
     if OUT.is_file():
         old=json.loads(OUT.read_bytes());check(old);req(old["schema"]=="janus.rubicon.organic_failure.r13c.v1","PREVIOUS")
-        prev=old["sha256"];known=set(old["seen_failure_ids"])
+        prev=old["sha256"];known=set(old["seen_failure_ids"]);prior_oei=old.get("oei_r11")
     cases=[];dedup=set();covered=set()
     organs=dict(obs["organs"])
     organs["simptomat_explicit_pair"]={"repository":"Hawkar-usls/Simptomat","observation":observe_runs("Hawkar-usls/Simptomat",gh_read)}
@@ -78,7 +122,8 @@ def main():
     except (ValueError,KeyError,TypeError):repair={"status":"HOLD_REAL_REPAIR_METADATA_UNAVAILABLE","autonomous_repair":False}
     ids=sorted(known|{x["id"] for x in selected})
     req(len(ids)<=4096,"LEDGER_BOUND")
-    r=seal({"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    oei=oei_r11(obs,repair,selected,prior_oei,os.environ["GITHUB_RUN_ID"])
+    r=seal({"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
