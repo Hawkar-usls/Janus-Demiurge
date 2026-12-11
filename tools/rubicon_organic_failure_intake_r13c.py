@@ -291,7 +291,11 @@ def oei_r13a_exam(anticipation, old):
             and previous_exam["anticipation_sha256"]==previous["sha256"]
             and previous["run_id"]!=run_id
             and anticipation["parent_sha256"]==previous["sha256"]):
-        history=list(previous_exam["history"])[-2:]
+        history=[dict(x) for x in previous_exam["history"][-2:]]
+        # Migrate only from the exact sealed immediate parent, never invent older evidence.
+        if history and history[-1]["anticipation_sha256"]==previous["sha256"]:
+            history[-1]["pending_ids"]=[x["id"] for x in previous["pending"]]
+            history[-1]["durable_pending_ids"]=[x["id"] for x in previous["pending"] if x.get("durable_after")]
     elif (previous and not previous_exam
           and previous.get("schema")=="janus.oei.anticipatory.r13.v1"
           and previous["manifest_sha"]==anticipation["manifest_sha"]
@@ -305,6 +309,8 @@ def oei_r13a_exam(anticipation, old):
                   "scored_ids":[x["forecast"]["id"] for x in previous["resolved_this_cycle"]
                                 if x.get("outcome") in ("success","failure")
                                 and "brier_base" in x and "brier_recent" in x],
+                  "pending_ids":[x["id"] for x in previous["pending"]],
+                  "durable_pending_ids":[x["id"] for x in previous["pending"] if x.get("durable_after")],
                   "totals":previous["totals"],"origin":"PERSISTED_PRE_EXAM_LEDGER"}]
     if previous_exam and previous_exam.get("run_id")==run_id:
         return previous_exam
@@ -313,7 +319,9 @@ def oei_r13a_exam(anticipation, old):
             if x.get("outcome") in ("success","failure") and "brier_base" in x and "brier_recent" in x]
     current={"run_id":run_id,"anticipation_sha256":anticipation["sha256"],
              "parent_sha256":anticipation["parent_sha256"],"issued_ids":issued,
-             "scored_ids":scored,"totals":anticipation["totals"]}
+             "scored_ids":scored,"pending_ids":[x["id"] for x in anticipation["pending"]],
+             "durable_pending_ids":[x["id"] for x in anticipation["pending"] if x.get("durable_after")],
+             "totals":anticipation["totals"]}
     history.append(current)
     matched=[]
     if len(history)==3:
@@ -322,7 +330,10 @@ def oei_r13a_exam(anticipation, old):
                 and second["parent_sha256"]==first["anticipation_sha256"]
                 and third["parent_sha256"]==second["anticipation_sha256"]
                 and third["totals"]["scored"]>=second["totals"]["scored"]>first["totals"]["scored"]):
-            matched=sorted(set(first["issued_ids"]) & set(second["scored_ids"]))
+            # A forecast can remain pending for many generations. An exact
+            # durable pending receipt is a valid antecedent, not a fresh forecast.
+            antecedents=set(first["issued_ids"])|set(first.get("durable_pending_ids",[]))
+            matched=sorted(antecedents & set(second["scored_ids"]))
     return seal({"schema":"janus.oei.prospective_exam.r13a.v1",
                  "manifest_sha":anticipation["manifest_sha"],"run_id":run_id,
                  "anticipation_sha256":anticipation["sha256"],"history":history,

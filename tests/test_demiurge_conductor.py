@@ -633,3 +633,29 @@ def test_oei_r13a_preserves_real_pre_exam_generation():
     assert exam["history"][0]["origin"]=="PERSISTED_PRE_EXAM_LEDGER"
     assert exam["status"]=="HOLD_PROSPECTIVE_EVIDENCE_INCOMPLETE"
     assert oei_r13a_exam(b,{"run_id":"unbound","oei_r13":a})["linked_ledger_generations"]==1
+
+
+def test_oei_r13a_retains_delayed_forecast_in_rolling_exam():
+    from tools.beacon_external_receiver import seal
+    from tools.rubicon_organic_failure_intake_r13c import oei_r13a_exam
+    pred={"id":"p","issuer_run":"1","durable_after":"2026-12-11T09:10:02+00:00"}
+    def gen(run,parent,pending,resolved,scored):
+        return seal({"schema":"janus.oei.anticipatory.r13.v1","run_id":run,
+                     "manifest_sha":"m","parent_sha256":parent,"pending":pending,
+                     "resolved_this_cycle":resolved,"totals":{"scored":scored}})
+    a=gen("1",None,[pred],[],0)
+    ea=oei_r13a_exam(a,None)
+    for run in ("2","3","4","5"):
+        b=gen(run,a["sha256"],[pred],[],0)
+        eb=oei_r13a_exam(b,{"oei_r13":a,"oei_r13a":ea})
+        a,ea=b,eb
+    assert ea["history"][0]["run_id"]=="3"
+    assert ea["history"][0]["issued_ids"]==[]
+    assert ea["history"][0]["durable_pending_ids"]==["p"]
+    b=gen("6",a["sha256"],[],[{"forecast":pred,"outcome":"failure",
+                               "brier_base":0.25,"brier_recent":0.16}],1)
+    eb=oei_r13a_exam(b,{"oei_r13":a,"oei_r13a":ea})
+    c=gen("7",b["sha256"],[],[],1)
+    ec=oei_r13a_exam(c,{"oei_r13":b,"oei_r13a":eb})
+    assert ec["matched_forecast_ids"]==["p"]
+    assert ec["prevention_proven"] is False
