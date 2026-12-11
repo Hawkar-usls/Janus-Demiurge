@@ -659,3 +659,22 @@ def test_oei_r13a_retains_delayed_forecast_in_rolling_exam():
     ec=oei_r13a_exam(c,{"oei_r13":b,"oei_r13a":eb})
     assert ec["matched_forecast_ids"]==["p"]
     assert ec["prevention_proven"] is False
+
+
+def test_oei_r14a_verifies_one_exact_attempt_and_replaces_mismatch():
+    from tools.rubicon_organic_failure_intake_r13c import oei_r14a_compare
+    cached={"state":"OBSERVED","run_attempt":2,"steps":[{"step":"old"}]}
+    prior={"id":"p","repository":"Hawkar-usls/Janus","workflow":"a.yml",
+           "run_id":1,"run_attempt":2,"head":"a"*40,"job_observation":cached}
+    memory={("hawkar-usls/janus","a.yml"):prior}
+    for fresh,status in [(cached,"MATCH"),
+        ({"state":"OBSERVED","run_attempt":2,"steps":[{"step":"new"}]},"MISMATCH"),
+        ({"state":"UNKNOWN","run_attempt":2,"steps":[]},"UNKNOWN")]:
+        item=dict(prior); calls=[]
+        def read(repo,rid,attempt):
+            calls.append((repo,rid,attempt)); return fresh
+        audit,n=oei_r14a_compare([item],memory,"11",read)
+        assert n==1 and calls==[("Hawkar-usls/Janus",1,2)]
+        assert audit["status"]==status and item["job_observation"]==fresh
+        assert item["diagnostic_source"]=="FRESH_VERIFICATION_"+status
+    assert oei_r14a_compare([{**prior,"run_attempt":3}],memory,"11",lambda *a: None)==(None,0)

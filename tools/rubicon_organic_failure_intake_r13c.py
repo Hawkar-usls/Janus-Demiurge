@@ -345,6 +345,40 @@ def oei_r13a_exam(anticipation, old):
                  "nimb_ack":None,"training_admission":False,"authority_delta":0,"gs_delta":0})
 
 
+def oei_r14a_compare(selected, memory, run_id, read_failure):
+    """Bounded exact-attempt verification; engineering metric, not causal GS."""
+    eligible=[]
+    for item in selected:
+        cached,source=inherited_diagnostic(item,memory)
+        if source=="REUSED_EXACT_ATTEMPT_DIAGNOSTIC":
+            eligible.append((item,cached))
+    eligible.sort(key=lambda pair:pair[0]["id"])
+    audit=None
+    reads=0
+    if eligible:
+        item,cached=eligible[int(run_id)%len(eligible)]
+        fresh=read_failure(item["repository"],item["run_id"],item["run_attempt"])
+        reads=1
+        def normal(value):
+            if (not isinstance(value,dict) or value.get("state")!="OBSERVED"
+                    or value.get("run_attempt")!=item["run_attempt"]):
+                return None
+            steps=value.get("steps")
+            if not isinstance(steps,list) or not steps:
+                return None
+            return sorted(json.dumps(x,sort_keys=True) for x in steps)
+        a,b=normal(cached),normal(fresh)
+        status="UNKNOWN" if a is None or b is None else ("MATCH" if a==b else "MISMATCH")
+        audit={"id":item["id"],"repository":item["repository"],"run_id":item["run_id"],
+               "attempt":item["run_attempt"],"head":item["head"],"status":status,
+               "cached_sha256":sha(cached),"fresh_sha256":sha(fresh)}
+        # Use the fresh observation, including an UNKNOWN, rather than passing
+        # stale diagnostic evidence to downstream planning.
+        item["job_observation"]=fresh
+        item["diagnostic_source"]="FRESH_VERIFICATION_"+status
+    return audit,reads
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -388,6 +422,8 @@ def main():
         diagnostic,source=inherited_diagnostic(item,memory)
         item["diagnostic_source"]=source
         item["job_observation"]=diagnostic if diagnostic is not None else failures(item["repository"],item["run_id"],item.get("run_attempt"))
+    audit,verification_reads=oei_r14a_compare(selected,memory,os.environ["GITHUB_RUN_ID"],failures)
+    for item in selected:
         item["key_plan"]=prepare_engineering_advice("RUBICON","r13c-"+item["id"][:20],{"repository":item["repository"],"workflow":item["workflow"],"run":item["run_id"],"head":item["head"],"job_observation":item["job_observation"]})
         req(item["key_plan"]["execution_authority"] is False and item["key_plan"]["provider_calls"]==0,"KEY")
     try:repair=repair_receipt()
@@ -398,7 +434,17 @@ def main():
     heredity=oei_r12_followup(memory,organs,selected,prev,os.environ["GITHUB_RUN_ID"],obs["manifest_sha"])
     anticipation=oei_r13(obs,organs,selected,old,os.environ["GITHUB_RUN_ID"])
     exam=oei_r13a_exam(anticipation,old)
-    r=seal({"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    fresh_reads=sum(x.get("diagnostic_source")!="REUSED_EXACT_ATTEMPT_DIAGNOSTIC" for x in selected)
+    capacity=seal({"schema":"janus.oei.antifragility.r14a.v1","run_id":os.environ["GITHUB_RUN_ID"],
+                   "parent_ledger_sha256":prev,"contract_commit":"8d80bb9aa8cf907c78062b996eb67511ba805f05",
+                   "selected_count":len(selected),"baseline_defined_reads":len(selected),
+                   "fresh_diagnostic_invocations":fresh_reads,"verification_invocations":verification_reads,
+                   "avoided_diagnostic_invocations":len(selected)-fresh_reads,
+                   "net_avoidance_fraction":(len(selected)-fresh_reads)/len(selected) if selected else None,
+                   "paired_verification":audit,"scope":"DIAGNOSTIC_HELPER_INVOCATIONS_NOT_NETWORK_REQUESTS_OR_LATENCY",
+                   "status":"ENGINEERING_MEASUREMENT_ONLY","causal_antifragility_proven":False,
+                   "training_admission":False,"nimb_ack":None,"gs_delta":0,"authority_delta":0})
+    r=seal({"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
