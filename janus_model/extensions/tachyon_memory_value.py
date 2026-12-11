@@ -134,3 +134,86 @@ def epistemic_value_status_r19(plan, demand, source_read_ns):
                    "full_acquisition_utility_ns": None, "neural_prediction": None,
                    "status": "HOLD_NO_ADMITTED_CAUSAL_UTILITY_MODEL",
                    "training_admission": False, "authority_delta": 0, "gs_delta": 0})
+
+
+def profitability_r23(analytic_route_ns, neural_route_ns=None, inference_ns=None,
+                      lifecycle_ns=None, horizon=None):
+    """Exact accounting only. Route costs include acquisition, verification and
+    application, excluding separately charged inference and lifecycle costs.
+    Lifecycle includes training, calibration, evaluation and distribution.
+    A hypothetical horizon is not observed demand. Never grants admission.
+    """
+    values=(analytic_route_ns, neural_route_ns, inference_ns, lifecycle_ns)
+    for value in values:
+        if value is not None and (type(value) is not int or not 0<=value<=10**15):
+            raise ValueError("PROFITABILITY_COST")
+    if horizon is not None and (type(horizon) is not int or not 1<=horizon<=10**9):
+        raise ValueError("PROFITABILITY_HORIZON")
+    marginal=None
+    break_even=None
+    net=None
+    if all(x is not None for x in values[:3]):
+        marginal=analytic_route_ns-neural_route_ns-inference_ns
+        if lifecycle_ns is not None and marginal>0:
+            break_even=lifecycle_ns//marginal+1
+        if lifecycle_ns is not None and horizon is not None:
+            net=horizon*marginal-lifecycle_ns
+    return t.seal({"schema":"janus.tachyon.profitability.r23.v1",
+        "analytic_route_ns":analytic_route_ns,"neural_route_ns":neural_route_ns,
+        "incremental_inference_ns":inference_ns,"lifecycle_ns":lifecycle_ns,
+        "assumed_horizon":horizon,"marginal_gain_ns":marginal,
+        "minimum_positive_horizon":break_even,"net_horizon_gain_ns":net,
+        "status":"HOLD_MISSING_COSTS_OR_HORIZON" if net is None else
+                 ("POSITIVE_ACCOUNTING_ONLY" if net>0 else "NONPOSITIVE_ACCOUNTING_ONLY"),
+        "independent_exam":False,"training_admission":False,
+        "production_authority":False,"gs_delta":0})
+
+
+def local_profitability_ceiling_r23(cohort):
+    """Upper bound on saved route time on these observed two-arm pairs only.
+    An oracle selecting the faster measured arm is not a deployable predictor.
+    Repeated demand scenarios are not independent training samples.
+    """
+    from tools.beacon_external_receiver import check
+    check(cohort)
+    if (cohort.get("schema")!="janus.tachyon.utility.r18.cohort.v1"
+            or cohort.get("training_admission") is not False
+            or cohort.get("authority_delta")!=0):
+        raise ValueError("PROFITABILITY_COHORT")
+    rows=[]
+    groups=set()
+    for group in cohort["groups"]:
+        if group.get("status")!="LOCAL_PAIRED_COST_CANDIDATE":
+            continue
+        check(group)
+        check(group["plan"])
+        if (group["group"] in groups or group["group"]!=group["plan"]["group"]
+                or group["plan"]["scope"]!="LOCAL_CONTROLLED_REUSE_ALREADY_ACQUIRED_INPUT"):
+            raise ValueError("PROFITABILITY_GROUP")
+        groups.add(group["group"])
+        plans={p["demand"]:p["baseline_choice"] for p in group["plan"]["plans"]}
+        seen=set()
+        for row in group["observations"]:
+            n=row["demand"]
+            choice=row["baseline_choice"]
+            a,b=(row["cost"][k]["wall_ns"] for k in ("compute","reuse"))
+            if (n in seen or choice not in ("compute","reuse") or plans.get(n)!=choice
+                    or row["output_parity"] is not True
+                    or any(type(v) is not int or not 0<=v<=10**15 for v in (a,b))
+                    or row["delta_wall_ns"]!=a-b):
+                raise ValueError("PROFITABILITY_PAIR")
+            seen.add(n)
+            chosen=a if choice=="compute" else b
+            rows.append({"group":group["group"],"demand":n,"analytic_cost_ns":chosen,
+                         "observed_oracle_cost_ns":min(a,b),"oracle_saving_ceiling_ns":chosen-min(a,b)})
+        if seen!=set(plans):
+            raise ValueError("PROFITABILITY_INCOMPLETE")
+    total=sum(r["oracle_saving_ceiling_ns"] for r in rows)
+    return t.seal({"schema":"janus.tachyon.profitability.local_ceiling.r23.v1",
+        "source_cohort_sha256":cohort["sha256"],"rows":rows,"pair_count":len(rows),
+        "distinct_groups":len(groups),"total_oracle_saving_ceiling_ns":total if rows else None,
+        "mean_ceiling_ns":total/len(rows) if rows else None,
+        "candidate_costs":None,"net_neural_gain_ns":None,
+        "scope":"OBSERVED_LOCAL_TWO_ARM_ORACLE_CEILING_NOT_GENERALIZATION",
+        "status":"HOLD_NO_MEASURED_NEURAL_POLICY",
+        "training_admission":False,"production_authority":False,"gs_delta":0})
