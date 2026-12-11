@@ -1098,7 +1098,7 @@ jobs:
           if-no-files-found: error
 
   osiris-r16g-memory:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == '1c50e42edf5121f02efbc2f3fe08313460c5920a'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1266,5 +1266,86 @@ jobs:
         with:
           name: osiris-r16g-research-memory
           path: osiris-r16g-memory/
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16h-audit:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48781834887
+          name: osiris-r16g-research-memory
+          path: r16g-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned read-only verification runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Independently verify bounded research artifact and recompute reported metrics
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,statistics,math,os
+          from pathlib import Path
+          from janus_model.extensions import native_portable as codec,temporal_address as t
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          root=Path('r16g-source')
+          expected={'parent.json','parent.bin','child.json','child.bin','report.json','manifest.json'}
+          assert {p.name for p in root.iterdir()}==expected
+          assert all(p.is_file() and not p.is_symlink() for p in root.iterdir())
+          assert sum(p.stat().st_size for p in root.iterdir())<=16*1024*1024
+          def read_json(name):
+              b=(root/name).read_bytes();return b,json.loads(b)
+          mb,m=read_json('manifest.json');rb,r=read_json('report.json')
+          assert t.canonical(m)==mb and t.verified(m)
+          assert t.canonical(r)==rb and t.verified(r)
+          assert m['sha256']=='4135271149e54de62dcbc18b4ba79aaba5d9cb32bf45860db4c2d2bd4f8a4fd9'
+          assert r['run_id']=='48781834887' and r['head']=='1c50e42edf5121f02efbc2f3fe08313460c5920a'
+          assert m['report_sha256']==r['sha256'] and set(m['files'])==expected-{'manifest.json'}
+          assert all(hashlib.sha256((root/k).read_bytes()).hexdigest()==v for k,v in m['files'].items())
+          assert r['native_nimb_ack'] is False and m['native_nimb_ack'] is False and r['production_promotion'] is False
+          states={}
+          for name,digest in [('parent','ded6051c8a96a95fd6e88fe5f87e51639af175af991634462f799b77dd995b54'),('child','20a191772af22067ba5170b3628fcb863e0263e99beef8f076752d0912adfccf')]:
+              tree=json.loads((root/(name+'.json')).read_bytes())
+              state=codec.unpack(tree,(root/(name+'.bin')).read_bytes())
+              assert tensor_digest(state)==digest==m[name+'_tensor']==r[name+'_tensor']
+              states[name]=state
+          assert states['parent'].keys()==states['child'].keys()
+          assert all(states['parent'][k].shape==states['child'][k].shape and states['parent'][k].dtype==states['child'][k].dtype for k in states['parent'])
+          assert r['parent_tensor']!=r['child_tensor']
+          def aggregate(rows):
+              assert len(rows)==4
+              names={v['name'] for row in rows for v in row['tensors']}
+              return {k:statistics.mean(a) for k in names if (a:=[v['old_delta'] for row in rows for v in row['tensors'] if v['name']==k and v['status']=='MEASURED'])}
+          parent=aggregate(r['parent_calibration']);child=aggregate(r['child_calibration'])
+          assert parent==r['parent_map'] and child==r['child_map']
+          shared=set(parent)&set(child)
+          target=[(v['name'],v['old_delta']) for row in r['child_evaluation'] for v in row['tensors'] if v['name'] in shared and v['status']=='MEASURED']
+          assert len(target)==64
+          def score(pred):
+              return {'mae':statistics.mean(abs(pred[k]-v) for k,v in target),'sign_accuracy':statistics.mean((pred[k]>0)==(v>0) for k,v in target),'n':len(target)}
+          observed={'stale':score(parent),'recalibrated':score(child),'zero':score(dict.fromkeys(shared,0.))}
+          for arm,metrics in observed.items():
+              assert all(math.isclose(v,r['map_metrics'][arm][k],rel_tol=1e-12,abs_tol=1e-15) for k,v in metrics.items())
+          assert [row['step'] for row in r['gradient_and_update_summaries']]==list(range(1,61))
+          result=t.seal({'schema':'janus.osiris.r16h.independent_artifact_audit.v1','run_id':os.environ['GITHUB_RUN_ID'],'source_run':48781834887,'source_manifest':m['sha256'],'source_report':r['sha256'],'verified_files':5,'verified_states':2,'verified_update_ordinals':60,'recomputed_map_metrics':observed,'independent_lineages':1,'raw_model_inference_replayed':False,'input_window_overlap_verified':False,'native_nimb_ack':False,'status':'ARTIFACT_INTEGRITY_AND_METRIC_RECOMPUTATION_ONLY','production_promotion':False,'gs_delta':0})
+          Path('osiris-r16h-audit.json').write_bytes(t.canonical(result))
+          print('OSIRIS_R16H_AUDIT='+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16h-audit
+          path: osiris-r16h-audit.json
           retention-days: 30
           if-no-files-found: error
