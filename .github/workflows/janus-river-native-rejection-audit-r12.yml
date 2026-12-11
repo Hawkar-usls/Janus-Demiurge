@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'tools/tachyon_hereditary_r46.py'
+      - 'tools/ego_r46.py'
       - 'tools/tachyon_paired_r45.py'
       - 'tools/river_native_rejection_audit_r12.py'
       - 'tools/tachyon_native_memory_r44.py'
@@ -40,6 +42,7 @@ jobs:
           retention-days: 14
 
   paired:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[r45]')
     needs: audit
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -67,3 +70,90 @@ jobs:
             runtime/corpus/corpus_manifest.json
           if-no-files-found: error
           retention-days: 14
+
+  freeze:
+    needs: audit
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      seal: ${{ steps.freeze.outputs.seal }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48875776493
+          name: paired-r45-48875776493-1
+          path: runtime/prior
+      - id: freeze
+        run: python -m tools.tachyon_hereditary_r46 freeze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r46-policy-${{ github.run_attempt }}
+          path: runtime/r46/policy.json
+          retention-days: 90
+  probe:
+    needs: freeze
+    outputs:
+      seal: ${{ steps.probe.outputs.seal }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: r46-policy-${{ github.run_attempt }}
+          path: runtime/r46
+      - id: probe
+        env:
+          SEAL: ${{ needs.freeze.outputs.seal }}
+        run: |
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m tools.tachyon_hereditary_r46 probe
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r46-results-${{ github.run_attempt }}
+          path: runtime/r46
+          retention-days: 90
+  critic:
+    needs: [freeze, probe]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c774fa8ae44a30790f15df900ff7ccd9fb78f21
+          path: inputs/ego
+          sparse-checkout: research/ego
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r46-results-${{ github.run_attempt }}
+          path: runtime/r46
+      - env:
+          POLICY: ${{ needs.freeze.outputs.seal }}
+          REPORT: ${{ needs.probe.outputs.seal }}
+        run: python3 -m tools.ego_r46
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r46-critic-${{ github.run_attempt }}
+          path: runtime/r46/critic.json
+          retention-days: 90
