@@ -1,0 +1,91 @@
+name: DORMAMMU original AKINATOR R1E
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - tools/dormammu_akinator_r1e.py
+      - .github/workflows/dormammu-original-akinator-r1e.yml
+  push:
+    branches: [main]
+    paths:
+      - tools/dormammu_akinator_r1e.py
+      - .github/workflows/dormammu-original-akinator-r1e.yml
+permissions:
+  contents: read
+concurrency:
+  group: dormammu-akinator-r1e-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile tools/dormammu_akinator_r1e.py
+  original-inference:
+    needs: preflight
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f88ea4356a2d6f5ca92c473990d0d3b8029a14d4
+          path: original-akinator
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: models/gen0002
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 218a5f2a5e403ca480dacdf6290ab973530ecd1b
+          path: nimb-cold
+          sparse-checkout: research/nimb_neural_population/akinator-r1d-original
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ebc161efece7a4d8b4dee609f576ce04f64fb60
+          path: ego-receipt
+          sparse-checkout: janus_model/receipts/training-47861785077.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Restore original base and inherited adapters; test historical EGO diagnostic
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '2'
+          MKL_NUM_THREADS: '2'
+        run: |
+          set -euo pipefail
+          test "$(git -C ego-receipt rev-parse HEAD)" = 3ebc161efece7a4d8b4dee609f576ce04f64fb60
+          PYTHONPATH="$PWD" python tools/dormammu_akinator_r1e.py --original original-akinator --brain brain --model original-model --archive nimb-cold/research/nimb_neural_population/akinator-r1d-original --receipt ego-receipt/janus_model/receipts/training-47861785077.json --out r1e-result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dormammu-original-akinator-r1e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            r1e-result/frozen-question-plan.json
+            r1e-result/report.json
+          if-no-files-found: warn
+          retention-days: 7
