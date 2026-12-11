@@ -221,6 +221,37 @@ class JanusNativeModelTests(unittest.TestCase):
             self.assertEqual(sink.call_count, 2)
             self.assertTrue(opt.state)
 
+    def test_tachyon_memory_value_abstains_without_paired_evidence(self):
+        from janus_model.extensions import tachyon_memory_value as m, temporal_address as t
+        scope = {"schema": "janus.maat.gradient_receipt.r14b.v1",
+                 "run_id": "123", "run_attempt": "1", "source_sha": "a"*40,
+                 "training_identity_sha256": "b"*64, "ordinal": 1}
+        pre = t.seal({**scope, "slot": "preclip", "status": "OBSERVATION_ONLY",
+                      "parameters": [{"name": "weight", "state": "OBSERVED",
+                                      "rms": 0.25, "small_fraction": 0.5}]})
+        end = t.seal({**scope, "slot": "terminal", "status": "STEP_COMPLETED",
+                      "preclip_norm": 0.5})
+        archive = t.seal({"schema": "janus.nimb.maat.gradient_memory.v1",
+                          "run": "123", "attempt": "1", "source_sha": "a"*40,
+                          "training_identity_sha256": "b"*64, "steps": 1,
+                          "rows": [pre, end], "unknown_preclip_count": 0,
+                          "authority_delta": 0, "training_authority": False,
+                          "promotion_authority": False})
+        result = m.memory_value_status(archive, 512)
+        self.assertIsNone(result["expected_utility"])
+        self.assertIsNone(result["value_per_byte"])
+        self.assertFalse(result["delete_authority"])
+        self.assertEqual(result["feature_receipt"]["features"][2:], [1.0, 0.0, 0.5, 0.5, 0.5])
+        with self.assertRaises(ValueError):
+            m.features(dict(archive, rows=[]), 512)
+        with self.assertRaises(ValueError):
+            m.features(archive, 0)
+        unknown = t.seal({**scope, "slot": "preclip", "status": "UNKNOWN_OBSERVER_ERROR"})
+        revised = t.seal({**{k:v for k,v in archive.items() if k != "sha256"},
+                          "rows": [unknown, end], "unknown_preclip_count": 1})
+        self.assertIsNone(m.features(revised, 512)["features"][2])
+        self.assertIsNone(m.features(revised, 512)["features"][4])
+
     def test_maat_refuses_nonfinite_loss_before_optimizer(self):
         from janus_model.train_registry import maat_guarded_step
         for value in (float("nan"), float("inf"), -float("inf")):
