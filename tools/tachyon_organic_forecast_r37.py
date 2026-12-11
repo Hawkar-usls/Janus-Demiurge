@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 from tools.tachyon_organic_observation_r36 import read, file
 from janus_model.extensions import temporal_address as t
+from janus_model.extensions.tachyon_memory_value import organic_workflow_baseline_r37 as baseline
 
 CORE="Hawkar-usls/Janus-Demiurge"
 TARGETS=("janus-native-model.yml","janus-demiurge-conductor.yml","janus-research-spine.yml",
@@ -43,12 +44,6 @@ def completed_history(wf,cutoff):
                          "updated_at":r["updated_at"],"wall_seconds":duration(r)})
     return rows
 
-def baseline(rows):
-    n=len(rows);good=sum(r["conclusion"]=="success" for r in rows)
-    times=[r["wall_seconds"] for r in rows if r["wall_seconds"] is not None]
-    return {"p_workflow_success":(good+1)/(n+2) if n>=3 else None,
-            "p_workflow_failure":(n-good+1)/(n+2) if n>=3 else None,
-            "wall_seconds":statistics.median(times) if len(times)>=3 else None}
 def anchor_history(head,cutoff):
     state=file(CORE,"janus_model/state/JANUS_MODEL_STATE.json",head)
     hist=[]
