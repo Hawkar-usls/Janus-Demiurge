@@ -4,6 +4,7 @@ on:
     paths:
       - 'janus_model/extensions/nimb_payload_durability.py'
       - 'janus_model/extensions/nimb_river_custody.py'
+      - 'janus_model/extensions/nimb_voice_rejected_custody.py'
       - '.github/workflows/janus-nimb-payload-durability.yml'
       - '.github/workflows/janus-native-model.yml'
   push:
@@ -11,6 +12,7 @@ on:
     paths:
       - 'janus_model/extensions/nimb_payload_durability.py'
       - 'janus_model/extensions/nimb_river_custody.py'
+      - 'janus_model/extensions/nimb_voice_rejected_custody.py'
       - '.github/workflows/janus-nimb-payload-durability.yml'
   workflow_dispatch:
 permissions:
@@ -199,3 +201,92 @@ jobs:
           path: ${{ runner.temp }}/river-ledger/research/nimb_neural_population/river-r12a/48758456542/manifest.json
           retention-days: 30
           if-no-files-found: error
+
+  voice-rejected-custody:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: voice-brain
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: voice-original
+          sparse-checkout: models/gen0002
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exact original CPU runtime
+        run: |
+          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Download actual rejected candidate and exact receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/voice-input"
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/48783418405 > "$RUNNER_TEMP/voice-run.json"
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/48783418405/artifacts > "$RUNNER_TEMP/voice-arts.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])
+          run=json.loads((p/"voice-run.json").read_bytes())
+          assert run["conclusion"]=="success" and run["head_sha"]=="94d3ce993e8594f46bd1e09295e6c24816ac1910"
+          rows=json.loads((p/"voice-arts.json").read_bytes())["artifacts"]
+          for i,n,d in [(16522389230,"quarantine","fd1550bddd6c7f880b5166064b4e6c953ec82211ae616122fbcc7283ee6de28f"),(16522349304,"precommit","f0e451986770376caecf0c3a204c8dcdac7fbe398ca99d5f5f42012c402f2802"),(16522835931,"real-observations","0bd4c1626b136b9173aab7f329147807a21ed515a6f1e0e2b7930a579787a10b")]:
+              assert sum(a["id"]==i and a["name"]=="voice-r29-"+n+"-48783418405" and a["digest"]=="sha256:"+d and not a["expired"] for a in rows)==1
+          PY
+          for part in quarantine precommit real-observations; do
+            gh run download 48783418405 -R "$GITHUB_REPOSITORY" -n "voice-r29-$part-48783418405" -D "$RUNNER_TEMP/voice-input"
+          done
+      - name: Cold restore and stage negative experience in existing NIMB population archive
+        env:
+          PYTHONPATH: ${{ github.workspace }}/voice-brain:${{ github.workspace }}
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DOWNLOAD_TIMEOUT: '120'
+          OMP_NUM_THREADS: '4'
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-neural-population-r12
+          git worktree add --detach "$RUNNER_TEMP/voice-ledger" FETCH_HEAD
+          # Import the original pinned ESSENCE tools without replacing current NIMB.
+          cd "$RUNNER_TEMP"
+          python -m janus_model.extensions.nimb_voice_rejected_custody --input "$RUNNER_TEMP/voice-input" --root "$RUNNER_TEMP/voice-ledger/research/nimb_neural_population" --model "$GITHUB_WORKSPACE/voice-original/models/gen0002"
+      - name: Persist only immutable rejected research evidence and verify remote readback
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/voice-ledger"
+          git add -f -- research/nimb_neural_population/voice-r29-rejected/48783418405
+          if ! git diff --cached --quiet; then
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: preserve rejected VOICE R2.9 research evidence"
+            git push origin HEAD:refs/heads/janus/nimb-neural-population-r12
+          fi
+          remote=$(git ls-remote origin refs/heads/janus/nimb-neural-population-r12 | cut -f1)
+          test "$(git rev-parse HEAD)" = "$remote"
+          git fetch --depth=1 origin "$remote"
+          git worktree add --detach "$RUNNER_TEMP/voice-readback" FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          python -m janus_model.extensions.nimb_voice_rejected_custody --verify-only --root "$RUNNER_TEMP/voice-readback/research/nimb_neural_population" --model "$GITHUB_WORKSPACE/voice-original/models/gen0002"
+          echo "NIMB_VOICE_REMOTE_ACK=$remote"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimb-voice-rejected-custody-${{ github.run_id }}
+          path: ${{ runner.temp }}/voice-ledger/research/nimb_neural_population/voice-r29-rejected/48783418405/manifest.json
+          if-no-files-found: error
+          retention-days: 30
