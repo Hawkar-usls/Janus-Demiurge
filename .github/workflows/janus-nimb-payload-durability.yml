@@ -3,12 +3,14 @@ on:
   pull_request:
     paths:
       - 'janus_model/extensions/nimb_payload_durability.py'
+      - 'janus_model/extensions/nimb_river_custody.py'
       - '.github/workflows/janus-nimb-payload-durability.yml'
       - '.github/workflows/janus-native-model.yml'
   push:
     branches: [main]
     paths:
       - 'janus_model/extensions/nimb_payload_durability.py'
+      - 'janus_model/extensions/nimb_river_custody.py'
       - '.github/workflows/janus-nimb-payload-durability.yml'
   workflow_dispatch:
 permissions:
@@ -126,3 +128,74 @@ jobs:
           git -C ledger commit -m "Recover verified historical NIMB snapshot pairs"
           git -C ledger push origin HEAD:refs/heads/janus/living-timeline-v1
           echo "NIMB_BACKFILL_ARCHIVE=$(git -C ledger rev-parse HEAD)"
+
+  river-research-custody:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct exact observed Ocean CPU torch version (no paid provider)
+        run: |
+          python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+          python -c 'import torch; assert torch.__version__ == "2.6.0+cpu" and torch.version.cuda is None'
+      - name: Verify exact upstream research run and artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/48758456542 > "$RUNNER_TEMP/river-run.json"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/48758456542/artifacts > "$RUNNER_TEMP/river-artifacts.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          run=json.loads((root/"river-run.json").read_bytes())
+          assert run["head_sha"]=="6fd1d2be6d8dd7e98d31c6618e3e0ab80d9e763d"
+          assert run["conclusion"]=="success" and run["head_repository"]["full_name"]=="Hawkar-usls/Janus-Demiurge"
+          arts=json.loads((root/"river-artifacts.json").read_bytes())["artifacts"]
+          for ident,name in [(16507748706,"janus-meta-next-result-48758456542"),(16508250377,"janus-meta-next-snapshot")]:
+              assert sum(a["id"]==ident and a["name"]==name and a["expired"] is False for a in arts)==1
+          PY
+          mkdir -p "$RUNNER_TEMP/river-input"
+          gh run download 48758456542 -R Hawkar-usls/Janus-Demiurge -n janus-meta-next-result-48758456542 -D "$RUNNER_TEMP/river-input/result"
+          gh run download 48758456542 -R Hawkar-usls/Janus-Demiurge -n janus-meta-next-snapshot -D "$RUNNER_TEMP/river-input/snapshot"
+      - name: Restore and stage pinned G1 with native NIMB digest and original Ocean evaluator
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-neural-population-r12
+          git worktree add --detach "$RUNNER_TEMP/river-ledger" FETCH_HEAD
+          python -m janus_model.extensions.nimb_river_custody --download "$RUNNER_TEMP/river-input" --root "$RUNNER_TEMP/river-ledger/research/nimb_neural_population"
+      - name: Persist research-only archive and verify exact remote readback
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/river-ledger"
+          git add -f -- research/nimb_neural_population/river-r12a/48758456542
+          if ! git diff --cached --quiet; then
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: preserve exact River G1 research custody"
+            git push origin HEAD:refs/heads/janus/nimb-neural-population-r12
+          fi
+          local_sha=$(git rev-parse HEAD)
+          remote_sha=$(git ls-remote origin refs/heads/janus/nimb-neural-population-r12 | cut -f1)
+          test "$local_sha" = "$remote_sha"
+          git fetch --depth=1 origin "$remote_sha"
+          git worktree add --detach "$RUNNER_TEMP/river-readback" FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          python -m janus_model.extensions.nimb_river_custody --verify-only --root "$RUNNER_TEMP/river-readback/research/nimb_neural_population"
+          echo "NIMB_RIVER_REMOTE_ACK=$remote_sha"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimb-river-research-custody-${{ github.run_id }}
+          path: ${{ runner.temp }}/river-ledger/research/nimb_neural_population/river-r12a/48758456542/manifest.json
+          retention-days: 30
+          if-no-files-found: error
