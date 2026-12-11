@@ -79,6 +79,8 @@ def main():
     assert receipt["final_phase"]=="COMPLETE" and receipt["terminal_reason"]=="JANUS_SELECTED_COMPLETE"
     assert receipt["authority_delta"]==0 and all(z["conclusion"]=="success" for z in receipt["child_runs"])
     assert receipt["repository"]==os.environ["GITHUB_REPOSITORY"]
+    lineage=receipt.get("lineage") or {}
+    assert lineage.get("run_id")==os.environ["GITHUB_RUN_ID"] and lineage.get("run_attempt")==os.environ["GITHUB_RUN_ATTEMPT"], "HOLD_CYCLE_RECEIPT_REPLAY"
     r.verify(old.ARCH)
     pilot=json.loads(Path("demiurge/conductor/evidence/AGENT_R52A_48880678250.json").read_bytes())
     history=json.loads(Path("prior-r54b/report.json").read_bytes())
