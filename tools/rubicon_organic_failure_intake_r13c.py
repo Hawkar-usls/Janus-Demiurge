@@ -432,6 +432,66 @@ def oei_r14b_custody(old, capacity, manifest, run_id):
                  "transfer_attested":False,"training_admission":False,"authority_delta":0,"gs_delta":0})
 
 
+
+def eternal_immunity_r1(custody, heredity, old, manifest, run_id):
+    """Read-only defensive evidence index, not proof of immunity or repair authority."""
+    check(custody)
+    check(heredity)
+    req(custody["manifest_sha"] == heredity["manifest_sha"] == manifest, "IMMUNITY_MANIFEST")
+    req(custody["run_id"] == heredity["run_id"] == run_id, "IMMUNITY_RUN")
+    req(custody["training_admission"] is False and heredity["training_admission"] is False,
+        "IMMUNITY_ADMISSION")
+    previous = (old or {}).get("eternal_immunity_r1")
+    parent = None
+    if previous:
+        check(previous)
+        if previous["manifest_sha"] == manifest:
+            parent = previous["sha256"] if previous["run_id"] != run_id else previous.get("parent_sha256")
+    candidates = []
+    for row in custody["candidates"]:
+        check(row)
+        req(row["training_admission"] is False and row["transfer_attested"] is False,
+            "IMMUNITY_CANDIDATE_SCOPE")
+        # Only an existing exact-attempt evidence reference; never a command or patch.
+        candidates.append({"id": row["id"], "evidence_sha256": row["sha256"],
+                           "scope": row["scope"], "recipient_reverification": "REQUIRED",
+                           "transfer_attested": False})
+    req(len(candidates) <= 64 and len({x["id"] for x in candidates}) == len(candidates),
+        "IMMUNITY_CANDIDATE_BOUND")
+    followups = heredity["followups"]
+    outcomes = {k: sum(x["outcome"] == k for x in followups) for k in
+                ("SUCCESS_OBSERVED", "FAILURE_RECURRED", "UNKNOWN_NO_DISTINCT_SUCCESSOR")}
+    req(sum(outcomes.values()) == len(followups), "IMMUNITY_UNKNOWN_OUTCOME")
+    # AIFC's own sealed snapshot is a separate observation, never an agent-protection count.
+    aifc = {"status": "HOLD_NO_VALID_SAME_MEMBERSHIP_SNAPSHOT"}
+    try:
+        from tools.aifc_causal_homeostasis_r15 import unseal, strict
+        p = Path("demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json")
+        req(not p.is_symlink() and p.stat().st_size <= 1024 * 1024, "IMMUNITY_AIFC_BOUND")
+        source = strict(p.read_bytes())
+        unseal(source)
+        req(source["schema"] == "janus.causal_homeostasis.state.v1"
+            and source["membership_commit"] == manifest and source["authority"] is False
+            and source["learning_authorized"] is False, "IMMUNITY_AIFC_SCOPE")
+        aifc = {"status": "SEALED_SAME_MEMBERSHIP_HISTORICAL_SNAPSHOT",
+                "source_sha256": source["sha256"], "source_run": source["run"],
+                "observed_at": source["observed_at"], "member_count": source["member_count"],
+                "approved_replica_member_count": source["approved_replica_member_count"]}
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        pass
+    return seal({"schema": "janus.oei.eternal_immunity.r1.v1", "run_id": run_id,
+                 "manifest_sha": manifest, "parent_sha256": parent,
+                 "custody_sha256": custody["sha256"], "heredity_sha256": heredity["sha256"],
+                 "candidate_count": len(candidates), "candidate_references": candidates,
+                 "route_followup_counts": outcomes, "aifc": aifc,
+                 "secondary_failure_attribution": None, "damage_reproduction": None,
+                 "verified_agent_protection_fraction": None, "recipient_ack_count": 0,
+                 "prevention_proven": False, "training_admission": False,
+                 "repair_authorized": False, "dispatch_authorized": False,
+                 "authority_delta": 0, "gs_delta": 0,
+                 "status": "HOLD_RECIPIENT_REVERIFICATION_AND_CAUSAL_EVIDENCE_REQUIRED"})
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -498,7 +558,9 @@ def main():
                    "status":"ENGINEERING_MEASUREMENT_ONLY","causal_antifragility_proven":False,
                    "training_admission":False,"nimb_ack":None,"gs_delta":0,"authority_delta":0})
     custody=oei_r14b_custody(old,capacity,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
-    r=seal({"oei_r14b":custody,"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    immunity=eternal_immunity_r1(custody,heredity,old,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
+    check(immunity)
+    r=seal({"eternal_immunity_r1":immunity,"oei_r14b":custody,"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
