@@ -284,7 +284,7 @@ RIVER_MECHANICS = {"packet", "routing", "learning", "MAAT", "temporal",
 def river_registry_contract(github: GitHubPublic) -> dict:
     """Bind existing confluence to exact registry bytes; never admit training."""
     raw = github.doc("janus-meta-registry", RIVER_REGISTRY_COMMIT, RIVER_REGISTRY_PATH)
-    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw).hexdigest()
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + bytes([0]) + raw).hexdigest()
     if blob != RIVER_REGISTRY_BLOB:
         raise Hold("RIVER_REGISTRY_BLOB_MISMATCH")
     try:
