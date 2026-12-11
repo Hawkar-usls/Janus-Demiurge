@@ -554,7 +554,7 @@ jobs:
           if-no-files-found: error
 
   osiris-r16c-topology:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.sha == '56a9be6d3f53130ae3b010ac2b0e99ba8c00ac27'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -699,5 +699,199 @@ jobs:
         with:
           name: osiris-r16c-topology
           path: osiris-r16c-report.json
+          retention-days: 30
+          if-no-files-found: error
+
+  osiris-r16d-cartography:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          github-token: ${{ github.token }}
+          run-id: 48775635286
+          name: osiris-r15-transfer-falsification
+          path: r15-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Map reversible tensor conflicts and compare bounded gradient policies
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,random,statistics,math,time
+          from pathlib import Path
+          import torch
+          import torch.nn.functional as F
+          from experiments.ocean_transformer import real_weather_forecast as w
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          from janus_model.train_registry import maat_guarded_step,maat_parameter_observation
+          assert torch.__version__=='2.6.0+cpu'
+          snapshot_path=Path('r15-source/osiris-r15-snapshot.json')
+          assert w.hash_file(snapshot_path)=='a3ccbb1008fa8c693c7a70be7242f3362ae25c980eebbc91d997292b73670260'
+          prior=json.loads(Path('r15-source/osiris-r15-report.json').read_bytes())
+          assert prior['run_id']=='48775635286' and prior['receipt_sha256']=='c0d489cd9f70f1d7b51cd03905b05b93626edefc5dfcc329c210380443f7f353'
+          assert hashlib.sha256(json.dumps({k:v for k,v in prior.items() if k!='receipt_sha256'},sort_keys=True,separators=(',',':')).encode()).hexdigest()==prior['receipt_sha256']
+          snap=json.loads(snapshot_path.read_bytes());temps=snap['hourly_era5']['temperature_2m']
+          values=torch.tensor(temps,dtype=torch.float32);tokens=w.temps_to_tokens(values);n=len(values)
+          a,b,c=int(.6*n),int(.7*n),int(.85*n)
+          pre=list(range(w.WINDOW-1,a-w.HORIZON_HOURS));old=list(range(a+48,b-w.HORIZON_HOURS));adapt=list(range(b+48,c-w.HORIZON_HOURS));held=list(range(c+48,n-w.HORIZON_HOURS))
+          assert dict(parent=len(pre),old=len(old),adapt=len(adapt),held=len(held))==prior['splits']
+          def batches(ids,seed,count):
+              rng=random.Random(seed);return [rng.choices(ids,k=32) for _ in range(count)]
+          def logits_loss(m,ids):
+              x,y,_=w.minibatch(tokens,values,ids);m.train();logits=m(x)[0][:,-1,:w.BUCKETS]
+              return logits,F.cross_entropy(logits,y)
+          def train(m,lr,bs,mask=None,parent=None):
+              opt=torch.optim.AdamW(m.parameters(),lr=lr,weight_decay=.0005)
+              hooks=[]
+              if mask is not None:
+                  for name,p in m.named_parameters():
+                      hooks.append(p.register_hook(lambda grad,locked=mask[name]:grad.masked_fill(locked,0)))
+              try:
+                  for i,ids in enumerate(bs,1):
+                      logits,loss=logits_loss(m,ids)
+                      maat_guarded_step(m,opt,logits,loss,i)
+                      if mask is not None:
+                          with torch.no_grad():
+                              for name,p in m.named_parameters():
+                                  p[mask[name]]=parent[name][mask[name]]
+                                  assert torch.equal(p[mask[name]],parent[name][mask[name]])
+              finally:
+                  for h in hooks:h.remove()
+          def score(m):
+              return {k:w.regression_metrics(w.inferred_logits(m,values,idx),values,idx) for k,idx in [('old',old),('new',held)]}
+          # Distinct chronological pools, with 48-hour embargo between gradient and probe anchors.
+          def pools(idx):
+              cut=len(idx)//2
+              return idx[:cut-48],idx[cut+48:]
+          old_grad,old_probe=pools(pre);new_grad,new_probe=pools(adapt)
+          assert min(map(len,(old_grad,old_probe,new_grad,new_probe)))>=256
+          def sample_blocks(pool,seed):
+              ids=random.Random(seed).sample(pool,256)
+              return [ids[i:i+32] for i in range(0,256,32)]
+          def gradients(m,ids):
+              m.zero_grad(set_to_none=True)
+              _,loss=logits_loss(m,ids);loss.backward()
+              obs=maat_parameter_observation(m.named_parameters())
+              assert all(x['state']=='OBSERVED' for x in obs)
+              g={k:p.grad.detach().clone() for k,p in m.named_parameters()}
+              assert all(bool(torch.isfinite(x).all()) for x in g.values())
+              m.zero_grad(set_to_none=True)
+              return g,obs
+          @torch.no_grad()
+          def probe(m,ids):
+              m.eval();x,y,_=w.minibatch(tokens,values,ids)
+              loss=float(F.cross_entropy(m(x)[0][:,-1,:w.BUCKETS],y))
+              assert math.isfinite(loss)
+              return loss
+          rows=[]; comparisons=[]
+          for seed in (15001,15002,15003):
+              m=w.make_model();train(m,.003,batches(pre,seed,120))
+              parent={k:v.detach().clone() for k,v in m.state_dict().items()};pd=tensor_digest(parent)
+              historic=next(r for r in prior['rows'] if r['seed']==seed)
+              historical_match=pd==historic['parent_tensor']
+              # A fresh cohort is explicitly not an exact reproduction of R15.
+              og=sample_blocks(old_grad,seed+41000);op=sample_blocks(old_probe,seed+42000)
+              ng=sample_blocks(new_grad,seed+43000);np=sample_blocks(new_probe,seed+44000)
+              named=dict(m.named_parameters());measurements=[]
+              for pair in range(8):
+                  g0,o0=gradients(m,og[pair]);g1,o1=gradients(m,ng[pair])
+                  l0=probe(m,op[pair]);l1=probe(m,np[pair])
+                  assert tensor_digest(m.state_dict())==pd
+                  e0=sum(float(g.double().square().sum()) for g in g0.values())
+                  e1=sum(float(g.double().square().sum()) for g in g1.values())
+                  tensors=[]
+                  for name,p in named.items():
+                      a0=g0[name].double().flatten();a1=g1[name].double().flatten()
+                      n0=float(a0.norm());n1=float(a1.norm())
+                      cosine=float(torch.dot(a0,a1)/(n0*n1)) if n0>0 and n1>0 else None
+                      item={'name':name,'elements':p.numel(),'old_rms':n0/math.sqrt(p.numel()),'new_rms':n1/math.sqrt(p.numel()),'cosine':cosine,'old_energy_share':n0*n0/e0 if e0>0 else None,'new_energy_share':n1*n1/e1 if e1>0 else None}
+                      if n1==0:
+                          item['status']='ABSTAIN_ZERO_GRADIENT';tensors.append(item);continue
+                      saved=p.detach().clone()
+                      for label,sign in [('descent',-1),('ascent',1)]:
+                          try:
+                              with torch.no_grad():p.add_(g1[name],alpha=sign*.01/n1)
+                              item[label]={'old_delta':probe(m,op[pair])-l0,'new_delta':probe(m,np[pair])-l1}
+                          finally:
+                              with torch.no_grad():p.copy_(saved)
+                          assert torch.equal(p,saved)
+                      item['status']='MEASURED';tensors.append(item)
+                  assert tensor_digest(m.state_dict())==pd
+                  measurements.append({'pair':pair,'old_gradient_maat':o0,'new_gradient_maat':o1,'old_probe_loss':l0,'new_probe_loss':l1,'tensors':tensors})
+              rows.append({'seed':seed,'parent_tensor':pd,'parent_exact_after_probes':tensor_digest(m.state_dict())==pd,'batch_hash':hashlib.sha256(json.dumps([og,op,ng,np]).encode()).hexdigest(),'pairs':measurements})
+              # The map is frozen before any comparison. No held-out example enters it.
+              names=list(named);flags={}
+              for name in names:
+                  z=[t for pair in measurements for t in pair['tensors'] if t['name']==name and t['status']=='MEASURED']
+                  flags[name]=bool(z and sum(t['descent']['old_delta']>0 and t['descent']['new_delta']<0 for t in z)*2>=len(z))
+              frozen=score(m);ob=batches(pre,seed+51000,60);nb=batches(adapt,seed+52000,60)
+              result={'seed':seed,'parent_tensor':pd,'historical_parent_tensor':historic['parent_tensor'],'historical_parent_match':historical_match,'map_flags':flags,'frozen':frozen,'batch_sha256':hashlib.sha256(json.dumps([ob,nb]).encode()).hexdigest(),'arms':{}}
+              for arm in ('replay','global_projection','map_projection'):
+                  candidate=w.make_model();candidate.load_state_dict(parent,strict=True)
+                  assert tensor_digest(candidate.state_dict())==pd
+                  opt=torch.optim.AdamW(candidate.parameters(),lr=.003,weight_decay=.0005)
+                  projections=0;t0=time.process_time()
+                  for step,(oi,ni) in enumerate(zip(ob,nb),1):
+                      go,_=gradients(candidate,oi);gn,_=gradients(candidate,ni)
+                      update={}
+                      if arm=='replay':
+                          update={k:(go[k]+gn[k])*.5 for k in names}
+                      elif arm=='global_projection':
+                          dot=sum(float((go[k].double()*gn[k].double()).sum()) for k in names)
+                          den=sum(float(go[k].double().square().sum()) for k in names)
+                          coeff=min(0.,dot/den) if den>0 else 0.
+                          projections+=int(coeff<0)
+                          update={k:gn[k]-coeff*go[k] for k in names}
+                      else:
+                          for k in names:
+                              dot=float((go[k].double()*gn[k].double()).sum());den=float(go[k].double().square().sum())
+                              coeff=min(0.,dot/den) if flags[k] and den>0 else 0.
+                              projections+=int(coeff<0)
+                              update[k]=gn[k]-coeff*go[k]
+                      assert all(bool(torch.isfinite(g).all()) for g in update.values())
+                      # Linear surrogate has exactly the specified detached gradient.
+                      surrogate=sum((p*update[k]).sum() for k,p in candidate.named_parameters())
+                      maat_guarded_step(candidate,opt,surrogate.reshape(1),surrogate,step)
+                  td=tensor_digest(candidate.state_dict());assert td!=pd
+                  result['arms'][arm]={'scores':score(candidate),'tensor_sha256':td,'projection_events':projections,'backward_passes':180,'cpu_seconds':time.process_time()-t0}
+              assert tensor_digest(m.state_dict())==pd
+              comparisons.append(result)
+          summary=[]
+          for name in sorted(named):
+              items=[t for row in rows for pair in row['pairs'] for t in pair['tensors'] if t['name']==name and t['status']=='MEASURED']
+              cos=[t for t in items if t['cosine'] is not None]
+              n=len(items)
+              summary.append({'name':name,'observations':n,'mean_cosine':statistics.mean(t['cosine'] for t in cos) if cos else None,'negative_cosine_fraction':sum(t['cosine']<0 for t in cos)/len(cos) if cos else None,'mean_old_descent_delta':statistics.mean(t['descent']['old_delta'] for t in items) if n else None,'mean_new_descent_delta':statistics.mean(t['descent']['new_delta'] for t in items) if n else None,'measured_tradeoff_fraction':sum(t['descent']['old_delta']>0 and t['descent']['new_delta']<0 for t in items)/n if n else None,'cosine_old_harm_agreement':sum((t['cosine']<0)==(t['descent']['old_delta']>0) for t in cos)/len(cos) if cos else None,'mean_old_energy_share':statistics.mean(t['old_energy_share'] for t in items) if n else None,'mean_new_energy_share':statistics.mean(t['new_energy_share'] for t in items) if n else None,'per_seed':[{'seed':row['seed'],'mean_old_descent_delta':statistics.mean(z['descent']['old_delta'] for pair in row['pairs'] for z in pair['tensors'] if z['name']==name and z['status']=='MEASURED') if any(z['name']==name and z['status']=='MEASURED' for pair in row['pairs'] for z in pair['tensors']) else None} for row in rows]})
+          report={'schema':'janus.osiris.r16c.topology.development.v1','run_id':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'snapshot_sha256':w.hash_file(snapshot_path),'source_run':48775635286,'prior_negative_run':48778134372,'scope':'TWO_REAL_TEMPORAL_REGIMES_ONE_WEATHER_SKILL_DEVELOPMENT_ONLY','rows':rows,'tensor_summary':summary,'probe_pairs':24,'regime_gradient_passes':48,'all_parent_states_unchanged':all(r['parent_exact_after_probes'] for r in rows),'production_promotion':False,'training_label_admitted':False,'gs_delta':0}
+          means={'frozen':statistics.mean(r['frozen']['new']['model_mae_c'] for r in comparisons)}
+          arms=('replay','global_projection','map_projection')
+          for arm in arms:means[arm]=statistics.mean(r['arms'][arm]['scores']['new']['model_mae_c'] for r in comparisons)
+          retention={arm:all(r['arms'][arm]['scores']['old'][k]<=r['frozen']['old'][k] for r in comparisons for k in ('model_mae_c','model_discrete_nll')) for arm in arms}
+          baseline=comparisons[0]['frozen']['new']['persist_24h_mae_c']
+          eligible=retention['map_projection'] and means['map_projection']<min(means['frozen'],means['replay'],means['global_projection'],baseline)
+          report.update(schema='janus.osiris.r16d.cartography.development.v1',comparison_rows=comparisons,mean_new_mae=means,retention=retention,persistence_baseline=baseline,development_status='MAP_CRITERIA_MET' if eligible else 'MAP_CRITERIA_NOT_MET',historical_exact_parent_replay=all(r['historical_parent_match'] for r in comparisons),cross_skill_transfer_proven=False,scope='FRESH_MATCHED_WEATHER_COHORT_DEVELOPMENT_ONLY')
+          report['receipt_sha256']=hashlib.sha256(json.dumps(report,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          w.write_json('osiris-r16d-report.json',report)
+          print('OSIRIS_R16D_RESULT='+json.dumps({k:v for k,v in report.items() if k not in ('rows','comparison_rows','tensor_summary')},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r16d-cartography
+          path: osiris-r16d-report.json
           retention-days: 30
           if-no-files-found: error
