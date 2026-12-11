@@ -1,0 +1,80 @@
+name: JANUS structural JSON intelligence R1.2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/json_structural_intelligence_r12.py'
+      - '.github/workflows/janus-structural-json-r12.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-structural-json-r12
+  cancel-in-progress: false
+jobs:
+  structural-exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3a9ba234da62a07a8b1437bde7e3f65e49d4041
+          path: _parent
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_model/checkpoints/promoted.pt
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: b14e7f8c773a91399dc9f5b7c7cc9286b66391a6
+          path: _registry
+          persist-credentials: false
+          sparse-checkout: |
+            /data/JANUS-CROFT-R23-LIVE-ORGAN-TRANSITION-2026-12-10-v1.0.json
+            /data/JANUS-CROFT-GENESIS-DEMIURGE-OSIRIS-REASSEMBLY-R1-2026-12-11-v1.0.json
+            /JANUS-GRAF-COMPOSITIONAL-NEURAL-INTELLIGENCE-R14-INAIHR-2026-12-10-v1.0.json
+            /JANUS-GRAF-PROTECTED-NEURAL-ASSIMILATION-R1-2026-12-10-v1.0.json
+            /data/JANUS-ARCHITECTURE-V26.9.json
+            /data/JANUS-PIPPI-SPIDER-SPIRAL-ATTENTION-ECOSYSTEM-2026-08-28-v1.0.json
+            /data/JANUS_AKINATOR_R14C_R15C_RELATIONAL_KNOWLEDGE_GAP_2026-12-08.json
+            /data/JANUS_AKINATOR_ADAPTIVE_CURIOSITY_R15B_FULL_REGISTRY_EXAM_RESULT_2026-12-08.json
+            /data/MAAT_HEREDITARY_LEARNING_RESTORATION_2026-12-11.json
+            /data/JANUS-AUTODIDACT-R46-CALIBRATION-RESULT-20261204.json
+            /data/JANUS-FUNDAMENTUM-PROOF-CARRYING-LAB-STATE-v2.0.json
+            /data/JANUS-KEYMASTER-LEARNING-GAIN-JOURNAL-2026-08-28-v1.0.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+          path: _hrain
+          persist-credentials: false
+          sparse-checkout: |
+            /tools/janus_full_json_relations.py
+            /.janus/HRAIN_FUNDAMENTUM_MEMORY_CONTRACT.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU runtime
+        run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Compare structural and key-only controls
+        env:
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          set -eu
+          python -m py_compile tools/json_structural_intelligence_r12.py
+          python tools/json_structural_intelligence_r12.py --parent _parent/janus_model/checkpoints/promoted.pt --registry _registry --hrain _hrain --out "$RUNNER_TEMP/json-structural-r12"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: json-structural-r12-${{ github.run_id }}
+          path: ${{ runner.temp }}/json-structural-r12/
+          if-no-files-found: warn
+          retention-days: 14
