@@ -62,3 +62,49 @@ jobs:
             tests/test_technoviking_event_loop_observer.py \
             tests/test_modules_live_evidence_classifier.py \
             tests/test_memory_graph_query.py
+
+
+  ghost-rider-r1:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'GHOST RIDER R1:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: b9907077cdd37e718c866684d586c42dde605931
+          sparse-checkout: data/ETERNAL_IMMUNITY_R29_LIVE_CYCLE_RESULT_2026-12-11.json
+          sparse-checkout-cone-mode: false
+          path: runtime/ghost-r1-source
+          persist-credentials: false
+      - name: GHOST RIDER — original adversarial lanes on verified historical evidence
+        run: |
+          python -m restored.ghost_rider_adversarial_challenger runtime/ghost-r1-source/data/ETERNAL_IMMUNITY_R29_LIVE_CYCLE_RESULT_2026-12-11.json runtime/GHOST_R1.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from restored.ghost_rider_adversarial_challenger import LANES,prepare_challenge,seal_candidate
+          r=json.loads(Path("runtime/GHOST_R1.json").read_bytes())
+          assert len(r["observations"])==3
+          assert [c["candidate"]["lane"] for c in r["candidates"]]==list(LANES)
+          assert all(c["exam_executed"] is False and c["observed_refutation"] is False for c in r["candidates"])
+          assert r["training_admission"] is False and r["authority_delta"]==r["gs_delta"]==0
+          p=prepare_challenge(r["challenge"]["claim"],r["challenge"]["source_ref"])
+          p["claim"]="changed"
+          try:
+              seal_candidate(p,LANES[0],"invalid")
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("TAMPER_ACCEPTED")
+          print("GHOST_R1_CONTRACT_CONTROLS_PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghost-r1-${{ github.run_id }}
+          path: runtime/GHOST_R1.json
+          if-no-files-found: error
+          retention-days: 14
