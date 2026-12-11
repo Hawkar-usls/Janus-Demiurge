@@ -5,6 +5,7 @@ does not dispatch jobs, train, modify weights, or grant promotion authority.
 """
 from __future__ import annotations
 import math
+import time
 from datetime import datetime, timezone
 from tools.conductor_organism_observation import gh_read
 from tools.conductor_organic_synchronization_r27 import pinned_head, pinned_file
@@ -32,8 +33,12 @@ def read_sources(read):
         refs[name] = {"repository": repo, "path": path, "status": "UNKNOWN"}
         try:
             if repo not in heads:
+                started = time.monotonic_ns()
                 heads[repo] = pinned_head(read, repo, "main")
+                refs[name]["shared_head_lookup_ns"] = time.monotonic_ns() - started
+            started = time.monotonic_ns()
             doc, digest = pinned_file(read, repo, path, heads[repo])
+            refs[name]["file_read_and_verify_ns"] = time.monotonic_ns() - started
             if schema is not None and doc.get("schema") != schema:
                 raise ValueError("SCHEMA_MISMATCH")
             if name == "score" and doc.get("id") != "JANUS-GEAR-SCORE-R35-COGNITIVE-HOMEOSTASIS-RESULT":
@@ -136,6 +141,7 @@ def utility_diversity_r18(data, refs):
     from statistics import median
     from tools.beacon_external_receiver import seal
     from tools.conductor_resource_economy_r36b6 import timed
+    from janus_model.extensions.tachyon_memory_value import epistemic_value_status_r19
 
     # Disjoint source sets in the existing gate evaluator. All source bytes
     # have already been acquired and verified by read_sources().
@@ -188,6 +194,10 @@ def utility_diversity_r18(data, refs):
                 "calibration":cal,"plans":plans,"scope":"LOCAL_CONTROLLED_REUSE_ALREADY_ACQUIRED_INPUT",
                 "authority_delta":0,"training_admission":False})
             print("ETERNAL_IMMUNITY_R18_FROZEN",json.dumps(frozen,sort_keys=True),flush=True)
+            costs_read=[refs[k].get("file_read_and_verify_ns") for k in names]
+            source_read_ns=sum(costs_read) if all(type(v) is int and v>=0 for v in costs_read) else None
+            typed_features=[epistemic_value_status_r19(frozen,p["demand"],source_read_ns) for p in plans]
+            print("ETERNAL_IMMUNITY_R19_FEATURES",json.dumps(typed_features,sort_keys=True),flush=True)
             observations=[]
             for index,p in enumerate(plans):
                 n=p["demand"]
@@ -207,7 +217,9 @@ def utility_diversity_r18(data, refs):
                     "baseline_choice":p["baseline_choice"],"observed_best":"reuse" if b<a else "compute",
                     "output_sha256":hashlib.sha256(expected).hexdigest(),"output_parity":True})
             rows.append(seal({"group":group,"gate":gate,"plan":frozen,
-                "observations":observations,"status":"LOCAL_PAIRED_COST_CANDIDATE",
+                "observations":observations,"epistemic_features_r19":typed_features,
+                "common_source_read_and_verify_ns":source_read_ns,
+                "full_acquisition_counterfactual_ns":None,"status":"LOCAL_PAIRED_COST_CANDIDATE",
                 "independent_exam":False,"training_admission":False}))
         except (ValueError,KeyError,TypeError,OSError,AttributeError,OverflowError):
             rows.append({"gate":gate,"status":"HOLD_SOURCE_OR_PAIR_INVALID","training_admission":False})
@@ -229,5 +241,10 @@ def collect_four_gates(read=gh_read):
             "scope": "PINNED_HISTORICAL_REPORT_INTAKE_NOT_NEW_TRAINING_OR_INDEPENDENT_ATTESTATION",
             "sources": refs, "gates": evaluate(data),
             "utility_diversity_r18": utility_diversity_r18(data, refs),
+            "acquisition_accounting_r19": {"shared_head_lookup_ns":sum(r.get("shared_head_lookup_ns",0) for r in refs.values()),
+                "observed_file_read_and_verify_ns":sum(r.get("file_read_and_verify_ns",0) for r in refs.values()),
+                "verified_sources":sum(r["status"]=="PINNED_REPORT_READ" for r in refs.values()),
+                "scope":"SUCCESSFUL_OBSERVED_SHARED_SOURCE_COSTS_ONLY",
+                "full_counterfactual_utility_ns":None,"training_admission":False},
             "native_training": False, "dispatch_count": 0, "paid_api_calls": 0,
             "promotion": False, "gs_delta": 0, "authority_delta": 0}
