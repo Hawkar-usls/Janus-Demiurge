@@ -168,6 +168,8 @@ def test_r2_observation_preserves_private_and_unproven_states():
     assert report["organism_status"] == "HOLD"
     assert report["dispatch_count"] == report["authority_delta"] == 0
     assert report["resource_policy"]["free_quota_verified"] is False
+    assert report["environmental_immunity_r1"]["counts"]["UNKNOWN"] == 2
+    assert report["environmental_immunity_r1"]["repair_authorized"] is False
     assert not any("None" in c for c in calls)
 
 
@@ -542,3 +544,25 @@ def test_blueprint_pure_child_receipt_matches_cycle(monkeypatch):
     assert result["output"]=="HOLD" and result["invoked"] is True
     assert result["cycle_before_review_sha256"]==c.canonical_sha(receipt)
     assert result["production_admission"] is False
+
+
+def test_oei_metadata_coverage_does_not_infer_health_or_causality():
+    from datetime import datetime, timezone
+    from tools.conductor_organism_observation import environmental_immunity_observation
+    def member(stamp, run_id):
+        return {"repository": "Hawkar-usls/Janus", "observation": {
+            "state": "RUN_HISTORY_OBSERVED", "runs": [
+                {"id": run_id, "updated_at": stamp, "conclusion": "success"}]}}
+    organs = {"fresh": member("2026-12-11T09:00:00Z", 1),
+              "stale": member("2026-12-09T09:00:00Z", 2),
+              "future": member("2026-12-12T09:00:00Z", 3),
+              "invalid": member("bad", 4),
+              "private": {"repository": None, "observation": {"state": "PRIVATE_OR_UNBOUND_HOLD"}}}
+    r = environmental_immunity_observation(organs, datetime(2026,12,11,10,tzinfo=timezone.utc))
+    assert r["counts"] == {"FRESH_RUN_METADATA": 1, "STALE_RUN_METADATA": 1, "UNKNOWN": 3}
+    assert r["fresh_metadata_coverage"] == 0.2
+    assert r["risk_bounds"] == [0,1]
+    assert all(row["organ_health"] == row["contamination"] == "UNKNOWN" for row in r["members"].values())
+    assert r["causal_claim"] == "NOT_ESTABLISHED"
+    assert r["authority_delta"] == r["gs_delta"] == 0
+    assert not r["repair_authorized"] and not r["training_admission"]
