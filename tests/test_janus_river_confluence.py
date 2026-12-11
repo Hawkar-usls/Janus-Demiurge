@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -105,6 +107,31 @@ class RiverConfluenceTests(unittest.TestCase):
         self.assertFalse(report["brain_flow"]["upstream_witness"]["artifact_payloads_replayed"])
         self.assertEqual(len({s["source_commit"] for s in report["brain_flow"]["sources"]}), 5)
         self.assertEqual(len({s["repo"] for s in report["science_flow"]["sources"]}), 3)
+
+    def test_registry_intake_pin_and_no_authority(self):
+        doc = {
+            "schema": "janus.meta_registry.river_recovery.v1",
+            "artifact_id": river.RIVER_REGISTRY_PATH.split("/")[-1][:-5],
+            "search": {"morgan": {"status": "UNKNOWN"}},
+            "policy": {"append_only": True},
+            "integration": {"morgan": "HOLD until original evidence recovered"},
+            "mechanics": [{"id": m, "formula": "test", "algorithm": ["test"]}
+                          for m in sorted(river.RIVER_MECHANICS)],
+        }
+        raw = json.dumps(doc).encode("utf-8")
+        blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+        with patch.object(self.gh, "doc", return_value=raw) as read, \
+                patch.object(river, "RIVER_REGISTRY_BLOB", blob):
+            receipt = river.river_registry_contract(self.gh)
+            read.assert_called_once_with("janus-meta-registry", river.RIVER_REGISTRY_COMMIT,
+                                         river.RIVER_REGISTRY_PATH)
+            self.assertEqual(receipt["morgan_status"], "UNKNOWN")
+            self.assertFalse(receipt["training_executed"])
+            self.assertFalse(receipt["promotion_authority"])
+            self.assertFalse(receipt["generation_inheritance_verified"])
+        with patch.object(self.gh, "doc", return_value=raw + b" "):
+            with self.assertRaisesRegex(river.Hold, "RIVER_REGISTRY_BLOB_MISMATCH"):
+                river.river_registry_contract(self.gh)
 
     def test_stale_workflow_is_hold_not_proven(self):
         self.gh.run_success = False

@@ -273,6 +273,53 @@ def confluence(github: GitHubPublic, policy: dict) -> dict:
     }
 
 
+# Immutable owner-approved registry contract; not a training or promotion receipt.
+RIVER_REGISTRY_COMMIT = "f04cdd00fdd7a6047f8a6ac93dde2d5c1aa59c51"
+RIVER_REGISTRY_BLOB = "65a18b740e2a1171f60e4d244ed5742f4c688513"
+RIVER_REGISTRY_PATH = "data/JANUS-RIVER-MORGAN-ORGANIC-INTEGRATION-R1-2026-12-11.json"
+RIVER_MECHANICS = {"packet", "routing", "learning", "MAAT", "temporal",
+                   "aggregation_gate", "circulation"}
+
+
+def river_registry_contract(github: GitHubPublic) -> dict:
+    """Bind existing confluence to exact registry bytes; never admit training."""
+    raw = github.doc("janus-meta-registry", RIVER_REGISTRY_COMMIT, RIVER_REGISTRY_PATH)
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + bytes([0]) + raw).hexdigest()
+    if blob != RIVER_REGISTRY_BLOB:
+        raise Hold("RIVER_REGISTRY_BLOB_MISMATCH")
+    try:
+        doc = json.loads(raw)
+        if (not isinstance(doc, dict)
+                or doc.get("schema") != "janus.meta_registry.river_recovery.v1"
+                or doc.get("artifact_id") != RIVER_REGISTRY_PATH.split("/")[-1][:-5]
+                or doc["search"]["morgan"]["status"] != "UNKNOWN"
+                or doc["policy"]["append_only"] is not True
+                or doc["integration"]["morgan"] != "HOLD until original evidence recovered"):
+            raise Hold("RIVER_REGISTRY_CONTRACT_DRIFT")
+        mechanics = doc["mechanics"]
+        if (not isinstance(mechanics, list) or len(mechanics) != len(RIVER_MECHANICS)
+                or {m["id"] for m in mechanics} != RIVER_MECHANICS
+                or any(not m["formula"] or not m["algorithm"] for m in mechanics)):
+            raise Hold("RIVER_REGISTRY_MECHANICS_INCOMPLETE")
+    except (KeyError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
+        raise Hold("RIVER_REGISTRY_INVALID") from exc
+    return {
+        "schema": "janus.river.registry_intake.v1",
+        "status": "REGISTRY_CONTRACT_VERIFIED_ONLY",
+        "source_commit": RIVER_REGISTRY_COMMIT,
+        "source_blob": blob,
+        "source_sha256": sha256(raw),
+        "source_path": RIVER_REGISTRY_PATH,
+        "mechanic_ids": sorted(RIVER_MECHANICS),
+        "morgan_status": "UNKNOWN",
+        "training_executed": False,
+        "weights_changed": False,
+        "promotion_authority": False,
+        "generation_inheritance_verified": False,
+        "next_gate": "EXISTING_OCEAN_CONDUCTOR_REAL_PAIRED_GENERATIONS",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--policy", default="janus_model/policy/JANUS_RESEARCH_ORGAN_FABRIC.json")
@@ -280,7 +327,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         policy = json.loads(Path(args.policy).read_text(encoding="utf-8"))
-        report = confluence(GitHubPublic(), policy)
+        github = GitHubPublic()
+        registry_receipt = river_registry_contract(github)
+        report = confluence(github, policy)
+        report["river_registry_recovery"] = registry_receipt
     except (Hold, ValueError, OSError, TypeError, KeyError) as exc:
         report = {"schema": SCHEMA, "status": "HOLD_INTAKE_ERROR",
                   "error_type": type(exc).__name__, "error": str(exc),
