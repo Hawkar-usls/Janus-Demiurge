@@ -678,3 +678,25 @@ def test_oei_r14a_verifies_one_exact_attempt_and_replaces_mismatch():
         assert audit["status"]==status and item["job_observation"]==fresh
         assert item["diagnostic_source"]=="FRESH_VERIFICATION_"+status
     assert oei_r14a_compare([{**prior,"run_attempt":3}],memory,"11",lambda *a: None)==(None,0)
+
+
+def test_oei_r14b_custody_dedup_and_admission_boundary():
+    from tools.beacon_external_receiver import seal
+    from tools.rubicon_organic_failure_intake_r13c import oei_r14b_custody
+    evidence={"repository":"Hawkar-usls/Janus","run_id":123,"attempt":1,
+              "head":"a"*40,"fresh_sha256":"b"*64,"cached_sha256":"b"*64,
+              "id":"c"*64,"status":"MATCH"}
+    first=seal({"run_id":"1","paired_verification":evidence})
+    old=seal({"manifest_sha":"m","oei_r14a":first})
+    second=seal({"run_id":"2","paired_verification":evidence})
+    result=oei_r14b_custody(old,second,"m","2")
+    assert len(result["candidates"])==1
+    assert len(result["new_candidate_ids"])==1
+    assert result["candidates"][0]["source_cycle"]=="1"
+    assert result["training_admission"] is False and result["nimb_ack"] is None
+    third=seal({"run_id":"3","paired_verification":{**evidence,"status":"MISMATCH"}})
+    old2=seal({"manifest_sha":"m","oei_r14a":second,"oei_r14b":result})
+    retained=oei_r14b_custody(old2,third,"m","3")
+    assert retained["retained_count"]==1 and retained["new_candidate_ids"]==[]
+    assert retained["parent_custody_sha256"]==result["sha256"]
+    assert oei_r14b_custody(old2,second,"m","2")==result
