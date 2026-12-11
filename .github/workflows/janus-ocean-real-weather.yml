@@ -2,6 +2,9 @@ name: JANUS Ocean v2 - Real Weather + All Star Features
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/janus-ocean-real-weather.yml']
 
 permissions:
   contents: read
@@ -12,6 +15,7 @@ concurrency:
 
 jobs:
   snapshot:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -169,3 +173,90 @@ jobs:
           git push origin "HEAD:$branch"
           echo "Pre-registered forecast commit on $branch: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           echo "Immutable forecast file: $dest" >> "$GITHUB_STEP_SUMMARY"
+
+  osiris-r15-transfer:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install original CPU runtime
+        run: python -m pip install --disable-pip-version-check 'torch==2.6.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+      - name: Freeze real ERA5 data and execute paired transfer falsification
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,math,os,random,statistics
+          from pathlib import Path
+          from datetime import datetime
+          import torch
+          import torch.nn.functional as F
+          from experiments.ocean_transformer import real_weather_forecast as w
+          from experiments.ocean_transformer.meta_next_train import tensor_digest
+          assert torch.__version__=='2.6.0+cpu'
+          data,prov=w.remote_json('https://archive-api.open-meteo.com/v1/archive',dict(latitude=w.LOCATION['latitude'],longitude=w.LOCATION['longitude'],start_date='2025-01-01',end_date='2026-11-30',hourly='temperature_2m',models='era5',timezone='UTC'))
+          times=data['hourly']['time'];temps=data['hourly']['temperature_2m']
+          assert len(times)==len(temps) and len(times)>10000
+          assert times[0].startswith('2025-01-01') and times[-1].startswith('2026-11-30')
+          assert all(type(v) in (int,float) and math.isfinite(v) for v in temps)
+          assert all((w.iso_hour(b)-w.iso_hour(a)).total_seconds()==3600 for a,b in zip(times,times[1:]))
+          snapshot={'hourly_era5':{'time':times,'temperature_2m':temps},'source':prov,'location':w.LOCATION}
+          w.write_json('osiris-r15-snapshot.json',snapshot)
+          values=torch.tensor(temps,dtype=torch.float32);tokens=w.temps_to_tokens(values);n=len(values)
+          a,b,c=int(.6*n),int(.7*n),int(.85*n)
+          pre=list(range(w.WINDOW-1,a-w.HORIZON_HOURS))
+          old=list(range(a+48,b-w.HORIZON_HOURS))
+          adapt=list(range(b+48,c-w.HORIZON_HOURS))
+          held=list(range(c+48,n-w.HORIZON_HOURS))
+          assert min(map(len,(pre,old,adapt,held)))>=80
+          def batches(ids,seed,count):
+              rng=random.Random(seed);return [rng.choices(ids,k=32) for _ in range(count)]
+          def train(m,lr,bs):
+              opt=torch.optim.AdamW(m.parameters(),lr=lr,weight_decay=.0005)
+              for ids in bs:
+                  x,y,_=w.minibatch(tokens,values,ids);m.train();opt.zero_grad(set_to_none=True)
+                  loss=F.cross_entropy(m(x)[0][:,-1,:w.BUCKETS],y)
+                  assert bool(torch.isfinite(loss));loss.backward()
+                  torch.nn.utils.clip_grad_norm_(m.parameters(),1.,error_if_nonfinite=True);opt.step()
+          def score(m):
+              return {k:w.regression_metrics(w.inferred_logits(m,values,idx),values,idx) for k,idx in [('old',old),('new',held)]}
+          rows=[]
+          for seed in (15001,15002,15003):
+              m=w.make_model();train(m,.003,batches(pre,seed,120))
+              parent={k:v.detach().clone() for k,v in m.state_dict().items()};pd=tensor_digest(parent)
+              frozen=score(m);bs=batches(adapt,seed+10000,60)
+              row={'seed':seed,'parent_tensor':pd,'frozen':frozen,'batch_sha256':hashlib.sha256(json.dumps(bs).encode()).hexdigest()}
+              for arm,lr in [('standard',.003),('experience',.0015)]:
+                  m=w.make_model();m.load_state_dict(parent,strict=True);assert tensor_digest(m.state_dict())==pd
+                  train(m,lr,bs);td=tensor_digest(m.state_dict());assert td!=pd
+                  row[arm]={'lr':lr,'tensor_sha256':td,'scores':score(m)}
+              assert tensor_digest(parent)==pd
+              rows.append(row)
+          def mean(arm):
+              return statistics.mean((r['frozen'] if arm=='frozen' else r[arm]['scores'])['new']['model_mae_c'] for r in rows)
+          means={arm:mean(arm) for arm in ('frozen','standard','experience')}
+          retention=all(r['experience']['scores']['old'][k]<=r['frozen']['old'][k] for r in rows for k in ('model_mae_c','model_discrete_nll'))
+          met=means['experience']<min(means['standard'],means['frozen']) and retention
+          report={'schema':'janus.osiris.r15.transfer.falsification.v1','run_id':os.environ['GITHUB_RUN_ID'],'head':os.environ['GITHUB_SHA'],'source':prov,'snapshot_sha256':w.hash_file('osiris-r15-snapshot.json'),'splits':dict(parent=len(pre),old=len(old),adapt=len(adapt),held=len(held)),'rows':rows,'mean_new_mae':means,'retention_pass':retention,'status':'EXPLORATORY_CRITERIA_MET' if met else 'EXPLORATORY_CRITERIA_NOT_MET','r14_positive':False,'causal_transfer_proven':False,'production_promotion':False,'gs_delta':0}
+          report['receipt_sha256']=hashlib.sha256(json.dumps(report,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          w.write_json('osiris-r15-report.json',report)
+          print('OSIRIS_R15_RESULT='+json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osiris-r15-transfer-falsification
+          path: |
+            osiris-r15-report.json
+            osiris-r15-snapshot.json
+          retention-days: 30
+          if-no-files-found: error
