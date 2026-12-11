@@ -1,0 +1,46 @@
+name: JANUS Temporal Semantic Discrimination R1.6
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/temporal_semantic_discrimination.py'
+      - '.github/workflows/janus-temporal-semantic-discrimination.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b9f437c0aa404aa75c3b2796ab1b211a6a48895
+          path: archive
+          sparse-checkout: research/living_timeline/47683672193/1
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Hawkar-usls/Janus-Demiurge
+          run-id: 47715330969
+          name: temporal-cognitive-maturation-evidence
+          path: prior
+      - name: Factorial semantic discrimination and prior trajectory diagnostics
+        run: python -m janus_model.extensions.temporal_semantic_discrimination --archive archive/research/living_timeline/47683672193/1 --prior prior --out result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: temporal-semantic-discrimination-evidence
+          path: result/
+          if-no-files-found: warn
+          retention-days: 30
