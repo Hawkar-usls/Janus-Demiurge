@@ -215,6 +215,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Restore exact historical predecessor required by existing lineage guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          historical=bd4d291da06eae9970e46f4f379ace4598fb5aef
+          if ! git cat-file -e "$historical^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$historical"
+          fi
+          git cat-file -e "$historical:demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json"
+          git cat-file -e "$historical:demiurge/conductor/runs/demiurge-20261211T212817Z-b1eff6c3.json"
+          echo "CONDUCTOR_HISTORICAL_PREDECESSOR_AVAILABLE=$historical"
       - name: Verify existing Conductor and R2 observation contracts
         run: |
           python -m pip install pytest
