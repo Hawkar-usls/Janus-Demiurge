@@ -62,7 +62,7 @@ jobs:
           with urllib.request.urlopen(prefix + path, timeout=30) as stream:
               payload = stream.read(nimb.MAX_PACK + 1)
           assert len(payload) == 127745, "HISTORICAL_ARCHIVE_SIZE"
-          git_blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\\0" + payload).hexdigest()
+          git_blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + bytes([0]) + payload).hexdigest()
           assert git_blob == "db6b4211db6cafc8bcb434cd12ea944c9c503577", "HISTORICAL_GIT_BLOB"
           # Independent pins from original timeline/training receipts and producer job 149882765342.
           pins = {
