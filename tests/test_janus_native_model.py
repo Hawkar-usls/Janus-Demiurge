@@ -49,6 +49,37 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertIsNone(m.features(revised, 512)["features"][2])
         self.assertIsNone(m.features(revised, 512)["features"][4])
 
+    def test_tachyon_causal_memory_pilot_plan_is_frozen_and_bounded(self):
+        from janus_model.extensions import tachyon_causal_memory as m, temporal_address as t
+        scope = {"schema": "janus.maat.gradient_receipt.r14b.v1",
+                 "run_id": "123", "run_attempt": "1", "source_sha": "a"*40,
+                 "training_identity_sha256": "b"*64, "ordinal": 1}
+        pre = t.seal({**scope, "slot": "preclip", "status": "OBSERVATION_ONLY",
+                      "parameters": [{"name": "weight", "state": "OBSERVED",
+                                      "rms": 0.25, "small_fraction": 0.5}]})
+        end = t.seal({**scope, "slot": "terminal", "status": "STEP_COMPLETED",
+                      "preclip_norm": 2.0})
+        archive = t.seal({"schema": "janus.nimb.maat.gradient_memory.v1",
+                          "run": "123", "attempt": "1", "source_sha": "a"*40,
+                          "training_identity_sha256": "b"*64, "steps": 1,
+                          "rows": [pre, end], "unknown_preclip_count": 0,
+                          "training_status": "REJECTED", "authority_delta": 0,
+                          "training_authority": False, "promotion_authority": False})
+        plan = m.freeze_plan(archive, 512, 0.0003, "c"*64, 12345, 240)
+        self.assertTrue(t.verified(plan))
+        self.assertEqual(plan["memory_lr"], plan["control_lr"]*0.5)
+        self.assertFalse(plan["promotion_authority"])
+        self.assertEqual(plan["scope"], "PILOT_POLICY_NOT_LEARNED_PREDICTION")
+        with self.assertRaises(ValueError):
+            m.freeze_plan(archive, 512, 0.0003, "c"*64, 1337, 240)
+        with self.assertRaises(ValueError):
+            m.compare_completed(dict(plan, memory_lr=0.01), "unused", "unused")
+        unknown = t.seal({**scope, "slot": "preclip", "status": "UNKNOWN_OBSERVER_ERROR"})
+        revised = t.seal({**{k:v for k,v in archive.items() if k != "sha256"},
+                          "rows": [unknown, end], "unknown_preclip_count": 1})
+        self.assertEqual(m.freeze_plan(revised, 512, 0.0003, "c"*64, 12345, 240)["status"],
+                         "HOLD_PILOT_POLICY_NOT_APPLICABLE")
+
     def test_byte_tokenizer_roundtrip(self):
         text = "JANUS REMEMBERS THE REGISTRY"
         ids = ByteTokenizer.encode(text, bos=True, eos=True)
