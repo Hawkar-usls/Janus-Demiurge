@@ -96,6 +96,25 @@ def prepare(store, env, *, now):
         return {"status": "VERSION_ALREADY_ARCHIVED",
                 "source_sha256": source, "epoch": already["state"]["epoch"],
                 "queued": 0, "held": 0, "no_remote_dispatch": True}
+    # Record expired uncertain outcomes before rollover checks. A stale
+    # LEASED row otherwise blocks the very reconciliation meant to quarantine it.
+    # Preserve the journal and never promote HOLD to COMPLETE or SKIPPED.
+    for _ in range(2):
+        def recover(state):
+            nxt, held = reconcile_expired(state, now=now)
+            if not held:
+                return state, []
+            if len(held) > 1:
+                from daddy_keymaster.git_cas_queue import _append
+                row = state["tasks"][held[0]]
+                nxt = _append(state, "HOLD", held[0], {
+                    "generation": row["generation"],
+                    "reason": "EXPIRED_OUTCOME_UNCERTAIN",
+                })
+            return nxt, [held[0]]
+        held = _advance(store, recover)
+        if not held:
+            break
     # Archive fully completed prior sources in one atomic Git ref update.
     first = rotate_if_ready(store, source)
     if first["status"] == "UNRESOLVED_LEASE":
@@ -129,22 +148,6 @@ def prepare(store, env, *, now):
                            priority=(2 if kind == "contract_test" else 1),
                            max_seconds=300), "QUEUED"
         _advance(store, add)
-    for _ in range(2):
-        def recover(state):
-            nxt, held = reconcile_expired(state, now=now)
-            if not held:
-                return state, []
-            if len(held) > 1:
-                from daddy_keymaster.git_cas_queue import _append
-                row = state["tasks"][held[0]]
-                nxt = _append(state, "HOLD", held[0], {
-                    "generation": row["generation"],
-                    "reason": "EXPIRED_OUTCOME_UNCERTAIN",
-                })
-            return nxt, [held[0]]
-        held = _advance(store, recover)
-        if not held:
-            break
     state = store.read()[1]
     return {"status": "BOUNDED_VERSION_QUEUE_READY",
             "source_sha256": source, "epoch": state["epoch"],
