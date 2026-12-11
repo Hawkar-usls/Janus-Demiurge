@@ -1,0 +1,48 @@
+name: DEMIURGE R5.2A repository specialization shadow
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_agent_r52a.py'
+      - '.github/workflows/demiurge-agent-r52a.yml'
+permissions:
+  contents: read
+concurrency:
+  group: demiurge-agent-r52a
+  cancel-in-progress: false
+jobs:
+  shadow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: main
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: main
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Measure native weights on two actual repository corpora
+        run: |
+          python -m tools.demiurge_agent_r52a
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-r52a-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r52a/
+          if-no-files-found: error
+          retention-days: 30
