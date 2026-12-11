@@ -1,6 +1,11 @@
 name: JANUS Ocean / Meta Registry Next-JSON Forecast
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-ocean-meta-next.yml'
+      - 'experiments/ocean_transformer/meta_next_train.py'
   push:
     branches: [main]
     paths:
@@ -19,6 +24,7 @@ concurrency:
 
 jobs:
   snapshot:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'janus/river-r11-ocean-heredity')
     name: Meta Registry JSON-addition chronology, source HEAD pinned
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -191,6 +197,7 @@ jobs:
           retention-days: 60
           if-no-files-found: error
       - name: Append-only research report and forecast on dedicated branch, no production writes
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
