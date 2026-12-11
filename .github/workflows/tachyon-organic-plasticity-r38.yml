@@ -1,0 +1,36 @@
+name: TACHYON R3.8 shadow plasticity
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tachyon-organic-plasticity-r38.yml'
+  schedule:
+    - cron: '27 */2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-organic-plasticity-r38
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Learn only from verified closed prediction errors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m py_compile tools/tachyon_organic_plasticity_r38.py janus_model/extensions/tachyon_organic_plasticity.py
+          python3 -m tools.tachyon_organic_plasticity_r38 freeze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-shadow-r38-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tachyon-r38/shadow.json
+          retention-days: 14
+          if-no-files-found: error
