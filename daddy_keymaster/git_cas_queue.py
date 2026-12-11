@@ -27,6 +27,18 @@ MAX_TASKS = 32
 MAX_ACTIVE = 2
 MAX_EVENTS = 256
 
+# One owner-requested incident disposition. The original ARM64 receipt
+# was uploaded in run 43591356101, but CAS failed and the artifact is
+# no longer retrievable. This is retirement, NOT a successful result.
+LOST_CI_TASK = "ci-eval-add40c8a39bde3459f38e1598c4651e2da0fc301"
+LOST_CI_PREVIOUS_TIP = "78df3290d2589744f76df1027da85dfefb691c329f66909946299c81ebb70133"
+LOST_CI_DISPOSITION = {
+    "source_sha256": "46ac9db28000bb6fbcfc6b67c430b96a34600f0b08e2bd6b5d9c70cb8ccbdd",
+    "holder": "gha-43591356101-arm64", "generation": 1,
+    "run_id": 43591356101, "job_id": 132436720279, "artifact_id": 14112865595,
+    "reason": "RECEIPT_UNAVAILABLE_OUTCOME_UNVERIFIED_NO_REPLAY",
+}
+
 
 class Conflict(RuntimeError):
     """Current state moved; caller MUST re-fetch and re-evaluate authorization."""
@@ -119,6 +131,14 @@ def _transition(tasks, kind, tid, detail):
             detail["reason"] != "EXPIRED_OUTCOME_UNCERTAIN"):
             raise ValueError("CAS_HOLD_ONLY_AFTER_UNCERTAIN_LEASE")
         row["state"] = "HOLD"
+    elif kind == "RETIRE_UNVERIFIED_CI":
+        if (tid != LOST_CI_TASK or detail != LOST_CI_DISPOSITION or
+            row["state"] != "HOLD" or row["kind"] != "pure_module_eval" or
+            row["source_sha256"] != detail["source_sha256"] or
+            row["holder"] != detail["holder"] or row["generation"] != detail["generation"] or
+            row["checkpoint_sha256"] is not None or row["result_sha256"] is not None):
+            raise ValueError("CAS_UNVERIFIED_RETIREMENT_REFUSED")
+        row["state"] = "RETIRED_UNVERIFIED"
     else:
         raise ValueError("CAS_UNKNOWN_EVENT")
 
@@ -149,6 +169,8 @@ def verify(state):
             event["previous_sha256"] != tip or
             event["event_sha256"] != sha(body)):
             raise ValueError("CAS_EVENT_CHAIN_INVALID")
+        if event["kind"] == "RETIRE_UNVERIFIED_CI" and tip != LOST_CI_PREVIOUS_TIP:
+            raise ValueError("CAS_UNVERIFIED_RETIREMENT_TIP_MISMATCH")
         _transition(tasks, event["kind"], event["task_id"], event["detail"])
         tip = event["event_sha256"]
     if state["tip_sha256"] != tip or state["tasks"] != tasks:
@@ -262,6 +284,15 @@ def complete(state, token, checksum, *, now):
         "checkpoint_sha256": row["checkpoint_sha256"],
         "result_sha256": checksum,
     })
+
+
+def retire_known_lost_ci(state):
+    """Append one incident disposition; never grant a result or rerun."""
+    verify(state)
+    if state["tip_sha256"] != LOST_CI_PREVIOUS_TIP:
+        return state, None
+    return _append(state, "RETIRE_UNVERIFIED_CI", LOST_CI_TASK,
+                   dict(LOST_CI_DISPOSITION)), LOST_CI_TASK
 
 
 def reconcile_expired(state, *, now):
