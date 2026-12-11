@@ -573,9 +573,8 @@ def load_cycle_predecessor(source_sha: str, state_path: pathlib.Path, out_dir: p
     try:
         state = read_at(state_path)
     except subprocess.CalledProcessError:
-        if any(expected):
+        if any(expected) or os.environ.get("GITHUB_REF") == "refs/heads/main":
             raise ValueError("CONDUCTOR_RELAY_PARENT_STATE_MISSING")
-        # Missing state is admissible only for a genuine initial root.
         return None
     cycle = state["last_cycle_id"]
     if not re.fullmatch(r"demiurge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}", cycle):
@@ -595,7 +594,7 @@ def load_cycle_predecessor(source_sha: str, state_path: pathlib.Path, out_dir: p
     if all(expected):
         if (cycle != expected_cycle or digest != expected_digest
                 or canonical_sha(state) != expected_state
-                or lineage.get("run_id") != expected_run
+                or lineage.get("run_id") != expected_run or lineage.get("run_attempt") != "1"
                 or expected_run == os.environ.get("GITHUB_RUN_ID")
                 or prior.get("final_phase") != "COMPLETE"
                 or prior.get("terminal_reason") != "JANUS_SELECTED_COMPLETE"
@@ -632,7 +631,7 @@ def run_cycle(
     for step in range(max_steps):
         signals = refresh_signals(policy)
         if predecessor is not None:
-            signals.append({"path": "CONDUCTOR_VERIFIED_PREDECESSOR",
+            signals.insert(0, {"path": "CONDUCTOR_VERIFIED_PREDECESSOR",
                             "sha256": predecessor["receipt_sha256"],
                             "summary": predecessor})
         candidates = admitted_buttons(
@@ -948,7 +947,7 @@ def main() -> int:
         expected_digest=os.environ.get("CONDUCTOR_PARENT_RECEIPT", ""),
         expected_run=os.environ.get("CONDUCTOR_PARENT_RUN", ""),
         expected_state=os.environ.get("CONDUCTOR_PARENT_STATE", ""))
-    if predecessor is not None:
+    if os.environ.get("CONDUCTOR_PARENT_CYCLE") and (predecessor is None or\n            str(2 - predecessor["depth"]) != os.environ.get("CONDUCTOR_RELAY_REMAINING")):\n        raise ValueError("CONDUCTOR_RELAY_DEPTH_BUDGET_MISMATCH")\n    if predecessor is not None:
         print("CONDUCTOR_PREDECESSOR=" + json.dumps(predecessor, sort_keys=True), flush=True)
     receipt, state, rc = run_cycle(
         policy=policy, launcher_policy=launcher, repo=a.repo, source_sha=a.source_sha,
