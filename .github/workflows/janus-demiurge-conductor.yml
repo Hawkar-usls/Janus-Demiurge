@@ -381,6 +381,35 @@ jobs:
         with:
           path: ${{ runner.temp }}/conductor-r2-state
           key: ${{ steps.cache_plan.outputs.key }}
+  tachyon-r20-second-runner:
+    needs: organism-observation
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.0:')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: conductor-r2-organism-observation-${{ github.run_id }}
+          path: runtime/r20-input
+      - name: Recheck original pinned sources and measure matched acquisition costs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_four_scientific_gates_r1 --r20-second-runner runtime/r20-input/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/TACHYON_R20_SECOND_RUNNER.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-r20-second-runner-${{ github.run_id }}
+          path: runtime/TACHYON_R20_SECOND_RUNNER.json
+          if-no-files-found: error
+          retention-days: 14
   organism-cache-restore:
     needs: organism-observation
     if: needs.organism-observation.outputs.cache_key != ''
