@@ -22,7 +22,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest -v tests.test_key_copilot_admission_r12a tests.test_key_smartkeyring tests.test_key_resource_immunity tools.key_external_ai_egress
-      - run: python -m tools.key_copilot_admission_r12a
+      - name: Read current personal Copilot usage (read-only, optional Plan token)
+        env:
+          KEY_BILLING_READ_TOKEN: ${{ secrets.KEY_BILLING_READ_TOKEN }}
+        run: python -m tools.key_copilot_admission_r12a
       - uses: actions/upload-artifact@v4
         with:
           name: copilot-r12a-admission
