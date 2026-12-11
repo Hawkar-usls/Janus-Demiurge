@@ -78,14 +78,82 @@ def oei_r11(obs, repair, cases, previous, run_id):
         pass
     return seal(r)
 
+def inherited_failure_memory(previous, manifest_sha, run_id):
+    """Only consume a distinct, verified prior ledger from the same manifest."""
+    if not previous:
+        return {}
+    check(previous)
+    if (previous.get("schema")!="janus.rubicon.organic_failure.r13c.v1"
+            or previous.get("manifest_sha")!=manifest_sha
+            or previous.get("run_id")==run_id):
+        return {}
+    return {(x["repository"].lower(),x["workflow"]):x
+            for x in previous.get("selected",[])}
+
+
+def inherited_priority(item, memory):
+    prior=memory.get((item["repository"].lower(),item["workflow"]))
+    recurrence=prior is not None and prior["run_id"]!=item["run_id"]
+    # New events first, recurring routes before other new events.
+    return (not item["new_to_ledger"],not recurrence,item["repository"],item["workflow"],item["id"])
+
+
+def inherited_diagnostic(item, memory):
+    prior=memory.get((item["repository"].lower(),item["workflow"]))
+    attempt=item.get("run_attempt")
+    if (prior is not None and type(attempt) is int and attempt>0
+            and prior.get("run_attempt")==attempt and prior["run_id"]==item["run_id"]
+            and prior["head"]==item["head"] and prior["id"]==item["id"]
+            and prior.get("job_observation",{}).get("state")=="OBSERVED"
+            and prior["job_observation"].get("steps")):
+        return prior["job_observation"],"REUSED_EXACT_ATTEMPT_DIAGNOSTIC"
+    return None,"FRESH_READ_REQUIRED"
+
+
+def oei_r12_followup(memory, organs, selected, parent, run_id, manifest_sha):
+    outcomes=[]
+    for (repo,path),prior in sorted(memory.items()):
+        rows=[]
+        for organ in organs.values():
+            if (organ.get("repository") or "").lower()!=repo:
+                continue
+            for row in organ.get("observation",{}).get("runs",[]):
+                if (row.get("path")==path and row.get("head_branch")=="main"
+                        and row.get("status")=="completed"
+                        and row.get("conclusion") in ("success","failure")):
+                    rows.append(row)
+        anchor=next((x for x in rows if x["id"]==prior["run_id"] and x.get("head_sha")==prior["head"]),None)
+        stamp=prior.get("created_at") or (anchor or {}).get("created_at")
+        later={x["id"]:x for x in rows if stamp and x.get("created_at")
+               and x["created_at"]>stamp and x["id"]!=prior["run_id"]}
+        successor=min(later.values(),key=lambda x:(x["created_at"],x["id"])) if later else None
+        outcomes.append({"prior_failure_id":prior["id"],"repository":prior["repository"],
+                         "workflow":path,"prior_run":prior["run_id"],
+                         "successor_run":successor["id"] if successor else None,
+                         "successor_head":successor.get("head_sha") if successor else None,
+                         "outcome":("SUCCESS_OBSERVED" if successor["conclusion"]=="success" else "FAILURE_RECURRED")
+                                   if successor else "UNKNOWN_NO_DISTINCT_SUCCESSOR",
+                         "causal_prevention":"NOT_ESTABLISHED"})
+    return seal({"schema":"janus.oei.heritable_environmental_immunity.r12.v1",
+                 "run_id":run_id,"manifest_sha":manifest_sha,
+                 "parent_ledger_sha256":parent if memory else None,
+                 "prior_routes_used":len(memory),"followups":outcomes,
+                 "reused_diagnostic_reads":sum(x.get("diagnostic_source")=="REUSED_EXACT_ATTEMPT_DIAGNOSTIC" for x in selected),
+                 "recurrence_priority_count":sum(x.get("inherited_route_recurrence") is True for x in selected),
+                 "status":"INHERITED_DIAGNOSTIC_POLICY_APPLIED" if memory else "HOLD_NO_COMPARABLE_PARENT",
+                 "prevention_proven":False,"nimb_ack":None,"training_admission":False,
+                 "authority_delta":0,"gs_delta":0})
+
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
     req(obs["schema"]=="janus.demiurge.conductor_organism_observation.v2" and obs["authority_delta"]==0 and obs["dispatch_count"]==0 and obs["member_count"]==len(obs["organs"]),"OBSERVATION")
-    prev=None;known=set();prior_oei=None
+    prev=None;known=set();prior_oei=None;old=None
     if OUT.is_file():
         old=json.loads(OUT.read_bytes());check(old);req(old["schema"]=="janus.rubicon.organic_failure.r13c.v1","PREVIOUS")
         prev=old["sha256"];known=set(old["seen_failure_ids"]);prior_oei=old.get("oei_r11")
+    memory=inherited_failure_memory(old,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
     cases=[];dedup=set();covered=set()
     organs=dict(obs["organs"])
     organs["simptomat_explicit_pair"]={"repository":"Hawkar-usls/Simptomat","observation":observe_runs("Hawkar-usls/Simptomat",gh_read)}
@@ -111,11 +179,15 @@ def main():
             f=MetricTrendForecaster()
             for r in series:
                 forecast=f.step(float(r["conclusion"]=="success"),0.0)
-            cases.append({"id":ident,"organ":organ,"repository":repo,"workflow":path,"run_id":last["id"],"head":last["head_sha"],"new_to_ledger":ident not in known,"forecast":forecast,"forecast_scope":"TREND_NOT_CALIBRATED_FAILURE_PROBABILITY","status":"FAILURE_OBSERVED_CAUSE_UNVERIFIED"})
-    cases.sort(key=lambda x:(not x["new_to_ledger"],x["repository"],x["workflow"],x["id"]))
+            cases.append({"id":ident,"organ":organ,"repository":repo,"workflow":path,"run_id":last["id"],"head":last["head_sha"],"run_attempt":last.get("run_attempt"),"created_at":last.get("created_at"),"new_to_ledger":ident not in known,"forecast":forecast,"forecast_scope":"TREND_NOT_CALIBRATED_FAILURE_PROBABILITY","status":"FAILURE_OBSERVED_CAUSE_UNVERIFIED"})
+    cases.sort(key=lambda x:inherited_priority(x,memory))
     selected=cases[:4]
     for item in selected:
-        item["job_observation"]=failures(item["repository"],item["run_id"])
+        prior=memory.get((item["repository"].lower(),item["workflow"]))
+        item["inherited_route_recurrence"]=prior is not None and prior["run_id"]!=item["run_id"]
+        diagnostic,source=inherited_diagnostic(item,memory)
+        item["diagnostic_source"]=source
+        item["job_observation"]=diagnostic if diagnostic is not None else failures(item["repository"],item["run_id"])
         item["key_plan"]=prepare_engineering_advice("RUBICON","r13c-"+item["id"][:20],{"repository":item["repository"],"workflow":item["workflow"],"run":item["run_id"],"head":item["head"],"job_observation":item["job_observation"]})
         req(item["key_plan"]["execution_authority"] is False and item["key_plan"]["provider_calls"]==0,"KEY")
     try:repair=repair_receipt()
@@ -123,7 +195,8 @@ def main():
     ids=sorted(known|{x["id"] for x in selected})
     req(len(ids)<=4096,"LEDGER_BOUND")
     oei=oei_r11(obs,repair,selected,prior_oei,os.environ["GITHUB_RUN_ID"])
-    r=seal({"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    heredity=oei_r12_followup(memory,organs,selected,prev,os.environ["GITHUB_RUN_ID"],obs["manifest_sha"])
+    r=seal({"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
