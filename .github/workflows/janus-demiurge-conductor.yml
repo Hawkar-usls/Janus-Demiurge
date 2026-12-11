@@ -218,7 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.demiurge_conductor --organism-audit-only runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
       - name: Load original PHYSARIUS from exact FUNDAMENTUM revision
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.7 PHYSARIUS:')
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.9 PHYSARIUS:')
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -228,8 +228,8 @@ jobs:
           sparse-checkout-cone-mode: false
           path: runtime/physarius-native
           persist-credentials: false
-      - name: PHYSARIUS R2.7 — multi-source paired read-only acquisition cost
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.7 PHYSARIUS:')
+      - name: PHYSARIUS R2.9 — restore history, freeze forecast, measure delivery and feedback
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.9 PHYSARIUS:')
         timeout-minutes: 9
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,7 +239,7 @@ jobs:
           from pathlib import Path
           from tools.beacon_external_receiver import seal
           from tools.conductor_organism_observation import gh_read
-          from janus_model.extensions.tachyon_memory_value import vascular_transport_observation_r27
+          from janus_model.extensions.tachyon_memory_value import vascular_transport_observation_r27, vascular_forecast_r28, vascular_forecast_feedback_r28
           sources=[
               ("Hawkar-usls/janus-meta-registry","92365edfbd61a197049e81f5812792723f64bf16","data/ETERNAL_IMMUNITY_R22_AUTHENTIC_LEARNING_AUDIT_2026-12-11.json","1044ac20fff0e01de9e80eeee10f83f5c957a48c","janus.eternal_immunity.r22.authentic_learning_audit.v1"),
               ("Hawkar-usls/Janus-Fundamentum","a4b52c0355e434298c823d68639e416a0527223f","registry/PHYSARIUS_NETWORK_HRAIN_LIVE_v1.json","2284a05e3ec6de738312d38deda5b6c2b86adcc0","janus.hrain.physarius_graph.v1"),
@@ -251,10 +251,42 @@ jobs:
           script=root/"tools/physarius_git_pull.py"
           def git_blob(data):
               return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
+          history_start=time.monotonic_ns()
+          history=[]
+          history_status="HOLD_HISTORY_UNAVAILABLE"
+          history_ref="22eab7c55ac1fe9e041293530d6ce9c4ef84a039"
+          history_blob="ff7f24bd5461fa41a764cb29018a5c46e4c21775"
+          history_path="data/ETERNAL_IMMUNITY_R27_NEURAL_VASCULAR_PLASTICITY_2026-12-11.json"
+          try:
+              h=gh_read(f"repos/Hawkar-usls/janus-meta-registry/contents/{history_path}?ref={history_ref}")
+              if not isinstance(h,dict) or h.get("sha")!=history_blob or h.get("encoding")!="base64" or len(h.get("content",""))>100000:
+                  raise ValueError("HISTORY_SOURCE")
+              raw=base64.b64decode("".join(h["content"].split()),validate=True)
+              if not 0<len(raw)<=65536 or git_blob(raw)!=history_blob:
+                  raise ValueError("HISTORY_BLOB")
+              doc=json.loads(raw)
+              if doc.get("schema")!="janus.eternal_immunity.r27.neural_vascular_plasticity.v1":
+                  raise ValueError("HISTORY_SCHEMA")
+              old=doc["source"]["result"]
+              if old["sha256"]!="4d9cd557ccf053fff228f4eaa454ad8bb7483276ef45d4f38ad1ed022f0dcd36" or old["plan"]["run"]!="48845026012":
+                  raise ValueError("HISTORY_RECEIPT")
+              previous=vascular_transport_observation_r27(old)
+              if previous["verified_output_parity"] is not True:
+                  raise ValueError("HISTORY_PARITY")
+              history=[old]
+              history_status="PINNED_REGISTRY_RECEIPT_RESTORED"
+          except (ValueError,KeyError,TypeError,OSError,AttributeError):
+              history=[]
+          history_restore=seal({"schema":"janus.physarius.r29.history_restore.v1","status":history_status,"registry_commit":history_ref,"registry_blob":history_blob,"receipt_sha256":history[0]["sha256"] if history else None,"elapsed_ns":time.monotonic_ns()-history_start,"nimb_ack":None,"authority_delta":0})
+          print("PHYSARIUS_R29_HISTORY",json.dumps(history_restore,sort_keys=True),flush=True)
           records=[]
           for index,(repo,ref,path,blob,schema) in enumerate(sources):
               order=["API","PHYSARIUS"] if index%2==0 else ["PHYSARIUS","API"]
               plan=seal({"schema":"janus.physarius.cognitive_economy.r25.plan.v1","run":os.environ["GITHUB_RUN_ID"],"head":os.environ["GITHUB_SHA"],"repository":repo,"commit":ref,"path":path,"blob":blob,"native_module_commit":module_ref,"native_module_blob":module_blob,"arms":order,"scope":"ONE_PUBLIC_PINNED_DOCUMENT_READ_ONLY","max_output_bytes":65536,"authority_delta":0})
+              forecast_start=time.monotonic_ns()
+              forecast=vascular_forecast_r28(plan,history)
+              forecast_elapsed_ns=time.monotonic_ns()-forecast_start
+              print("PHYSARIUS_R29_FORECAST",json.dumps(forecast,sort_keys=True),flush=True)
               print("PHYSARIUS_R25_FROZEN",json.dumps(plan,sort_keys=True),flush=True)
               result={"schema":"janus.physarius.cognitive_economy.r25.result.v1","plan":plan,"status":"HOLD","arms":{},"output_parity":None,"network_bytes":None,"neural_training":False,"independent_exam":False,"training_admission":False,"authority_delta":0,"gs_delta":0}
               def bounded(raw):
@@ -301,17 +333,18 @@ jobs:
               result["limits"]=["One fixed public source per pair; alternating arm order across sources; timing noise remains","PHYSARIUS module checkout overhead excluded; Git transport bytes unmeasured","Read-only advisory exam; not production route selection or independent scientific attestation"]
               result=seal(result)
               observation=vascular_transport_observation_r27(result)
-              records.append({"receipt":result,"tachyon_observation":observation})
+              feedback=vascular_forecast_feedback_r28(forecast,result)
+              records.append({"receipt":result,"tachyon_observation":observation,"forecast":forecast,"feedback":feedback,"forecast_elapsed_ns":forecast_elapsed_ns})
               print("PHYSARIUS_R27_PAIR",json.dumps(records[-1],sort_keys=True),flush=True)
-          cohort=seal({"schema":"janus.physarius.vascular_transport.r27.cohort.v1","run":os.environ["GITHUB_RUN_ID"],"head":os.environ["GITHUB_SHA"],"records":records,"distinct_source_repositories":len({r["receipt"]["plan"]["repository"] for r in records}),"matched_pairs":sum(r["tachyon_observation"]["verified_output_parity"] for r in records),"eligible_training_rows":0,"neural_training":False,"independent_exam":False,"roots_native_ack":None,"nimb_ack":None,"authority_delta":0,"gs_delta":0})
-          Path("runtime/PHYSARIUS_R27.json").write_text(json.dumps(cohort,sort_keys=True,indent=2)+"\n")
-          print("PHYSARIUS_R27_RESULT",json.dumps(cohort,sort_keys=True),flush=True)
+          cohort=seal({"schema":"janus.physarius.vascular_transport.r29.cycle.v1","history_restore":history_restore,"forecast_pairs":sum(r["forecast"]["matched_prior_runs"]>0 for r in records),"abstentions":sum(r["forecast"]["matched_prior_runs"]==0 for r in records),"scored_attempts":sum(x["absolute_error_ns"] is not None for r in records for x in r["feedback"]["rows"]),"forecast_before_target_reads_in_code":True,"independent_chronology_verified":False,"run":os.environ["GITHUB_RUN_ID"],"head":os.environ["GITHUB_SHA"],"records":records,"distinct_source_repositories":len({r["receipt"]["plan"]["repository"] for r in records}),"matched_pairs":sum(r["tachyon_observation"]["verified_output_parity"] for r in records),"eligible_training_rows":0,"neural_training":False,"independent_exam":False,"roots_native_ack":None,"nimb_ack":None,"authority_delta":0,"gs_delta":0})
+          Path("runtime/PHYSARIUS_R29.json").write_text(json.dumps(cohort,sort_keys=True,indent=2)+"\n")
+          print("PHYSARIUS_R29_RESULT",json.dumps(cohort,sort_keys=True),flush=True)
           PY
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.7 PHYSARIUS:')
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.9 PHYSARIUS:')
         with:
-          name: physarius-r27-${{ github.run_id }}
-          path: runtime/PHYSARIUS_R27.json
+          name: physarius-r29-${{ github.run_id }}
+          path: runtime/PHYSARIUS_R29.json
           if-no-files-found: error
           retention-days: 14
       - name: LIVING README R1.1 — validate and propose documentation only
