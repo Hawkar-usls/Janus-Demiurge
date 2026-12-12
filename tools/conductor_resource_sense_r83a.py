@@ -117,6 +117,53 @@ def fish_value():
     if sum(z["gradient_updates"] for z in arms.values())!=r["gradient_updates"]:raise ValueError("FISH_COUNT")
     delta=arms["YO"]["gain_per_cpu_second"]-arms["FIXED"]["gain_per_cpu_second"]
     return {"status":"OBSERVED_HISTORICAL_MATCHED_NLL_COST","parent":parent,"source_run":r["run"],"source_receipt_sha256":r["sha256"],"arms":arms,"yo_minus_fixed_gain_per_cpu_second":delta,"new_gradient_updates":0,"independent_capability_gain":None,"selection_authority":False,"scope":"training CPU only; excludes corpus setup/evaluation/custody; not monetary price, not full lifecycle cost; one seed, no promotion or independent EGO exam"}
+def hero_r1(fish):
+    """HERO R1.1: compare every declared admissible arm of the existing YO exam.
+    Read-only realized cost proxy. Unknown utilities never become zero or rejection.
+    No extra training, runner, provider calls, scheduling or promotion.
+    """
+    modes=("FIXED","YO")
+    out={"schema":"janus.hero.opportunity.r1.v1",
+         "registry_commit":"1fc94ea3a3e78b68625f384f6974f999bb39ce3f",
+         "registry_blob":"46dac8707bdfb2916a1852bfb06fd58a30898dfb",
+         "status":"HOLD_NO_MATCHED_EVIDENCE","source_receipt_sha256":None,
+         "declared_arms":list(modes),"observed_arms":{},"coverage":0.0,
+         "best_observed_proxy":None,"best_admissible_proxy":None,
+         "expected_utility":None,"action_success_probability":None,
+         "decision_deadline":None,"urgency":None,"risk":None,
+         "information_value":None,"new_gradient_updates":0,
+         "authority":False,"gs_delta":0,"provider_calls":0,
+         "scope":"Historical matched YO arms only; not all possible methods, not a new experiment."}
+    if fish.get("status")!="OBSERVED_HISTORICAL_MATCHED_NLL_COST":
+        return out
+    arms=fish.get("arms",{})
+    if set(arms)!=set(modes) or not re.fullmatch(r"[0-9a-f]{64}",fish.get("source_receipt_sha256") or ""):
+        return out
+    out["source_receipt_sha256"]=fish["source_receipt_sha256"]
+    for mode in modes:
+        row=arms[mode]
+        gain=row.get("mean_relative_nll_gain")
+        cpu=row.get("train_cpu_seconds")
+        if any(type(v) not in (int,float) or not math.isfinite(v) for v in (gain,cpu)) or cpu<=0:
+            continue
+        out["observed_arms"][mode]={"relative_nll_gain":gain,"cpu_seconds":cpu,
+           "realized_gain_per_cpu_second":gain/cpu,"local_gate":row.get("all_local_gates") is True,
+           "gradient_updates_in_source":row.get("gradient_updates")}
+    out["coverage"]=len(out["observed_arms"])/len(modes)
+    if out["coverage"]!=1:
+        out["status"]="HOLD_INCOMPLETE_COMPARISON"
+        return out
+    observed=out["observed_arms"]
+    def top(labels):
+        if not labels:return None
+        best=max(observed[k]["realized_gain_per_cpu_second"] for k in labels)
+        return [k for k in labels if observed[k]["realized_gain_per_cpu_second"]==best]
+    out["best_observed_proxy"]=top(list(modes))
+    out["best_admissible_proxy"]=top([k for k in modes if observed[k]["local_gate"] and observed[k]["relative_nll_gain"]>0])
+    out["status"]="ALL_DECLARED_ARMS_OBSERVED__PROXY_ONLY"
+    out["next"]="INDEPENDENT_HELDOUT_REPLICATION_AND_BOUNDED_NEW_ARMS"
+    return out
+
 def main():
     args=sys.argv[1:]
     # No arbitrary command interface: exact existing module and its CLI arguments.
@@ -176,6 +223,11 @@ def main():
         try:fish=fish_value()
         except Exception as exc:fish={"status":"UNKNOWN","reason":type(exc).__name__,"new_gradient_updates":0}
         body["fish_value_r1"]={**fish,"observer_cpu_seconds":time.thread_time()-fish_cpu,"authority":False,"gs_delta":0}
+        hero_cpu=time.thread_time()
+        try:hero=hero_r1(fish)
+        except Exception as exc:hero={"status":"UNKNOWN","reason":type(exc).__name__,"authority":False,"gs_delta":0,"new_gradient_updates":0}
+        body["hero_r1"]={**hero,"observer_cpu_seconds":time.thread_time()-hero_cpu}
+        print("HERO_R1",json.dumps(body["hero_r1"],sort_keys=True),flush=True)
         from collections import Counter
         phase_rows=[v["moonlight_r1"] for v in rows if "moonlight_r1" in v]
         body["moonlight_r1"]={"schema":"janus.conductor.moonlight.r1.v1","status":"OBSERVED" if phase_rows and len(phase_rows)==len(rows) else "PARTIAL" if phase_rows else "UNKNOWN","sample_count":len(phase_rows),"phase_counts":dict(Counter(z["phase"] for z in phase_rows)),"transition_count":sum(z["previous"]!=z["phase"] for z in phase_rows),"unknown_fast_observations":sum(z["reason"]=="UNKNOWN_FAST_REOBSERVATION" for z in phase_rows),"observer_policy_cpu_seconds":moon_cpu,"actual_sampling_policy":"MOONLIGHT_HYSTERESIS_V1","legacy_comparator":"counterfactual decisions on same sampled rows only; not a matched intervention or measured savings","sampling_capped":capped,"training_updates":0,"authority":False,"gs_delta":0}
