@@ -7,6 +7,7 @@ on:
       - 'janus_model/**'
       - 'tools/janus_terminal_training_relay.py'
       - 'tools/temporal_neural_allocation_r32.py'
+      - 'tools/temporal_causal_curiosity_r35.py'
       - 'tools/temporal_allocation_original_akinator_r32.py'
       - '!janus_model/checkpoints/**'
       - '!janus_model/state/**'
@@ -361,6 +362,14 @@ jobs:
           echo "JANUS_NATIVE_TRAINING_STATUS=$STATUS"
           python -m janus_model.extensions.living_timeline clock runtime/native-continuity/chronos.json
           python -m janus_model.extensions.living_timeline build --first runtime/temporal-first --final runtime/native-continuity --training runtime/training-receipt.json --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --clock-first runtime/temporal-first/chronos.json --clock-final runtime/native-continuity/chronos.json --out runtime/living-timeline
+
+      - name: R3.5 measure incremental question value against actual native candidate
+        id: causal_curiosity
+        if: steps.train.outcome == 'success' && steps.temporal_allocation.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python -m py_compile tools/temporal_causal_curiosity_r35.py
+          python -m tools.temporal_causal_curiosity_r35
 
       - name: Promote or reject candidate and persist lineage state
         if: steps.decide.outputs.do_train == 'true'
@@ -742,6 +751,8 @@ jobs:
           if [ -f runtime/temporal-allocation-r32/feedback.json ] && [ -f runtime/temporal-allocation-r32/ego.json ]; then
             cp runtime/temporal-allocation-r32/{plan.json,feedback.json,ego.json} "$DEST/"
             if [ -f runtime/temporal-allocation-r32/autodidact.json ]; then cp runtime/temporal-allocation-r32/autodidact.json "$DEST/"; fi
+            if [ -f runtime/temporal-allocation-r32/causal-curiosity.json ]; then cp runtime/temporal-allocation-r32/causal-curiosity.json "$DEST/"; fi
+            if [ -f runtime/causal-curiosity-alternative-r35/receipt.json ]; then cp runtime/causal-curiosity-alternative-r35/receipt.json "$DEST/causal-alternative-receipt.json"; fi
           fi
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
           # Byte-budgeted retention, no fixed attempt count; never evict history.
@@ -811,6 +822,7 @@ jobs:
             runtime/brain-base.json
             runtime/neural-activity/
             runtime/temporal-allocation-r32/
+            runtime/causal-curiosity-alternative-r35/receipt.json
             runtime/neural-activity-window-start.txt
             runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json
