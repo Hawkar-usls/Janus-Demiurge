@@ -82,6 +82,76 @@ def require_topa(f,w,a):
          and review["all_admissible"] is True and review["research_status"]=="BOUNDED_TEST_CANDIDATE",
          "TOPA_RESEARCH_GATE")
     require_selective(f,w,a)
+# R3.11L: recover deferred research from existing durable receipts, not a
+# second truth store. A context change requests reevaluation, not execution.
+def hereditary_review(p,run,attempt):
+    parent=p["parent"]
+    t.sha(parent)
+    archive=DURABLE/"observations"
+    paths=[v for v in archive.glob("*/*/selective-curiosity.json")
+           if v.parent.parent.name.isdecimal() and v.parent.name.isdecimal()
+           and int(v.parent.parent.name)<int(run)]
+    paths.sort(key=lambda v:(int(v.parent.parent.name),int(v.parent.name)),reverse=True)
+    # Bounded read window; the original archive remains complete and immutable.
+    limit=64
+    prior=read(STATE)
+    need(prior["seal"]==t.digest({k:v for k,v in prior.items() if k!="seal"}),"HEREDITARY_STATE")
+    becoming=prior.get("becoming")
+    parents={}
+    if becoming is not None:
+        need(t.verified(becoming),"HEREDITARY_BECOMING")
+        for row in becoming["observations"]:
+            before=t.sha(row["checkpoint_before"]);after=t.sha(row["checkpoint_after"])
+            if before!=after:
+                need(after not in parents or parents[after]==before,"HEREDITARY_ANCESTRY_CONFLICT")
+                parents[after]=before
+    ancestors=set()
+    cursor=parent
+    while cursor in parents:
+        cursor=parents[cursor]
+        need(cursor!=parent and cursor not in ancestors,"HEREDITARY_ANCESTRY_CYCLE")
+        ancestors.add(cursor)
+    topics={};dispositions=[];errors=[]
+    for v in paths[:limit]:
+        try:
+            q=read(v);w=read(v.parent/"anticipatory-execution.json")
+            a=read(v.parent/"method-admission.json");cf=read(v.parent/"counterfactual-plan.json")
+            rid=v.parent.parent.name;aid=v.parent.name
+            need(all(t.verified(z) and z["run"]==rid and z["attempt"]==aid and z["authority"] is False for z in (q,w,cf)) and t.verified(a) and a["run"]==rid and a["attempt"]==aid and a["promotion_authority"] is False,"HEREDITARY_SEALS")
+            need(q["parent"]==w["parent"]==a["parent"]==cf["parent"] and cf["selective_review"]==q and cf["witness_sha256"]==w["sha256"]==q["witness_sha256"] and w["admission_sha256"]==a["sha256"]==q["admission_sha256"],"HEREDITARY_BINDING")
+            review=cf["topa_review"]
+            need(t.verified(review) and review["sha256"]==q["topa_sha256"] and review["witness_sha256"]==w["sha256"] and review["admission_sha256"]==a["sha256"] and review["authority"] is False,"HEREDITARY_TOPA")
+            relation="SAME_PARENT" if q["parent"]==parent else "OBSERVED_ANCESTOR" if q["parent"] in ancestors else "OTHER_OR_UNVERIFIED_LINEAGE"
+            need(q["selected"] in ("REALIZE","RESEARCH","DEFER"),"HEREDITARY_DISPOSITION")
+            d={"run":rid,"attempt":aid,"sha256":q["sha256"],"parent":q["parent"],"relation":relation,"selected":q["selected"],"reason":q["reason"]}
+            dispositions.append(d)
+            if q["selected"]!="DEFER" or relation=="OTHER_OR_UNVERIFIED_LINEAGE":continue
+            for item in review["records"]:
+                ass=item["assessment"];env=item["envelope"]
+                if ass["admissible"] is not True or ass["world_truth_implied"] is not False or env["evidence_class"]!="HYPOTHESIS_ONLY":continue
+                lane=item["lane"]
+                need(lane in ghost.LANES and env["falsification_tests"],"HEREDITARY_HYPOTHESIS")
+                # Identity excludes run/checkpoint; provenance is retained separately.
+                identity=t.digest({"lane":lane,"text":env["claim_text"],"tests":env["falsification_tests"]})
+                rec=topics.setdefault(identity,{"id":identity,"lane":lane,"hypothesis":env["claim_text"],"falsification_tests":env["falsification_tests"],"sources":[],"status":"OPEN_UNMEASURED","value":None})
+                rec["sources"].append({**d,"candidate_sha256":item["candidate_sha256"],"topa_sha256":review["sha256"]})
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            errors.append({"run":v.parent.parent.name,"attempt":v.parent.name,"error":type(exc).__name__,"reason":str(exc)[:120]})
+    novelty=p.get("novel_training_hashes")
+    for rec in topics.values():
+        triggers=[]
+        if any(s["relation"]=="OBSERVED_ANCESTOR" for s in rec["sources"]):triggers.append("CHECKPOINT_ANCESTRY_CHANGED")
+        if type(novelty) is int and novelty>0:triggers.append("NOVEL_TRAIN_RECORDS")
+        rec["reevaluation_triggers"]=triggers
+        rec["status"]="REASSESS_EVIDENCE" if triggers else "DEFER_UNCHANGED_EVIDENCE"
+    return t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":run,"attempt":attempt,"parent":parent,
+                   "source_state_seal":prior["seal"],"archive_paths_found":len(paths),"read_limit":limit,
+                   "window_truncated":len(paths)>limit,"verified_dispositions":dispositions,"read_errors":errors,
+                   "unresolved_hypotheses":list(topics.values()),"novel_training_hashes":novelty,
+                   "status":"READBACK_PARTIAL_HOLD" if errors else "READBACK_OBSERVED" if dispositions else "HOLD_NO_PRIOR_DISPOSITIONS",
+                   "scope":"bounded prior receipt readback; static Ghost Rider hypotheses not agent-generated questions; triggers are advisory, not measured value or renewed authorization",
+                   "authority":False,"gs_delta":0})
+
 def freeze():
     w=read(ROOT/"anticipatory-execution.json");a=read(ROOT/"method-admission.json")
     need(t.verified(w) and t.verified(a) and run_identity(w) and run_identity(a) and w["admission_sha256"]==a["sha256"] and w["parent"]==a["parent"] and w["authority"] is False,"WITNESS")
@@ -116,6 +186,12 @@ def freeze():
         result.update(status="HOLD_UNMEASURED",reason="TOPA_HYPOTHESIS_REJECTED",audit=None)
         result["topa_review"]=topa_review(challenge,attacks,w,a,None)
     result["selective_review"]=selective_review(result,w,a)
+    if p:
+        try:
+            result["hereditary_review"]=hereditary_review(p,w["run"],w["attempt"])
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            result["hereditary_review"]=t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":w["run"],"attempt":w["attempt"],"parent":w["parent"],"status":"HOLD_READBACK","error":type(exc).__name__,"reason":str(exc)[:120],"authority":False,"gs_delta":0})
+        print("R311L_HEREDITARY",json.dumps({k:v for k,v in result["hereditary_review"].items() if k not in ("verified_dispositions","unresolved_hypotheses")},sort_keys=True),flush=True)
     out=t.seal(result);write(ROOT/"counterfactual-plan.json",out)
     write(ROOT/"selective-curiosity.json",result["selective_review"])
     print("R311K_SELECTIVE",json.dumps({k:v for k,v in result["selective_review"].items() if k!="key_plan"},sort_keys=True),flush=True)
