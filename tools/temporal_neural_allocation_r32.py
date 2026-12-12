@@ -223,7 +223,9 @@ def plan():
             route=phylo.route(output,prior)
             output["phylogenesis_route"]=route
             output["phylogenesis_forecast_sha256"]=shadow["sha256"]
-            if route["status"]=="TARGET_EVIDENCE_BOUNDED_HALF_PROBE":
+            if not parent_scope:
+                output["method_transfer"]=route.get("transfer")
+            if route["status"] in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"):
                 output["bounded_profile"]="REFLECT"
                 output["bounded_lr"]=route["lr"]
             phylo.write(ROOT/"phylogenesis-forecast.json",shadow)
@@ -280,8 +282,10 @@ def feedback():
         require(t.verified(q) and q["sha256"]==p.get("phylogenesis_forecast_sha256") and q["run"]==event["run"] and q["attempt"]==event["attempt"] and q["parent"]==event["parent"] and q["prior_state_seal"]==p["prior_state_seal"] and q["authority"] is False,"PHYLOGENESIS_BINDING")
         event["phylogenesis_forecast"]=t.seal({k:q[k] for k in ("run","attempt","parent","features","forecasts","dataset_sha256","scope","authority")}|{"full_forecast_sha256":q["sha256"]})
         event["phylogenesis_route"]=p.get("phylogenesis_route")
-    if p.get("method_transfer") and executed=="REFLECT":
+    if p.get("method_transfer") and executed=="REFLECT" and execution.get("learning_rate")==p["method_transfer"]["learning_rate"]:
         event["method_transfer"]=p["method_transfer"]
+    elif p.get("method_transfer"):
+        event["method_transfer_execution_mismatch"]=True
     if executed in ("ACQUIRE","REFLECT"):
         u=event["candidate_utility"]
         event.update({"predicted_utility":p["predictions"][executed]["utility"],"baseline_utility":p["rule_predictions"][executed],"prediction_abs_error":abs(p["predictions"][executed]["utility"]-u),"baseline_abs_error":abs(p["rule_predictions"][executed]-u)})
