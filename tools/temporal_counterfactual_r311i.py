@@ -246,6 +246,20 @@ def freeze():
             result["epistemic_readiness"]={"status":"OBSERVED_NARROW_DIAGNOSTIC","observation":o,"plan":rplan,"authority":False}
         except (ValueError,KeyError,TypeError,OSError) as exc:
             result["epistemic_readiness"]={"status":"UNKNOWN_INVALID_DIAGNOSTIC","error":type(exc).__name__,"reason":str(exc)[:120],"observation":None,"authority":False}
+    result["epistemic_resonance"]={"status":"UNKNOWN_NO_VERIFIED_PAIRED_DIAGNOSTIC","observation":None,"authority":False}
+    if p and (ROOT/"resonance-observation.json").exists():
+        try:
+            x=read(ROOT/"resonance-observation.json");xp=read(ROOT/"resonance-plan.json")
+            current=result["epistemic_readiness"]
+            need(current["status"]=="OBSERVED_NARROW_DIAGNOSTIC" and t.verified(x) and t.verified(xp) and run_identity(x) and run_identity(xp)
+                 and x["parent"]==xp["parent"]==p["parent"] and x["ancestor"]==xp["ancestor"]
+                 and x["resonance_plan_sha256"]==xp["sha256"] and x["current_readiness_sha256"]==current["observation"]["sha256"]
+                 and x["readiness_plan_sha256"]==xp["readiness_plan_sha256"]==current["plan"]["sha256"]
+                 and x["suite_sha256"]==xp["suite_sha256"]==current["plan"]["suite_sha256"]
+                 and x["gradient_updates"]==0 and x["authority"] is False and xp["authority"] is False,"R311O_RESONANCE_BINDING")
+            result["epistemic_resonance"]={"status":"OBSERVED_PAIRED_DIAGNOSTIC","observation":x,"plan":xp,"authority":False}
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            result["epistemic_resonance"]={"status":"UNKNOWN_INVALID_PAIRED_DIAGNOSTIC","error":type(exc).__name__,"reason":str(exc)[:120],"observation":None,"authority":False}
     out=t.seal(result);write(ROOT/"counterfactual-plan.json",out)
     write(ROOT/"selective-curiosity.json",result["selective_review"])
     print("R311K_SELECTIVE",json.dumps({k:v for k,v in result["selective_review"].items() if k!="key_plan"},sort_keys=True),flush=True)
