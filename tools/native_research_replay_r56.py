@@ -108,7 +108,11 @@ def rebuild():
         used+=len(record);supplement.append(record)
     extra=b"".join(supplement)
     need(sha(extra)==mem["source_training_sha256"],"MEMORY_PACK")
-    train=registry_train+key+frontier+extra
+    # Historical memory admission read baseline with Path.read_text (universal newline normalization).
+    baseline=registry_train+key+frontier
+    normalized=baseline.decode("utf-8").replace("\r\n","\n").replace("\r","\n").encode("utf-8")
+    train=normalized+extra
+    print("R56_REBUILT_LENGTHS",json.dumps({"registry":len(registry_train),"key":len(key),"frontier":len(frontier),"baseline_raw":len(baseline),"baseline_normalized":len(normalized),"supplement":len(extra),"actual":len(train),"expected":manifest["train_bytes"],"actual_sha256":sha(train),"expected_sha256":audit["train_sha256"]}),flush=True)
     need(sha(train)==audit["train_sha256"] and len(train)==manifest["train_bytes"],"EXACT_TRAIN_BYTES")
     need(sha((OLD/"janus_model/checkpoints/promoted.pt").read_bytes())==PARENT,"HISTORICAL_PARENT")
     anchor=(ARCH/"evaluation-inputs/anchor.bin").read_bytes()
@@ -140,7 +144,7 @@ def cold():
     result=read(OUT/"replay.json")
     need(p.verify(result) and result["run"]==os.environ["GITHUB_RUN_ID"] and result["gradient_updates"]==24,"REPLAY_RECEIPT")
     if not result["exact_payload"] or not result["exact_trace"] or not result["replay_gate_pass"]:
-        print("R56_HOLD_HISTORICAL_PAYLOAD_NOT_RECOVERED",flush=True);return
+        raise ValueError("R56_HOLD_HISTORICAL_PAYLOAD_NOT_RECOVERED")
     c.configure()
     receipt=read(OUT/"training.json")["continuity"]["receipt"]
     need(receipt["payload_sha256"]==original["continuity"]["receipt"]["payload_sha256"],"HISTORICAL_PAYLOAD")

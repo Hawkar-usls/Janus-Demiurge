@@ -106,7 +106,8 @@ jobs:
 
       - name: Verify native kernel
         run: |
-          python -m py_compile janus_model/*.py
+          python -m py_compile janus_model/*.py tools/temporal_counterfactual_r311i.py tools/native_research_replay_r56.py
+          python -m unittest -v tests/test_native_continuity.py
           python -m unittest -v tests/test_janus_native_model.py
           python -m unittest -v tests/test_janus_native_output_quality.py
           python -m unittest -v tests/test_janus_checkpoint_admission.py
@@ -485,7 +486,6 @@ jobs:
       - name: R3.11I freeze rejected-option challenge
         id: counterfactual_plan
         if: always() && steps.method_admission.outcome == 'success'
-        continue-on-error: true
         run: |
           python -m py_compile tools/temporal_counterfactual_r311i.py
           python -m tools.temporal_counterfactual_r311i freeze
@@ -499,14 +499,13 @@ jobs:
       - name: R3.11I reserve one bounded audit before any gradient
         id: counterfactual_reserve
         if: steps.counterfactual_plan.outputs.eligible == 'true' && github.ref == 'refs/heads/main'
-        continue-on-error: true
         run: |
           set -euo pipefail
           python -m tools.temporal_counterfactual_r311i reserve
 
       - name: R3.11I measure bounded rejected option without promotion
+        id: counterfactual_train
         if: steps.counterfactual_reserve.outcome == 'success'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.temporal_counterfactual_r311i execute
@@ -920,7 +919,6 @@ jobs:
 
       - name: R3.11I persist anticipatory and counterfactual witnesses including HOLD
         if: always() && github.ref == 'refs/heads/main' && steps.method_admission.outcome == 'success'
-        continue-on-error: true
         run: |
           set -euo pipefail
           python - <<'PY'

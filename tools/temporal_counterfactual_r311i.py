@@ -301,7 +301,7 @@ def reserve():
     marker=research_marker(f["parent"],audit)
     need(audit["research_identity"]==research_identity(f["parent"],audit["train_sha256"],audit["holdout_sha256"],audit["lr"],validate_seed(audit),audit["seed_mode"]),"RESEARCH_IDENTITY")
     need(not marker.exists() and prior_reservations(f["parent"])<RESEARCH_MAX_PER_PARENT,"ALREADY_RESERVED_OR_BUDGET")
-    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"selective_sha256":f["selective_review"]["sha256"],""research_identity":audit["research_identity"],"training_seed":audit["seed"],"seed_mode":audit["seed_mode"],"max_updates":24,"authority":False}))
+    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"selective_sha256":f["selective_review"]["sha256"],"research_identity":audit["research_identity"],"training_seed":audit["seed"],"seed_mode":audit["seed_mode"],"max_updates":24,"authority":False}))
     # Reserve against the latest remote tree without touching the worktree or
     # bypassing concurrent writers. Parent and total budget are rechecked.
     def git(*args,env=None,input=None):
