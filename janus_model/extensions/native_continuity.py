@@ -106,7 +106,7 @@ def inherit_optimizer(root, source_ident, expected, model, opt, g, *, alpha, bet
     """Transfer moments only from an exact weight-bound ancestor; RNG is held fixed by caller.
     No production admission. Historical runtime equality is not claimed.
     """
-    if (alpha,beta) not in ((1.0,1.0),(.5,.5)):raise ValueError("HEREDITY_POLICY")
+    if type(alpha) not in (int,float) or type(beta) not in (int,float) or (alpha,beta) not in ((1.0,1.0),(.5,.5),(.5,1.0),(1.0,.5)):raise ValueError("HEREDITY_POLICY")
     state,manifest=read(root,source_ident,expected)
     current=model.state_dict()
     if set(state["model"])!=set(current) or any(not torch.equal(v,current[k]) for k,v in state["model"].items()):

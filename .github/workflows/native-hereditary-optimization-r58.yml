@@ -1,0 +1,72 @@
+name: JANUS R5.8 factorial hereditary optimization
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-hereditary-optimization-r58.yml'
+permissions:
+  contents: write
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+jobs:
+  matched:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R5.8 matched optimization')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: b2ad1348090cbab013dba63b7bae9692034b3d9c
+          path: runtime/r58-registry
+          persist-credentials: false
+      - name: Build real EYE and KEYMASTER corpus
+        run: |
+          python -m py_compile tools/native_hereditary_optimization_r58.py janus_model/extensions/native_continuity.py
+          python -m janus_model.corpus --registry runtime/r58-registry --out runtime/r58-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Compare seven strategies and two matched seeds on native weights
+        run: python -m tools.native_hereditary_optimization_r58 train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r58-matched-${{ github.run_id }}
+          path: |
+            runtime/r58/plan.json
+            runtime/r58/result.json
+            runtime/r58/additional.bin
+            runtime/r58/arms/
+          if-no-files-found: error
+          retention-days: 30
+  cold:
+    needs: matched
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r58-matched-${{ github.run_id }}
+          path: runtime/r58
+      - name: Recheck states and losses on second runner with original EGO shadow critic
+        run: |
+          git show e72e7bcfc6978334b7df1a8b2e3d05aba759a200:research/ego/critic.py > "$RUNNER_TEMP/r58-ego.py"
+          R58_EGO_SOURCE="$RUNNER_TEMP/r58-ego.py" python -m tools.native_hereditary_optimization_r58 cold
