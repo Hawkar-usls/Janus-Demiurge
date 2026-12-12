@@ -128,7 +128,7 @@ def plan():
     # Predictions scoped to a checkpoint generation. Do not carry fitted
     # old-generation coefficients as if their evidence were current.
     weight_scope=state["checkpoint_sha256"]
-    previous_weight_scope=prior.get("weight_scope",prior["history"][-1]["parent"] if prior.get("history") else None) if prior else None
+    previous_weight_scope=prior.get("weight_scope","06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662") if prior else None
     same_weight_scope=previous_weight_scope==weight_scope
     if prior and same_weight_scope and last_trained==current_receipts:
         m=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
