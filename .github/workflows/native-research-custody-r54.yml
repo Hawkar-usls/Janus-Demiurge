@@ -32,7 +32,7 @@ jobs:
           ref: 8f545dc50c8e765a65e1b9702e5b37591443943c
           path: runtime/r54-registry
           persist-credentials: false
-      - name: Rebuild original adaptive holdout and independently replay both MAAT gates
+      - name: R5.5 preserve byte-exact MAAT inputs after independent dual replay
         run: |
           python -m py_compile tools/native_research_custody_r54.py
-          python -m tools.native_research_custody_r54 dual-replay
+          python -m tools.native_research_custody_r54 archive-inputs
