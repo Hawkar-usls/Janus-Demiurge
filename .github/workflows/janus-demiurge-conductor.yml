@@ -942,14 +942,26 @@ jobs:
           ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
           path: inputs/SCOUT_GENESIS_17
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Retrieve exact original AGAPE advisory source with SHA-256 Git object verification
         if: steps.custody_check.outputs.new_generation == 'true'
-        with:
-          repository: Hawkar-usls/Janus-AGAPE
-          ref: 8c57e3bbba772306e1d94f645e6b665a995624808a6b8832289261be5faa2ccb
-          path: agape-native
-          sparse-checkout: agape
-          persist-credentials: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p agape-native/agape
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape/conductor.py?ref=8c57e3bbba772306e1d94f645e6b665a995624808a6b8832289261be5faa2ccb' > runtime/agape-source.json
+          python - <<'PY'
+          import base64,hashlib,json
+          from pathlib import Path
+          obj=json.loads(Path("runtime/agape-source.json").read_bytes())
+          expected="322a609217f678ae69c5e93d38f58e711441f45c965157bf8322369a4f5608c5"
+          assert obj["sha"]==expected and obj["encoding"]=="base64"
+          raw=base64.b64decode("".join(obj["content"].split()),validate=True)
+          assert 0<len(raw)<=65536 and hashlib.sha256(b"blob "+str(len(raw)).encode()+bytes([0])+raw).hexdigest()==expected
+          Path("agape-native/agape/conductor.py").write_bytes(raw)
+          print("AGAPE_ORIGINAL_GIT_OBJECT_VERIFIED="+expected)
+          PY
       - uses: actions/download-artifact@v4
         if: steps.custody_check.outputs.new_generation == 'true'
         with:
