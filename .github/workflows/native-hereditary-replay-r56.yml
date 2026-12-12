@@ -1,0 +1,94 @@
+name: JANUS R5.6 historical optimizer recovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-hereditary-replay-r56.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R5.6A one historical replay')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check one-shot recovery custody
+        run: |
+          git fetch origin main
+          test -z "$(git ls-tree origin/main -- janus_model/state/counterfactual-r311i/candidates/48990852779/1/r56-recovered)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          ref: 7137c8e3342097cd92e78cc207f58988d722b733
+          path: runtime/r56-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 8f545dc50c8e765a65e1b9702e5b37591443943c
+          path: runtime/r56-registry
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48990852779
+          name: janus-native-model-48990852779
+          github-token: ${{ github.token }}
+          path: runtime/r56-historical
+      - name: Rebuild exact historical input and replay 24 real gradient updates
+        run: |
+          python -m py_compile tools/native_research_replay_r56.py
+          python -m tools.native_research_replay_r56 replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r56-historical-replay-${{ github.run_id }}
+          path: |
+            runtime/r56-replay/continuity/
+            runtime/r56-replay/replay.json
+            runtime/r56-replay/training.json
+            runtime/r56-replay/spans/
+          if-no-files-found: ignore
+          retention-days: 30
+  cold:
+    needs: replay
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r56-historical-replay-${{ github.run_id }}
+          path: runtime/r56-replay
+      - name: Restore exact historical AdamW and RNG on independent runner
+        run: python -m tools.native_research_replay_r56 cold
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r56-cold-${{ github.run_id }}
+          path: runtime/r56-replay/cold.json
+          if-no-files-found: ignore
+          retention-days: 30
