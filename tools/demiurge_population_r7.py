@@ -2,7 +2,7 @@
 No resident/production admission; actual MAAT gradients, per-agent method memory,
 original continuity codec, exact real repository corpus and separate cold readback.
 """
-import copy,gzip,json,math,os,sys,time
+import copy,gzip,json,math,os,sys,time,subprocess,importlib.util
 from pathlib import Path
 import torch
 from tools import demiurge_agent_r52a as p,demiurge_agent_r53 as r
@@ -17,6 +17,29 @@ SEED_ROOT=Path("nimb-g3/research/nimb_neural_population/agent-r54c/48881598842")
 SEED_HASH="a7616be424a66e9478d713e64a35305463a9f7a9fd67809297167a790ab57956"
 MAX_CYCLES=3
 STEPS=12
+REGISTRY_REVISION="023e10e34c0def98bda92fd9f2a9e292ae923843"
+GENESIS_INTERPRETER="1b243026999f061b416485bf62567d26a79b4ba0"
+def registry_instructions():
+    # Exact reviewed revisions; registry text is data, never executed.
+    def fetch(repo,commit,path,name):
+        root=OUT/name;root.mkdir(parents=True,exist_ok=False)
+        subprocess.run(["git","init","-q",str(root)],check=True,timeout=30)
+        subprocess.run(["git","-C",str(root),"remote","add","origin","https://github.com/"+repo+".git"],check=True,timeout=30)
+        subprocess.run(["git","-C",str(root),"fetch","--depth=1","--filter=blob:none","origin",commit],check=True,timeout=120)
+        actual=subprocess.check_output(["git","-C",str(root),"rev-parse","FETCH_HEAD"],text=True,timeout=30).strip()
+        need(actual==commit,"R71_REVISION")
+        raw=subprocess.check_output(["git","-C",str(root),"show",commit+":"+path],timeout=60)
+        need(0<len(raw)<=16384,"R71_BLOB_SIZE")
+        out=root/Path(path).name;out.write_bytes(raw);return out
+    data=fetch("Hawkar-usls/janus-meta-registry",REGISTRY_REVISION,"agent-observatory/POPULATION_RESEARCH_TASKS_R71.json","registry")
+    interpreter=fetch("Hawkar-usls/Janus_Genesis",GENESIS_INTERPRETER,"tools/population_registry_tasks_r71.py","genesis-interpreter")
+    spec=importlib.util.spec_from_file_location("genesis_population_tasks_r71",interpreter)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    receipt=module.compile_tasks(data,REGISTRY_REVISION)
+    receipt=seal({**receipt,"genesis_commit":GENESIS_INTERPRETER,"genesis_interpreter_sha256":c.filehash(interpreter),"authority":False})
+    write(OUT/"registry-task-receipt.json",receipt)
+    print("R71_REGISTRY_TASKS",json.dumps(receipt,sort_keys=True),flush=True)
+    return receipt
 def need(x,msg):
     if not x:raise ValueError(msg)
 def read(path):return json.loads(path.read_bytes())
@@ -56,6 +79,7 @@ def main():
     if expected:need(prior and prior["sha256"]==expected,"R7_PREDECESSOR")
     if os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch":need(expected,"R7_RELAY_REQUIRED")
     c.configure();OUT.mkdir(parents=True,exist_ok=True);p.OUT=OUT
+    registry=registry_instructions()
     need(c.filehash(SEED_ROOT/"report.json")==SEED_HASH,"R7_SEED_REPORT")
     sym.verify(SEED_ROOT);seed_report=read(SEED_ROOT/"report.json")
     datasets={a:p.build(a) for a in p.AGENTS}
@@ -87,8 +111,9 @@ def main():
         if old and len(old)>=2 and not any(x["local_gate"] for x in old[-2:]):mode="SURVIVE"
         # Train-only difficulty calibration; no held-out rows enter replay.
         threshold,cal=sym.demand(models[a],datasets[a],57001+cycle)
-        plans[a]={"parent_tensor":parents[a],"learning_rate":lr,"mode":mode,"prior_reward":reward,"prior_hunger":hunger,"threshold":threshold,"calibration":cal,"failure_count":sum(not x["local_gate"] for x in old),"replay_ordinal":old[-1]["hardest_batch_ordinal"] if old and old[-1]["local_gate"] is False else None}
-    plan=seal({"schema":"janus.population.r7.plan.v1","cycle":cycle,"run":os.environ["GITHUB_RUN_ID"],"previous":prior["sha256"] if prior else None,"agents":plans,"corpora":{a:datasets[a][1] for a in p.AGENTS},"steps_per_agent":STEPS,"authority":False})
+        task=registry["tasks"][a];unconstrained_lr=lr;lr=min(lr,task["lr_ceiling"])
+        plans[a]={"registry_task_id":task["task_id"],"registry_operation":task["operation"],"peer_query_budget":task["peer_query_budget"],"unconstrained_lr":unconstrained_lr,"registry_changed_lr":lr!=unconstrained_lr,"parent_tensor":parents[a],"learning_rate":lr,"mode":mode,"prior_reward":reward,"prior_hunger":hunger,"threshold":threshold,"calibration":cal,"failure_count":sum(not x["local_gate"] for x in old),"replay_ordinal":old[-1]["hardest_batch_ordinal"] if old and old[-1]["local_gate"] is False else None}
+    plan=seal({"schema":"janus.population.r7.plan.v1","cycle":cycle,"run":os.environ["GITHUB_RUN_ID"],"previous":prior["sha256"] if prior else None,"registry_instruction_receipt":registry,"agents":plans,"corpora":{a:datasets[a][1] for a in p.AGENTS},"steps_per_agent":STEPS,"authority":False})
     write(OUT/"plan.json",plan);print("R7_PLAN",json.dumps(plan,sort_keys=True),flush=True)
     rows={};run=os.environ["GITHUB_RUN_ID"];folder=Path("cycles")/(str(cycle)+"-"+run)
     for a in p.AGENTS:
@@ -115,7 +140,7 @@ def main():
             replay=i==0 and old_hard is not None
             if replay:x,y=old_hard
             logits,ce=model(x,y);deficit=float(ce.detach());coeff=0.;cosine=None
-            if v["mode"]!="SURVIVE" and queries<3 and deficit>v["threshold"]:
+            if v["registry_operation"]=="ALIGNED_PEER" and v["mode"]!="SURVIVE" and queries<v["peer_query_budget"] and deficit>v["threshold"]:
                 queries+=1
                 with torch.no_grad():
                     teacher=models[peer](x)[0];reference=models[a](x)[0]
@@ -148,7 +173,7 @@ def main():
             working=None
         reward=(base[a]-after[a])/base[a];ema=.9*v["prior_reward"]+.1*reward;hunger=max(0.,min(2.,v["prior_hunger"]+(.5-ema)*.1))
         hard=max((z for z in details if not z["replay"]),key=lambda z:z["deficit"])["step"]
-        rows[a]={"agent":a,"candidate":candidate,"working":working,"parent_tensor":parents[a],"before":base,"after":after,"local_gate":bool(local),"maat":gate,"peer_nonregression":peer_ok,"gradient_updates":len(traces),"learning_rate":v["learning_rate"],"mode":v["mode"],"reward":reward,"reward_ema":ema,"hunger":hunger,"hardest_batch_ordinal":hard,"optimizer_inherited_steps":offset,"requests":queries,"accepted":accepted,"details":details,"cpu_seconds":time.process_time()-started}
+        rows[a]={"agent":a,"candidate":candidate,"working":working,"parent_tensor":parents[a],"before":base,"after":after,"local_gate":bool(local),"maat":gate,"peer_nonregression":peer_ok,"gradient_updates":len(traces),"learning_rate":v["learning_rate"],"registry_task_id":v["registry_task_id"],"registry_operation":v["registry_operation"],"registry_peer_query_budget":v["peer_query_budget"],"registry_changed_lr":v["registry_changed_lr"],"mode":v["mode"],"reward":reward,"reward_ema":ema,"hunger":hunger,"hardest_batch_ordinal":hard,"optimizer_inherited_steps":offset,"requests":queries,"accepted":accepted,"details":details,"cpu_seconds":time.process_time()-started}
         print("R7_AGENT",json.dumps({k:x for k,x in rows[a].items() if k!="details"},sort_keys=True),flush=True)
     result=seal({"schema":"janus.population.r7.result.v1","cycle":cycle,"run":run,"plan_sha256":plan["sha256"],"previous":{"sha256":prior["sha256"],"path":prior["path"]} if prior else None,"path":str(folder/"result.json"),"agents":rows,"gradient_updates":sum(x["gradient_updates"] for x in rows.values()),"production_promotion":False,"resident_admission":False,"independent_ego":False,"authority":False,"gs_delta":0})
     write(OUT/"result.json",result);print("R7_RESULT",json.dumps({k:v for k,v in result.items() if k!="agents"},sort_keys=True),flush=True)
@@ -156,6 +181,11 @@ def verify_publish():
     result=check(read(OUT/"result.json"));plan=check(read(OUT/"plan.json"));prior=head()
     need(result["plan_sha256"]==plan["sha256"] and result["run"]==os.environ["GITHUB_RUN_ID"] and result["cycle"]==plan["cycle"]==len(history(prior))+1 and plan["previous"]==(prior["sha256"] if prior else None),"R7_PUBLISH_PARENT")
     need(result["gradient_updates"]==24 and result["production_promotion"] is False,"R7_UPDATES")
+    registry=check(plan["registry_instruction_receipt"])
+    need(registry["registry_commit"]==REGISTRY_REVISION and registry["genesis_commit"]==GENESIS_INTERPRETER,"R71_CUSTODY_SOURCE")
+    for a,row in result["agents"].items():
+        task=registry["tasks"][a];v=plan["agents"][a]
+        need(row["registry_task_id"]==v["registry_task_id"]==task["task_id"] and row["registry_operation"]==task["operation"] and row["learning_rate"]==v["learning_rate"]<=task["lr_ceiling"] and row["requests"]<=task["peer_query_budget"],"R71_EXECUTION_BINDING")
     folder=ROOT/Path(result["path"]).parent;folder.mkdir(parents=True,exist_ok=False)
     for a,row in result["agents"].items():
         entry=row["candidate"];src=OUT/Path(entry["archive"]).name;dst=ROOT/entry["archive"];dst.write_bytes(src.read_bytes())
