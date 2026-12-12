@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backfill:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R2A reincarnation')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -363,3 +363,50 @@ jobs:
           git push origin HEAD:refs/heads/main
           git fetch origin main
           git show "origin/main:$DEST" | cmp - "$DEST"
+
+  swarm-reincarnation-r2a:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'NIMB SWARM R2A reincarnation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Recover generation 66 from GENESIS and AGAPE without DEMI HEAD
+        run: python3 -m tools.nimb_swarm_r12_generation66 pair "$RUNNER_TEMP/r2a-recovered" 0 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '49035349783'
+          name: r63-hereditary-49035349783
+          github-token: ${{ github.token }}
+          path: hero-train-source
+      - name: Restore exact native optimizer and RNG then perform four new guarded updates
+        run: |
+          python -m py_compile tools/nimb_swarm_r2a_reincarnation.py
+          python -m tools.nimb_swarm_r2a_reincarnation "$RUNNER_TEMP/r2a-recovered" hero-train-source
+      - name: Persist bounded research-only continuation and verify main readback
+        run: |
+          set -euo pipefail
+          DEST=janus_model/state/nimb_swarm/r2a-generation66/$GITHUB_RUN_ID-1
+          test "$(stat -c %s "$DEST/latest.json")" -le 16000000
+          git add -f -- "$DEST/latest.json" "$DEST/latest-receipt.json" "$DEST/result.json"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com commit -m "NIMB SWARM R2A: preserve generation66 research continuation"
+          git fetch origin main
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com rebase origin/main
+          git push origin HEAD:refs/heads/main
+          git fetch origin main
+          for FILE in latest.json latest-receipt.json result.json; do git show "origin/main:$DEST/$FILE" | cmp - "$DEST/$FILE"; done
+          echo R2A_MAIN_READBACK=PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimb-swarm-r2a-${{ github.run_id }}
+          path: janus_model/state/nimb_swarm/r2a-generation66/${{ github.run_id }}-1/
+          if-no-files-found: ignore
+          retention-days: 30
