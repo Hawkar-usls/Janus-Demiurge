@@ -68,7 +68,7 @@ def main():
                 print("R54_CUSTODY_MAIN_READBACK=PASS",json.dumps(out,sort_keys=True),flush=True)
                 return
         raise ValueError("CUSTODY_PUSH_HOLD")
-def replay_adaptive():
+def replay_adaptive(archive_inputs=False):
     # Second immutable receipt, with no optimizer, no replacement of custody.
     from janus_model import corpus
     torch.set_num_threads(2)
@@ -106,27 +106,46 @@ def replay_adaptive():
     gate=n.promotion_gate(candidate_loss=measurements["adaptive"]["candidate"],incumbent_loss=measurements["adaptive"]["parent"],candidate_anchor_loss=measurements["anchor"]["candidate"],incumbent_anchor_loss=measurements["anchor"]["parent"])
     need(gate["promote"] is True and all(gate[k]==r["promotion_gate"][k] for k in ("adaptive_nonregression","anchor_nonregression","meaningful_improvement","promote")),"REPLAY_GATE")
     out=t.seal({"schema":"janus.native.research.dual_replay.r54.v1","source_run":RUN,"source_commit":SOURCE,"consumer_run":os.environ["GITHUB_RUN_ID"],"consumer_attempt":os.environ["GITHUB_RUN_ATTEMPT"],"observation_sha256":OBS,"custody_sha256":custody["sha256"],"parent_sha256":PARENT,"candidate_sha256":CANDIDATE,"registry_commit":r["source_commit"],"registry_source_digest":manifest["registry_source_digest"],"adaptive_replayed":True,"anchor_replayed":True,"measurements":measurements,"recomputed_gate":gate,"gradient_updates":0,"independent_ego_attestation":None,"production_promotion":False,"authority":False,"gs_delta":0})
-    path=str(dest/"dual-replay.json");data=t.canonical(out)+b"\n"
+    if archive_inputs:
+        previous=read(dest/"dual-replay.json")
+        need(t.verified(previous) and previous["sha256"]=="9be9daefec25232181ffcc87db7317a923fb1e8b28c0bb2f83137132f00cbb37" and previous["candidate_sha256"]==CANDIDATE and previous["observation_sha256"]==OBS and previous["recomputed_gate"]["promote"] is True,"PREVIOUS_REPLAY")
+        inputs={"adaptive":hold.read_bytes(),"anchor":Path(r["evaluation_contract"]["anchor"]["path"]).read_bytes()}
+        for name,raw in inputs.items():
+            need(0<len(raw)<=300000 and sha(raw)==previous["measurements"][name]["sha256"]==measurements[name]["sha256"],"ARCHIVE_INPUT_"+name)
+            need(all(abs(measurements[name][k]-previous["measurements"][name][k])<1e-5 for k in ("parent","candidate")),"ARCHIVE_REPLAY_"+name)
+        # Binary extension intentionally excludes evaluation bytes from semantic corpus ingestion.
+        # No train corpus, optimizer, or production weights are written.
+        archive=dest/"evaluation-inputs"
+        files={str(archive/(name+".bin")):raw for name,raw in inputs.items()}
+        out=t.seal({"schema":"janus.native.research.evaluation_inputs.r55.v1","source_run":RUN,"consumer_run":os.environ["GITHUB_RUN_ID"],"consumer_attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent_sha256":PARENT,"candidate_sha256":CANDIDATE,"source_registry_commit":r["source_commit"],"dual_replay_sha256":previous["sha256"],"observation_sha256":OBS,"training_receipt_sha256":t.digest(r),"inputs":{name:{"path":str(archive/(name+".bin")),"sha256":sha(raw),"bytes":len(raw),"batch_size":r["evaluation_contract"][name]["batch_size"],"batches":r["evaluation_contract"][name]["batches"],"seed":r["evaluation_contract"][name]["seed"]} for name,raw in inputs.items()},"measurements":measurements,"gate_pass":True,"evaluation_only":True,"training_source":False,"gradient_updates":0,"production_promotion":False,"authority":False,"gs_delta":0})
+        files[str(archive/"receipt.json")]=t.canonical(out)+b"\n"
+        label="R55_EVALUATION_INPUTS_MAIN_READBACK=PASS"
+    else:
+        files={str(dest/"dual-replay.json"):t.canonical(out)+b"\n"}
+        label="R54_DUAL_REPLAY_MAIN_READBACK=PASS"
     with tempfile.TemporaryDirectory(prefix="janus-r54-dual-",dir=os.environ["RUNNER_TEMP"]) as tmp:
         idx=Path(tmp)/"index";env=dict(os.environ,GIT_INDEX_FILE=str(idx))
         for _ in range(3):
             git("fetch","origin","main");base=git("rev-parse","origin/main").decode().strip()
-            need(not git("ls-tree",base,"--",path),"DUAL_REPLAY_ALREADY_ARCHIVED")
             if idx.exists():idx.unlink()
             git("read-tree",base,env=env)
-            blob=git("hash-object","-w","--stdin",input=data).decode().strip()
-            git("update-index","--add","--cacheinfo","100644,"+blob+","+path,env=env)
+            for path,data in files.items():
+                need(not git("ls-tree",base,"--",path),"EVALUATION_ARCHIVE_ALREADY_EXISTS")
+                blob=git("hash-object","-w","--stdin",input=data).decode().strip()
+                git("update-index","--add","--cacheinfo","100644,"+blob+","+path,env=env)
             tree=git("write-tree",env=env).decode().strip()
-            new=git("-c","user.name=janus-nimb-durability","-c","user.email=janus-nimb-durability@users.noreply.github.com","commit-tree",tree,"-p",base,"-m","NIMB verify both exact R5.4 evaluation streams without training").decode().strip()
-            need(git("diff-tree","--no-commit-id","--name-only","-r",base,new).decode().splitlines()==[path],"WRITE_SCOPE")
+            new=git("-c","user.name=janus-nimb-durability","-c","user.email=janus-nimb-durability@users.noreply.github.com","commit-tree",tree,"-p",base,"-m","NIMB preserve exact R5.5 evaluation bytes" if archive_inputs else "NIMB verify both exact R5.4 evaluation streams without training").decode().strip()
+            need(sorted(git("diff-tree","--no-commit-id","--name-only","-r",base,new).decode().splitlines())==sorted(files),"WRITE_SCOPE")
+            need(git("rev-parse",new+":janus_model/checkpoints/promoted.pt")==git("rev-parse",base+":janus_model/checkpoints/promoted.pt"),"PRODUCTION_MUTATION")
             if subprocess.run(["git","push","origin",new+":refs/heads/main"],timeout=120).returncode==0:
                 git("fetch","origin","main")
-                need(git("show","origin/main:"+path)==data,"DUAL_READBACK")
-                print("R54_DUAL_REPLAY_MAIN_READBACK=PASS",json.dumps(out,sort_keys=True),flush=True)
+                need(all(git("show","origin/main:"+path)==data for path,data in files.items()),"DUAL_READBACK")
+                print(label,json.dumps(out,sort_keys=True),flush=True)
                 return
         raise ValueError("DUAL_REPLAY_PUSH_HOLD")
 if __name__=="__main__":
     import sys
     if sys.argv[1:]==["dual-replay"]:replay_adaptive()
+    elif sys.argv[1:]==["archive-inputs"]:replay_adaptive(archive_inputs=True)
     elif not sys.argv[1:]:main()
     else:raise ValueError("MODE")
