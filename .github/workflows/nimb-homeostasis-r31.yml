@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backfill:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -192,3 +192,47 @@ jobs:
           git fetch origin main
           git show "origin/main:$DEST/result.json" | cmp - "$DEST/result.json"
           echo "SWARM_TRACKER_MAIN_READBACK=PASS"
+
+  swarm-pair-tracker:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Reconstruct R65D from GENESIS and DEMI HEAD only
+        run: python -m tools.nimb_swarm_r1_pair "$RUNNER_TEMP/nimb-swarm-pair" 0 1
+      - name: Fetch pinned timeline metadata for native validation
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 6ca52a99dda9aa77a8e3a30524f7a7636e78edc4
+          git worktree add --detach ledger FETCH_HEAD
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify reconstructed native payload and persist exact pair evidence
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from janus_model.extensions import nimb_payload_durability as d,temporal_address as t
+          root=Path(os.environ["RUNNER_TEMP"])/"nimb-swarm-pair"
+          r=d.validate(Path("ledger/research/living_timeline/49035850451/1"),root/"restored/first",root/"restored/final")
+          assert r["sha256"]=="8b6bc41f0fb728a075f8a32fb3ad8b63120cfe83efb8060ea99a59a7690b5c6c"
+          observation=json.loads((root/"result.json").read_bytes())
+          result=t.seal({"schema":"janus.nimb.swarm.pair_native_validation.r1.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"pair":observation,"timeline_receipt":r["sha256"],"native_payload_validation":True,"native_training_resume_verified":False,"authority":False,"gs_delta":0})
+          dest=Path("janus_model/state/nimb_swarm/r1")/observation["source_pair"]/"pair-0-1"/(os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+".json")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          with dest.open("xb") as f:f.write(t.canonical(result)+b"\n")
+          print("SWARM_PAIR_NATIVE_VALIDATION",result["sha256"])
+          PY
+          DEST=janus_model/state/nimb_swarm/r1/3938ae2ae0d2869472d9df7f5e88249eaa648492d73a19d2bb7a41a03bc0f77b/pair-0-1/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json
+          git add -f -- "$DEST"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com commit -m "NIMB SWARM R1.1: exact two-peer native payload validation"
+          git fetch origin main
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com rebase origin/main
+          git push origin HEAD:refs/heads/main
+          git fetch origin main
+          git show "origin/main:$DEST" | cmp - "$DEST"
