@@ -1,0 +1,146 @@
+name: JANUS Demiurge resident population R7
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/janus-resident-population-r7.yml','tools/demiurge_population_r7.py']
+  workflow_dispatch:
+    inputs:
+      predecessor:
+        description: Exact durable R7 predecessor seal
+        required: true
+        type: string
+  schedule:
+    - cron: '47 */6 * * *'
+
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resident-train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      result: ${{ steps.train.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/nimb-neural-population-r12
+          path: nimb-g3
+          sparse-checkout: research/nimb_neural_population/agent-r54c/48881598842
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Train actual inherited agents independently of infrastructure completion
+        id: train
+        env:
+          R7_EXPECTED_PREDECESSOR: ${{ inputs.predecessor }}
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/demiurge_population_r7.py
+          python -m tools.demiurge_population_r7
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+          if test -f runtime/population-r7/result.json; then
+            echo 'result=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'result=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.train.outputs.result == 'true'
+        with:
+          name: resident-population-r7-${{ github.run_id }}
+          path: |
+            runtime/population-r7/plan.json
+            runtime/population-r7/result.json
+            runtime/population-r7/*.continuity.json.gz
+          if-no-files-found: error
+          retention-days: 30
+  nimb-cold-custody:
+    needs: resident-train
+    if: needs.resident-train.outputs.result == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: resident-population-r7-${{ github.run_id }}
+          path: runtime/population-r7
+      - name: Independent runner restore and durable readback
+        id: custody
+        run: |
+          set -euo pipefail
+          ROOT=janus_model/state/population-r7
+          BASE=$(git rev-parse HEAD:"$ROOT/head.json" 2>/dev/null || true)
+          python -m tools.demiurge_population_r7 verify
+          test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
+          git add -f "$ROOT"
+          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R7: retain agent optimizer and feedback $GITHUB_RUN_ID"
+          git fetch origin main
+          CURRENT=$(git rev-parse origin/main:"$ROOT/head.json" 2>/dev/null || true)
+          test "$BASE" = "$CURRENT"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          git show "origin/main:$ROOT/head.json" | cmp - "$ROOT/head.json"
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          root=Path("janus_model/state/population-r7")
+          j=json.loads((root/"head.json").read_bytes())
+          folder=root/Path(j["path"]).parent
+          for path in folder.iterdir():
+              assert subprocess.check_output(["git","show","origin/main:"+str(path)])==path.read_bytes()
+          print("R7_MAIN_READBACK="+json.dumps({"cycle":j["cycle"],"sha256":j["sha256"],"gradient_updates":j["gradient_updates"],"production_promotion":False},sort_keys=True))
+          PY
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          j=json.load(open("janus_model/state/population-r7/head.json"))
+          print("seal="+j["sha256"])
+          print("cycle="+str(j["cycle"]))
+          PY
+      - name: Wake exact bounded successor after durable NIMB receipt
+        if: steps.custody.outputs.cycle != '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREDECESSOR: ${{ steps.custody.outputs.seal }}
+        run: |
+          set -euo pipefail
+          [[ "$PREDECESSOR" =~ ^[a-f0-9]{64}$ ]]
+          gh workflow run janus-resident-population-r7.yml --repo "$GITHUB_REPOSITORY" --ref main -f predecessor="$PREDECESSOR"
+          echo "R7_SUCCESSOR_DISPATCHED=$PREDECESSOR"
