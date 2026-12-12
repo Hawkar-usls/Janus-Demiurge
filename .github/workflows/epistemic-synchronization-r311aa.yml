@@ -1,0 +1,73 @@
+name: JANUS R3.11AA Epistemic Synchronization
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/epistemic-synchronization-r311aa.yml'
+permissions:
+  contents: write
+concurrency:
+  group: janus-r311aa-chronology
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Observe original CONDUCTOR BEETLE exchange
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/conductor_organic_synchronization_r27.py
+          python - <<'PY'
+          import os,json,time
+          from pathlib import Path
+          from datetime import datetime,timezone
+          from tools.conductor_organic_synchronization_r27 import exchange
+          from janus_model.extensions import temporal_address as t
+          start=time.monotonic_ns()
+          observed=exchange()
+          elapsed=time.monotonic_ns()-start
+          result=t.seal({"schema":"janus.epistemic_synchronization.r311aa.observation.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"observed_at":datetime.now(timezone.utc).isoformat(),"exchange":observed,"local_verification_ns":elapsed,"forecast_need":None,"future_task":None,"applied_utility":None,"gradient_updates":0,"authority":False,"gs_delta":0})
+          dest=Path("runtime/epistemic-sync-r311aa/observation.json")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          dest.write_bytes(t.canonical(result)+b"\n")
+          print("R311AA_OBSERVED",json.dumps(result,sort_keys=True),flush=True)
+          PY
+      - name: Persist exact observation in main
+        run: |
+          set -euo pipefail
+          DEST="janus_model/state/epistemic-sync-r311aa/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/observation.json"
+          mkdir -p "$(dirname "$DEST")"
+          if [ -f "$DEST" ]; then cmp runtime/epistemic-sync-r311aa/observation.json "$DEST"; else cp runtime/epistemic-sync-r311aa/observation.json "$DEST"; fi
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve epistemic exchange chronology $GITHUB_RUN_ID"
+            PUSHED=false
+            for TRY in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then PUSHED=true; break; fi
+            done
+            test "$PUSHED" = true
+          fi
+          git fetch origin main
+          git show "origin/main:$DEST" | cmp - "$DEST"
+          echo "R311AA_MAIN_READBACK=PASS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311aa-witness-${{ github.run_id }}
+          path: runtime/epistemic-sync-r311aa/
+          if-no-files-found: ignore
+          retention-days: 30
