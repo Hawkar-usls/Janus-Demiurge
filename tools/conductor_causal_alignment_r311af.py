@@ -22,6 +22,8 @@ PINS={
 "MAAT":("data/MAAT_HEREDITARY_LEARNING_RESTORATION_2026-12-11.json","79e4daece94976e78d3e4df699fb01addcc89a3b"),
 "AUTODIDACT":("data/JANUS-AUTODIDACT-HERITAGE-REUSE-INDEX-20261204.json","c9bbf04c6a6d54987b41706c0b3f6e29bc17e1bd")}
 ARMS=("ALIGNED_MSE","SHUFFLED_MSE","ALIGNED_UTILITY","SHUFFLED_UTILITY")
+EVAL_ARMS=ARMS+("AE_FROZEN",)
+AE_SEAL="6cd3d461a91cb10e62e506d32d95644d52e6f80597a735214318c0a1fef090b0"
 SEED=31126
 STEPS=12
 THRESHOLDS=(.0,.05,.1,.2,.4,1e9)
@@ -69,14 +71,29 @@ def main(root,registry):
     ctx=models[p.AGENTS[0]].config.context_length;dim=models[p.AGENTS[0]].config.d_model;vocab=models[p.AGENTS[0]].config.vocab_size
     need(all(m.config.context_length==ctx and m.config.d_model==dim and m.config.vocab_size==vocab for m in models.values()),"CONFIG")
     gen=torch.Generator().manual_seed(SEED)
-    hp=projection(dim,16,gen);op=projection(vocab,8,gen)
+    hp=projection(dim,16,gen)
+    ae=ac.read(Path("janus_model/state/complementarity-r311ae/48980140036/1/frozen.json"))
+    need(t.verified(ae) and ae["sha256"]==AE_SEAL and ae["authority"] is False,"AE_FROZEN")
+    ae_hp=torch.tensor(ae["projection"]["hidden"],dtype=torch.float32)
+    ae_model=nn.Sequential(nn.Linear(27,8),nn.Tanh(),nn.Linear(8,1))
+    rec=ae["heads"]["CROSS_ATTENTION"]
+    ae_model.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in rec["weights"].items()},strict=True)
+    ae_model.eval().requires_grad_(False)
+    ae_mu=torch.tensor(rec["mean"]);ae_sd=torch.tensor(rec["scale"])
     # Fixed, shared projections: no labels or exam-dependent basis fitting.
     def views(a,b,h,k,role):
         common=ad.features(a,b,role)[1]
         own=h@hp;peer=k@hp
         aligned=torch.cat((common,own[...,:8],peer),-1)
         shuffled=torch.cat((common,own[...,:8],peer.roll(1,0)),-1)
-        return {name:shuffled if name.startswith("SHUFFLED") else aligned for name in ARMS}
+        out={name:shuffled if name.startswith("SHUFFLED") else aligned for name in ARMS}
+        own0=h@ae_hp;peer0=k@ae_hp
+        q=F.normalize(own0[...,:8],dim=-1);key=F.normalize(peer0[...,:8],dim=-1)
+        weights=(q@key.transpose(-1,-2))*math.sqrt(8)
+        mask=torch.triu(torch.ones(weights.shape[-2:],dtype=torch.bool),diagonal=1)
+        cross=weights.masked_fill(mask,float("-inf")).softmax(-1)@peer0[...,8:]
+        out["AE_FROZEN"]=torch.cat((common,own0[...,:8],cross),-1)
+        return out
     def extract(recipient,x):
         donor=next(z for z in p.AGENTS if z!=recipient)
         a,h=hidden(models[recipient],x);b,k=hidden(models[donor],x)
@@ -93,7 +110,7 @@ def main(root,registry):
         need(len(offsets)>=4,"EXAM_SUPPORT")
         streams[family]=(stream,offsets)
         sources.append({"family":family,"path":path,"blob":expected,"sha256":digest,"windows":len(offsets)})
-    plan=t.seal({"schema":"janus.causal_alignment.r311af.plan.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parents":ids,"report":ac.REPORT,"registry":REG,"sources":sources,"corpora":{a:data[a][1]["stream_sha256"] for a in p.AGENTS},"arms":list(ARMS),"architecture":"causal 8x8 Q,K,V plus 27→8→1 readout","parameters_per_head":425,"losses":{"MSE":"mean squared signed NLL gain error","UTILITY":"MSE - mean(sigmoid((prediction-.01)/.1)*(realized_gain-.01))"},"same_budget":True,"steps_per_head":STEPS,"threshold_grid":list(THRESHOLDS),"seed":SEED,"projection_sha256":t.digest({"hidden":hp.tolist(),"output":op.tolist()}),"calibration":"historical AD held streams; choose NLL minimum among fixed thresholds including abstention, tie to lower coverage","exam":"five distinct pinned registry text documents, not AE exam documents; historical parent exposure and related source genealogy unknown","authority":False})
+    plan=t.seal({"schema":"janus.causal_alignment.r311af.plan.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parents":ids,"report":ac.REPORT,"registry":REG,"sources":sources,"corpora":{a:data[a][1]["stream_sha256"] for a in p.AGENTS},"arms":list(ARMS),"architecture":"causal 8x8 Q,K,V plus 27→8→1 readout","parameters_per_head":425,"losses":{"MSE":"mean squared signed NLL gain error","UTILITY":"MSE - mean(sigmoid((prediction-.01)/.1)*(realized_gain-.01))"},"same_budget":True,"steps_per_head":STEPS,"threshold_grid":list(THRESHOLDS),"seed":SEED,"projection_sha256":t.digest({"hidden":hp.tolist()}),"ae_frozen_sha256":AE_SEAL,"fit_sampled_positions_per_arm":STEPS*8*ctx,"calibration":"historical AD held streams; choose NLL minimum among fixed thresholds including abstention, tie to lower coverage","exam":"five distinct pinned registry text documents, not AE exam documents; historical parent exposure and related source genealogy unknown","authority":False})
     write("plan.json",plan);print("R311AF_PLAN",plan["sha256"],flush=True)
     prefix=[]
     with torch.no_grad():
@@ -147,6 +164,7 @@ def main(root,registry):
         model.eval();heads[name]=(model,mu,sd)
         saved[name]={"weights":ad.model_record(model),"mean":mu.tolist(),"scale":sd.tolist(),"losses":losses,"updates":len(losses),"fit_ns":time.monotonic_ns()-start}
     def predict(name,row):
+        if name=="AE_FROZEN":return ae_model((row["x"][name]-ae_mu)/ae_sd).squeeze(-1).flatten()
         m,mu,sd=heads[name];return m((row["x"][name]-mu)/sd).squeeze(-1).flatten()
     # Verify learned causal attention itself on real sequences, not only frozen features.
     with torch.no_grad():
@@ -174,7 +192,8 @@ def main(root,registry):
                 score.append({"threshold":cut,"nll_sum":total,"routes":coverage,"net_correct":net_correct})
             best=min([q for q in score if q["net_correct"]>=0],key=lambda q:(q["nll_sum"],q["routes"],-q["threshold"]))
             thresholds[name]=best["threshold"];cal_scores[name]=score
-        frozen=t.seal({"schema":"janus.causal_alignment.r311af.frozen.v1","plan_sha256":plan["sha256"],"heads":saved,"thresholds":thresholds,"calibration_scores":cal_scores,"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":sum(len(q["own"]) for q in cal),"projection":{"hidden":hp.tolist(),"output":op.tolist()},"authority":False})
+        thresholds["AE_FROZEN"]=ae["thresholds"]["CROSS_ATTENTION"]
+        frozen=t.seal({"schema":"janus.causal_alignment.r311af.frozen.v1","plan_sha256":plan["sha256"],"heads":saved,"thresholds":thresholds,"calibration_scores":cal_scores,"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":sum(len(q["own"]) for q in cal),"projection":{"hidden":hp.tolist()},"ae_frozen_sha256":AE_SEAL,"authority":False})
         write("frozen.json",frozen);print("R311AF_FROZEN",frozen["sha256"],flush=True)
         results={}
         for family,(stream,offsets) in streams.items():
@@ -184,17 +203,20 @@ def main(root,registry):
                 for j in range(0,len(offsets),4):
                     ix=offsets[j:j+4];x=torch.stack([stream[o:o+ctx] for o in ix]);y=torch.stack([stream[o+1:o+ctx+1] for o in ix])
                     row=batchrow(a,x,y)
-                    decisions={name:predict(name,row)>thresholds[name] for name in ARMS}
-                    decisions.update({name+"_FIXED":predict(name,row)>.1 for name in ARMS})
+                    preds={};prediction_ns={}
+                    for name in EVAL_ARMS:
+                        start=time.monotonic_ns();preds[name]=predict(name,row);prediction_ns[name]=time.monotonic_ns()-start
+                    decisions={name:preds[name]>thresholds[name] for name in EVAL_ARMS}
+                    decisions.update({name+"_FIXED":preds[name]>.1 for name in EVAL_ARMS})
                     decisions["OWN"]=torch.zeros_like(row["own_ok"]);decisions["ORACLE"]=row["own"]>row["peer"]
                     scores={}
                     for name,use in decisions.items():
                         scores[name]={"nll_sum":float(torch.where(use,row["peer"],row["own"]).double().sum()),"routes":int(use.sum()),"gained_correct":int((use&row["peer_ok"]&~row["own_ok"]).sum()),"lost_correct":int((use&~row["peer_ok"]&row["own_ok"]).sum())}
-                    rows.append({"tokens":len(row["own"]),"batch":row["batch"],"ns":row["ns"],"scores":scores,"mae_sum":{name:float((predict(name,row)-(row["own"]-row["peer"])).abs().double().sum()) for name in ARMS}})
+                    rows.append({"tokens":len(row["own"]),"batch":row["batch"],"ns":row["ns"],"scores":scores,"prediction_ns":prediction_ns,"mae_sum":{name:float((preds[name]-(row["own"]-row["peer"])).abs().double().sum()) for name in EVAL_ARMS}})
                 count=sum(q["tokens"] for q in rows)
-                results[family][a]={"tokens":count,"dual_forward_and_all_features_ns":sum(q["ns"] for q in rows),"scores":{name:{"nll":sum(q["scores"][name]["nll_sum"] for q in rows)/count,**{k:sum(q["scores"][name][k] for q in rows) for k in ("routes","gained_correct","lost_correct")}} for name in rows[0]["scores"]},"mae":{name:sum(q["mae_sum"][name] for q in rows)/count for name in ARMS},"rows":rows}
+                results[family][a]={"tokens":count,"dual_forward_and_all_features_ns":sum(q["ns"] for q in rows),"scores":{name:{"nll":sum(q["scores"][name]["nll_sum"] for q in rows)/count,**{k:sum(q["scores"][name][k] for q in rows) for k in ("routes","gained_correct","lost_correct")}} for name in rows[0]["scores"]},"mae":{name:sum(q["mae_sum"][name] for q in rows)/count for name in EVAL_ARMS},"prediction_ns":{name:sum(q["prediction_ns"][name] for q in rows) for name in EVAL_ARMS},"rows":rows}
     need(all(r.hashfile(g3/f"{a}-g3-demand.pt")==ids[a] for a in p.AGENTS),"SOURCE_MUTATION")
-    obs=t.seal({"schema":"janus.causal_alignment.r311af.observation.v1","run":plan["run"],"attempt":plan["attempt"],"plan_sha256":plan["sha256"],"frozen_sha256":frozen["sha256"],"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":frozen["calibration_positions"],"gradient_updates":sum(q["updates"] for q in saved.values()),"results":results,"independent_capability_gain":None,"actual_transfer":None,"authority":False,"gs_delta":0,"scope":"historical registry documents not AE exam documents; all arms compute both agents; trainable causal QKV, shuffled matched controls, utility proxy not compute cost; no deployment or independent attestation"})
+    obs=t.seal({"schema":"janus.causal_alignment.r311af.observation.v1","run":plan["run"],"attempt":plan["attempt"],"plan_sha256":plan["sha256"],"frozen_sha256":frozen["sha256"],"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":frozen["calibration_positions"],"gradient_updates":sum(q["updates"] for q in saved.values()),"sampled_positions_per_arm":STEPS*8*ctx,"results":results,"independent_capability_gain":None,"actual_transfer":None,"authority":False,"gs_delta":0,"scope":"historical registry documents not AE exam documents; all arms compute both agents; trainable causal QKV, shuffled matched controls, utility proxy not compute cost; no deployment or independent attestation"})
     write("observation.json",obs)
     print("R311AF_RESULT",json.dumps({"sha256":obs["sha256"],"fit_positions":len(target),"updates":obs["gradient_updates"],"thresholds":thresholds,"prefix_checks":len(prefix),"results":{f:{a:{k:v for k,v in q.items() if k!="rows"} for a,q in z.items()} for f,z in results.items()}},sort_keys=True),flush=True)
 if __name__=="__main__":main(Path(sys.argv[1]),Path(sys.argv[2]))
