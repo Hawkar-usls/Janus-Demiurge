@@ -1,0 +1,53 @@
+name: JANUS R3.11V Contextual Intelligence
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/contextual-intelligence-r311v.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-r311v-context-audit
+  cancel-in-progress: false
+jobs:
+  structural-audit:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Retrieve exact archived observation and source snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r311v runtime/hrain-r311v
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16613616759/zip" > runtime/r311u-outcome.zip
+          git -C runtime/registry-r311v init
+          git -C runtime/registry-r311v fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+          git -C runtime/registry-r311v checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-r311v rev-parse HEAD)" = 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+          git -C runtime/hrain-r311v init
+          git -C runtime/hrain-r311v fetch --depth=1 https://github.com/Hawkar-usls/Hrain.git d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+          git -C runtime/hrain-r311v checkout --detach FETCH_HEAD
+          test "$(git -C runtime/hrain-r311v rev-parse HEAD)" = d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+      - name: Audit original learned decisions and enforce structural evidence floor
+        run: |
+          python -m py_compile tools/temporal_contextual_intelligence_r311v.py
+          python -m tools.temporal_contextual_intelligence_r311v runtime/r311u-outcome.zip runtime/registry-r311v runtime/hrain-r311v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311v-observation-${{ github.run_id }}
+          path: runtime/contextual-intelligence-r311v/
+          if-no-files-found: ignore
+          retention-days: 30
