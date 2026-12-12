@@ -38,28 +38,43 @@ def geometry(a,b):
     need(all(math.isfinite(v) for v in (aa,bb,ab)),"R60_GEOMETRY_FINITE")
     return {"dot":ab,"new_norm":math.sqrt(aa),"memory_norm":math.sqrt(bb),"cosine":ab/(math.sqrt(aa*bb)+EPS) if aa>0 and bb>0 else None}
 
-def transform(model,mem,policy,obs):
+def transform(model,mem,policy,obs,router=None):
     before=[];after=[];refs=[];layer={}
     with torch.no_grad():
         for key,items in groups(model).items():
             a=[q.grad.detach().clone() for _,q in items];b=[mem[name] for name,_ in items]
             x=geometry(a,b)
-            if policy=="projection" and x["dot"]<0 and x["memory_norm"]>0:
+            chosen=policy
+            prediction=None
+            if router is not None:
+                chosen,prediction=router.choose(key,x,obs,policy)
+            if chosen=="projection" and x["dot"]<0 and x["memory_norm"]>0:
                 scale=x["dot"]/(x["memory_norm"]**2+EPS)
                 for (_,q),m in zip(items,b):q.grad.add_(m,alpha=-scale)
-            elif policy=="replay":
+            elif chosen=="replay":
                 for (_,q),m in zip(items,b):q.grad.mul_(.5).add_(m,alpha=.5)
             z=[q.grad.detach().clone() for _,q in items]
             y=geometry(z,b)
-            if policy=="projection":
+            if chosen=="projection":
                 need(y["dot"]>=-1e-6*(y["new_norm"]*y["memory_norm"]+1e-20),"R60_PROJECTION_RESIDUAL")
             layer[key]={"before":x,"after":y,"parameters":sum(q.numel() for _,q in items)}
+            if prediction is not None:layer[key]["routing"]=prediction
             before+=a;after+=z;refs+=b
     obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
 
-def main():
+def main(*,predictive=False):
+    # Same native training loop, same MAAT and immutable custody. R6.1 changes
+    # only the bounded research policy, not the live checkpoint or gate.
+    DEST=ROOT/("r61-routing" if predictive else "r60-gradient")
+    OUT=Path("runtime/r61" if predictive else "runtime/r60")
+    SEEDS=(20261217,20261218) if predictive else globals()["SEEDS"]
+    ARMS={"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"]
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","R60_SCOPE")
     c.configure()
+    router=None
+    if predictive:
+        from tools.native_predictive_gradient_r61 import Router
+        router=Router.from_archive(ROOT/"r60-gradient")
     prior=read(PREV/"result.json");cold=read(PREV/"cold.json");archive=read(PREV/"r59-evidence/receipt.json");prevplan=read(PREV/"plan.json")
     need(all(p.verify(x) for x in (prior,cold,archive,prevplan)) and cold["result_sha256"]==archive["result_sha256"]==prior["sha256"] and len(cold["checked"])==len(archive["archives"])==14 and archive["observed_safe_action"]=="HOLD","R60_PREDECESSORS")
     old=h.load_sources()
@@ -83,6 +98,10 @@ def main():
     need(mem_ids and not mem_ids&eval_ids and all(memory.read_bytes() not in q for q in eval_bytes),"R60_MEMORY_EVAL_OVERLAP")
     os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"]=h.git("rev-parse","HEAD").decode().strip()
     plan=p.seal({"schema":"janus.causal.gradient.plan.r60.v1","run":os.environ["GITHUB_RUN_ID"],"source":os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"],"candidate":h.CANDIDATE,"production_parent":h.PARENT,"source_payload":h.PAYLOAD,"r58_result":prior["sha256"],"r58_cold":cold["sha256"],"r59_archive":archive["sha256"],"train_sha256":c.filehash(args.train),"memory_sha256":c.filehash(memory),"historical_train_sha256":ident["train"],"memory_documents":len(mem_ids),"memory_bytes":memory.stat().st_size,"memory_pack_is_substring_of_current_train":memory.read_bytes() in args.train.read_bytes(),"holdout_sha256":c.filehash(ret),"anchor_sha256":c.filehash(args.anchor),"additional_sha256":c.filehash(additional),"manifest_sha256":c.filehash(args.corpus_manifest),"seeds":list(SEEDS),"steps_per_arm":STEPS,"batch_size":12,"arms":{k:list(v) for k,v in ARMS.items()},"maximum_updates":len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(SEEDS)*len(ARMS)*STEPS,"scope":"current registry+KEYMASTER versus exact historical train-only supplement; no semantic novelty claim; matched interventions on historical candidate, not active promotion","authority":False,"production_promotion":False})
+    if predictive:
+        source_plan=read(ROOT/"r60-gradient"/"plan.json")
+        need(p.verify(source_plan) and all(plan[k]==source_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R61_MATCHED_INPUTS")
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r61.v1","r60_result_sha256":router.evidence["source_result_sha256"],"routing_predictor":router.evidence,"scope":"fresh-seed matched fixed replay versus frozen layer routing; same historical descendant and evaluation streams, no production authority"})
     h.DEST=DEST
     write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
     train=n.tokens(args.train);memstream=n.tokens(memory)
@@ -121,9 +140,10 @@ def main():
                 mem={key:grad.detach() for (key,_),grad in zip(params,memory_grads)}
                 need(all(bool(torch.isfinite(v).all()) for v in mem.values()),"R60_MEMORY_GRADIENT")
                 obs={"step":step,"memory_loss":float(mloss.detach()),"memory_batch_sha256":c.batch_digest(mx,my)}
-                def hook(m):transform(m,mem,policy,obs)
+                def hook(m):transform(m,mem,policy,obs,router)
                 with n.observe_neural_activity("TRAIN_STEP",digest,step):
                     logits,loss=model(x,y)
+                    if router is not None:obs["new_loss"]=float(loss.detach())
                     value=n.maat_guarded_step(model,opt,logits,loss,step,training_identity=digest,gradient_transform=hook)
                 need(all(q.grad is not None for _,q in params),"R60_MISSING_GRADIENT")
                 with torch.no_grad():
@@ -146,12 +166,16 @@ def main():
             losses=h.evaluate(model,streams)
             gate=n.promotion_gate(candidate_loss=losses["adaptive"],incumbent_loss=baseline["adaptive"],candidate_anchor_loss=losses["anchor"],incumbent_anchor_loss=baseline["anchor"])
             row=p.seal({"schema":"janus.causal.gradient.arm.r60.v1","arm":name,"seed":seed,"plan_sha256":plan["sha256"],"lr":lr,"policy":policy,"gradient_updates":STEPS,"memory_gradient_evaluations":STEPS,"missing_gradients":0,"parameters":n.parameter_count(model),"baseline":baseline,"losses":losses,"gate":gate,"additional_improved":losses["additional"]<baseline["additional"],"paired_batch_sha256":p.digest(p.canonical(pair_hashes)),"global_conflict_steps":sum(q["global_before"]["dot"]<0 for q in measurements),"layer_conflict_counts":{k:sum(q["layers"][k]["before"]["dot"]<0 for q in measurements) for k in measurements[0]["layers"]},"measurements":measurements,"train_wall_ns":wall,"continuity":receipt,"memory_rng_sha256":p.digest(mg_bytes),"authority":False,"production_promotion":False})
+            if predictive:
+                row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r61.v1","routing_predictor_sha256":router.evidence["sha256"],"routing_summary":router.summarize(measurements)})
             write(d/"receipt.json",row);write(DEST/(label+".json"),row)
             blob=(d/"continuity/latest.json").read_bytes();packed=gzip.compress(blob,compresslevel=6,mtime=0);need(gzip.decompress(packed)==blob,"R60_ARCHIVE")
             c.atomic(DEST/(label+".continuity.json.gz"),packed);c.atomic(DEST/(label+".memory-rng.bin"),mg_bytes)
             files.extend(DEST/(label+suffix) for suffix in (".json",".continuity.json.gz",".memory-rng.bin"));rows.append(row)
             print("R60_ARM="+p.canonical({k:v for k,v in row.items() if k!="measurements"}).decode(),flush=True)
     result=p.seal({"schema":"janus.causal.gradient.result.r60.v1","run":plan["run"],"plan_sha256":plan["sha256"],"gradient_updates":sum(q["gradient_updates"] for q in rows),"memory_gradient_evaluations":sum(q["memory_gradient_evaluations"] for q in rows),"matched_pairs":True,"arms":[{k:v for k,v in q.items() if k!="measurements"} for q in rows],"hold_control":{"losses":baseline,"gradient_updates":0},"eligible_across_both_seeds":[name for name in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==name)],"predictive_routing":"HOLD_NOT_TRAINED","independent_ego_attestation":None,"authority":False,"production_promotion":False,"gs_delta":0})
+    if predictive:
+        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r61.v1","predictive_routing":"FROZEN_ADVISORY_OBSERVED","routing_predictor_sha256":router.evidence["sha256"],"predictor_training_updates":router.evidence["predictor_training_updates"],"routing_enabled":router.evidence["enabled"],"scope":"new seed evaluation, not new corpus or independent EGO; first-order memory proxy is not measured heldout loss"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
-    print("R60_MAIN_READBACK="+p.canonical(result).decode(),flush=True)
+    print(("R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":main()
