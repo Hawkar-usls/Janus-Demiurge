@@ -1,0 +1,51 @@
+name: JANUS R5.7 hereditary optimization
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-hereditary-optimization-r57.yml'
+permissions:
+  contents: write
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+jobs:
+  matched:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R5.7 matched optimization')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: b2ad1348090cbab013dba63b7bae9692034b3d9c
+          path: runtime/r57-registry
+          persist-credentials: false
+      - name: Build real EYE and KEYMASTER corpus
+        run: |
+          python -m py_compile tools/native_hereditary_optimization_r57.py janus_model/extensions/native_continuity.py
+          python -m janus_model.corpus --registry runtime/r57-registry --out runtime/r57-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Compare RESET CONTINUOUS ADAPTIVE on native weights
+        run: python -m tools.native_hereditary_optimization_r57
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r57-matched-${{ github.run_id }}
+          path: |
+            runtime/r57/RESET/
+            runtime/r57/CONTINUOUS/
+            runtime/r57/ADAPTIVE/
+            runtime/r57-corpus/corpus_manifest.json
+            janus_model/state/counterfactual-r311i/candidates/48990852779/1/r57-matched/
+          if-no-files-found: ignore
+          retention-days: 30

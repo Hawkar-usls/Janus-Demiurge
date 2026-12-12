@@ -85,9 +85,11 @@ def restore(root,ident,expected,model,opt,g):
     bound=opt.param_groups[0]["params"]
     if len(bound)!=len(params) or any(a is not b for a,b in zip(bound,params)):raise ValueError("OPTIMIZER_BINDING")
     if set(o["state"])!=set(ids) or len(ids)!=len(params):raise ValueError("OPTIMIZER_IDS")
+    offset=ident.get("optimizer_step_offset",0)
+    if type(offset) is not int or not 0<=offset<=1_000_000:raise ValueError("OPTIMIZER_OFFSET")
     for i,param in zip(ids,params):
         v=o["state"][i]
-        if set(v)!={"step","exp_avg","exp_avg_sq"} or v["step"].numel()!=1 or v["step"].item()!=m["step"]:raise ValueError("OPTIMIZER_STEP")
+        if set(v)!={"step","exp_avg","exp_avg_sq"} or v["step"].numel()!=1 or v["step"].item()!=offset+m["step"]:raise ValueError("OPTIMIZER_STEP")
         if any(v[k].shape!=param.shape or v[k].dtype!=param.dtype for k in ("exp_avg","exp_avg_sq")):raise ValueError("OPTIMIZER_TENSOR")
         if not bool((v["exp_avg_sq"]>=0).all().item()):raise ValueError("OPTIMIZER_SECOND_MOMENT")
     for key in ("torch_rng","batch_rng"):
@@ -98,3 +100,26 @@ def restore(root,ident,expected,model,opt,g):
     random.setstate(s["python_rng"]);torch.set_rng_state(s["torch_rng"]);g.set_state(s["batch_rng"])
     print("NATIVE_CONTINUITY_RESUME="+p.canonical({"step":m["step"],"manifest_sha256":expected,"remaining":ident["steps"]-m["step"]}).decode(),flush=True)
     return s["trace"]
+
+
+def inherit_optimizer(root, source_ident, expected, model, opt, g, *, alpha, beta):
+    """Transfer moments only from an exact weight-bound ancestor; RNG is held fixed by caller.
+    No production admission. Historical runtime equality is not claimed.
+    """
+    if (alpha,beta) not in ((1.0,1.0),(.5,.5)):raise ValueError("HEREDITY_POLICY")
+    state,manifest=read(root,source_ident,expected)
+    current=model.state_dict()
+    if set(state["model"])!=set(current) or any(not torch.equal(v,current[k]) for k,v in state["model"].items()):
+        raise ValueError("HEREDITY_PARENT_TENSORS")
+    if source_ident.get("config")!=model.config.to_dict():raise ValueError("HEREDITY_CONFIG")
+    runtime=source_ident["runtime"]
+    now=fingerprint()
+    if any(runtime[k]!=now[k] for k in ("torch","python","machine","threads","interop_threads","deterministic","mkldnn")):
+        raise ValueError("HEREDITY_RUNTIME")
+    before=(random.getstate(),torch.get_rng_state(),g.get_state())
+    restore(root,source_ident,expected,model,opt,g)
+    random.setstate(before[0]);torch.set_rng_state(before[1]);g.set_state(before[2])
+    with torch.no_grad():
+        for row in opt.state.values():
+            row["exp_avg"].mul_(alpha);row["exp_avg_sq"].mul_(beta)
+    return source_ident.get("optimizer_step_offset",0)+manifest["step"]
