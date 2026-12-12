@@ -255,8 +255,15 @@ def feedback():
     if causal_path.exists():
         causal=read(causal_path)
         require(causal["run"]==event["run"] and causal["attempt"]==event["attempt"] and causal["plan_sha256"]==event["plan_sha256"] and causal["previous"]==(curiosity_history[-1]["seal"] if curiosity_history else None) and causal["authority"] is False,"CAUSAL_CURIOSITY_BINDING")
-        if causal["status"]=="MATCHED_CANDIDATE_PAIR":
+        if causal["status"] in ("MATCHED_CANDIDATE_PAIR","MATCHED_LOCAL_METHOD_PAIR"):
             require(causal["baseline"]["receipt_sha256"]==event["receipt_sha256"] and causal["baseline"]["utility"]==event["candidate_utility"],"CAUSAL_BASELINE")
+            require(causal["baseline"]["batch_sha256"]==causal["alternative"]["batch_sha256"] and causal["paired_updates"]==48,"CAUSAL_PAIR")
+            require(causal["delta_candidate_utility"]==causal["alternative"]["utility"]-causal["baseline"]["utility"],"CAUSAL_DELTA")
+            if causal["status"]=="MATCHED_LOCAL_METHOD_PAIR":
+                require(causal["question_causal_label_eligible"] is False and causal["delta_utility_per_question_second"] is None,"LOCAL_NOT_CCV")
+                exp=causal["method_exploration"]
+                source=next(e for e in prior["history"] if e["run"]==exp["source_run"])
+                require(digest(source)==exp["source_feedback_sha256"] and source["receipt_sha256"]==exp["source_receipt_sha256"] and source["parent"]==event["parent"],"LOCAL_SOURCE_BINDING")
         causal["seal"]=digest(causal)
         curiosity_history.append(causal)
         event["causal_curiosity_seal"]=causal["seal"]
