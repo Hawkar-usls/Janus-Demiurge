@@ -162,7 +162,26 @@ def exchange(read=gh_read):
                 or obj.get("processor_sha256")!=proc["processor_sha256"]):
                 raise ValueError("RESULT_SCOPE_BINDING")
         total=len(queue["entries"])
-        out.update(status="LATEST_PACKET_BYTES_AND_TRIAGE_RECEIPT_MATCH",
+        # R3.11AA: bind time landmarks to the exact validated packet.
+        # A receiver cursor for another packet is NOT its delivery timestamp.
+        created=time_value(entry.get("created_at"))
+        acknowledged=time_value(ack.get("acknowledged_at")) if n==len(delivered) and ack.get("batch_id")==batch else None
+        observed=datetime.now(timezone.utc)
+        interval=(acknowledged-created).total_seconds() if created is not None and acknowledged is not None and created<=acknowledged else None
+        chronology={
+            "source_queue_created_at":created.isoformat() if created else None,
+            "receiver_acknowledged_at":acknowledged.isoformat() if acknowledged else None,
+            "triage_receipt_verified_at":observed.isoformat(),
+            "triage_execution_time":None,
+            "queue_to_ack_recorded_seconds":interval,
+            "clock_scope":"cross-component recorded timestamps; no verified clock skew bound; not pure transport duration",
+            "task_demand_at":None,"knowledge_applied_at":None,"utility_verified_at":None,
+            "demand_lead_seconds":None,"unused_or_expired":None,
+            "source_manifest_commit":sender,"receiver_snapshot_commit":receiver,
+            "source_packet_sha256":packet_hash,"processing_receipt_sha256":receipt_hash,
+            "status":"DELIVERY_AND_TRIAGE_VERIFIED__DEMAND_UNKNOWN","authority":False
+        }
+        out.update(epistemic_chronology=chronology,status="LATEST_PACKET_BYTES_AND_TRIAGE_RECEIPT_MATCH",
                    sender_head=sender,receiver_head=receiver,queued=total,
                    inbox_cursor=len(delivered),processing_cursor=n,
                    verified_latest_processed_packet={"sequence":n,"batch_id":batch,
