@@ -78,6 +78,7 @@ def main(a):
     feedback=list(Path(a.evidence).rglob("temporal-allocation-r32/feedback.json"))
     ego=list(Path(a.evidence).rglob("temporal-allocation-r32/ego.json"))
     assert len(plans)==len(feedback)==len(ego)==1
+    availability_start=time.monotonic_ns()
     p=json.loads(plans[0].read_bytes())
     # Older already queued native revisions may not have a pre-answer receipt.
     # Do not manufacture one retrospectively.
@@ -87,6 +88,7 @@ def main(a):
     if pre is not None:
         assert t.verified(pre) and pre["run"]==a.run and pre["attempt"]==a.attempt and pre["parent"]==p["parent"] and pre["plan_sha256"]==t.digest(p) and pre["authority"] is False
     f=json.loads(feedback[0].read_bytes());e=json.loads(ego[0].read_bytes())
+    source_loaded_ns=time.monotonic_ns()
     def h(x):return hashlib.sha256(custody.canonical(x)).hexdigest()
     assert p["run"]==f["run"]==a.run and p["attempt"]==f["attempt"]==a.attempt and h(p)==f["plan_sha256"]
     assert e["results"]["CONTINUAL_LEARNING"]["receipt_sha256"]==h(f) and e["authority"] is False
@@ -136,6 +138,16 @@ def main(a):
             context+=" Unresolved inherited hypotheses: "+str(len(topics))+", context changed for "+str(changed)+". Their value is unknown; identify missing evidence."
     except (ValueError,KeyError,TypeError,OSError) as exc:
         previous_hereditary=t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":a.run,"attempt":a.attempt,"parent":p["parent"],"status":"HOLD_READBACK","error":type(exc).__name__,"reason":str(exc)[:120],"authority":False,"gs_delta":0})
+    # R3.11Z: these are local read/selection landmarks, not external arrival
+    # timestamps. All three evidence routes refer to already loaded feedback.
+    timing_plan=t.seal({"schema":"janus.temporal_attention.r311z.plan.v1",
+        "run":a.run,"attempt":a.attempt,"parent":p["parent"],"plan_sha256":h(p),
+        "feedback_sha256":h(f),"available_routes":[k for k,_ in menu],
+        "source_scope":"native feedback and plan already loaded before inquiry",
+        "future_need_forecast":None,"optimal_acquisition_time":None,
+        "status":"HOLD_UNOBSERVED_FUTURE_DEMAND","authority":False})
+    (out/"temporal-attention-plan.json").write_bytes(custody.canonical(timing_plan)+b"\n")
+    print("R311Z_PRESELECTION",timing_plan["sha256"],flush=True)
     trials=[];start=time.monotonic_ns()
     for order in itertools.permutations(range(3)):
         choices=[menu[i] for i in order]
@@ -150,17 +162,34 @@ def main(a):
         trials.append({"order":[k for k,_ in choices],"scores":scores,"selected":rank[0] if scores[rank[0]]>scores[rank[1]] else None,"prompt_sha256":hashlib.sha256(prompt.encode()).hexdigest()})
     assert digest_params(m,"r15")==before
     selected,robustness=consensus(trials,calibration)
+    choice_observed_ns=time.monotonic_ns()
     # Resolve only from already authenticated live feedback. No arbitrary commands.
     answers={"EVAL":{"status":f["candidate_status"],"relative_losses":f["relative_losses"]},
              "CLOCK":{"operation_seconds":f["operation_seconds"],"steps":f["steps"],"wall_duration":None},
              "CORPUS":{"source_digest":p["corpus"],"same_source":p["same_source"]}}
+    selected_answer=answers.get(selected)
+    answer_observed_ns=time.monotonic_ns()
+    temporal_attention_r311z=t.seal({"schema":"janus.temporal_attention.r311z.observation.v1",
+        "run":a.run,"attempt":a.attempt,"parent":p["parent"],"plan_sha256":h(p),
+        "timing_plan_sha256":timing_plan["sha256"],"timing_plan":timing_plan,
+        "selected":selected,"selection_state":"OBSERVED_SELECTION" if selected is not None else "OBSERVED_ABSTENTION",
+        "local_source_read_ns":source_loaded_ns-availability_start,
+        "source_loaded_to_choice_ns":choice_observed_ns-source_loaded_ns,
+        "choice_to_local_answer_ns":answer_observed_ns-choice_observed_ns,
+        "local_answer_available":selected_answer is not None,
+        "task_arrival_time":None,"source_external_delivery_time":None,
+        "causal_need":None,"knowledge_application_utility":None,
+        "forecast_error":None,"optimal_acquisition_time":None,
+        "scope":"actual monotonic landmarks on same runner; post-run fixed-menu choice is not independent future demand; local answer construction is not knowledge use",
+        "authority":False,"gs_delta":0})
+    print("R311Z_OBSERVED",json.dumps(temporal_attention_r311z,sort_keys=True),flush=True)
     elapsed=time.monotonic_ns()-start
     resource_accounting=None
     stamp=os.environ.get("JANUS_EPISTEMIC_JOB_START_NS")
     if stamp:
         from tools.temporal_epistemic_economy_r38 import inquiry_cost
         resource_accounting=inquiry_cost(a.run,a.attempt,len(trials),int(stamp),elapsed,calibration["training_ns"])
-    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"previous_selective_disposition":previous_selective,"previous_hereditary_curiosity":previous_hereditary,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":elapsed,"resource_accounting":resource_accounting,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","temporal_attention_r311z":temporal_attention_r311z,"run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"previous_selective_disposition":previous_selective,"previous_hereditary_curiosity":previous_hereditary,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":elapsed,"resource_accounting":resource_accounting,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
     (out/"inquiry.json").write_bytes(custody.canonical(result)+b"\n")
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
