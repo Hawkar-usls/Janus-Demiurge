@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   resident-train:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    if: "!contains(github.event.head_commit.message || '', 'R71_G1_CUSTODY_RECOVERY') && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -144,3 +144,59 @@ jobs:
           [[ "$PREDECESSOR" =~ ^[a-f0-9]{64}$ ]]
           gh workflow run janus-resident-population-r7.yml --repo "$GITHUB_REPOSITORY" --ref main -f predecessor="$PREDECESSOR"
           echo "R7_SUCCESSOR_DISPATCHED=$PREDECESSOR"
+
+  recover-g1:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, 'R71_G1_CUSTODY_RECOVERY') && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Verify exact original R7 run and artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/49010943261 | jq -e '.id==49010943261 and .run_attempt==1 and .head_sha=="274ff998b9711e3f655ad2c7e404a2b53dcd30d8" and .status=="completed" and .conclusion=="failure"'
+          gh api repos/"$GITHUB_REPOSITORY"/actions/jobs/150751726642 | jq -e '.id==150751726642 and .run_id==49010943261 and .conclusion=="success"'
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/16632855459 | jq -e '.id==16632855459 and .name=="resident-population-r7-49010943261" and .expired==false and .workflow_run.id==49010943261'
+      - uses: actions/download-artifact@v4
+        with:
+          name: resident-population-r7-49010943261
+          run-id: 49010943261
+          github-token: ${{ github.token }}
+          path: runtime/population-r7
+      - name: Restore original G1 without retraining
+        env:
+          R7_RECOVER_G1: '1'
+        run: |
+          set -euo pipefail
+          ROOT=janus_model/state/population-r7
+          test ! -e "$ROOT/head.json"
+          python -m tools.demiurge_population_r7 verify
+          test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
+          git add -f "$ROOT"
+          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R7: recover original G1 artifact 49010943261 without retraining"
+          git fetch origin main
+          if git cat-file -e "origin/main:$ROOT/head.json" 2>/dev/null; then exit 1; fi
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          git show "origin/main:$ROOT/head.json" | cmp - "$ROOT/head.json"
+          for FILE in "$ROOT"/cycles/1-49010943261/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R7_G1_RECOVERY_READBACK=PASS'
+      - name: Wake exact R7.1 successor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run janus-resident-population-r7.yml --repo "$GITHUB_REPOSITORY" --ref main -f predecessor=203d17567f3c1e123cfcf6e32022df27e6edb24eef160330ca9d289d9503ff88

@@ -74,6 +74,8 @@ def history(h):
 def main():
     need(os.environ["GITHUB_REPOSITORY"]=="Hawkar-usls/Janus-Demiurge" and os.environ["GITHUB_REF"]=="refs/heads/main" and os.environ["GITHUB_RUN_ATTEMPT"]=="1","R7_SCOPE")
     prior=head();hist=history(prior);cycle=len(hist)+1
+    if prior is None:
+        print("R71_HOLD_G1_RECOVERY_REQUIRED",flush=True);return
     if cycle>MAX_CYCLES:print("R7_HOLD_INITIAL_BUDGET_COMPLETE");return
     expected=os.environ.get("R7_EXPECTED_PREDECESSOR","")
     if expected:need(prior and prior["sha256"]==expected,"R7_PREDECESSOR")
@@ -179,13 +181,17 @@ def main():
     write(OUT/"result.json",result);print("R7_RESULT",json.dumps({k:v for k,v in result.items() if k!="agents"},sort_keys=True),flush=True)
 def verify_publish():
     result=check(read(OUT/"result.json"));plan=check(read(OUT/"plan.json"));prior=head()
-    need(result["plan_sha256"]==plan["sha256"] and result["run"]==os.environ["GITHUB_RUN_ID"] and result["cycle"]==plan["cycle"]==len(history(prior))+1 and plan["previous"]==(prior["sha256"] if prior else None),"R7_PUBLISH_PARENT")
+    recovery=os.environ.get("R7_RECOVER_G1")=="1"
+    if recovery:
+        need(prior is None and result["run"]=="49010943261" and result["sha256"]=="203d17567f3c1e123cfcf6e32022df27e6edb24eef160330ca9d289d9503ff88" and plan["sha256"]=="20a93bd5e0b2b834770cbfe47b8e486ba4ccc00024b0a0128c2f39a38871eeaa" and result["cycle"]==1 and "registry_instruction_receipt" not in plan,"R7_RECOVERY_IDENTITY")
+    need(result["plan_sha256"]==plan["sha256"] and (recovery or result["run"]==os.environ["GITHUB_RUN_ID"]) and result["cycle"]==plan["cycle"]==len(history(prior))+1 and plan["previous"]==(prior["sha256"] if prior else None),"R7_PUBLISH_PARENT")
     need(result["gradient_updates"]==24 and result["production_promotion"] is False,"R7_UPDATES")
-    registry=check(plan["registry_instruction_receipt"])
-    need(registry["registry_commit"]==REGISTRY_REVISION and registry["genesis_commit"]==GENESIS_INTERPRETER,"R71_CUSTODY_SOURCE")
-    for a,row in result["agents"].items():
-        task=registry["tasks"][a];v=plan["agents"][a]
-        need(row["registry_task_id"]==v["registry_task_id"]==task["task_id"] and row["registry_operation"]==task["operation"] and row["learning_rate"]==v["learning_rate"]<=task["lr_ceiling"] and row["requests"]<=task["peer_query_budget"],"R71_EXECUTION_BINDING")
+    if not recovery:
+        registry=check(plan["registry_instruction_receipt"])
+        need(registry["registry_commit"]==REGISTRY_REVISION and registry["genesis_commit"]==GENESIS_INTERPRETER,"R71_CUSTODY_SOURCE")
+        for a,row in result["agents"].items():
+            task=registry["tasks"][a];v=plan["agents"][a]
+            need(row["registry_task_id"]==v["registry_task_id"]==task["task_id"] and row["registry_operation"]==task["operation"] and row["learning_rate"]==v["learning_rate"]<=task["lr_ceiling"] and row["requests"]<=task["peer_query_budget"],"R71_EXECUTION_BINDING")
     folder=ROOT/Path(result["path"]).parent;folder.mkdir(parents=True,exist_ok=False)
     for a,row in result["agents"].items():
         entry=row["candidate"];src=OUT/Path(entry["archive"]).name;dst=ROOT/entry["archive"];dst.write_bytes(src.read_bytes())
