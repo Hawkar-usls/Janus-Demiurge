@@ -8,7 +8,7 @@ from tools import tachyon_temporal_causal_r3 as r
 from janus_model.extensions import temporal_address as t
 
 ROOT=Path("runtime/temporal-allocation-r32")
-ALT=ROOT/"curiosity-alternative"
+ALT=Path("runtime/causal-curiosity-alternative-r35")
 STATE=Path("janus_model/state/TEMPORAL_ALLOCATION_R32.json")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
 def read(p):return json.loads(p.read_bytes())
