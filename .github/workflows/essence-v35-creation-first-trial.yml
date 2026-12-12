@@ -136,7 +136,30 @@ jobs:
           if cohort_path.exists():
               cohort=json.loads(cohort_path.read_text())
               check_cohort(cohort,packet)
-              assert receipt['cohort_manifest']['cohort_sha256']==cohort['cohort_sha256']
+              # A bounded API lookback can prevent observation of the immutable
+              # cohort. Preserve the existing cohort and the negative receipt;
+              # never invent a manifest or interpret an unscorable HOLD as PASS.
+              manifest=receipt.get('cohort_manifest')
+              if manifest is None:
+                  assert receipt['status'] in (
+                      'HOLD_FUTURE_API_LOOKBACK_CANNOT_PROVE_FIRST_RUNS',
+                      'HOLD_AWAITING_FIRST_64_CREATED_RUNS',
+                      'HOLD_GITHUB_FROZEN_COHORT_IDENTITY_DRIFT',
+                  ), 'MISSING_COHORT_MANIFEST_UNEXPECTED'
+                  assert receipt.get('candidate_gain_proven') is not True
+                  assert 'candidate_nll' not in receipt and 'baseline_nll' not in receipt
+                  assert receipt.get('frozen_cohort_sha256') is None
+                  assert receipt['freeze_sha256']==packet['freeze_sha256']==cohort['freeze_sha256']
+                  print('ESSENCE_COHORT_PRESERVED_UNSCORABLE_HOLD',receipt['status'],cohort['cohort_sha256'])
+              else:
+                  check_cohort(manifest,packet)
+                  assert manifest==cohort
+                  assert receipt['frozen_cohort_sha256']==cohort['cohort_sha256']
+          else:
+              assert receipt.get('cohort_manifest') is None
+              assert receipt.get('candidate_gain_proven') is not True
+              assert 'candidate_nll' not in receipt
+          assert receipt.get('freeze_sha256')==packet['freeze_sha256']
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as output:
               output.write('### ESSENCE memory-guided candidate trial\\n')
               output.write('Status: '+receipt['status']+'\\n')
