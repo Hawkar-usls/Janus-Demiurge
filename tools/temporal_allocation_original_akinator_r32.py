@@ -1,10 +1,70 @@
 """Original inherited AKINATOR on a real live allocation plan, not a fabricated task."""
-import argparse,hashlib,json,math,sys,zipfile,time
+import argparse,hashlib,json,math,sys,zipfile,time,itertools,statistics
 from pathlib import Path
 from types import SimpleNamespace
 from tools.dormammu_akinator_r1e import digest_params,SYSTEM,ARCHIVE
 from janus_model.extensions import nimb_akinator_custody as custody
 from janus_model.extensions import temporal_address as t
+
+def positional_samples(trials):
+    keys=("EVAL","CLOCK","CORPUS")
+    if not trials or any(set(v["order"])!=set(keys) or set(v["scores"])!=set(keys) for v in trials):
+        raise ValueError("INQUIRY_SCORE_SCOPE")
+    # Remove per-prompt common logit offsets and per-evidence semantic means.
+    centered=[{k:v["scores"][k]-statistics.mean(v["scores"].values()) for k in keys} for v in trials]
+    means={k:statistics.mean(v[k] for v in centered) for k in keys}
+    return [(i,centered[j][k]-means[k]) for j,v in enumerate(trials) for i,k in enumerate(v["order"])]
+
+def inherit_calibrator(a,adapter):
+    import torch
+    from pathlib import Path
+    state=Path("janus_model/state/TEMPORAL_ALLOCATION_R32.json")
+    entries=[];samples=[]
+    if state.exists():
+        s=json.loads(state.read_bytes())
+        assert s["seal"]==hashlib.sha256(custody.canonical({k:v for k,v in s.items() if k!="seal"})).hexdigest()
+        for event in s["history"]:
+            if int(event["run"])>=int(a.run):continue
+            path=state.parent/"temporal-akinator-r32"/(event["run"]+"-"+event["attempt"]+".json")
+            if not path.exists():continue
+            q=json.loads(path.read_bytes())
+            assert t.verified(q) and q["authority"] is False
+            assert q["run"]==event["run"] and q["attempt"]==event["attempt"] and q["feedback_sha256"]==hashlib.sha256(custody.canonical(event)).hexdigest() and q["plan_sha256"]==event["plan_sha256"]
+            if q["adapter_sha256"]!=adapter:continue
+            samples.extend(positional_samples(q["trials"]))
+            entries.append({"run":q["run"],"sha256":q["sha256"]})
+    start=time.monotonic_ns()
+    bias=torch.nn.Parameter(torch.zeros(3,dtype=torch.float64))
+    if samples:
+        x=torch.tensor([i for i,_ in samples]);y=torch.tensor([v for _,v in samples],dtype=torch.float64)
+        opt=torch.optim.SGD([bias],lr=.1)
+        for _ in range(120):
+            opt.zero_grad()
+            centered=bias-bias.mean()
+            loss=(centered[x]-y).square().mean()
+            loss.backward();opt.step()
+    values=(bias.detach()-bias.detach().mean()).tolist()
+    return {"prior_receipts":entries,"training_samples":len(samples),"letter_offsets":dict(zip("ABC",values)),"training_ns":time.monotonic_ns()-start,"weights_changed":any(abs(x)>1e-9 for x in values),"scope":"three learned nuisance-position offsets; original LoRA frozen; no semantic correctness label"}
+
+def consensus(trials,cal):
+    keys=("EVAL","CLOCK","CORPUS")
+    bias=cal["letter_offsets"]
+    corrected=[]
+    for v in trials:
+        s={k:v["scores"][k]-bias["ABC"[i]] for i,k in enumerate(v["order"])}
+        corrected.append({k:s[k]-statistics.mean(s.values()) for k in keys})
+    def rank(seq):
+        mean={k:statistics.mean(v[k] for v in seq) for k in keys}
+        ranked=sorted(keys,key=mean.get,reverse=True)
+        return ranked[0],mean[ranked[0]]-mean[ranked[1]],mean
+    winner,margin,averages=rank(corrected)
+    leave=[rank(corrected[:i]+corrected[i+1:]) for i in range(len(corrected))]
+    stable=all(v[0]==winner and v[1]>=.5 for v in leave) and margin>=.5
+    raw=[v["selected"] for v in trials]
+    old=raw[0] if raw[0] is not None and len(set(raw))==1 else None
+    raw_samples=positional_samples(trials)
+    adjusted=[v-bias["ABC"[i]] for i,v in raw_samples]
+    return (winner if stable else None),{"raw_unanimous":old,"raw_votes":raw,"corrected_votes":[rank([v])[0] for v in corrected],"aggregated_scores":averages,"margin":margin,"leave_one_out_winners":[v[0] for v in leave],"leave_one_out_min_margin":min(v[1] for v in leave),"historical_calibration_receipts":len(cal["prior_receipts"]),"current_raw_position_residual_rmse":math.sqrt(statistics.mean(v*v for _,v in raw_samples)),"current_calibrated_position_residual_rmse":math.sqrt(statistics.mean(v*v for v in adjusted)),"scope":"permutation-robust aggregation; not independent evidence of question utility"}
 
 def main(a):
     import torch
@@ -34,6 +94,7 @@ def main(a):
     for param in m.parameters():param.requires_grad_(False)
     m.eval();m.set_adapter("r15")
     before=digest_params(m,"r15")
+    calibration=inherit_calibrator(a,before)
     # Only the frozen plan, not the actual outcome, is presented to the inquiry model.
     # This is a post-run inquiry for the next native cycle, not a pre-run exam.
     context=("JANUS native training allocation recommended "+p["recommended"]+
@@ -44,8 +105,8 @@ def main(a):
           ("CLOCK","Inspect actual operation duration, including which intervals are unobserved."),
           ("CORPUS","Inspect source digest and which records were previously used.")]
     trials=[];start=time.monotonic_ns()
-    for shift in range(3):
-        choices=menu[shift:]+menu[:shift]
+    for order in itertools.permutations(range(3)):
+        choices=[menu[i] for i in order]
         prompt=context+"\n"+"\n".join(letter+". "+v for letter,(_,v) in zip("ABC",choices))+"\nAnswer only A, B, or C."
         ids=original.prefix(tk,SYSTEM,prompt,original.IDS[0]);assert ids.shape[1]<512
         suffixes=[tk(c,add_special_tokens=False,return_tensors="pt").input_ids for c in "ABC"];assert all(x.shape==(1,1) for x in suffixes)
@@ -56,13 +117,12 @@ def main(a):
         rank=sorted(scores,key=scores.get,reverse=True)
         trials.append({"order":[k for k,_ in choices],"scores":scores,"selected":rank[0] if scores[rank[0]]>scores[rank[1]] else None,"prompt_sha256":hashlib.sha256(prompt.encode()).hexdigest()})
     assert digest_params(m,"r15")==before
-    votes=[x["selected"] for x in trials]
-    selected=votes[0] if votes[0] is not None and len(set(votes))==1 else None
+    selected,robustness=consensus(trials,calibration)
     # Resolve only from already authenticated live feedback. No arbitrary commands.
     answers={"EVAL":{"status":f["candidate_status"],"relative_losses":f["relative_losses"]},
              "CLOCK":{"operation_seconds":f["operation_seconds"],"steps":f["steps"],"wall_duration":None},
              "CORPUS":{"source_digest":p["corpus"],"same_source":p["same_source"]}}
-    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"selected":selected,"answer":answers.get(selected),"elapsed_ns":time.monotonic_ns()-start,"scope":"actual native cycle; original restored adapter; forced-choice after run, no prospective timing or independent capability attestation","authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":time.monotonic_ns()-start,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
     (out/"inquiry.json").write_bytes(custody.canonical(result)+b"\n")
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
