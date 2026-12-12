@@ -10,6 +10,7 @@ on:
       - 'tools/temporal_causal_curiosity_r35.py'
       - 'tools/temporal_epistemic_value_r36.py'
       - 'tools/temporal_epistemic_economy_r38.py'
+      - 'tools/temporal_becoming_r310.py'
       - 'tools/temporal_allocation_original_akinator_r32.py'
       - '!janus_model/checkpoints/**'
       - '!janus_model/state/**'
@@ -283,7 +284,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m py_compile tools/temporal_neural_allocation_r32.py tools/temporal_epistemic_value_r36.py tools/temporal_causal_curiosity_r35.py tools/temporal_epistemic_economy_r38.py
+          python -m py_compile tools/temporal_neural_allocation_r32.py tools/temporal_epistemic_value_r36.py tools/temporal_causal_curiosity_r35.py tools/temporal_epistemic_economy_r38.py tools/temporal_becoming_r310.py
           python -m tools.temporal_neural_allocation_r32 plan
 
       - name: CHRONOSYNC before neural window
@@ -756,6 +757,7 @@ jobs:
             if [ -f runtime/temporal-allocation-r32/causal-curiosity.json ]; then cp runtime/temporal-allocation-r32/causal-curiosity.json "$DEST/"; fi
             if [ -f runtime/temporal-allocation-r32/epistemic-preanswer.json ]; then cp runtime/temporal-allocation-r32/epistemic-preanswer.json "$DEST/"; fi
             if [ -f runtime/temporal-allocation-r32/epistemic-economy.json ]; then cp runtime/temporal-allocation-r32/epistemic-economy.json "$DEST/"; fi
+            if [ -f runtime/temporal-allocation-r32/becoming.json ]; then cp runtime/temporal-allocation-r32/becoming.json "$DEST/"; fi
             if [ -f runtime/causal-curiosity-alternative-r35/receipt.json ]; then cp runtime/causal-curiosity-alternative-r35/receipt.json "$DEST/causal-alternative-receipt.json"; fi
           fi
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
