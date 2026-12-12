@@ -55,7 +55,67 @@ def score(model,tasks):
                 predictions.append(pred);margins.append((a-b)*(1 if expected=="A" else -1))
         rows.append({"id":v["id"],"family":v["family"],"exact_both_orders":predictions==v["answers"],"predictions":predictions,"correct_logit_margins":margins,"inference_ns":time.monotonic_ns()-start})
     return rows
-def readiness(p,f):
+def resonance_source(p,prior,exam):
+    """Select the immediate actual promoted ancestor by lineage, never score."""
+    import subprocess,hashlib
+    need(prior and prior["seal"]==p["prior_state_seal"] and prior["seal"]==t.digest({k:v for k,v in prior.items() if k!="seal"}),"RESONANCE_STATE")
+    for e in reversed(prior["history"]):
+        if int(e["run"])>=int(p["run"]) or e["candidate_status"]!="PROMOTED":continue
+        receipt=read(Path("janus_model/receipts/training-"+e["run"]+".json"))
+        need(t.digest(receipt)==e["receipt_sha256"] and receipt["status"]=="PROMOTED" and receipt["promotion_gate"]["promote"] is True,"RESONANCE_RECEIPT")
+        if receipt["candidate_checkpoint_sha256"]!=p["parent"]:continue
+        ancestor=t.sha(receipt["parent_checkpoint_sha256"])
+        need(ancestor==e["parent"] and ancestor!=p["parent"],"RESONANCE_PARENT")
+        # Native checkout has full history. Bounded local git reads, no provider.
+        commits=subprocess.check_output(["git","log","-n","12","--format=%H","--",PARENT.as_posix()],text=True,timeout=30).splitlines()
+        for commit in commits:
+            try:raw=subprocess.check_output(["git","show",commit+":"+PARENT.as_posix()],stderr=subprocess.DEVNULL,timeout=30)
+            except subprocess.CalledProcessError:continue
+            if hashlib.sha256(raw).hexdigest()!=ancestor:continue
+            target=ROOT/"resonance-ancestor.pt";target.write_bytes(raw)
+            plan=t.seal({"schema":"janus.epistemic_resonance.r311o.plan.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"ancestor":ancestor,"ancestor_git_commit":commit,"promotion_run":e["run"],"promotion_receipt_sha256":e["receipt_sha256"],"readiness_plan_sha256":exam["sha256"],"suite_sha256":exam["suite_sha256"],"scope":"direct verified predecessor; same frozen tasks and arm prompts, both model files authenticated; no inferred causal skill acquisition","authority":False})
+            write(ROOT/"resonance-plan.json",plan)
+            return plan,target
+        return None,None
+    return None,None
+
+def summarize_arms(results):
+    """Strict accuracy plus diagnostics of position preference and semantic margin."""
+    out={}
+    for arm,rows in results.items():
+        strict=sum(x["exact_both_orders"] for x in rows)
+        margins=[m for x in rows for m in x["correct_logit_margins"]]
+        # Both orderings must favor the correct answer. The mean signed margin
+        # is an auxiliary diagnostic only and does not replace exact accuracy.
+        out[arm]={"strict_correct":strict,"single_order_correct":sum(m>0 for m in margins),"forward_passes":len(margins),"mean_signed_margin":sum(margins)/len(margins),"same_letter_both_orders":sum(x["predictions"][0]==x["predictions"][1] and x["predictions"][0] is not None for x in rows),"always_A_pairs":sum(x["predictions"]==["A","A"] for x in rows),"always_B_pairs":sum(x["predictions"]==["B","B"] for x in rows)}
+    return out
+
+def resonance_measure(p,exam,plan,ancestor_path,current,results,score_arms):
+    import torch
+    from janus_model.train_registry import load_checkpoint
+    from janus_model.extensions import native_continuity as continuity
+    need(t.verified(plan) and plan["readiness_plan_sha256"]==exam["sha256"] and plan["parent"]==p["parent"],"RESONANCE_BIND")
+    start=time.monotonic_ns()
+    old,_=load_checkpoint(ancestor_path,expected_sha256=plan["ancestor"])
+    previous=score_arms(old)
+    need(continuity.filehash(ancestor_path)==plan["ancestor"] and continuity.filehash(PARENT)==p["parent"],"RESONANCE_FILE_CHANGED")
+    a,b=summarize_arms(previous),summarize_arms(results)
+    n=len(exam["arms"]["WITH_RULE"])
+    groups={}
+    # Keep source receipt as grouping unit (two correlated tasks per receipt).
+    for i,v in enumerate(exam["arms"]["WITH_RULE"]):
+        key=v["id"].split("/")[0]
+        row=groups.setdefault(key,{"tasks":0,"rule_vs_without_interaction":0,"rule_vs_sham_interaction":0})
+        row["tasks"]+=1
+        for ctrl,k in (("WITHOUT_KNOWLEDGE","rule_vs_without_interaction"),("SHAM","rule_vs_sham_interaction")):
+            row[k]+=(int(results["WITH_RULE"][i]["exact_both_orders"])-int(results[ctrl][i]["exact_both_orders"]))-(int(previous["WITH_RULE"][i]["exact_both_orders"])-int(previous[ctrl][i]["exact_both_orders"]))
+    interaction={k:sum(g[k] for g in groups.values())/n for k in ("rule_vs_without_interaction","rule_vs_sham_interaction")}
+    result=t.seal({"schema":"janus.epistemic_resonance.r311o.observation.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"ancestor":plan["ancestor"],"resonance_plan_sha256":plan["sha256"],"readiness_plan_sha256":exam["sha256"],"current_readiness_sha256":current["sha256"],"suite_sha256":exam["suite_sha256"],"task_count":n,"source_groups":groups,"ancestor_summary":a,"current_summary":b,"ancestor_rows":previous,"interaction":interaction,"ancestor_forward_passes":n*6,"current_forward_passes_reused":n*6,"extra_wall_ns":time.monotonic_ns()-start,"gradient_updates":0,"confirmed_capability":None,"causal_maturation":None,"authority":False,"gs_delta":0,"scope":"descriptive prompt-rule interaction across direct historical checkpoints; public tasks, no matched acquisition intervention, no independent generalization or calibrated VOI"})
+    write(ROOT/"resonance-observation.json",result)
+    print("R311O_RESONANCE",json.dumps({k:v for k,v in result.items() if k!="ancestor_rows"},sort_keys=True),flush=True)
+    return result
+
+def readiness(p,f,prior=None):
     """R3.11N: diagnostic use of knowledge, not a skill-admission exam.
     Freeze all arms before inference; no candidate training or authority.
     """
@@ -81,24 +141,42 @@ def readiness(p,f):
     exam=t.seal({"schema":"janus.epistemic_readiness.r311n.plan.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":t.digest(p),"potentiality_plan_sha256":f["sha256"],"suite_sha256":f["suite_sha256"],"source_files_sha256":source_files,"sources":f["sources"],"prefixes":prefixes,"arms":arms,"order_policy":"rotate all six permutations across source tasks; two answer orders per arm","scope":"public fixed native receipt diagnostic; relevant original MAAT rule vs no added knowledge and unrelated real replay metadata; prior exposure unknown; not independent generalization","authority":False})
     write(ROOT/"readiness-plan.json",exam)
     print("R311N_READINESS_FROZEN",exam["sha256"],flush=True)
+    resonance_plan,ancestor_path=None,None
+    try:
+        resonance_plan,ancestor_path=resonance_source(p,prior,exam)
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+        print("R311O_SOURCE_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     old_threads=torch.get_num_threads()
     start=time.monotonic_ns()
     try:
         torch.set_num_threads(1)
         model,_=load_checkpoint(PARENT,expected_sha256=p["parent"])
-        results={arm:[] for arm in arms}
-        orders=list(itertools.permutations(arms))
-        for i in range(len(f["tasks"])):
-            for arm in orders[i%len(orders)]:
-                results[arm].extend(score(model,[arms[arm][i]]))
+        def score_arms(model):
+            rows={arm:[] for arm in arms}
+            orders=list(itertools.permutations(arms))
+            for i in range(len(f["tasks"])):
+                for arm in orders[i%len(orders)]:
+                    rows[arm].extend(score(model,[arms[arm][i]]))
+            return rows
+        results=score_arms(model)
     finally:
         torch.set_num_threads(old_threads)
     need(continuity.filehash(PARENT)==p["parent"],"READINESS_PARENT_CHANGED")
     correct={arm:{row["id"] for row in rows if row["exact_both_orders"]} for arm,rows in results.items()}
     base=correct["WITHOUT_KNOWLEDGE"];with_rule=correct["WITH_RULE"];sham=correct["SHAM"]
-    result=t.seal({"schema":"janus.epistemic_readiness.r311n.observation.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":t.digest(p),"readiness_plan_sha256":exam["sha256"],"suite_sha256":f["suite_sha256"],"source_receipt_groups":len(f["sources"]),"task_count":len(f["tasks"]),"forward_passes":len(f["tasks"])*len(arms)*2,"correct_counts":{arm:len(ids) for arm,ids in correct.items()},"rule_vs_without_delta":len(with_rule)-len(base),"rule_vs_sham_delta":len(with_rule)-len(sham),"rule_vs_without_gains":sorted(with_rule-base),"rule_vs_without_losses":sorted(base-with_rule),"rule_vs_sham_gains":sorted(with_rule-sham),"rule_vs_sham_losses":sorted(sham-with_rule),"rows":results,"elapsed_ns":time.monotonic_ns()-start,"gradient_updates":0,"confirmed_capability":None,"calibrated_readiness":None,"knowledge_causal_generalization":None,"gs_delta":0,"authority":False,"scope":"same frozen parent and actual receipt tasks; prompt-context effect only, no independent causal transfer or capability admission"})
+    result=t.seal({"schema":"janus.epistemic_readiness.r311n.observation.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":t.digest(p),"readiness_plan_sha256":exam["sha256"],"suite_sha256":f["suite_sha256"],"source_receipt_groups":len(f["sources"]),"task_count":len(f["tasks"]),"forward_passes":len(f["tasks"])*len(arms)*2,"correct_counts":{arm:len(ids) for arm,ids in correct.items()},"position_diagnostic":summarize_arms(results),"rule_vs_without_delta":len(with_rule)-len(base),"rule_vs_sham_delta":len(with_rule)-len(sham),"rule_vs_without_gains":sorted(with_rule-base),"rule_vs_without_losses":sorted(base-with_rule),"rule_vs_sham_gains":sorted(with_rule-sham),"rule_vs_sham_losses":sorted(sham-with_rule),"rows":results,"elapsed_ns":time.monotonic_ns()-start,"gradient_updates":0,"confirmed_capability":None,"calibrated_readiness":None,"knowledge_causal_generalization":None,"gs_delta":0,"authority":False,"scope":"same frozen parent and actual receipt tasks; prompt-context effect only, no independent causal transfer or capability admission"})
     write(ROOT/"readiness-observation.json",result)
     print("R311N_READINESS_OBSERVATION",json.dumps({k:v for k,v in result.items() if k!="rows"},sort_keys=True),flush=True)
+    if resonance_plan is not None:
+        try:
+            torch.set_num_threads(1)
+            resonance_measure(p,exam,resonance_plan,ancestor_path,result,results,score_arms)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+            print("R311O_RESONANCE_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
+        finally:
+            torch.set_num_threads(old_threads)
+            ancestor_path.unlink(missing_ok=True)
+    else:print("R311O_RESONANCE_HOLD_NO_VERIFIED_ANCESTOR",flush=True)
     return result
 
 def run():
