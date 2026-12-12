@@ -320,6 +320,33 @@ jobs:
           print("R311E_METHOD_ADMISSION",json.dumps(record,sort_keys=True))
           PY
 
+      - name: R6.5C protected exploration under production method HOLD
+        id: protected_exploration
+        if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success' && steps.method_admission.outputs.allow == 'false'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/native_protected_exploration_r65c.py
+          python -m tools.native_protected_exploration_r65c
+          if [ -f runtime/r65c-protected-exploration/persist-path.txt ]; then
+            DEST=$(cat runtime/r65c-protected-exploration/persist-path.txt)
+            [[ "$DEST" =~ ^janus_model/state/r65c-protected-exploration/[a-f0-9]{64}$ ]]
+            git add -f "$DEST"
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R6.5C: retain isolated native research pair $GITHUB_RUN_ID"
+            git pull --rebase origin main
+            git push origin HEAD:main
+            git fetch origin main
+            for FILE in "$DEST"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+            echo 'R65C_NIMB_MAIN_READBACK=PASS'
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.protected_exploration.outcome != 'skipped' && steps.protected_exploration.outcome != ''
+        with:
+          name: r65c-protected-exploration-${{ github.run_id }}
+          path: runtime/r65c-protected-exploration/
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: CHRONOSYNC before neural window
         if: github.ref == 'refs/heads/main' && github.event.repository.private == false
         continue-on-error: true
