@@ -282,6 +282,12 @@ def feedback():
         require(t.verified(q) and q["sha256"]==p.get("phylogenesis_forecast_sha256") and q["run"]==event["run"] and q["attempt"]==event["attempt"] and q["parent"]==event["parent"] and q["prior_state_seal"]==p["prior_state_seal"] and q["authority"] is False,"PHYLOGENESIS_BINDING")
         event["phylogenesis_forecast"]=t.seal({k:q[k] for k in ("run","attempt","parent","features","forecasts","dataset_sha256","scope","authority")}|{"full_forecast_sha256":q["sha256"]})
         event["phylogenesis_route"]=p.get("phylogenesis_route")
+        rate=execution.get("learning_rate")
+        ff=q["forecasts"].get(str(rate))
+        if executed in ("REFLECT","ACQUIRE") and len(spans)==24 and ff and ff.get("predicted_relative_losses") is not None and ff.get("mean_baseline_relative_losses") is not None:
+            pred=ff["predicted_relative_losses"]
+            base=ff["mean_baseline_relative_losses"]
+            event["phylogenesis_prospective_error"]={"scope":"frozen prediction of actual executed 24-step candidate only; no counterfactual or capability inference","lr":rate,"neural_loss_abs_error":[abs(x-y) for x,y in zip(pred,delta)],"mean_loss_abs_error":[abs(x-y) for x,y in zip(base,delta)],"neural_log_active_time_abs_error":abs(math.log1p(ff["predicted_active_seconds"])-math.log1p(seconds)),"mean_log_active_time_abs_error":abs(ff["mean_baseline_log_active_seconds"]-math.log1p(seconds))}
     if p.get("method_transfer") and executed=="REFLECT" and execution.get("learning_rate")==p["method_transfer"]["learning_rate"]:
         event["method_transfer"]=p["method_transfer"]
     elif p.get("method_transfer"):
