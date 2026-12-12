@@ -57,6 +57,8 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
+      - 'tools/conductor_module_inventory_r84b.py'
+      - 'restored/module_auditor.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
@@ -96,6 +98,8 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
+      - 'tools/conductor_module_inventory_r84b.py'
+      - 'restored/module_auditor.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
@@ -782,6 +786,16 @@ jobs:
           print('JANUS_CONDUCTOR_RECEIPT_AUTHORITY=PASS')
           PY
 
+      - name: R8.4B role-aware CORE inventory without legacy execution
+        if: always() && steps.conduct.outputs.rc != ''
+        continue-on-error: true
+        env:
+          CYCLE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          python -m py_compile restored/module_auditor.py janus_logger.py tools/conductor_module_inventory_r84b.py
+          python -m pytest -q tests/test_restoration_pass5.py
+          python -m tools.conductor_module_inventory_r84b
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -808,6 +822,7 @@ jobs:
             demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json
             runtime/janus-conductor-summary.json
             demiurge/conductor/state/R83_RESOURCE_SENSE/${{ github.run_id }}-${{ github.run_attempt }}.json
+            demiurge/conductor/state/R84B_CORE_INVENTORY/result.json
           if-no-files-found: warn
           retention-days: 30
 
