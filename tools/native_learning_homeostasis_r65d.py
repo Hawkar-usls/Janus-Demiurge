@@ -48,17 +48,31 @@ def propose(p,parent):
     if len(pairs)!=3:return None
     pairs.sort(key=lambda x:int(x["run"]))
     need([v["previous_result_sha256"] for v in pairs]==[None,pairs[0]["sha256"],pairs[1]["sha256"]],"R65D_CHAIN")
-    root=ROOT/parent;previous=None
+    root=ROOT/parent;previous=None;reason="LOWER_DOSE_AFTER_MEASURED_ANCHOR_REGRESSION";neutral=None
     if (root/"slot-1/reservation.json").exists():
         res=checked(root/"slot-1/reservation.json");out=root/"slot-1/outcome.json"
         if not out.exists() or (root/"slot-2/reservation.json").exists():return None
         previous=checked(out)
-        need(previous["reservation"]==res["sha256"] and previous["parent"]==parent,"R65D_PRIOR")
-        if previous["status"]!="REJECTED" or previous["corpus"]==p["corpus"]:return None
-        if previous["relative_losses"][1]<=previous["anchor_limit"]:return None
-        slot=2;steps=6
+        need(previous["reservation"]==res["sha256"] and previous["parent"]==parent==res["parent"] and previous["run"]==res["run"] and previous["corpus"]==res["corpus"] and previous["gradient_updates"]==res["steps"]==12 and res["slot"]==1 and res["lr"]==LR and res["authority"] is False and previous["authority"] is False,"R65E_PRIOR_BINDING")
+        need(str(previous["run"]).isdigit() and int(previous["run"])<int(p["run"]),"R65E_CHRONOLOGY")
+        if previous["status"]!="REJECTED":return None
+        rec=read(Path("janus_model/receipts")/("training-"+previous["run"]+".json"))
+        need(t.digest(rec)==previous["receipt_sha256"] and rec["parent_checkpoint_sha256"]==parent and rec["source_digest"]==previous["corpus"] and rec["steps"]==12 and rec["status"]=="REJECTED","R65E_NATIVE_RECEIPT")
+        gate=rec["promotion_gate"]
+        delta=[rec["candidate_eval_loss"]/rec["incumbent_eval_loss"]-1,rec["candidate_anchor_eval_loss"]/rec["incumbent_anchor_eval_loss"]-1]
+        need(delta==previous["relative_losses"] and all(math.isfinite(x) for x in delta) and gate["promote"] is False and gate["nonregression_noise_fraction"]==previous["anchor_limit"] and rec["evaluation_contract_sha256"]==corpus["evaluation_contract_sha256"],"R65E_MEASURED")
+        if previous["relative_losses"][1]>previous["anchor_limit"] and previous["corpus"]!=p["corpus"]:
+            steps=6
+        elif gate["reason"]=="CANDIDATE_NO_MEANINGFUL_VERIFIED_GAIN" and gate["adaptive_nonregression"] is True and gate["anchor_nonregression"] is True and gate["meaningful_improvement"] is False and all(-gate["minimum_meaningful_improvement_fraction"]<x<0 for x in delta):
+            # One conservative dose increase, not admission of neutral weights.
+            # The existing native source retry gate still applies. Repeated
+            # corpus is a dose challenge, never an unseen-data replication.
+            steps=24;reason="R65E_NEUTRAL_ZONE_DOSE_CHALLENGE"
+            neutral={"source_run":previous["run"],"source_receipt":previous["receipt_sha256"],"relative_losses":delta,"meaningful_threshold":gate["minimum_meaningful_improvement_fraction"],"same_source_digest":previous["corpus"]==p["corpus"],"parent_strategy":"RESTART_FROM_UNCHANGED_PROMOTED_PARENT","scope":"bounded new seed and dose; not continuation of rejected tensors or independent replication"}
+        else:return None
+        slot=2
     else:slot=1;steps=12
-    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v1","run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":"LOWER_DOSE_AFTER_MEASURED_ANCHOR_REGRESSION","authority":False,"promotion_authority":False})
+    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v1","run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":reason,"neutral_zone":neutral,"authority":False,"promotion_authority":False})
 def reserve():
     a=checked(RUN/"method-admission.json");v=a["homeostasis"]
     need(scope() and t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and a["allow_training"] is True and a["forced"] is False and a["plan_sha256"]==v["native_plan_sha256"],"R65D_ADMISSION")
@@ -67,7 +81,7 @@ def reserve():
     print(path)
 def execution():
     a=checked(RUN/"method-admission.json");v=a["homeostasis"]
-    need(t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and v["steps"] in (6,12) and v["lr"]==LR,"R65D_EXECUTION")
+    need(t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and v["steps"] in (6,12,24) and v["lr"]==LR and (v["steps"]!=24 or (v["slot"]==2 and v["reason"]=="R65E_NEUTRAL_ZONE_DOSE_CHALLENGE" and v.get("neutral_zone") is not None)),"R65D_EXECUTION")
     path=ROOT/v["parent"]/("slot-"+str(v["slot"]))/"reservation.json"
     need(checked(path)==v,"R65D_RESERVATION")
     need(subprocess.check_output(["git","show","origin/main:"+str(path)],timeout=30)==path.read_bytes(),"R65D_REMOTE_RESERVATION")
@@ -84,6 +98,6 @@ def outcome():
     delta=[rec["candidate_eval_loss"]/rec["incumbent_eval_loss"]-1,rec["candidate_anchor_eval_loss"]/rec["incumbent_anchor_eval_loss"]-1]
     need(all(math.isfinite(x) for x in delta),"R65D_FINITE")
     cr=rec["continuity"]["receipt"];need(cr["step"]==cr["target"]==v["steps"],"R65D_CONTINUITY")
-    result=t.seal({"schema":"janus.native.homeostasis.r65d.outcome.v1","run":v["run"],"parent":v["parent"],"corpus":v["corpus"],"reservation":v["sha256"],"receipt_sha256":t.digest(rec),"gradient_updates":v["steps"],"status":rec["status"],"relative_losses":delta,"anchor_limit":gate["nonregression_noise_fraction"],"candidate_checkpoint_sha256":rec["candidate_checkpoint_sha256"],"authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.native.homeostasis.r65d.outcome.v1","run":v["run"],"parent":v["parent"],"corpus":v["corpus"],"reservation":v["sha256"],"receipt_sha256":t.digest(rec),"gradient_updates":v["steps"],"method_reason":v["reason"],"minimum_meaningful_improvement_fraction":gate["minimum_meaningful_improvement_fraction"],"meaningful_improvement":gate["meaningful_improvement"],"adaptive_nonregression":gate["adaptive_nonregression"],"anchor_nonregression":gate["anchor_nonregression"],"status":rec["status"],"relative_losses":delta,"anchor_limit":gate["nonregression_noise_fraction"],"candidate_checkpoint_sha256":rec["candidate_checkpoint_sha256"],"authority":False,"gs_delta":0})
     write(path/"outcome.json",result);print(path/"outcome.json")
 if __name__=="__main__":{"reserve":reserve,"execution":execution,"outcome":outcome}[sys.argv[1]]()
