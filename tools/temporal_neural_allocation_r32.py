@@ -233,6 +233,9 @@ def plan():
         except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
             output["phylogenesis_route"]={"status":"HOLD_PHYLOGENESIS_VALIDATION","hold":not parent_scope,"error":type(exc).__name__,"reason":str(exc)[:160]}
             print("R311E_HOLD",json.dumps(output["phylogenesis_route"]),flush=True)
+    from tools.native_epistemic_feedback_r65 import observe as observe_epistemic_feedback
+    output["epistemic_feedback_r65"]=observe_epistemic_feedback(weight_scope)
+    print("R65_NATIVE_INTAKE",json.dumps(output["epistemic_feedback_r65"],sort_keys=True),flush=True)
     from tools import temporal_causal_curiosity_r35 as curiosity
     output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
