@@ -1,0 +1,135 @@
+name: JANUS population knowledge discovery R7.4A
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-knowledge-r74.yml','tools/population_knowledge_r74.py']
+  workflow_dispatch:
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matched-knowledge:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      result: ${{ steps.train.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check bounded research budget
+        id: budget
+        run: |
+          if test -f janus_model/state/population-r74/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/result.json; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.budget.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.budget.outputs.run == 'true'
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: f18f43137cea45d851808b44d4cfb94d82d45fd0
+          path: registry-r74
+          sparse-checkout: |
+            data/JANUS-STRUCTURAL-JSON-INTELLIGENCE-R12-2026-12-11.json
+            data/JANUS-STRUCTURAL-PLASTICITY-RECOVERY-R12B-2026-12-11.json
+            data/JANUS-THEORY-OF-BECOMING-STRUCTURAL-UNDERSTANDING-R311T-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CONTEXTUAL-INTELLIGENCE-R311V-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CAUSAL-ATTENTION-R311W-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-ADAPTIVE-CONTEXT-BUDGET-R311U-2026-12-12.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: bb3a8c17a73e8c6bdb248b7c2ace3b5626a4c5db
+          path: genesis-r74
+          sparse-checkout: tools/population_knowledge_r74.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Compare real JSON learning using exact inherited agent states
+        if: steps.budget.outputs.run == 'true'
+        id: train
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_knowledge_r74.py
+          python -m tools.population_knowledge_r74
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          if test -f runtime/r74/result.json; then
+            echo 'result=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.train.outputs.result == 'true'
+        with:
+          name: population-knowledge-r74-${{ github.run_id }}
+          path: |
+            runtime/r74/plan.json
+            runtime/r74/result.json
+            runtime/r74/*.json.gz
+          if-no-files-found: error
+          retention-days: 30
+  cold-custody:
+    needs: matched-knowledge
+    if: needs.matched-knowledge.outputs.result == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: population-knowledge-r74-${{ github.run_id }}
+          path: runtime/r74
+      - name: Restore six exact candidates on separate runner and retain evidence
+        run: |
+          set -euo pipefail
+          python -m tools.population_knowledge_r74 verify
+          DIR=janus_model/state/population-r74/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b
+          test "$(du -sb "$DIR" | cut -f1)" -lt 67108864
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R7.4A: retain all six knowledge intervention candidates and optimizer states"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R74_MAIN_READBACK=PASS'
