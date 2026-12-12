@@ -98,6 +98,7 @@ def main():
     assert advisory["phase"]=="HOLD" and advisory["execution_permitted"] is False
     # Advisory is retained for external-effect admission only. This owner-authorized
     # local research operation never requests an external action from AGAPE.
+    from janus_model.extensions import temporal_address as temporal
     outcomes={};forecasts={}
     for a in (A,B):
         hist=[]
@@ -108,8 +109,26 @@ def main():
         choice,risks=choose(hist)
         forecasts[a]=dict(choice={"A":"OWN","B":"PROTECTED","C":"FROZEN"}[choice],risks=risks,history=len(hist))
     r.dump(OUT/"precommit.json",dict(cycle=cycle_id,parents=old.G2,seed=SEED,max_queries=MAX_QUERIES,forecasts=forecasts,agape=advisory))
+    # R3.11AB: freeze recipient-side demand definition and donor identities
+    # before any matched optimization. This is a local research plan, not a
+    # prediction of independently arriving demand or a transport receipt.
+    calibrations={a:demand(models[a],datasets[a],56101) for a in (A,B)}
+    symbiosis_plan=temporal.seal({
+        "schema":"janus.epistemic_symbiosis.r311ab.plan.v1",
+        "cycle":cycle_id,"run":os.environ["GITHUB_RUN_ID"],
+        "attempt":os.environ["GITHUB_RUN_ATTEMPT"],
+        "parents":old.G2,"arms":["OWN","FIXED","DEMAND"],
+        "seed":SEED,"steps_per_arm":12,"max_queries":MAX_QUERIES,
+        "recipients":{a:{"donor":B if a==A else A,
+            "threshold":calibrations[a][0],
+            "calibration":calibrations[a][1]} for a in (A,B)},
+        "future_demand":None,"authority":False})
+    precommit=json.loads((OUT/"precommit.json").read_bytes())
+    precommit["epistemic_symbiosis_r311ab"]=symbiosis_plan
+    r.dump(OUT/"precommit.json",precommit)
+    print("R311AB_PLAN",symbiosis_plan["sha256"],flush=True)
     for a in (A,B):
-        threshold,cal=demand(models[a],datasets[a],56101)
+        threshold,cal=calibrations[a]
         arms={}
         for mode in ("OWN","FIXED","DEMAND"):
             m,row=run_arm(models,datasets,a,threshold,mode)
@@ -123,10 +142,37 @@ def main():
                 row["candidate_tensor_sha256"]=r.tensors(m)
             arms[mode]=row
         assert all([z["batch"] for z in v["trace"]]==[z["batch"] for z in arms["OWN"]["trace"]] for v in arms.values())
-        outcomes[a]=dict(threshold=threshold,calibration=cal,arms=arms)
+        # A recipient-side paired effect, not a claim of acquired skill.
+        own=arms["OWN"]
+        effects={}
+        for mode in ("FIXED","DEMAND"):
+            row=arms[mode]
+            effects[mode]={
+                "recipient_nll_improvement_vs_own":own["after"][a]-row["after"][a],
+                "anchor_nll_improvement_vs_own":own["after"]["anchor"]-row["after"]["anchor"],
+                "recipient_nll_improvement_vs_parent":base[a][a]-row["after"][a],
+                "anchor_nll_improvement_vs_parent":base[a]["anchor"]-row["after"]["anchor"],
+                "extra_cpu_seconds_vs_own":row["cpu_seconds"]-own["cpu_seconds"],
+                "requests":row["queries"],"accepted_assistance":row["accepted"],
+                "teacher_forwards":row["teacher_forwards"],
+                "reference_forwards":row["reference_forwards"],
+                "original_maat_pass":row["gate"]["promote"],
+                "independent_capability_gain":None,
+                "full_lifecycle_cost":None,"native_delivery_receipt":None}
+        paired=temporal.seal({"schema":"janus.epistemic_symbiosis.r311ab.recipient.v1",
+            "run":symbiosis_plan["run"],"attempt":symbiosis_plan["attempt"],
+            "plan_sha256":symbiosis_plan["sha256"],"recipient":a,
+            "donor":B if a==A else A,"recipient_parent":old.G2[a],
+            "donor_parent":old.G2[B if a==A else A],
+            "batch_trace_sha256":temporal.digest([z["batch"] for z in own["trace"]]),
+            "effects":effects,"authority":False,"gs_delta":0,
+            "scope":"matched local peer intervention; shared historical task, one seed, no external delivery or independent capability exam"})
+        outcomes[a]=dict(threshold=threshold,calibration=cal,arms=arms,epistemic_symbiosis_r311ab=paired)
+        print("R311AB_RECIPIENT",json.dumps(paired,sort_keys=True),flush=True)
         print("CONDUCTOR_AGENT_EVENT="+json.dumps(dict(cycle=cycle_id,agent=a,metrics={k:{z:v[z] for z in ("after","queries","accepted","cpu_seconds","gate")} for k,v in arms.items()})),flush=True)
     report=dict(schema="janus.conductor.agent_causal_symbiosis.r54c.v1",cycle_id=cycle_id,cycle_receipt_sha256=canonical_sha(receipt),
                 run=os.environ["GITHUB_RUN_ID"],source=os.environ["GITHUB_SHA"],parents=old.G2,base=base,results=outcomes,
+                epistemic_symbiosis_r311ab=symbiosis_plan,
                 agape_advisory=advisory,tachyon_forecasts=forecasts,optimizer_updates=72,
                 gs_delta=0,authority_delta=0,production_promotion=False,resident_admission=False,
                 limitations=["one seed; same pilot documents","demand rule not native AKINATOR","peer registry mapping not native GRAF retrieval","CROFT not invoked","AGAPE native advisory only, no external authority","TACHYON forecast recorded, not controlling arms","optimizer reset","G3 research custody only"])
@@ -142,6 +188,25 @@ def verify(root):
         assert f.is_file() and not f.is_symlink() and f.stat().st_size==row["bytes"] and p.sha(f.read_bytes())==row["sha256"]
     report=json.loads((root/"report.json").read_bytes())
     assert report["cycle_id"]==manifest["cycle_id"] and report["parents"]==old.G2 and report["production_promotion"] is False
+    from janus_model.extensions import temporal_address as temporal
+    plan=report.get("epistemic_symbiosis_r311ab")
+    if plan is not None:
+        assert temporal.verified(plan) and plan["authority"] is False
+        assert plan==json.loads((root/"precommit.json").read_bytes())["epistemic_symbiosis_r311ab"]
+        assert plan["parents"]==old.G2 and plan["run"]==report["run"] and plan["cycle"]==report["cycle_id"]
+        for a in (A,B):
+            q=report["results"][a]["epistemic_symbiosis_r311ab"]
+            assert temporal.verified(q) and q["plan_sha256"]==plan["sha256"] and q["authority"] is False
+            arms=report["results"][a]["arms"]
+            own=arms["OWN"]
+            assert q["recipient"]==a and q["recipient_parent"]==old.G2[a] and q["donor_parent"]==old.G2[B if a==A else A]
+            assert q["batch_trace_sha256"]==temporal.digest([z["batch"] for z in own["trace"]])
+            for mode in ("FIXED","DEMAND"):
+                effect=q["effects"][mode];row=arms[mode]
+                assert effect["recipient_nll_improvement_vs_own"]==own["after"][a]-row["after"][a]
+                assert effect["anchor_nll_improvement_vs_own"]==own["after"]["anchor"]-row["after"]["anchor"]
+                assert effect["original_maat_pass"]==row["gate"]["promote"]
+                assert effect["independent_capability_gain"] is None
     for a in (A,B):
         row=report["results"][a]["arms"]["DEMAND"]
         m,obj=r.load(root/f"{a}-g3-demand.pt",row["candidate_sha256"])
