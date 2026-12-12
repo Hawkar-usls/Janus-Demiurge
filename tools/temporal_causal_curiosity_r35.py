@@ -21,7 +21,7 @@ def freeze(plan,prior):
     # may only change the LR of an already authorized 24-step candidate.
     qref=plan.get("inherited_akinator")
     before=plan["bounded_profile"]
-    base_lr=.00003 if before in ("ACQUIRE","REFLECT") else None
+    base_lr=plan.get("bounded_lr",.00003) if before in ("ACQUIRE","REFLECT") else None
     previous=list(prior.get("curiosity_history",[])) if prior else []
     seen=set();parent=None
     for e in previous:
@@ -53,7 +53,7 @@ def freeze(plan,prior):
     reason="NO_VERIFIED_QUESTION" if not q else ("ALREADY_ACCOUNTED" if not fresh else "ABSTAIN_NO_ANSWER" if chosen is None else "ANSWER_DOES_NOT_CHANGE_PROFILE")
     # Freeze the intervention before any new candidate update. Severe protected
     # regression on the SAME parent is evidence to test half LR, not to admit it.
-    if fresh and chosen=="EVAL" and base_lr is not None and source["parent"]==plan["parent"]:
+    if fresh and chosen=="EVAL" and base_lr==.00003 and source["parent"]==plan["parent"]:
         require(answer=={"status":source["candidate_status"],"relative_losses":source["relative_losses"]},"EVAL_ANSWER_BINDING")
         if answer["status"]=="REJECTED" and answer["relative_losses"][1]>=.02:
             alt_lr=base_lr/2
@@ -63,7 +63,7 @@ def freeze(plan,prior):
     # At most one pair per content identity, at most three per parent.
     exploration=None
     old_explorations=[e for e in previous if e.get("method_exploration") and e.get("parent")==plan["parent"]]
-    if alt_lr==base_lr and base_lr is not None and before=="REFLECT" and prior and len(old_explorations)<3 and not any(e.get("corpus_bytes_sha256")==content_sha and e.get("method_exploration") for e in previous):
+    if alt_lr==base_lr and base_lr==.00003 and before=="REFLECT" and prior and len(old_explorations)<3 and not any(e.get("corpus_bytes_sha256")==content_sha and e.get("method_exploration") for e in previous):
         recent=next((e for e in reversed(prior["history"]) if e["parent"]==plan["parent"] and e["executed"]=="REFLECT" and e["candidate_status"]=="REJECTED" and e["relative_losses"][1]>.0005),None)
         if recent:
             alt_lr=base_lr/2
