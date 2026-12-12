@@ -26,7 +26,8 @@ TOPA_TESTS={
     "ALTERNATIVE_CAUSAL_STORY":"Repeat matched interventions across independently held-out real corpus groups and generations; do not attribute unmatched differences to the method.",
     "MISSING_EVIDENCE":"Require a sealed pre-outcome plan, actual native receipt, original MAAT evaluation and measured research cost; absent observations remain UNKNOWN."
 }
-def topa_review(challenge,attacks,w,audit):
+def topa_review(challenge,attacks,w,a,audit):
+    need(t.verified(w) and t.verified(a) and w["admission_sha256"]==a["sha256"] and w["run"]==a["run"] and w["attempt"]==a["attempt"] and w["parent"]==a["parent"],"TOPA_ADMISSION_BINDING")
     router=TOPAEpistemicRouter()
     need([v["lane"] for v in attacks]==list(ghost.LANES),"GHOST_LANES")
     records=[]
