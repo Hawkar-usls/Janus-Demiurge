@@ -1,0 +1,50 @@
+name: KEY universal resource symbiosis
+on:
+  push:
+    branches: [feature/key-universal-resource-symbiosis]
+    paths: ['tools/key_universal_resource_symbiosis.py','.github/workflows/key-universal-resource-symbiosis.yml']
+permissions:
+  contents: read
+jobs:
+  exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 57eedfe3b26bc07d798ddab816ced5b2921dcee5
+          path: golem
+          sparse-checkout: protocol/GOLEM_RESOURCE_FEDERATION_R15.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ffe53425ab27eea3150a471f3814c755b6282495
+          path: history
+          sparse-checkout: key-history
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a305a7eea7f4848a7100c53c6cc9b9d77627887f
+          path: registry
+          sparse-checkout: |
+            data/JANUS-KEY-HF-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-IA-READONLY-AUTH-RESULT.json
+            data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+            data/JANUS-KEY-ARXIV-SCIENTIFIC-METABOLISM-R1.json
+            data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-FREE-QUOTA-RETRY-RAW.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: |
+          python -m tools.key_r25_resource_memory test
+          python -m tools.key_universal_resource_symbiosis test
+          python -m tools.key_universal_resource_symbiosis run golem history registry key-universal-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-universal-resource-symbiosis
+          path: key-universal-report.json
+          retention-days: 90
