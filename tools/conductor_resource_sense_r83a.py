@@ -68,8 +68,8 @@ def main():
         path=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")/(run+"-"+attempt+".json")
         path.parent.mkdir(parents=True,exist_ok=True)
         with path.open("x",encoding="utf-8") as f:json.dump(result,f,sort_keys=True,indent=2,allow_nan=False);f.write("\n")
-        print("R83A_RESOURCE_SENSE="+json.dumps({k:result[k] for k in ("run","status","sample_count","observer_cpu_seconds","child_exit_code","sha256")}),flush=True)
+        print("R83A_RESOURCE_SENSE="+json.dumps({k:result[k] for k in ("run","status","sample_count","observer_cpu_seconds","child_exit_code","sha256")}),file=sys.stderr,flush=True)
     except Exception as exc:
-        print("R83A_OBSERVATION_UNKNOWN="+type(exc).__name__,flush=True)
+        print("R83A_OBSERVATION_UNKNOWN="+type(exc).__name__,file=sys.stderr,flush=True)
     return rc if rc>=0 else 128-rc
 if __name__=="__main__":raise SystemExit(main())
