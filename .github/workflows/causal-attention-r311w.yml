@@ -1,0 +1,59 @@
+name: JANUS R3.11W Causal Attention
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/causal-attention-r311w.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-r311w-causal-attention
+  cancel-in-progress: false
+jobs:
+  causal-readout:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore exact source archive and frozen checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r311w
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16613616759/zip" > runtime/r311u-outcome.zip
+          git show c61e0e2de8164f27ee7f6104b48ce9e5567a3854:janus_model/checkpoints/promoted.pt > runtime/r311u-parent.pt
+          git -C runtime/registry-r311w init
+          git -C runtime/registry-r311w fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+          git -C runtime/registry-r311w checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-r311w rev-parse HEAD)" = 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+      - name: Freeze source fields and matched masking contract
+        run: |
+          python -m py_compile tools/temporal_causal_attention_r311w.py
+          python -m tools.temporal_causal_attention_r311w freeze runtime/r311u-outcome.zip runtime/registry-r311w
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311w-plan-${{ github.run_id }}
+          path: runtime/causal-attention-r311w/plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train isolated readouts and measure matched channel interventions
+        run: python -m tools.temporal_causal_attention_r311w execute runtime/r311u-outcome.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311w-outcome-${{ github.run_id }}
+          path: runtime/causal-attention-r311w/
+          if-no-files-found: ignore
+          retention-days: 30
