@@ -1,0 +1,56 @@
+name: JANUS R3.11X Adaptive Causal Attention
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/adaptive-causal-attention-r311x.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-r311x-evidence-audit
+  cancel-in-progress: false
+jobs:
+  evidence-audit:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore exact research readouts and pinned sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r311x runtime/hrain-r311x
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16614555601/zip" > runtime/r311w-outcome.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16613616759/zip" > runtime/r311u-outcome.zip
+          git show c61e0e2de8164f27ee7f6104b48ce9e5567a3854:janus_model/checkpoints/promoted.pt > runtime/r311u-parent.pt
+          git -C runtime/registry-r311x init
+          git -C runtime/registry-r311x fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git f2982a8e0ed8e347b3337a11851a4ad4f2ce9f82
+          git -C runtime/registry-r311x checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-r311x rev-parse HEAD)" = f2982a8e0ed8e347b3337a11851a4ad4f2ce9f82
+          git -C runtime/hrain-r311x init
+          git -C runtime/hrain-r311x fetch --depth=1 https://github.com/Hawkar-usls/Hrain.git d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+          git -C runtime/hrain-r311x checkout --detach FETCH_HEAD
+          test "$(git -C runtime/hrain-r311x rev-parse HEAD)" = d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+      - name: Compare model-specific context benefits under immutable evidence floor
+        run: |
+          python -m py_compile tools/temporal_adaptive_causal_attention_r311x.py
+          python -m tools.temporal_adaptive_causal_attention_r311x runtime/r311w-outcome.zip runtime/r311u-outcome.zip runtime/registry-r311x runtime/hrain-r311x
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311x-observation-${{ github.run_id }}
+          path: runtime/adaptive-causal-attention-r311x/
+          if-no-files-found: ignore
+          retention-days: 30
