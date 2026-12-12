@@ -48,8 +48,10 @@ def plan():
     # Only real R31 outcomes; don't conflate 24-update pilot and live long native runs.
     X=torch.eye(4)[torch.tensor([ACTIONS.index(x["action"]) for x in rows])]
     Y=torch.tensor([[x["utility"]*10., math.log1p(x["seconds"])] for x in rows],dtype=torch.float32)
-    def fit(indices):
+    def fit(indices,inherited=None):
         model=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
+        if inherited is not None:
+            model.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in inherited.items()},strict=True)
         opt=torch.optim.AdamW(model.parameters(),lr=.025)
         before=digest({k:v.detach().tolist() for k,v in model.state_dict().items()})
         for _ in range(160):
@@ -64,7 +66,8 @@ def plan():
         with torch.no_grad(): y=m(X[test]).tolist()
         baselines={a:st.mean(rows[i]["utility"] for i in train if rows[i]["action"]==a) for a in ACTIONS}
         validation.append({"heldout_shard":g,"neural_utility_mae":st.mean(abs(v[0]/10-rows[i]["utility"]) for i,v in zip(test,y)),"mean_baseline_utility_mae":st.mean(abs(baselines[rows[i]["action"]]-rows[i]["utility"]) for i in test)})
-    m,weights=fit(list(range(len(rows))))
+    if prior: require(prior["weights_sha256"]==digest(prior["weights"]),"INHERITED_WEIGHT_DIGEST")
+    m,weights=fit(list(range(len(rows))),prior["weights"] if prior else None)
     with torch.no_grad():pred=m(torch.eye(4)).tolist()
     predictions={a:{"utility":v[0]/10,"seconds":math.expm1(v[1]),"score":v[0]/10/(1+math.expm1(v[1]))} for a,v in zip(ACTIONS,pred)}
     predictions["KEEP"]={"utility":0.,"seconds":0.,"score":0.}
@@ -96,7 +99,11 @@ def feedback():
     require(len(history)<=4096,"HISTORY_BUDGET")
     out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"weights":p["weights"],"weights_sha256":p["weights_sha256"],"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
-    write(STATE,out);write(ROOT/"feedback.json",event)
+    write(ROOT/"feedback.json",event)
+    critic()
+    out["ego_review"]=read(ROOT/"ego.json")
+    out.pop("seal");out["seal"]=digest(out)
+    write(STATE,out)
     print("R32_FEEDBACK",json.dumps(event,sort_keys=True),flush=True)
 def critic():
     # Original EGO source from exact immutable Git object. No new critic substituted.
