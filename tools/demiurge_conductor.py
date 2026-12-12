@@ -497,8 +497,39 @@ def await_startup_slot(repo, workflow, source_sha, policy):
             if q.returncode:
                 return finish("ACTIVE_INVENTORY_HOLD")
             rows = json.loads(q.stdout)
-            if not isinstance(rows,list) or len(rows)>=100:
+            if not isinstance(rows,list):
                 return finish("ACTIVE_INVENTORY_INCOMPLETE_HOLD")
+            if len(rows)>=100:
+                # A full recent-history page is not proof of an incomplete
+                # ACTIVE inventory. Query each nonterminal status separately.
+                # Verify every previously observed conflict by exact run ID.
+                active_rows={}
+                for status_filter in ("queued","in_progress","requested","waiting","pending"):
+                    remaining=deadline-time.monotonic()
+                    if remaining<=0:return finish("ACTIVE_SLOT_TIMEOUT_HOLD")
+                    filtered=subprocess.run(["gh","run","list","--repo",repo,"--workflow",workflow,
+                        "--branch","main","--status",status_filter,"--limit","100","--json","databaseId,status,headSha"],
+                        text=True,capture_output=True,timeout=min(30,remaining))
+                    if filtered.returncode:return finish("ACTIVE_INVENTORY_HOLD")
+                    batch=json.loads(filtered.stdout)
+                    if not isinstance(batch,list) or len(batch)>=100:return finish("ACTIVE_INVENTORY_INCOMPLETE_HOLD")
+                    for row in batch:
+                        rid=row["databaseId"]
+                        if rid in active_rows and active_rows[rid]["headSha"]!=row["headSha"]:
+                            return finish("ACTIVE_INVENTORY_IDENTITY_HOLD")
+                        active_rows[rid]=row
+                for rid in seen:
+                    if rid in active_rows:continue
+                    remaining=deadline-time.monotonic()
+                    if remaining<=0:return finish("ACTIVE_SLOT_TIMEOUT_HOLD")
+                    exact=subprocess.run(["gh","run","view",str(rid),"--repo",repo,
+                        "--json","databaseId,status,headSha"],text=True,capture_output=True,timeout=min(30,remaining))
+                    if exact.returncode:return finish("ACTIVE_SLOT_TERMINAL_UNVERIFIED_HOLD")
+                    row=json.loads(exact.stdout)
+                    if row["databaseId"]!=rid or row["headSha"]!=seen[rid]["head_sha"]:
+                        return finish("ACTIVE_INVENTORY_IDENTITY_HOLD")
+                    active_rows[rid]=row
+                rows=list(active_rows.values())
             active = []
             ids = set()
             for row in rows:
