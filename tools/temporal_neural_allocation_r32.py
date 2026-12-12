@@ -125,12 +125,17 @@ def plan():
     if live:mask[bootstrap_n:,1]=0.
     last_trained=prior.get("live_training_receipts",[]) if prior else []
     current_receipts=[e["receipt_sha256"] for e in live]
-    if prior and last_trained==current_receipts:
+    # Predictions scoped to a checkpoint generation. Do not carry fitted
+    # old-generation coefficients as if their evidence were current.
+    weight_scope=state["checkpoint_sha256"]
+    previous_weight_scope=prior.get("weight_scope",prior["history"][-1]["parent"] if prior.get("history") else None) if prior else None
+    same_weight_scope=previous_weight_scope==weight_scope
+    if prior and same_weight_scope and last_trained==current_receipts:
         m=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
         m.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in prior["weights"].items()},strict=True)
         weights=prior["weights"];updated=False
     else:
-        m,weights=fit(list(range(len(X))),prior["weights"] if prior else None,mask)
+        m,weights=fit(list(range(len(X))),prior["weights"] if prior and same_weight_scope else None,mask)
         updated=True
     live_comparisons=[e for e in live if isinstance(e.get("prediction_abs_error"),(int,float)) and isinstance(e.get("baseline_abs_error"),(int,float))]
     live_neural_mae=st.mean(e["prediction_abs_error"] for e in live_comparisons) if live_comparisons else None
@@ -192,10 +197,22 @@ def plan():
     # If the original inquiry requests more evidence, keep the evidence explicit;
     # no invented answer or independent authority from a menu selection.
     profile=effective if supported and parent_scope and (effective!="REFLECT" or state.get("last_training_status")=="REJECTED") else "NATIVE_EXISTING_PROFILE"
+    transfer=None
+    # A newly admitted parent may justify a bounded feasibility probe, but
+    # old-generation success is not a new-generation ability label.
+    if not parent_scope and prior and rejected and len(live)<2:
+        origin=next((e for e in reversed(prior["history"]) if e["candidate_status"]=="PROMOTED" and e["executed"]=="REFLECT" and e["steps"]==24),None)
+        latest=prior["history"][-1]
+        if origin and latest["parent"]==weight_scope and latest["candidate_status"]=="REJECTED":
+            raw=read(Path("janus_model/receipts/training-"+origin["run"]+".json"))
+            require(digest(raw)==origin["receipt_sha256"] and raw["status"]=="PROMOTED","TRANSFER_RECEIPT")
+            if raw["candidate_checkpoint_sha256"]==weight_scope and raw["promotion_gate"]["promote"] is True:
+                profile="REFLECT"
+                transfer={"status":"UNVERIFIED_METHOD_TRANSFER_PROBE","source_run":origin["run"],"source_receipt_sha256":origin["receipt_sha256"],"source_parent":origin["parent"],"target_parent":weight_scope,"target_rejection_receipt_sha256":latest["receipt_sha256"],"previous_target_bounded_observations":len(live),"target_probe_max":2,"steps":24,"learning_rate":.00003,"authority":False,"claim_ceiling":"bounded candidate only; no acquired ability or causal dependency claim"}
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"eligible_actions":eligible,"last_native_status":state.get("last_training_status"),"reflection_scope":"conservative method after actual rejection; no claim of identical full corpus","inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"weight_scope":weight_scope,"method_transfer":transfer,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"eligible_actions":eligible,"last_native_status":state.get("last_training_status"),"reflection_scope":"conservative method after actual rejection; no claim of identical full corpus","inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     from tools import temporal_causal_curiosity_r35 as curiosity
     output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
@@ -238,6 +255,8 @@ def feedback():
     if executed in ("ACQUIRE","REFLECT"):
         require(executed==p["bounded_profile"] and len(spans)==24 and receipt["steps"]==24,"EXECUTED_PROFILE")
     event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":executed,"decision_source":execution.get("decision_source"),"cost_scope":"NATIVE_TRAIN_STEP_SPANS_ONLY","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native candidate; cost scope distinct from R31 training+evaluation; no mixed labels"}
+    if p.get("method_transfer") and executed=="REFLECT":
+        event["method_transfer"]=p["method_transfer"]
     if executed in ("ACQUIRE","REFLECT"):
         u=event["candidate_utility"]
         event.update({"predicted_utility":p["predictions"][executed]["utility"],"baseline_utility":p["rule_predictions"][executed],"prediction_abs_error":abs(p["predictions"][executed]["utility"]-u),"baseline_abs_error":abs(p["rule_predictions"][executed]-u)})
@@ -286,7 +305,7 @@ def feedback():
     require(len(history)<=4096 and len(curiosity_history)<=4096,"HISTORY_BUDGET")
     journal_rows,journal_head=journal(prior,history,Path("runtime/training-receipt.json"))
     require(original_autodidact().verify_chain(journal_rows[:-1])==p["autodidact_parent"],"AUTODIDACT_PLAN_PARENT")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"potentiality_history":potentiality_history,"authority":False,"gs_delta":0}
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"weight_scope":p.get("weight_scope",p["parent"]),"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"potentiality_history":potentiality_history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
