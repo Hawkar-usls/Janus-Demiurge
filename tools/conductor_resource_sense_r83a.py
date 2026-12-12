@@ -133,6 +133,13 @@ def main():
     child=subprocess.Popen(cmd)
     interval=5.;deadline=time.monotonic();capped=False
     moon=MoonlightClock();moon_cpu=0.;legacy_interval=5.
+    scouts=None;scout_error=None;scout_cpu=0.;scout_wall=0.
+    sc=time.thread_time();sw=time.monotonic()
+    try:
+        from tools.conductor_resource_scouts_r85a import Scouts,publish_head
+        scouts=Scouts(run,attempt)
+    except Exception as exc:scout_error=type(exc).__name__
+    scout_cpu+=time.thread_time()-sc;scout_wall+=time.monotonic()-sw
     try:
         while guardian is not None and child.poll() is None:
             if len(rows)>=MAX_SAMPLES:capped=True;break
@@ -145,6 +152,11 @@ def main():
                 interval=decision["next_interval_seconds"]
                 row["moonlight_r1"]={**decision,"legacy_counterfactual_interval_seconds":legacy_interval}
                 moon_cpu+=time.thread_time()-mc
+                if scouts is not None:
+                    sc=time.thread_time();sw=time.monotonic()
+                    try:row["resource_scouts_r85a"]=scouts.step(row,interval)
+                    except Exception as exc:scout_error=type(exc).__name__;scouts=None
+                    scout_cpu+=time.thread_time()-sc;scout_wall+=time.monotonic()-sw
             except Exception as exc:
                 errors.append({"phase":"sample","type":type(exc).__name__});break
             deadline=time.monotonic()+interval
@@ -171,10 +183,19 @@ def main():
         try:history=moonlight_history()
         except Exception as exc:history={"status":"UNKNOWN","reason":type(exc).__name__,"new_hardware_samples":0}
         body["moonlight_r1"]["historical_replay"]={**history,"cpu_seconds":time.thread_time()-history_cpu}
+        sc=time.thread_time();sw=time.monotonic()
+        try:scout_summary=scouts.summary() if scouts is not None else {"status":"UNKNOWN","reason":scout_error,"updates":None,"authority":False}
+        except Exception as exc:scout_summary={"status":"UNKNOWN","reason":type(exc).__name__,"updates":None,"authority":False}
+        scout_cpu+=time.thread_time()-sc;scout_wall+=time.monotonic()-sw
+        body["resource_scouts_r85a"]={**scout_summary,"observer_thread_cpu_seconds":scout_cpu,"observer_wall_seconds":scout_wall,"cost_scope":"includes import, restore, scoring, SGD and summary; excludes git child CPU, receipt serialization and head write","authority":False,"gs_delta":0}
         result=seal(body)
         path=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")/(run+"-"+attempt+".json")
         path.parent.mkdir(parents=True,exist_ok=True)
         with path.open("x",encoding="utf-8") as f:json.dump(result,f,sort_keys=True,indent=2,allow_nan=False);f.write("\n")
+        if scouts is not None and scout_summary.get("status")=="OBSERVED":
+            try:publish_head(run,result)
+            except Exception as exc:print("R85A_HEAD_HOLD="+type(exc).__name__,file=sys.stderr,flush=True)
+        print("R85A_RESOURCE_SCOUTS="+json.dumps({k:body["resource_scouts_r85a"].get(k) for k in ("status","updates","metrics","observer_thread_cpu_seconds")}),file=sys.stderr,flush=True)
         print("R83A_RESOURCE_SENSE="+json.dumps({k:result[k] for k in ("run","status","sample_count","observer_cpu_seconds","child_exit_code","sha256")}),file=sys.stderr,flush=True)
     except Exception as exc:
         print("R83A_OBSERVATION_UNKNOWN="+type(exc).__name__,file=sys.stderr,flush=True)
