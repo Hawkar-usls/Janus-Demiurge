@@ -1,0 +1,110 @@
+name: TACHYON R2 Temporal Metacognition
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/tachyon-temporal-metacognition-r2.yml
+      - tools/tachyon_temporal_metacognition_r2.py
+  workflow_run:
+    workflows: ["JANUS Native Model"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-temporal-metacognition-r2
+  cancel-in-progress: false
+jobs:
+  witness:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/tachyon_clock_blind_r1.py
+            tools/tachyon_temporal_metacognition_r2.py
+          sparse-checkout-cone-mode: false
+      - name: Restore exact R1 weights and collect fresh native evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/tachyon_temporal_metacognition_r2.py
+          python tools/tachyon_temporal_metacognition_r2.py prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-blind-input
+          path: |
+            runtime/temporal-metacognition-r2/frozen.json
+            runtime/temporal-metacognition-r2/features.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-independent-witness
+          path: runtime/temporal-metacognition-r2/witness.json
+          if-no-files-found: error
+          retention-days: 30
+  tachyon:
+    needs: witness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/tachyon_clock_blind_r1.py
+            tools/tachyon_temporal_metacognition_r2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r2-blind-input
+          path: runtime/temporal-metacognition-r2
+      - name: Freeze predictions without new clock labels or weight updates
+        run: python tools/tachyon_temporal_metacognition_r2.py infer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-frozen-predictions
+          path: runtime/temporal-metacognition-r2/predictions.json
+          if-no-files-found: error
+          retention-days: 30
+  examiner:
+    needs: tachyon
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/tachyon_clock_blind_r1.py
+            tools/tachyon_temporal_metacognition_r2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r2-frozen-predictions
+          path: runtime/temporal-metacognition-r2
+      - uses: actions/download-artifact@v4
+        with:
+          name: r2-independent-witness
+          path: runtime/temporal-metacognition-r2
+      - name: Score fixed cohort and separate duration from admitted gain
+        run: |
+          python tools/tachyon_temporal_metacognition_r2.py examine
+          cat runtime/temporal-metacognition-r2/result.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-metacognition-exam
+          path: |
+            runtime/temporal-metacognition-r2/result.json
+            runtime/temporal-metacognition-r2/predictions.json
+            runtime/temporal-metacognition-r2/witness.json
+          if-no-files-found: error
+          retention-days: 90
