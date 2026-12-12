@@ -417,6 +417,59 @@ jobs:
             echo "R311_EXAM_HOLD_NO_FROZEN_PLAN"
           fi
 
+      - name: R3.11H anticipatory execution witness
+        if: always() && steps.method_admission.outcome == 'success'
+        continue-on-error: true
+        env:
+          TRAIN_OUTCOME: ${{ steps.train.outcome }}
+          ALLOCATION_OUTCOME: ${{ steps.temporal_allocation.outcome }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          root=Path("runtime/temporal-allocation-r32")
+          a=json.loads((root/"method-admission.json").read_bytes())
+          def need(ok,why):
+              if not ok: raise ValueError(why)
+          need(t.verified(a) and a["run"]==os.environ["GITHUB_RUN_ID"] and a["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"] and a["promotion_authority"] is False and type(a["allow_training"]) is bool,"ADMISSION_BINDING")
+          p=None
+          if a["plan_sha256"] is not None:
+              p=json.loads((root/"plan.json").read_bytes())
+              need(t.digest(p)==a["plan_sha256"] and p["run"]==a["run"] and p["attempt"]==a["attempt"] and p["parent"]==a["parent"],"PLAN_BINDING")
+          q=None
+          if p and p.get("phylogenesis_forecast_sha256"):
+              q=json.loads((root/"phylogenesis-forecast.json").read_bytes())
+              need(t.verified(q) and q["sha256"]==p["phylogenesis_forecast_sha256"] and q["run"]==a["run"] and q["attempt"]==a["attempt"] and q["parent"]==a["parent"] and q["authority"] is False,"FORECAST_BINDING")
+          outcome=os.environ["TRAIN_OUTCOME"]
+          executed=None
+          receipt=None
+          observed_steps=None
+          alarm=None
+          actual_anchor_violation=None
+          if outcome=="success":
+              executed=json.loads((root/"execution.json").read_bytes())
+              receipt=json.loads(Path("runtime/training-receipt.json").read_bytes())
+              need(receipt["parent_checkpoint_sha256"]==a["parent"] and receipt["steps"]==executed["steps"],"EXECUTION_BINDING")
+              observed_steps=receipt["steps"]
+              method=executed["action"]+":"+str(executed["learning_rate"])
+              item=q["forecasts"].get(method) if q else None
+              if item and observed_steps==24 and item.get("anchor_limit") is not None:
+                  gate=receipt["promotion_gate"]
+                  need(item["anchor_limit"]==gate["nonregression_noise_fraction"],"ANCHOR_LIMIT_DRIFT")
+                  alarm=item.get("neural_anchor_alarm")
+                  actual_anchor_violation=not gate["anchor_nonregression"]
+          elif outcome=="skipped" and not (root/"execution.json").exists() and not Path("runtime/training-receipt.json").exists():
+              observed_steps=0
+          if not a["allow_training"]:
+              status="HOLD_ENFORCED" if outcome=="skipped" and observed_steps==0 else "HOLD_EXECUTION_UNRESOLVED"
+          else:
+              status="ALLOWED_COMPLETED" if outcome=="success" else "ALLOWED_NOT_COMPLETED"
+          result=t.seal({"schema":"janus.anticipatory_plasticity.r311h.execution.v1","run":a["run"],"attempt":a["attempt"],"parent":a["parent"],"admission_sha256":a["sha256"],"plan_sha256":a["plan_sha256"],"forecast_sha256":q["sha256"] if q else None,"route":a.get("route"),"forced":a["forced"],"allow_training":a["allow_training"],"native_training_step_outcome":outcome,"allocation_step_outcome":os.environ["ALLOCATION_OUTCOME"],"observed_native_candidate_updates":observed_steps,"execution":executed,"training_receipt_sha256":t.digest(receipt) if receipt else None,"neural_anchor_alarm":alarm,"actual_anchor_violation":actual_anchor_violation,"status":status,"counterfactual_updates_avoided":None,"counterfactual_seconds_saved":None,"calibrated_risk":None,"policy_effect":None,"scope":"actual workflow guard and candidate execution only; zero skipped candidate updates does not imply zero total compute; no counterfactual saving or predictive policy admission","authority":False,"gs_delta":0})
+          (root/"anticipatory-execution.json").write_bytes(t.canonical(result)+b"\n")
+          print("R311H_ANTICIPATORY_EXECUTION",json.dumps(result,sort_keys=True),flush=True)
+          PY
+
       - name: Promote or reject candidate and persist lineage state
         if: steps.train.outcome == 'success'
         shell: bash
