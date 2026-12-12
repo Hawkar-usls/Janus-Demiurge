@@ -44,7 +44,8 @@ def event_from_line(line, total, lr):
                 "event_sha":d["github_event_sha"], "training_identity_sha256":d["training_identity_sha256"],
                 "observed_at_utc":dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                 "step":step,"total_steps":total,"train_loss":loss,"preclip_grad_norm":grad,
-                "learning_rate":lr,"authority_delta":0}
+                "learning_rate":lr,"authority_delta":0,
+                "training_scope":os.getenv("JANUS_TRAINING_SCOPE","NATIVE_ADMITTED_CANDIDATE")}
     except (ValueError,TypeError,KeyError):
         return None
 

@@ -502,21 +502,13 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          git fetch origin main
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-          MARKER=$(python -m tools.temporal_counterfactual_r311i reserve)
-          git config user.name janus-nimb-durability
-          git config user.email janus-nimb-durability@users.noreply.github.com
-          git add -f -- "$MARKER"
-          git commit -m "Reserve isolated counterfactual audit $GITHUB_RUN_ID"
-          git push origin HEAD:main
-          git fetch origin main
-          git show "origin/main:$MARKER" | cmp - "$MARKER"
-          echo "R311I_RESERVATION_READBACK=PASS"
+          python -m tools.temporal_counterfactual_r311i reserve
 
       - name: R3.11I measure bounded rejected option without promotion
         if: steps.counterfactual_reserve.outcome == 'success'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python -m tools.temporal_counterfactual_r311i execute
 
       - name: Promote or reject candidate and persist lineage state
@@ -1100,6 +1092,8 @@ jobs:
             runtime/causal-curiosity-alternative-r35/receipt.json
             runtime/counterfactual-r311i/receipt.json
             runtime/counterfactual-r311i/spans/
+            runtime/counterfactual-r311i/candidate.pt
+            runtime/counterfactual-r311i/continuity/latest-receipt.json
             runtime/neural-activity-window-start.txt
             runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json
