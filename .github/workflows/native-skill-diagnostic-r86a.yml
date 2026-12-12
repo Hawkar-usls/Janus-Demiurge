@@ -1,0 +1,78 @@
+name: JANUS R8.6A1 one-shot native structural diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-skill-diagnostic-r86a.yml']
+permissions:
+  contents: read
+concurrency:
+  group: janus-population-spawnch-stress-r79
+  queue: max
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R8.6A1 execute one structural diagnostic')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: ae6f9e3305679c1c76e78471a432d3b1ddd593d6
+          path: registry-r86a
+          sparse-checkout: |
+            data/JANUS-DEMIURGE-RESOURCE-NERVOUS-SYSTEM-ROADMAP-R83-2026-12-12.json
+            data/JANUS-DEMIURGE-R7-CONTINUOUS-NEURAL-POPULATION-2026-12-12.json
+            data/JANUS-BEETHOVEN-MOONLIGHT-SONATA-ADAPTIVE-INTELLIGENCE-R1-2026-12-12.json
+            data/JANUS-SCOOTER-HOW-MUCH-IS-THE-FISH-RESOURCE-VALUE-R1-2026-12-12.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check historical registry trees and restore four native states
+        run: |
+          set -euo pipefail
+          git -C registry-r86a fetch --depth=1 origin 8f545dc50c8e765a65e1b9702e5b37591443943c b2ad1348090cbab013dba63b7bae9692034b3d9c
+          python -m py_compile tools/native_skill_diagnostic_r86a.py
+          python -m tools.native_skill_diagnostic_r86a
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/JANUS_MODEL_STATE.json
+      - name: Persist only frozen diagnostic plan and result
+        run: |
+          set -euo pipefail
+          DIR=janus_model/state/native-skill-r86a/$GITHUB_RUN_ID
+          git fetch --depth=1 origin main
+          git checkout --detach FETCH_HEAD
+          test ! -e "$DIR"
+          mkdir -p "$DIR"
+          cp runtime/r86a/{plan,result}.json "$DIR/"
+          test "$(du -sb "$DIR" | cut -f1)" -lt 2000000
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R8.6A1 retain read-only native structural diagnostic"
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*.json; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r86a-diagnostic-${{ github.run_id }}
+          path: |
+            runtime/r86a/plan.json
+            runtime/r86a/result.json
+          retention-days: 7
+          if-no-files-found: ignore
