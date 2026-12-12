@@ -48,6 +48,9 @@ permissions:
 
 jobs:
   native:
+    outputs:
+      temporal_feedback: ${{ steps.temporal_feedback.outcome }}
+      temporal_persisted: ${{ steps.training_persist.outputs.allow }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -386,7 +389,9 @@ jobs:
         id: temporal_feedback
         if: steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success'
         continue-on-error: true
-        run: python -m tools.temporal_neural_allocation_r32 feedback
+        run: |
+          git cat-file -e e72e7bcfc6978334b7df1a8b2e3d05aba759a200:research/ego/critic.py || git fetch origin e72e7bcfc6978334b7df1a8b2e3d05aba759a200
+          python -m tools.temporal_neural_allocation_r32 feedback
 
       - name: Persist training lineage before downstream cognition
         id: training_persist
@@ -786,3 +791,97 @@ jobs:
             janus_model/outbox/patch-proposals/*.json
           if-no-files-found: ignore
           retention-days: 30
+
+  temporal-original-akinator:
+    needs: native
+    if: needs.native.outputs.temporal_feedback == 'success' && needs.native.outputs.temporal_persisted == 'true' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f88ea4356a2d6f5ca92c473990d0d3b8029a14d4
+          path: original-akinator
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f40ae61237e1f97d73bd664dee13547f3361e2e6
+          path: brain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 890a69e7b9abd8fd0886515490b4f237ada05dcf
+          path: original-model
+          sparse-checkout: models/gen0002
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 218a5f2a5e403ca480dacdf6290ab973530ecd1b
+          path: nimb-cold
+          sparse-checkout: research/nimb_neural_population/akinator-r1d-original
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: janus-native-model-${{ github.run_id }}
+          path: native-evidence
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --disable-pip-version-check transformers==4.48.3 peft==0.13.2 safetensors==0.5.3
+      - name: Original AKINATOR asks a question about the actual native allocation
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '2'
+          MKL_NUM_THREADS: '2'
+        run: |
+          PYTHONPATH="$PWD" python tools/temporal_allocation_original_akinator_r32.py --original original-akinator --brain brain --model original-model --archive nimb-cold/research/nimb_neural_population/akinator-r1d-original --evidence native-evidence --out temporal-inquiry --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-original-akinator-${{ github.run_id }}-${{ github.run_attempt }}
+          path: temporal-inquiry/inquiry.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: temporal-durable
+          fetch-depth: 0
+      - name: Bind inquiry to persisted native NIMB state and verify main readback
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+          q=json.loads(Path("temporal-inquiry/inquiry.json").read_bytes())
+          assert q["sha256"]==digest({k:v for k,v in q.items() if k!="sha256"}) and q["authority"] is False
+          base=Path("temporal-durable/janus_model/state")
+          s=json.loads((base/"TEMPORAL_ALLOCATION_R32.json").read_bytes())
+          assert s["seal"]==digest({k:v for k,v in s.items() if k!="seal"})
+          rows=[v for v in s["history"] if v["run"]==q["run"] and v["attempt"]==q["attempt"]]
+          assert len(rows)==1 and digest(rows[0])==q["feedback_sha256"] and rows[0]["plan_sha256"]==q["plan_sha256"]
+          assert q["run"]==os.environ["GITHUB_RUN_ID"] and q["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          dest=base/"temporal-akinator-r32"/(q["run"]+"-"+q["attempt"]+".json")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          data=Path("temporal-inquiry/inquiry.json").read_bytes()
+          if dest.exists():assert dest.read_bytes()==data
+          else:dest.write_bytes(data)
+          PY
+          cd temporal-durable
+          FILE="janus_model/state/temporal-akinator-r32/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          git add -f "$FILE"
+          if ! git diff --cached --quiet; then
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: retain original AKINATOR temporal inquiry $GITHUB_RUN_ID"
+            git push origin HEAD:main
+          fi
+          git fetch origin main
+          git show "origin/main:$FILE" | cmp - "$FILE"
+          echo "R32_AKINATOR_MAIN_READBACK=PASS"
