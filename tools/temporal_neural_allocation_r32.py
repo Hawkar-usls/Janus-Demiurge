@@ -167,7 +167,16 @@ def plan():
         if inquiry["selected"] is not None:
             inquiry_resolution["evidence"]={inquiry["selected"]:inquiry_resolution["evidence"][inquiry["selected"]]}
     rule_selected=max(eligible,key=lambda a:rule_scores[a])
-    model_valid=all(x["neural_utility_mae"]<x["mean_baseline_utility_mae"] for x in validation) and len(live_comparisons)>=8 and live_neural_mae<live_baseline_mae
+    # Historical bootstrap scores are descriptive and never become a permanent
+    # veto after genuine later evidence. Require prospectively frozen errors on
+    # distinct corpus groups and both actual actions, with no repeat inflation.
+    grouped={}
+    for e in live_comparisons:
+        grouped.setdefault(e["corpus"],[]).append(e)
+    fresh_actions={a:len({e["corpus"] for e in live_comparisons if e["executed"]==a}) for a in ("ACQUIRE","REFLECT")}
+    group_neural=st.mean(st.mean(e["prediction_abs_error"] for e in g) for g in grouped.values()) if grouped else None
+    group_rule=st.mean(st.mean(e["baseline_abs_error"] for e in g) for g in grouped.values()) if grouped else None
+    model_valid=len(grouped)>=8 and min(fresh_actions.values())>=2 and group_rule is not None and group_rule>0 and group_neural<=.95*group_rule
     # Low-data neural recommendations cannot grant authority. A bounded candidate
     # may use a prior evidence-supported rule with the original native gate intact.
     effective=max(eligible,key=lambda a:predictions[a]["score"]) if model_valid else rule_selected
@@ -179,7 +188,7 @@ def plan():
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
