@@ -152,6 +152,16 @@ def main(root,registry):
         streams[family]=(stream,offsets)
         sources.append({"family":family,"path":path,"blob":expected,"sha256":digest,"windows":len(offsets)})
     plan=t.seal({"schema":"janus.epistemic_residual.r311ah.plan.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parents":ids,"report":ac.REPORT,"registry":REG,"sources":sources,"corpora":{a:data[a][1]["stream_sha256"] for a in p.AGENTS},"arms":list(ARMS),"architecture":"causal 8x8 QKV and 27→8→6 zero-initialized residual head; AG fixed logit and conditional magnitude offsets","ag_frozen_sha256":AG_SEAL,"regularization":0.01,"parameters_per_arm":470,"steps_per_head":STEPS,"seed":SEED,"epsilon":EPS,"labels":["HARMFUL","NEUTRAL","USEFUL"],"unknown":"abstention or missing observation, never a ground truth class","loss":"CE for observed class plus smooth L1 for observed conditional gain magnitude plus .01 mean squared residual","calibration_grid":{"useful_min":[.3,.4,.5,.6,.7,.8,.9],"harm_max":[.05,.1,.15,.2],"gain_min":[.01,.05,.1]},"calibration_gate":"at least 32 routes, realized harmful fraction <=.15, positive aggregate NLL gain, no net top1 loss; no claim of statistical risk guarantee; freeze per recipient","control":"inherited AG empirical role distribution, fit median for MAE, frozen AE, own-only hidden with common dual-logit features, shuffled peer, OWN and posthoc oracle","source_scope":"six historical documents distinct by exact digest from original fit/dev and AG exam; parent exposure and related source genealogy unknown","projection_sha256":t.digest({"hidden":hp.tolist()}),"authority":False})
+    recovery=os.environ.get("R311AH_RECOVERY")
+    original=None
+    if recovery:
+        archive=Path(recovery)
+        old_plan=ac.read(archive/"plan.json");original=ac.read(archive/"frozen.json")
+        need(t.verified(old_plan) and t.verified(original) and old_plan["sha256"]=="5c0dc28b767bdf5e90b024645e73f3689f0319b312e86cf06adf0eef497d5b28" and original["sha256"]=="2563f4a7cc4e1c11bf585dad131cb0954017de94720b10324b9d8709b4bbd468","RECOVERY_SEALS")
+        need(original["plan_sha256"]==old_plan["sha256"] and old_plan["run"]=="48986133440" and original["authority"] is False,"RECOVERY_IDENTITY")
+        need({k:v for k,v in plan.items() if k not in ("run","attempt","sha256")}=={k:v for k,v in old_plan.items() if k not in ("run","attempt","sha256")},"RECOVERY_PLAN_DRIFT")
+        plan=t.seal({k:v for k,v in plan.items() if k!="sha256"}|{"recovery":{"source_run":old_plan["run"],"source_plan_sha256":old_plan["sha256"],"source_frozen_sha256":original["sha256"],"source_artifact":16622260308,"new_gradient_updates":0}})
+        write("source-plan.json",old_plan);write("source-frozen.json",original)
     write("plan.json",plan);print("R311AH_PLAN",plan["sha256"],flush=True)
     prefix=[]
     with torch.no_grad():
@@ -193,11 +203,19 @@ def main(root,registry):
         prior[agent]={"counts":counts.tolist(),"prob":(counts/counts.sum()).tolist(),"magnitudes":[float(g[y==k].mean()) for k in range(3)]}
     need(prior==ag["prior"],"AG_PRIOR_REPRODUCTION")
     median={agent:float(torch.cat([row["own"]-row["peer"] for row in fit if row["agent"]==agent]).median()) for agent in p.AGENTS}
-    offsets={agent:prior_offset(prior[agent]) for agent in p.AGENTS}
+    prior_offsets={agent:prior_offset(prior[agent]) for agent in p.AGENTS}
     for agent in p.AGENTS:
-        pp,mag,_=distribution(offsets[agent].unsqueeze(0))
+        pp,mag,_=distribution(prior_offsets[agent].unsqueeze(0))
         need(torch.allclose(pp[0],torch.tensor(prior[agent]["prob"]),atol=1e-6) and torch.allclose(mag[0],torch.tensor(prior[agent]["magnitudes"]),atol=1e-6),"ZERO_CORRECTION_IDENTITY")
     for name in ARMS:
+        if original is not None:
+            rec=original["heads"][name]
+            need(rec["updates"]==STEPS and len(rec["losses"])==STEPS,"RECOVERY_STEPS")
+            model=Aligner();model.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in rec["weights"].items()},strict=True)
+            model.eval().requires_grad_(False)
+            heads[name]=(model,torch.tensor(rec["mean"]),torch.tensor(rec["scale"]))
+            saved[name]=rec
+            continue
         x=torch.cat([q["x"][name].reshape(-1,35) for q in fit])
         mu=x.mean(0);sd=x.std(0,unbiased=False).clamp_min(1e-5)
         torch.manual_seed(SEED);model=Aligner()
@@ -207,7 +225,7 @@ def main(root,registry):
         for step in range(STEPS):
             row=fit[int(torch.randint(len(fit),(1,),generator=gen))]
             delta=model((row["x"][name]-mu)/sd).reshape(-1,6)
-            z=delta+offsets[row["agent"]]
+            z=delta+prior_offsets[row["agent"]]
             g=row["own"]-row["peer"];y=labels(g)
             _,mag,_=distribution(z)
             loss=F.cross_entropy(z[:,:3],y)+F.smooth_l1_loss(mag.gather(1,y[:,None]).squeeze(1),g)+.01*delta.square().mean()
@@ -220,7 +238,7 @@ def main(root,registry):
             mag=torch.tensor(prior[agent]["magnitudes"]).expand_as(pp)
             return pp,mag,(pp*mag).sum(-1)
         model,mu,sd=heads[name]
-        return distribution(model((row["x"][name]-mu)/sd)+offsets[agent])
+        return distribution(model((row["x"][name]-mu)/sd)+prior_offsets[agent])
     def score(use,row):
         g=row["own"]-row["peer"];y=labels(g)
         return {"routes":int(use.sum()),"harmful":int((use&(y==0)).sum()),"neutral":int((use&(y==1)).sum()),"useful":int((use&(y==2)).sum()),"gain_sum":float(g[use].double().sum()),"nll_sum":float(torch.where(use,row["peer"],row["own"]).double().sum()),"gained_correct":int((use&row["peer_ok"]&~row["own_ok"]).sum()),"lost_correct":int((use&row["own_ok"]&~row["peer_ok"]).sum())}
@@ -256,7 +274,10 @@ def main(root,registry):
                 best=max(options,key=lambda q:(q["score"]["gain_sum"],-q["score"]["routes"])) if options else None
                 policies[name][agent]=best["rule"] if best else None
                 cal_scores[name][agent]={"eligible_rules":len(options),"chosen":best}
-        frozen=t.seal({"schema":"janus.epistemic_residual.r311ah.frozen.v1","plan_sha256":plan["sha256"],"heads":saved,"prior":prior,"prior_offsets":{a:z.tolist() for a,z in offsets.items()},"fit_median":median,"ag_frozen_sha256":AG_SEAL,"policies":policies,"calibration_scores":cal_scores,"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":sum(len(q["own"]) for q in cal),"projection":{"hidden":hp.tolist()},"authority":False})
+        if original is not None:
+            need(prior==original["prior"] and median==original["fit_median"] and policies==original["policies"],"RECOVERY_CALIBRATION_DRIFT")
+            need(all(torch.equal(prior_offsets[a],torch.tensor(original["prior_offsets"][a])) for a in p.AGENTS),"RECOVERY_PRIOR_OFFSETS")
+        frozen=t.seal({"schema":"janus.epistemic_residual.r311ah.frozen.v1","plan_sha256":plan["sha256"],"heads":saved,"prior":prior,"prior_offsets":{a:z.tolist() for a,z in prior_offsets.items()},"fit_median":median,"ag_frozen_sha256":AG_SEAL,"policies":policies,"calibration_scores":cal_scores,"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":sum(len(q["own"]) for q in cal),"projection":{"hidden":hp.tolist()},"authority":False})
         write("frozen.json",frozen);print("R311AH_FROZEN",frozen["sha256"],flush=True)
         results={}
         for family,(stream,offsets) in streams.items():
@@ -289,7 +310,7 @@ def main(root,registry):
                         summary[name].update({"brier":sum(q["metrics"][name]["brier_sum"] for q in rows)/count,"logloss":sum(q["metrics"][name]["logloss_sum"] for q in rows)/count,"confusion":torch.tensor([q["metrics"][name]["confusion"] for q in rows]).sum(0).tolist(),"prediction_ns":sum(q["metrics"][name]["prediction_ns"] for q in rows)})
                 results[family][agent]={"tokens":count,"truth_counts":torch.tensor([q["truth_counts"] for q in rows]).sum(0).tolist(),"metrics":summary,"scores":{name:merge([q["scores"][name] for q in rows]) for name in rows[0]["scores"]},"rows":rows,"dual_forward_and_features_ns":sum(q["ns"] for q in rows)}
     need(all(r.hashfile(g3/f"{a}-g3-demand.pt")==ids[a] for a in p.AGENTS),"SOURCE_MUTATION")
-    obs=t.seal({"schema":"janus.epistemic_residual.r311ah.observation.v1","run":plan["run"],"attempt":plan["attempt"],"plan_sha256":plan["sha256"],"frozen_sha256":frozen["sha256"],"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":frozen["calibration_positions"],"gradient_updates":sum(q["updates"] for q in saved.values()),"results":results,"unknown_unobserved_outcomes":None,"actual_transfer":None,"authority":False,"gs_delta":0,"scope":"historical prior residuals; observed paired inference gains; unknown means abstention not neutral; historical cohort, no deployment or independent attestation; own-only still uses common dual logits; total assistance cost not measured"})
+    obs=t.seal({"schema":"janus.epistemic_residual.r311ah.observation.v1","run":plan["run"],"attempt":plan["attempt"],"plan_sha256":plan["sha256"],"frozen_sha256":frozen["sha256"],"prefix_checks":prefix,"fit_positions":len(target),"calibration_positions":frozen["calibration_positions"],"gradient_updates":0 if original is not None else sum(q["updates"] for q in saved.values()),"recovered_gradient_updates":sum(q["updates"] for q in saved.values()) if original is not None else 0,"source_frozen_sha256":original["sha256"] if original is not None else None,"results":results,"unknown_unobserved_outcomes":None,"actual_transfer":None,"authority":False,"gs_delta":0,"scope":"historical prior residuals; observed paired inference gains; unknown means abstention not neutral; historical cohort, no deployment or independent attestation; own-only still uses common dual logits; total assistance cost not measured"})
     write("observation.json",obs)
     print("R311AH_RESULT",json.dumps({"sha256":obs["sha256"],"fit_positions":len(target),"updates":obs["gradient_updates"],"policies":policies,"results":{f:{a:{k:v for k,v in q.items() if k!="rows"} for a,q in z.items()} for f,z in results.items()}},sort_keys=True),flush=True)
 if __name__=="__main__":main(Path(sys.argv[1]),Path(sys.argv[2]))
