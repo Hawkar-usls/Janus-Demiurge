@@ -1,5 +1,5 @@
 """Original inherited AKINATOR on a real live allocation plan, not a fabricated task."""
-import argparse,hashlib,json,math,sys,zipfile,time,itertools,statistics
+import argparse,hashlib,json,math,sys,zipfile,time,itertools,statistics,os
 from pathlib import Path
 from types import SimpleNamespace
 from tools.dormammu_akinator_r1e import digest_params,SYSTEM,ARCHIVE
@@ -135,7 +135,13 @@ def main(a):
     answers={"EVAL":{"status":f["candidate_status"],"relative_losses":f["relative_losses"]},
              "CLOCK":{"operation_seconds":f["operation_seconds"],"steps":f["steps"],"wall_duration":None},
              "CORPUS":{"source_digest":p["corpus"],"same_source":p["same_source"]}}
-    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":time.monotonic_ns()-start,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
+    elapsed=time.monotonic_ns()-start
+    resource_accounting=None
+    stamp=os.environ.get("JANUS_EPISTEMIC_JOB_START_NS")
+    if stamp:
+        from tools.temporal_epistemic_economy_r38 import inquiry_cost
+        resource_accounting=inquiry_cost(a.run,a.attempt,len(trials),int(stamp),elapsed,calibration["training_ns"])
+    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":elapsed,"resource_accounting":resource_accounting,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
     (out/"inquiry.json").write_bytes(custody.canonical(result)+b"\n")
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
