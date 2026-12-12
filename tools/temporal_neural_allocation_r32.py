@@ -283,16 +283,21 @@ def feedback():
         event["phylogenesis_forecast"]=t.seal({k:q[k] for k in ("run","attempt","parent","features","forecasts","dataset_sha256","scope","authority")}|{"full_forecast_sha256":q["sha256"]})
         event["phylogenesis_route"]=p.get("phylogenesis_route")
         rate=execution.get("learning_rate")
-        ff=q["forecasts"].get(str(rate))
+        ff=q["forecasts"].get(executed+":"+str(rate))
+        if ff is None and q.get("schema")=="janus.phylogenesis.r311e.forecast":ff=q["forecasts"].get(str(rate))
         if executed in ("REFLECT","ACQUIRE") and len(spans)==24 and ff and ff.get("predicted_relative_losses") is not None and ff.get("mean_baseline_relative_losses") is not None:
             pred=ff["predicted_relative_losses"]
             base=ff["mean_baseline_relative_losses"]
             event["phylogenesis_prospective_error"]={"scope":"frozen prediction of actual executed 24-step candidate only; no counterfactual or capability inference","lr":rate,"neural_loss_abs_error":[abs(x-y) for x,y in zip(pred,delta)],"mean_loss_abs_error":[abs(x-y) for x,y in zip(base,delta)],"neural_log_active_time_abs_error":abs(math.log1p(ff["predicted_active_seconds"])-math.log1p(seconds)),"mean_log_active_time_abs_error":abs(ff["mean_baseline_log_active_seconds"]-math.log1p(seconds))}
+        if executed in ("ACQUIRE","REFLECT") and len(spans)==24 and ff and ff.get("anchor_limit") is not None:
+            actual=not receipt["promotion_gate"]["anchor_nonregression"]
+            require(ff["anchor_limit"]==receipt["promotion_gate"]["nonregression_noise_fraction"],"ANCHOR_LIMIT_DRIFT")
+            event["evolutionary_foresight"]={"scope":"frozen anchor alarm for executed method only; no calibrated probability or counterfactual","method":executed+":"+str(rate),"actual_anchor_violation":actual,"neural_alarm":ff["neural_anchor_alarm"],"mean_alarm":ff["mean_anchor_alarm"],"neural_correct":None if ff["neural_anchor_alarm"] is None else ff["neural_anchor_alarm"]==actual,"mean_correct":None if ff["mean_anchor_alarm"] is None else ff["mean_anchor_alarm"]==actual,"forecast_sha256":q["sha256"]}
     if p.get("method_transfer") and executed=="REFLECT" and execution.get("learning_rate")==p["method_transfer"]["learning_rate"]:
         event["method_transfer"]=p["method_transfer"]
     elif p.get("method_transfer"):
         event["method_transfer_execution_mismatch"]=True
-    if executed in ("ACQUIRE","REFLECT"):
+    if executed in ("ACQUIRE","REFLECT") and execution.get("learning_rate",.00003)==.00003:
         u=event["candidate_utility"]
         event.update({"predicted_utility":p["predictions"][executed]["utility"],"baseline_utility":p["rule_predictions"][executed],"prediction_abs_error":abs(p["predictions"][executed]["utility"]-u),"baseline_abs_error":abs(p["rule_predictions"][executed]-u)})
     prior=read(STATE) if STATE.exists() else None
