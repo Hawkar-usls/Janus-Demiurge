@@ -64,6 +64,7 @@ on:
       - 'tools/conductor_anti_dominance_r2.py'
       - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_anti_dominance_r3.py'
+      - 'tools/conductor_anti_dominance_r3b.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -109,6 +110,7 @@ on:
       - 'tools/conductor_anti_dominance_r2.py'
       - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_anti_dominance_r3.py'
+      - 'tools/conductor_anti_dominance_r3b.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -826,6 +828,25 @@ jobs:
           PY
           python -m tools.conductor_anti_dominance_r2
 
+      - name: Check durable R3A predecessor for R3B learned utility
+        id: adh_r3b
+        if: always() && steps.conduct.outputs.rc == '0' && github.run_attempt == 1
+        continue-on-error: true
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import verified
+          key="f0a04b1bad845e4883eeae598bb3f8de1f2d2b3a6b300e99a1ef314f7a5f62a5"
+          root=Path("demiurge/conductor/state")
+          p=root/"R3_ANTI_DOMINANCE"/key/"result.json"
+          q=root/"R3B_ANTI_DOMINANCE"/key/"result.json"
+          ready=False
+          if p.is_file() and not q.exists():
+              row=json.loads(p.read_text())
+              ready=verified(row) and row["r2b"]==key and row["new_agent_updates"]==192 and row["authority"] is False and row["screen"] in ("PASS","FAIL")
+          print("needed="+str(ready).lower())
+          PY
       - name: Check R3A measured allocation eligibility
         id: adh_r3
         if: always() && steps.conduct.outputs.rc == '0' && github.run_attempt == 1
@@ -862,7 +883,7 @@ jobs:
           print("needed="+str(ready).lower())
           PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -871,7 +892,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -925,6 +946,15 @@ jobs:
           python -m tools.conductor_anti_dominance_r3
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
+      - name: R3B learned collective utility actual gradient allocation
+        if: steps.adh_r3b.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          python -m py_compile tools/conductor_anti_dominance_r3b.py
+          python -m tools.conductor_anti_dominance_r3b
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -959,6 +989,9 @@ jobs:
             runtime/adh-r2b/predictor.json
             demiurge/conductor/state/R3_ANTI_DOMINANCE/*/*.json
             runtime/adh-r3/plan.json
+            demiurge/conductor/state/R3B_ANTI_DOMINANCE/*/*.json
+            runtime/adh-r3b/policy.json
+            runtime/adh-r3b/plan-*.json
           if-no-files-found: warn
           retention-days: 30
 
