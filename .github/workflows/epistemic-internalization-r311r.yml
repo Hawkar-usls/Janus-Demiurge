@@ -1,0 +1,43 @@
+name: JANUS R3.11R Epistemic Internalization
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/epistemic-internalization-r311r.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311r-diagnostic
+  cancel-in-progress: false
+jobs:
+  native-diagnostic:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore exact immutable NIMB research archive
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fb58e1a34efff491801c81841c2fcfa5dc726820
+          test "$(git rev-parse FETCH_HEAD)" = fb58e1a34efff491801c81841c2fcfa5dc726820
+          git worktree add --detach "$RUNNER_TEMP/nimb-r311r" FETCH_HEAD
+      - name: Inspect native hidden representations and gradients without optimizer
+        run: |
+          python -m py_compile tools/temporal_internalization_r311r.py
+          python -m tools.temporal_internalization_r311r "$RUNNER_TEMP/nimb-r311r/research/nimb_neural_population"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311r-diagnostic-${{ github.run_id }}
+          path: runtime/internalization-r311r/
+          if-no-files-found: ignore
+          retention-days: 30
