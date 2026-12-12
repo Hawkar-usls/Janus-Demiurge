@@ -140,6 +140,25 @@ def main() -> None:
     ap.add_argument("--no-arxiv", action="store_true")
     args = ap.parse_args()
     queries = args.arxiv_query or list(base.DEFAULT_ARXIV_QUERIES)
+    # Route the verified historical negative through the existing public,
+    # read-only research budget. Never turn search results into gradients.
+    feedback=None;cached=None
+    if not args.arxiv_query and not args.no_arxiv:
+        from tools.native_epistemic_feedback_r65 import observe, QUERY
+        feedback=observe()
+        if feedback["status"]=="VERIFIED_HISTORICAL_NEGATIVE":
+            prior=Path("janus_model/state/JANUS_RESEARCH_SPINE.json")
+            if prior.is_file():
+                try:
+                    old=json.loads(prior.read_bytes())
+                    oldhash=old.pop("context_sha256",None)
+                    route=old.get("epistemic_acquisition_r65",{})
+                    candidate=route.get("retrieval")
+                    if oldhash==base.sha256_bytes(base.canonical_bytes(old)) and route.get("source_sha256")==feedback["source_sha256"] and candidate and candidate.get("query")==QUERY and candidate.get("status")=="PASS":
+                        cached=candidate
+                except (ValueError,TypeError,OSError):
+                    cached=None
+            if cached is None:queries.append(QUERY)
     if args.max_results < 1 or args.max_results > 8 or len(queries) > 6:
         raise SystemExit("RESEARCH_SPINE_V2_BOUNDS_REJECTED")
     obj = build_research_spine_v2(
@@ -155,6 +174,13 @@ def main() -> None:
         timeout=args.timeout,
         enable_arxiv=not args.no_arxiv,
     )
+    if feedback is not None:
+        retrieval=cached
+        if feedback["status"]=="VERIFIED_HISTORICAL_NEGATIVE" and retrieval is None:
+            retrieval=next((q for q in obj["research_spine"]["arxiv"]["queries"] if q["query"]==feedback["research_query"]),None)
+        obj["epistemic_acquisition_r65"]={"source_sha256":feedback.get("source_sha256"),"feedback_sha256":feedback["sha256"],"status":feedback["status"],"retrieval":retrieval,"retrieval_reused":cached is not None,"query_origin":feedback.get("query_origin"),"authority":False,"training_eligible":False}
+        obj.pop("context_sha256",None)
+        obj["context_sha256"]=base.sha256_bytes(base.canonical_bytes(obj))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
