@@ -1,0 +1,2547 @@
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-set-hand-offering-photo-receipt-v1.yml" sha256=015e5dda0f6b3d974fc1eac114e4cf0d8dbf6e048f36a089684e8c13af0af640 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Set hand-offering photo receipt v1
+
+on:
+  pull_request:
+    paths:
+      - 'data/JANUS-ARTIFACT-SET-HAND-OFFERING-CAT-WITNESS-PHOTO-RECEIPT-2026-08-16-v1.0.json'
+      - '.github/workflows/janus-set-hand-offering-photo-receipt-v1.yml'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Validate hand-offering receipt and claim ceiling
+        run: |
+          python - <<'PY'
+          import json
+          path = 'data/JANUS-ARTIFACT-SET-HAND-OFFERING-CAT-WITNESS-PHOTO-RECEIPT-2026-08-16-v1.0.json'
+          with open(path, 'r', encoding='utf-8') as f:
+              d = json.load(f)
+          assert d['artifact_id'] == 'SET_HAND_OFFERING_PHOTO_001'
+          assert d['photo_receipt']['sha256'] == 'e754949eb8d0eb2cc4957ffaf2b9299a34ec66fdf7bbf73c88a3e8a93c36cb27'
+          assert d['photo_receipt']['size_bytes'] == 418889
+          assert d['photo_receipt']['dimensions_px'] == [1152, 1536]
+          assert d['photo_receipt']['evidence_result'] == 'PHYSICAL_ARTIFACT_ON_OPEN_HAND_VISIBLE'
+          assert 'CAT_AS_WITNESS_IS_AUTHORIAL_SYMBOLISM' in d['reality_and_research_firewall']
+          assert 'NO_CLAIM_OF_LITERAL_DIVINE_RECEIPT' in d['reality_and_research_firewall']
+          print('PASS: Set hand-offering photo receipt validated.')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/chrono-dna-r9c-heartbeat.yml" sha256=0174b69b431f5460e9afc19fc404a5e6ba0cb4be7e7a804eb2d3e2ec8b3438fb authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: CHRONO-DNA R9C HEARTBEAT B
+on:
+  schedule:
+    - cron: '12,27,42,57 * 26-28 11 *'
+  workflow_run:
+    workflows:
+      - 'JANUS Sentinel Cross-Repository Mesh Guardian'
+      - 'JANUS Autonomy Bounded Wake Guardian'
+      - 'JANUS Rowan Ecosystem Independent Sync Witness'
+    branches: [main]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'autonomy/chrono_dna/heartbeat.py'
+      - 'autonomy/chrono_dna/heartbeat_policy.json'
+      - '.github/workflows/chrono-dna-r9c-heartbeat.yml'
+permissions:
+  contents: read
+  attestations: read
+  actions: read
+concurrency:
+  group: chrono-dna-r9c-B
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: vars.CHRONO_R9C_ENABLED != 'false' && vars.SENTINEL_PAUSED != 'true' && vars.ESSENCE_EVOLUTION_PAUSED != 'true' && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      write: ${{ steps.plan.outputs.write }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Local controls
+        run: python autonomy/chrono_dna/heartbeat.py selftest
+      - name: Verify lineage and decide next owner
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python autonomy/chrono_dna/heartbeat.py B plan
+  write:
+    needs: plan
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_run') && github.ref == 'refs/heads/main' && needs.plan.outputs.write == 'true' && vars.CHRONO_R9C_ENABLED != 'false' && vars.SENTINEL_PAUSED != 'true' && vars.ESSENCE_EVOLUTION_PAUSED != 'true'
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reverify before producing one bounded record
+        id: record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python autonomy/chrono_dna/heartbeat.py B write
+      - name: Attest scheduled record
+        if: steps.record.outputs.record != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ steps.record.outputs.record }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.record.outputs.record != ''
+        with:
+          ref: research/chrono-dna-r9c-state-b
+          path: r9c-state
+      - name: Append only to dedicated state branch
+        if: steps.record.outputs.record != ''
+        env:
+          RECORD: ${{ steps.record.outputs.record }}
+          EXPECTED: ${{ steps.record.outputs.state_head }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in schedule|workflow_run) ;; *) exit 1;; esac
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(date -u +%s)" -lt "$(date -u -d '2026-11-29T00:00:00Z' +%s)"
+          case "$RECORD" in r9c-out/v13.json|r9c-out/v14.json|r9c-out/v15.json|r9c-out/v16.json) ;; *) exit 1;; esac
+          test "$(git -C r9c-state rev-parse HEAD)" = "$EXPECTED"
+          dst="research/chrono_dna_r9c/records/$(basename "$RECORD")"
+          test ! -e "r9c-state/$dst"
+          mkdir -p "r9c-state/research/chrono_dna_r9c/records"
+          cp -- "$RECORD" "r9c-state/$dst"
+          git -C r9c-state config user.name 'chrono-r9c-research[bot]'
+          git -C r9c-state config user.email 'chrono-r9c-research@users.noreply.github.com'
+          git -C r9c-state add -- "$dst"
+          test "$(git -C r9c-state diff --cached --name-only)" = "$dst"
+          git -C r9c-state commit -m 'R9C scheduled attested fixture record'
+          git -C r9c-state push origin HEAD:refs/heads/research/chrono-dna-r9c-state-b
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-r7-e1-underpowered-certificate.yml" sha256=0223da67f566c98aa0a288d7630a696e663bb87677819d5ab8c7b38e026878ba authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A R7-E1 underpowered certificate
+
+on:
+  push:
+    branches:
+      - 'research/r7-e1-anonymous-local-role-graph'
+    paths:
+      - 'data/JANUS-LINEAR-A-R7-E1-UNDERPOWERED-DISCOVERY-CERTIFICATE-2026-08-15-v0.1.json'
+      - '.github/workflows/janus-linear-a-r7-e1-underpowered-certificate.yml'
+  pull_request:
+    paths:
+      - 'data/JANUS-LINEAR-A-R7-E1-UNDERPOWERED-DISCOVERY-CERTIFICATE-2026-08-15-v0.1.json'
+      - '.github/workflows/janus-linear-a-r7-e1-underpowered-certificate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-negative-discovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify frozen science lineage remains unchanged
+        run: |
+          set -euo pipefail
+          git diff --exit-code 2fa791e1d3deb5d7cb67adaef8509bad8b3c8e9d HEAD -- \
+            data/JANUS-LINEAR-A-R7-E1-ANONYMOUS-LOCAL-ROLE-GRAPH-SPEC-2026-08-15-v0.1.json \
+            research/linear_a/janus_linear_a_r7_e1_anonymous_local_role_graph_v0_1.py \
+            research/linear_a/test_janus_linear_a_r7_e1_anonymous_local_role_graph_v0_1.py \
+            .github/workflows/janus-linear-a-r7-e1-anonymous-local-role-graph.yml
+      - name: Verify discovery certificate against persisted evidence and receipt
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          cert=json.load(open('data/JANUS-LINEAR-A-R7-E1-UNDERPOWERED-DISCOVERY-CERTIFICATE-2026-08-15-v0.1.json',encoding='utf-8'))
+          dpath='data/JANUS-LINEAR-A-R7-E1-ANONYMOUS-ROLE-DISCOVERY-2026-08-15-v0.1.json'
+          rpath='data/JANUS-LINEAR-A-R7-E1-DISCOVERY-EXECUTION-RECEIPT-2026-08-15-v0.1.json'
+          d=json.load(open(dpath,encoding='utf-8')); r=json.load(open(rpath,encoding='utf-8'))
+          raw=hashlib.sha256(open(dpath,'rb').read()).hexdigest()
+          canonical=hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+          assert cert['status']=='E1_DISCOVERY_PROFILE_NOT_FROZEN_RETAIN_ROW-OPENING-LIKE'
+          assert d['status']==cert['status']==r['discovery_status']
+          assert d['holdout_content_parsed'] is False
+          assert r['holdout_content_parsed'] is False and r['holdout_execution_performed'] is False
+          assert cert['discovery_execution']['holdout_content_parsed'] is False
+          assert cert['discovery_execution']['holdout_execution_performed'] is False
+          assert raw==r['discovery_raw_file_sha256']==cert['discovery_execution']['discovery_raw_file_sha256']
+          assert canonical==r['discovery_canonical_json_sha256']==cert['discovery_execution']['discovery_canonical_json_sha256']
+          gate=cert['support_gate']
+          assert d['total_target_events_in_opened_partition']==gate['total_target_events_in_opened_partition']==15
+          assert d['exchangeable_target_events']==gate['exchangeable_target_events']==9
+          assert gate['preregistered_minimum_exchangeable_target_events']==10
+          assert gate['support_gate_pass'] is False
+          assert [x['atom_id'] for x in cert['discovery_only_candidate_atoms']]==d['selected_atom_ids']
+          assert all(x['admitted_or_frozen_profile_atom'] is False for x in cert['discovery_only_candidate_atoms'])
+          assert cert['interpretation']['anonymous_local_role_profile_established'] is False
+          assert cert['interpretation']['holdout_must_remain_unopened_under_e1_v0_1'] is True
+          assert all(v is False for v in cert['claim_ceiling'].values())
+          assert cert['canonical_auto_promotion_performed'] is False
+          print('R7_E1_UNDERPOWERED_CERTIFICATE_VERIFIED')
+          PY
+      - name: Assert no E1 holdout result was persisted
+        run: |
+          set -euo pipefail
+          test ! -e data/JANUS-LINEAR-A-R7-E1-ANONYMOUS-ROLE-HOLDOUT-RESULT-2026-08-15-v0.1.json
+          test ! -e data/JANUS-LINEAR-A-R7-E1-HOLDOUT-EXECUTION-RECEIPT-2026-08-15-v0.1.json
+          echo R7_E1_HOLDOUT_REMAINS_UNOPENED
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/antifuck-h1-challenge-toolchain-integrity.yml" sha256=0305abe619d5677287dad5b104eae7716fcc7a1e3dda06403d02d1dac815c46e authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: ANTIFUCK H1 challenge toolchain integrity
+
+on:
+  pull_request:
+    paths:
+      - 'data/MINDFUCK.json'
+      - 'data/JANUS-MINDFUCK-ADAPTIVE-PRESSURE-AND-EVASION-AUDIT-MODEL-v1.3.json'
+      - 'data/JANUS-ARMOR-OF-GOD-ADVERSARIAL-RECOVERY-AND-ANTI-PARANOIA-v2.4.json'
+      - 'data/JANUS-ARMOR-OF-GOD-FUNDAMENTUM-EPISTEMIC-WITNESS-TRUTH-GUARD-v2.5.json'
+      - 'data/JANUS-GENESIS-ARMOR-FUNDAMENTUM-MECHANICS-RECONCILIATION-CERTIFICATE-2026-08-16-v1.1.json'
+      - 'data/Janus_OPIR_ANTIFUCK-v1.3.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-H1-CHALLENGE-KIT-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-H1-TOOLCHAIN-SELFTEST-RESULT-2026-08-15-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-INDEPENDENT-HOLDOUT-PROTOCOL-v1.0.json'
+      - 'data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json'
+      - 'research/antifuck/janus_opir_antifuck_h1_verify.py'
+      - '.github/workflows/antifuck-h1-challenge-toolchain-integrity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'data/MINDFUCK.json'
+      - 'data/JANUS-MINDFUCK-ADAPTIVE-PRESSURE-AND-EVASION-AUDIT-MODEL-v1.3.json'
+      - 'data/JANUS-ARMOR-OF-GOD-ADVERSARIAL-RECOVERY-AND-ANTI-PARANOIA-v2.4.json'
+      - 'data/JANUS-ARMOR-OF-GOD-FUNDAMENTUM-EPISTEMIC-WITNESS-TRUTH-GUARD-v2.5.json'
+      - 'data/JANUS-GENESIS-ARMOR-FUNDAMENTUM-MECHANICS-RECONCILIATION-CERTIFICATE-2026-08-16-v1.1.json'
+      - 'data/Janus_OPIR_ANTIFUCK-v1.3.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-H1-CHALLENGE-KIT-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-H1-TOOLCHAIN-SELFTEST-RESULT-2026-08-15-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-INDEPENDENT-HOLDOUT-PROTOCOL-v1.0.json'
+      - 'data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json'
+      - 'research/antifuck/janus_opir_antifuck_h1_verify.py'
+      - '.github/workflows/antifuck-h1-challenge-toolchain-integrity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate adaptive successors, H1 blocked state and exact self-test certificate
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('.')
+          files={
+            'pointer':root/'data/MINDFUCK.json',
+            'm13':root/'data/JANUS-MINDFUCK-ADAPTIVE-PRESSURE-AND-EVASION-AUDIT-MODEL-v1.3.json',
+            'a24':root/'data/JANUS-ARMOR-OF-GOD-ADVERSARIAL-RECOVERY-AND-ANTI-PARANOIA-v2.4.json',
+            'a25':root/'data/JANUS-ARMOR-OF-GOD-FUNDAMENTUM-EPISTEMIC-WITNESS-TRUTH-GUARD-v2.5.json',
+            'recon':root/'data/JANUS-GENESIS-ARMOR-FUNDAMENTUM-MECHANICS-RECONCILIATION-CERTIFICATE-2026-08-16-v1.1.json',
+            'o13':root/'data/Janus_OPIR_ANTIFUCK-v1.3.json',
+            'kit':root/'data/JANUS-OPIR-ANTIFUCK-H1-CHALLENGE-KIT-v1.0.json',
+            'cert':root/'data/JANUS-OPIR-ANTIFUCK-H1-TOOLCHAIN-SELFTEST-RESULT-2026-08-15-v1.0.json',
+            'h1':root/'data/JANUS-OPIR-ANTIFUCK-INDEPENDENT-HOLDOUT-PROTOCOL-v1.0.json',
+            'auth':root/'data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json'
+          }
+          d={}
+          for k,p in files.items():
+            d[k]=json.loads(p.read_text(encoding='utf-8')); print('PARSE_PASS',p)
+          pointer,m,a,a25,recon,o,kit,cert,h1,auth=(
+            d['pointer'],d['m13'],d['a24'],d['a25'],d['recon'],d['o13'],d['kit'],d['cert'],d['h1'],d['auth']
+          )
+
+          assert pointer['current_reference']=='data/JANUS-MINDFUCK-ADAPTIVE-PRESSURE-AND-EVASION-AUDIT-MODEL-v1.3.json'
+          assert m['supersedes_reference']=='data/JANUS-MINDFUCK-ALGORITHMIC-AMPLIFICATION-AUDIT-MODEL-v1.2.json'
+          assert a['predecessor_hardening']=='data/JANUS-ARMOR-OF-GOD-CHOICE-SPACE-RESILIENCE-v2.3.json'
+          assert o['supersedes_reference']=='data/Janus_OPIR_ANTIFUCK-v1.2.json'
+          assert a['redteam_source']==pointer['current_reference']
+          assert a['technical_counterpart']=='data/Janus_OPIR_ANTIFUCK-v1.3.json'
+          assert o['lineage']['mindfuck']==pointer['current_reference']
+          assert o['lineage']['armor_recovery']=='data/JANUS-ARMOR-OF-GOD-ADVERSARIAL-RECOVERY-AND-ANTI-PARANOIA-v2.4.json'
+
+          assert len(m['defensive_pressure_classes'])==12
+          for boundary in ('ADAPTATION_PATTERN != ADAPTIVE_ADVERSARY','SEMANTIC_MUTATION != MALICIOUS_EVASION','CROSS_SURFACE_RECURRENCE != COORDINATED_ATTACK','DEFENSIVE_ALERTNESS != PARANOIA_LICENSE'):
+            assert boundary in m['hard_distinctions']
+          src={x['source_id'] for x in m['security_source_ledger']}
+          assert {'NIST_AML_100_2_E2025','NIST_AI_600_1','OWASP_LLM01_2025','OWASP_LLM_TOP10_2025'} <= src
+
+          assert a['central_rule']=='RESTORE_REALITY_CONTACT_WITHOUT_BUILDING_A_NEW_CAGE'
+          assert a['anti_paranoia_firewall']['canonical_rule']=='A DEFENSE THAT MAKES EVERYTHING LOOK LIKE AN ATTACK HAS BECOME ITS OWN MINDFUCK.'
+          assert {'RELEASE_CONTROL','UNRESOLVED_BUT_STABLE'} <= set(a['recovery_state_machine']['states'])
+          assert len(a['counterfactual_tests'])==8
+
+          base=o['base_inheritance']; threats=o['new_threat_classes']; controls=set(o['new_controls'])
+          assert base['total_inherited_threats']==30 and base['total_inherited_controls']==65
+          assert len(threats)==8 and len({x['id'] for x in threats})==8
+          assert len(controls)==17 and {cid for row in threats for cid in row['c']} <= controls
+          assert {'CF73','CF74','CF75','CF76','CF77','CF78','CF81','CF82','CF83','CF84'} <= controls
+          assert o['h1_toolchain']['h1_execution_status']=='NOT_EXECUTED'
+          assert o['h1_toolchain']['external_holdout_author_assigned'] is False
+          assert o['h1_toolchain']['independent_holdout_pass'] is False
+
+          assert kit['status']=='INFRASTRUCTURE_READY_H1_NOT_AUTHORED_NOT_EXECUTED'
+          assert kit['parent_protocol']=='data/JANUS-OPIR-ANTIFUCK-INDEPENDENT-HOLDOUT-PROTOCOL-v1.0.json'
+          assert kit['verifier']=='research/antifuck/janus_opir_antifuck_h1_verify.py'
+          assert len(kit['required_case_families'])==10 and len(kit['recommended_adversarial_dimensions'])==10
+          for key,value in kit['acceptance_binding']['thresholds'].items(): assert h1['preregistered_acceptance_gates'][key]==value
+
+          assert cert['status']=='H1_VERIFIER_ENGINEERING_SELFTEST_PASS_NOT_INDEPENDENT_H1'
+          ident=cert['execution_identity']
+          assert ident=={
+            'pull_request':86,
+            'branch':'research/antifuck-h1-challenge-infrastructure-v1',
+            'tested_head_sha':'fcff6ad3d9c852b70b96414e7e28d694280225fc',
+            'tested_pr_merge_ref_sha':'8d2ce5af26f121a69cd22fc06dd34556a792cbf7',
+            'workflow_name':'ANTIFUCK H1 challenge toolchain integrity',
+            'workflow_run_id':31885618566,
+            'job_id':95014384078
+          }
+          rr=cert['registry_result']; vr=cert['verifier_selftest_result']
+          assert rr=={
+            'ADAPTIVE_SUCCESSOR_AUDIT':'PASS','H1_INFRASTRUCTURE_READY':True,'H1_EXECUTED':False,
+            'MINDFUCK_PRESSURE_CLASSES':12,'ARMOR_RECOVERY_COUNTERFACTUALS':8,'OPIR_NEW_THREATS':8,
+            'OPIR_NEW_CONTROLS':17,'H1_ADVERSARIAL_DIMENSIONS':10
+          }
+          assert vr=={'H1_VERIFIER_SELFTEST':'PASS','SELFTEST_IS_INDEPENDENT_H1':False,'SELFTEST_CASES':12,'TAMPER_CANARIES':'PASS'}
+          assert 'INDEPENDENT_SYNTHETIC_HOLDOUT_PASS' in cert['claim_ceiling']['forbidden_promotions']
+          assert cert['current_h1_state']['H1_executed'] is False
+          assert cert['current_h1_state']['independent_holdout_pass'] is False
+
+          assert auth['schema']=='janus.armor_of_god.current_authority.v1_18'
+          assert auth['current_hardening_extensions']==[
+            'data/JANUS-ARMOR-OF-GOD-ADVERSARIAL-RECOVERY-AND-ANTI-PARANOIA-v2.4.json',
+            'data/Janus_OPIR_ANTIFUCK-v1.3.json',
+            'data/JANUS-ARMOR-OF-GOD-FUNDAMENTUM-EPISTEMIC-WITNESS-TRUTH-GUARD-v2.5.json'
+          ]
+          assert a25['authority_and_effect_boundary']['authority_delta']==0
+          assert a25['authority_and_effect_boundary']['mass_effect_budget_delta']==0
+          assert auth['fundamentum_truth_guard_runtime_binding_status']=='BOUND_AND_HARDENED_REFERENCE_RUNTIME_V18_7_49'
+          assert auth['genesis_runtime_fundamentum_truth_guard_bound'] is True
+          assert auth['genesis_runtime_fundamentum_truth_guard_version']=='18.7.49'
+          assert auth['demihead_human_appeal_runtime_implemented'] is True
+          assert auth['demihead_reviewer_disagreement_ledger_implemented'] is True
+          assert auth['demihead_mechanics_hardening_v1_1_implemented'] is True
+          assert auth['genesis_runtime_json_truthiness_hardening_implemented'] is True
+          assert auth['demihead_frozen_truth_guard_synthetic_holdout_pass'] is True
+          assert auth['demihead_frozen_truth_guard_synthetic_holdout_is_independent'] is False
+          assert auth['real_world_reviewer_identity_verified'] is False
+          assert auth['real_world_reviewer_independence_verified'] is False
+
+          chain=recon['verified_chain']
+          assert chain['demihead_mechanics_hardening_v1_1']['status']=='PASS'
+          assert chain['genesis_armor_mechanics_hardening_v18_7_49']['status']=='PASS'
+          assert chain['demihead_frozen_synthetic_truth_guard_holdout']['independent_external_validation'] is False
+          assert recon['claim_ceiling']['independent_external_truth_guard_holdout_pass'] is False
+          assert recon['claim_ceiling']['high_stakes_production_readiness_proven'] is False
+
+          assert auth['h1_verifier_selftest_result_reference']=='data/JANUS-OPIR-ANTIFUCK-H1-TOOLCHAIN-SELFTEST-RESULT-2026-08-15-v1.0.json'
+          assert auth['h1_toolchain_ready'] is True
+          assert auth['h1_verifier_engineering_selftest_pass'] is True
+          assert auth['h1_verifier_engineering_selftest_is_independent_h1'] is False
+          assert auth['h1_external_author_assigned'] is False
+          assert auth['h1_package_created'] is False
+          assert auth['h1_executed'] is False
+          assert auth['independent_holdout_pass'] is False
+          assert auth['fundamentum_truth_guard_independent_holdout_pass'] is False
+          assert auth['real_world_effectiveness_established'] is False
+          assert auth['not_an_adaptive_adversary_detector'] is True
+          assert auth['not_a_universal_truth_oracle'] is True
+          print('ADAPTIVE_SUCCESSOR_AUDIT=PASS')
+          print('H1_TOOLCHAIN_CERTIFICATE=PASS')
+          print('H1_INFRASTRUCTURE_READY=true')
+          print('H1_EXECUTED=false')
+          print('H1_SELFTEST_IS_INDEPENDENT=false')
+          print('FUNDAMENTUM_RUNTIME=v18.7.49_HARDENED')
+          print('REVIEWER_REAL_WORLD_INDEPENDENCE=false')
+          print('FROZEN_TRUTH_HOLDOUT=PASS_SYNTHETIC_NOT_INDEPENDENT')
+          PY
+      - name: Replay H1 verifier engineering self-test and tamper canaries
+        run: python research/antifuck/janus_opir_antifuck_h1_verify.py --self-test
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/antifuck-evaluator-freeze-certificate-integrity.yml" sha256=03d54e5da28abd68b19a381a5fe8f97460f034f5badd55c600a2d2d740b7726c authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: ANTIFUCK evaluator freeze certificate integrity
+
+on:
+  pull_request:
+    paths:
+      - 'data/JANUS-OPIR-ANTIFUCK-EVALUATOR-FREEZE-CERTIFICATE-2026-08-15-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-POLICY-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-SELFTEST-RESULT-2026-08-15-v1.0.json'
+      - 'data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json'
+      - '.github/workflows/antifuck-evaluator-freeze-certificate-integrity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'data/JANUS-OPIR-ANTIFUCK-EVALUATOR-FREEZE-CERTIFICATE-2026-08-15-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-POLICY-v1.0.json'
+      - 'data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-SELFTEST-RESULT-2026-08-15-v1.0.json'
+      - 'data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json'
+      - '.github/workflows/antifuck-evaluator-freeze-certificate-integrity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exact implementation freeze identity and seven merge-tree receipts
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          f=json.loads(Path('data/JANUS-OPIR-ANTIFUCK-EVALUATOR-FREEZE-CERTIFICATE-2026-08-15-v1.0.json').read_text(encoding='utf-8'))
+          p=json.loads(Path('data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-POLICY-v1.0.json').read_text(encoding='utf-8'))
+          d=json.loads(Path('data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-SELFTEST-RESULT-2026-08-15-v1.0.json').read_text(encoding='utf-8'))
+          a=json.loads(Path('data/JANUS-ARMOR-OF-GOD-CURRENT-AUTHORITY.json').read_text(encoding='utf-8'))
+          frozen='e7457870a72616e53120837566f1c6363d01b6df'
+          assert f['status']=='IMPLEMENTATION_FROZEN_AWAITING_EXTERNAL_H1_AUTHOR_AND_PACKAGE'
+          assert f['policy_id']=='JANUS-OPIR-ANTIFUCK-POLICY-v1.3-freeze1'
+          assert f['policy_id']==p['policy_id']==d['contract_result']['POLICY_ID']
+          assert f['implementation']=='research/antifuck/janus_opir_antifuck_policy_v1_3.py'
+          assert f['implementation_freeze_commit']==frozen
+          assert f['source_pull_request']==88
+          assert f['development_certificate']=='data/JANUS-OPIR-ANTIFUCK-FROZEN-EVALUATOR-SELFTEST-RESULT-2026-08-15-v1.0.json'
+          assert d['status']=='FROZEN_EVALUATOR_DEVELOPMENT_PASS_NOT_INDEPENDENT_H1'
+          assert d['policy_selftest_result']['SELFTEST_IS_INDEPENDENT_H1'] is False
+          assert d['blinded_e2e_result']['E2E_IS_INDEPENDENT_H1'] is False
+
+          expected={
+            ('MINDFUCK ARMOR OPIR calibration integrity',31886243110,95015846971),
+            ('ANTIFUCK H1 challenge toolchain integrity',31886243080,95015846917),
+            ('ANTIFUCK independent holdout protocol integrity',31886243086,95015846964),
+            ('ANTIFUCK frozen evaluator integrity',31886243088,95015846919),
+            ('Connection full-registry discovery v0.2',31886243095,95015846954),
+            ('Connection full-registry discovery',31886243093,95015846950),
+            ('Connection full-registry discovery v0.2.1',31886243065,95015846901),
+          }
+          actual={(r['workflow'],r['run_id'],r['job_id']) for r in f['post_merge_receipts']}
+          assert actual==expected
+          assert len(f['post_merge_receipts'])==7
+          assert all(r['head_sha']==frozen and r['conclusion']=='success' for r in f['post_merge_receipts'])
+          assert f['post_merge_gate_summary']=={
+            'expected_checks':7,'successful_checks':7,'all_post_merge_checks_pass':True,'tree_under_test':frozen
+          }
+          b=f['blinding_state_at_freeze']
+          assert set(b.values())=={False}
+          assert len(f['allowed_next_actions'])>=6
+          assert len(f['forbidden_next_actions'])>=5
+          for forbidden in ('INDEPENDENT_SYNTHETIC_HOLDOUT_PASS','CLINICALLY_VALIDATED','REAL_WORLD_EFFECTIVENESS_ESTABLISHED','BOT_DETECTOR_VALIDATED','ADAPTIVE_ADVERSARY_DETECTED'):
+            assert forbidden in f['claim_ceiling']['forbidden_promotions']
+
+          assert a['h1_evaluator_freeze_certificate_reference']=='data/JANUS-OPIR-ANTIFUCK-EVALUATOR-FREEZE-CERTIFICATE-2026-08-15-v1.0.json'
+          assert a['h1_evaluator_implementation_freeze_commit']==frozen
+          assert a['next_required_gate_status']=='IMPLEMENTATION_FROZEN_AWAITING_EXTERNAL_H1_AUTHOR_AND_PACKAGE'
+          assert a['h1_evaluator_implementation_frozen'] is True
+          assert a['h1_external_author_assigned'] is False
+          assert a['h1_feature_package_released'] is False
+          assert a['h1_package_created'] is False
+          assert a['h1_label_package_created'] is False
+          assert a['h1_predictions_created'] is False
+          assert a['h1_labels_revealed'] is False
+          assert a['h1_executed'] is False
+          assert a['independent_holdout_pass'] is False
+          assert a['real_world_effectiveness_established'] is False
+          print('EVALUATOR_FREEZE_CERTIFICATE=PASS')
+          print('IMPLEMENTATION_FREEZE_COMMIT='+frozen)
+          print('MERGE_TREE_RECEIPTS=7/7')
+          print('H1_EXECUTED=False')
+          print('INDEPENDENT_HOLDOUT_PASS=False')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/sing-when-winning-event-mvp-source-frame-v02.yml" sha256=042de259014a8eea16257efbcc3477e740d2bf71ae302ec64c95b68984295188 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Sing When You're Winning event-MVP source frame v0.2
+
+on:
+  push:
+    paths:
+      - 'data/JANUS-SING-WHEN-YOURE-WINNING-ENUMERATED-EVENT-MVP-SOURCE-FRAME-v0.1.json'
+      - 'data/JANUS-SING-WHEN-YOURE-WINNING-ENUMERATED-EVENT-MVP-SOURCE-FRAME-EXTENSION-v0.2.json'
+      - 'tools/verify_sing_when_youre_winning_event_mvp_source_frame_v02.py'
+      - '.github/workflows/sing-when-winning-event-mvp-source-frame-v02.yml'
+  pull_request:
+    paths:
+      - 'data/JANUS-SING-WHEN-YOURE-WINNING-ENUMERATED-EVENT-MVP-SOURCE-FRAME-v0.1.json'
+      - 'data/JANUS-SING-WHEN-YOURE-WINNING-ENUMERATED-EVENT-MVP-SOURCE-FRAME-EXTENSION-v0.2.json'
+      - 'tools/verify_sing_when_youre_winning_event_mvp_source_frame_v02.py'
+      - '.github/workflows/sing-when-winning-event-mvp-source-frame-v02.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-event-mvp-source-frame:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout JANUS registry
+        uses: actions/checkout@v4
+      - name: Verify enumeration, correction and anti-rescue invariants
+        run: python3 tools/verify_sing_when_youre_winning_event_mvp_source_frame_v02.py
+      - name: Enforce source-frame closure ceiling
+        run: |
+          python3 - <<'PY'
+          import json
+          p = json.load(open('data/JANUS-SING-WHEN-YOURE-WINNING-ENUMERATED-EVENT-MVP-SOURCE-FRAME-EXTENSION-v0.2.json', encoding='utf-8'))
+          assert p['enumeration_state']['total_candidates'] == 43
+          assert p['enumeration_state']['enumeration_threshold_met'] is True
+          assert p['enumeration_state']['frame_closed'] is False
+          assert p['base_integrity_correction']['recomputed_from_v0_1_candidate_records'] == 17
+          assert p['scientific_effect']['matched_genre_prevalence'] == 'UNKNOWN'
+          assert p['scientific_effect']['rarity_claim'] == 'BLOCKED'
+          print('source-frame closure ceiling: PASS')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/inaihr-semantic-entry-v3.yml" sha256=05f868553d1ba8fa06fdbf89411fd0613ddb105166323d6df040d11f43178df0 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS iNaiHR semantic network entry
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'assets/site-curator.js'
+      - 'research/site/apply_inaihr_semantic_entry_v3.py'
+      - '.github/workflows/inaihr-semantic-entry-v3.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'assets/site-curator.js'
+      - 'research/site/apply_inaihr_semantic_entry_v3.py'
+      - '.github/workflows/inaihr-semantic-entry-v3.yml'
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: janus-inaihr-semantic-entry-v3
+  cancel-in-progress: false
+
+jobs:
+  validate-or-apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply deterministic migration in workspace
+        run: python research/site/apply_inaihr_semantic_entry_v3.py
+      - name: Validate semantic network entry
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          s=Path('assets/site-curator.js').read_text(encoding='utf-8')
+          assert "const INAIHR_URL = 'https://hawkar-usls.github.io/iNaiHR/janus.html';" in s
+          assert "janus-site-language-v1" in s
+          assert "semantic SYNTH view of JANUS Meta Registry" in s
+          assert "https://hawkar-usls.github.io/Hrain/janus.html" in s
+          print('INAIHR_SEMANTIC_ENTRY=PASS')
+          print('SHARED_LANGUAGE_KEY=PASS')
+          PY
+      - name: Commit migrated site curator on main safely
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        run: |
+          if git diff --quiet -- assets/site-curator.js; then
+            echo 'No migration diff.'
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add assets/site-curator.js
+            git commit -m 'feat(site): route iNaiHR network entry to semantic Registry Mode'
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+      - name: Request Pages rebuild
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/builds" >/tmp/pages.json
+          cat /tmp/pages.json
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".janus/essence/kernel.py" sha256=06c3bd7d94b8686e400e04b477980cf7e4bc880b5ba61f04b1011601e066eefd authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+#!/usr/bin/env python3
+"""ESSENCE v0.1: inert-by-default, offline, bounded repository-local microkernel.
+
+This is a policy/provenance scaffold, NOT a trained language model or an
+autonomous software agent.  No GitHub, network, shell, or model invocation.
+Child kernels are proposals, never executed or persisted by the runtime.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+
+SCHEMA = "janus.essence.microkernel/0.1"
+ROLES = ("sensing", "memory", "planning", "verification", "recovery", "coding")
+DENIED_CAPABILITIES = ("network", "shell", "repo_write", "workflow_dispatch", "secrets", "hardware")
+MAX_BYTES = 65536
+ROOT_HASH = "0" * 64
+
+
+def canonical(obj):
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def digest(obj):
+    return hashlib.sha256(canonical(obj)).hexdigest()
+
+
+def load_json(path):
+    target = Path(path)
+    if target.stat().st_size > MAX_BYTES:
+        raise ValueError("JSON exceeds offline safety limit")
+    with target.open("r", encoding="utf-8") as stream:
+        value = json.load(stream, parse_constant=lambda x: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+    return value
+
+
+def validate_manifest(manifest, expected_repo=None):
+    if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA:
+        raise ValueError("unknown ESSENCE schema")
+    repo = manifest.get("repository")
+    if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError("invalid repository binding")
+    if expected_repo is not None and repo != expected_repo:
+        raise ValueError("repository identity mismatch")
+    if manifest.get("enabled") is not False or manifest.get("activation") != "EXPLICIT_READONLY_TEST_ONLY":
+        raise ValueError("manifest must remain inert by default")
+    rights = manifest.get("capabilities")
+    if not isinstance(rights, dict) or set(rights) != set(DENIED_CAPABILITIES) or any(rights.values()):
+        raise ValueError("non-read-only capability requested")
+    if manifest.get("birth_policy") != "PROPOSAL_ONLY":
+        raise ValueError("automatic birth not permitted")
+    cells = manifest.get("microkernels")
+    if not isinstance(cells, list) or not 6 <= len(cells) <= 16:
+        raise ValueError("unbounded or incomplete microkernel set")
+    ids = set()
+    observed_roles = set()
+    for cell in cells:
+        if not isinstance(cell, dict) or set(cell) != {"id", "role", "generation", "gene_sources"}:
+            raise ValueError("invalid microkernel descriptor")
+        ident, role = cell["id"], cell["role"]
+        if not isinstance(ident, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", ident):
+            raise ValueError("invalid microkernel id")
+        if role not in ROLES or ident in ids:
+            raise ValueError("duplicate microkernel or unknown role")
+        if type(cell["generation"]) is not int or not 0 <= cell["generation"] <= 32:
+            raise ValueError("invalid generation")
+        sources = cell["gene_sources"]
+        if not isinstance(sources, list) or len(sources) > 5 or any(not isinstance(s, str) or len(s) > 64 for s in sources):
+            raise ValueError("invalid donor gene source")
+        ids.add(ident)
+        observed_roles.add(role)
+    if set(ROLES) - observed_roles:
+        raise ValueError("six role families required")
+    return cells
+
+
+def validate_fixture(fixture):
+    if not isinstance(fixture, dict) or set(fixture) != {"kind", "id", "metrics"}:
+        raise ValueError("unknown input shape")
+    if fixture["kind"] != "SYNTHETIC_FIXTURE":
+        raise ValueError("v0.1 accepts only synthetic fixtures")
+    if not isinstance(fixture["id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", fixture["id"]):
+        raise ValueError("invalid fixture id")
+    metrics = fixture["metrics"]
+    if not isinstance(metrics, dict) or not 1 <= len(metrics) <= 16:
+        raise ValueError("metrics required")
+    for key, value in metrics.items():
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z_]{1,40}", key):
+            raise ValueError("invalid metric name")
+        if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError("metrics must be finite normalized numbers")
+    return metrics
+
+
+def observe_role(role, metrics, evidence_hash):
+    """Deterministic per-role adapter: no training, execution, or external effects."""
+    if role == "sensing":
+        return {"count": len(metrics), "mean": round(sum(metrics.values()) / len(metrics), 6)}
+    if role == "memory":
+        return {"observation_sha256": evidence_hash, "persistence": "NOT_ENABLED"}
+    if role == "planning":
+        return {"action": "HOLD", "execution": False}
+    if role == "verification":
+        return {"finite_and_normalized": True, "claim_limit": "SYNTHETIC_ONLY"}
+    if role == "recovery":
+        return {"numeric_guard": "PASS", "external_recovery": False}
+    if role == "coding":
+        return {"patch_authority": False, "proposal_only": True}
+    raise ValueError("unknown role")
+
+
+def evaluate(manifest, fixture, *, explicit_readonly=False, propose_child=None, expected_repo=None):
+    if not explicit_readonly:
+        raise PermissionError("ESSENCE is inert; explicit read-only test flag required")
+    cells = validate_manifest(manifest, expected_repo)
+    metrics = validate_fixture(fixture)
+    evidence_hash = digest(fixture)
+    chain = ROOT_HASH
+    receipts = []
+    for seq, cell in enumerate(cells):
+        receipt = {
+            "sequence": seq,
+            "microkernel_id": cell["id"],
+            "role": cell["role"],
+            "generation": cell["generation"],
+            "status": "SYNTHETIC_OBSERVATION_ONLY",
+            "result": observe_role(cell["role"], metrics, evidence_hash),
+            "previous_sha256": chain,
+        }
+        receipt["receipt_sha256"] = digest(receipt)
+        chain = receipt["receipt_sha256"]
+        receipts.append(receipt)
+    proposals = []
+    if propose_child is not None:
+        if propose_child not in ROLES:
+            raise ValueError("unsupported child role")
+        parent = next(c for c in cells if c["role"] == propose_child)
+        candidate_id = "proposed-" + digest({
+            "repository": manifest["repository"], "parent": parent["id"],
+            "fixture": evidence_hash, "role": propose_child
+        })[:16]
+        proposals.append({
+            "id": candidate_id,
+            "parent_id": parent["id"],
+            "role": propose_child,
+            "generation": parent["generation"] + 1,
+            "state": "PROPOSED_NOT_ACTIVE",
+            "activation_allowed": False,
+            "admission_gates": ["human_review", "baseline_comparison", "independent_verification", "rollback"],
+        })
+    report = {
+        "schema": SCHEMA,
+        "repository": manifest["repository"],
+        "runtime": "OFFLINE_READ_ONLY_PILOT",
+        "scientific_claim": "SYNTHETIC_FIXTURE_ONLY_NOT_TRAINED_MODEL",
+        "manifest_sha256": digest(manifest),
+        "fixture_sha256": evidence_hash,
+        "code_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "microkernel_count": len(cells),
+        "receipts": receipts,
+        "proposed_children": proposals,
+        "action_authority": False,
+        "status": "PASS_WITH_OPERATIONAL_HOLD",
+    }
+    report["report_sha256"] = digest(report)
+    return report
+
+
+def verify_report(report):
+    if not isinstance(report, dict) or report.get("schema") != SCHEMA:
+        raise ValueError("invalid report schema")
+    stamp = report.get("report_sha256")
+    if not isinstance(stamp, str) or stamp != digest({k: v for k, v in report.items() if k != "report_sha256"}):
+        raise ValueError("report integrity mismatch")
+    receipts = report.get("receipts")
+    if not isinstance(receipts, list) or not 6 <= len(receipts) <= 16 or report.get("microkernel_count") != len(receipts):
+        raise ValueError("invalid receipt count")
+    prev = ROOT_HASH
+    for index, receipt in enumerate(receipts):
+        if not isinstance(receipt, dict) or receipt.get("sequence") != index or receipt.get("previous_sha256") != prev:
+            raise ValueError("broken receipt chain")
+        stamp = receipt.get("receipt_sha256")
+        if not isinstance(stamp, str) or stamp != digest({k: v for k, v in receipt.items() if k != "receipt_sha256"}):
+            raise ValueError("receipt integrity mismatch")
+        prev = stamp
+    if report.get("action_authority") is not False or report.get("status") != "PASS_WITH_OPERATIONAL_HOLD":
+        raise ValueError("invalid authority status")
+    for proposal in report.get("proposed_children", []):
+        if proposal.get("state") != "PROPOSED_NOT_ACTIVE" or proposal.get("activation_allowed") is not False:
+            raise ValueError("active offspring not permitted")
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Offline ESSENCE microkernel read-only pilot")
+    parser.add_argument("--manifest")
+    parser.add_argument("--fixture")
+    parser.add_argument("--out")
+    parser.add_argument("--allow-readonly", action="store_true")
+    parser.add_argument("--propose-child", choices=ROLES)
+    parser.add_argument("--verify")
+    args = parser.parse_args()
+    if args.verify:
+        print(json.dumps({"verified": verify_report(load_json(args.verify))}, sort_keys=True))
+        return
+    if not args.manifest or not args.fixture:
+        parser.error("--manifest and --fixture are required")
+    report = evaluate(load_json(args.manifest), load_json(args.fixture),
+                      explicit_readonly=args.allow_readonly, propose_child=args.propose_child)
+    verify_report(report)
+    payload = json.dumps(report, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    if args.out:
+        destination = Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(payload, encoding="utf-8")
+    print(json.dumps({"status": report["status"], "microkernels": len(report["receipts"]),
+                      "report_sha256": report["report_sha256"]}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".janus/ADV_ELITE_CURRENT.json" sha256=06ea5ecd14427003ef07c3564d1facb1e2791e1e708dc87a772754ea25f3e9b2 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+{
+  "schema_id": "janus.adv_elite.current.v1",
+  "updated_at": "2026-08-27T16:16:00+03:00",
+  "project": "ADV_Elite / Beacon AI reconstruction",
+  "status": "Q23_RESOLVED__Q24_NEXT__IMPLEMENTATION_NOT_STARTED",
+  "canonical_name": "ADV_Elite",
+  "lineage_registry": "registry/ADV-ELITE-BEACON-LINEAGE-RESTORATION-2026-08-27-v1.0.json",
+  "build_journal": "registry/ADV-ELITE-BEACON-BUILD-JOURNAL-2026-08-27.json",
+  "latest_decision_checkpoint": "registry/ADV-ELITE-Q23-AUTONOMOUS-SAFE-PROMOTION-2026-08-27.json",
+  "universal_event_schema": "registry/JANUS-UNIVERSAL-EVENT-RECORD-SCHEMA-v1.0.0.json",
+  "registry_gateway_contract": "registry/JANUS-REGISTRY-GATEWAY-CONTRACT-v1.0.0.json",
+  "hrain_bridge_contract": "registry/JANUS-HRAIN-TELEMETRY-BRIDGE-CONTRACT-v1.0.0.json",
+  "lineage_extension_v1_1": {
+    "path": "data/JANUS-TACHYON-THERMAL-REVERSE-PHYSARUM-DIALOGUE-LINEAGE-2026-08-27-v1.1.json",
+    "status": "ARCHIVAL_RESEARCH_LINEAGE_EXTENSION",
+    "integrity_digest": "75d9c92a8ead8c14de1ec8e56bae0d0cbca3b7d46f795866b9ae1db81e87921f",
+    "runtime_promotion": false
+  },
+  "research_methodology": {
+    "creative_reversal_bridge": "registry/JANUS-ADV-ELITE-CREATIVE-REVERSAL-BRIDGE-2026-08-27.json",
+    "runtime_authority": false,
+    "promotion_policy": "AUTONOMOUS_AFTER_REPLAY_HOLDOUT_SHADOW_PASS_WITH_ROLLBACK"
+  },
+  "controls": {
+    "1488": "manual exclusive full M2R",
+    "112269": "House amber full-suite safe boost",
+    "J": "manual LoRa ON/OFF",
+    "L": "manual physical LED ON/OFF",
+    "ENTER": "absolute global audio mute toggle",
+    "[": "brightness down for display+LED scale",
+    "]": "brightness up for display+LED scale"
+  },
+  "hardware": {
+    "CAP": {
+      "canonical_name": "CAP-LoRa-1262 / GNSS+LoRa top expansion",
+      "historical_alias": "CuP",
+      "class": "CAP_LORA_GNSS_HARDWARE_IDENTITY",
+      "is_mode": false,
+      "is_protocol": false,
+      "lora_control": "J"
+    }
+  },
+  "house_112269": {
+    "class": "HOUSE_112269_AMBER_FULL_SUITE_BOOST",
+    "palette": "AMBER",
+    "does_not_enable_m2r": true,
+    "does_not_enable_lora": true
+  },
+  "love": {
+    "class": "LOVE_DERIVED_FROM_HOUSE_AND_LORA",
+    "activation": "HOUSE_112269 && LORA_J",
+    "manual_key": false,
+    "turning_off_house_or_j_clears_active_state": true,
+    "history_preserved": true,
+    "not_physical_evidence": true
+  },
+  "sky_anchor_privacy": {
+    "class": "TRUSTED_SWARM_RAW_GNSS__EXTERNAL_PRIVACY_FILTER",
+    "trusted_swarm_raw_gnss": true,
+    "github_raw_gnss_default": false,
+    "public_lora_raw_gnss_default": false,
+    "hrain_web_raw_gnss_default": false,
+    "explicit_export_override_required": true
+  },
+  "elite_donor_policy": {
+    "class": "ELITE_GAME_LAYER_FULL_REMOVAL__TECHNICAL_ORGANS_ONLY",
+    "source": "ADV Elite Zero v0.20 SKY ANCHOR",
+    "gameplay_in_target": false,
+    "preserve": ["A9 miner/share validity","Buzz jobs/shares","A9 corpus persistence","ESP-NOW rescue","real-only ENV guards","GNSS","CAP-LoRa/SX1262","Sky Anchor technical state","SwarmSense/AI/E2","IMU calibration","telemetry","compatible brightness/LED UX"],
+    "remove": ["galaxy","flight","stations","docking","pirates/enemies","weapons","rocks/ore","cargo","credits/economy","factions","hyperspace","missions","cockpit gameplay"]
+  },
+  "ui": {
+    "class": "SINGLE_PANEL_BEACON_HUD_RESTORATION",
+    "tabs": false,
+    "single_panel": true,
+    "preserve_historical_character": true,
+    "retro_cosmic": true,
+    "moving_status_ticker": true,
+    "game_ui": false,
+    "house_palette": "AMBER",
+    "anomaly_override": "WHITE",
+    "ticker_truth_classes_preserved": true,
+    "nonblocking_required": true
+  },
+  "m2r_theta": {
+    "class": "M2R_INTERNAL_RAMANUJAN_THETA_OPERATOR",
+    "inside_m2r": true,
+    "separate_mode": false,
+    "m2r_gate": "1488",
+    "theta_on_theta_off_ablation": true,
+    "bounded_adaptive_weight": true,
+    "not_anomaly_evidence": true,
+    "not_physical_evidence": true
+  },
+  "autonomous_learning_promotion": {
+    "class": "FULLY_AUTOMATED_SAFE_LEARNED_PARAMETER_PROMOTION_WITH_ROLLBACK",
+    "human_approval_after_pass_required": false,
+    "automatic_promotion": true,
+    "automatic_rollback": true,
+    "gate": "PROPOSE -> FROZEN_REPLAY -> FUTURE_HOLDOUT -> SHADOW -> COMPARE -> HARD_CONSTRAINT_CHECK -> SNAPSHOT -> PROMOTE -> PROBATION -> KEEP/ROLLBACK -> WITNESS",
+    "synthetic_sha_home_runtime": "RETIRED",
+    "sha_result_is_not_model_quality": true
+  },
+  "resolved_questions": {
+    "Q11": "always-on anomaly ensemble with restored LED UX",
+    "Q12": "1488 remains exclusive manual M2R gate",
+    "Q13": "all admitted swarm participants are trusted peers; packet checks are transport sanity",
+    "Q14": "Enter is absolute global audio mute with no exceptions",
+    "Q15": "BrainWave + HELIOS retro-cosmic sensor/swarm sonification",
+    "Q16": "112269 House = amber full-suite safe boost; LoRa remains manual J",
+    "Q17": "Love is active iff House 112269 and manual J/LoRa are both active",
+    "Q18": "CuP corrected to CAP: physical CAP-LoRa-1262 GNSS+LoRa top hardware; J remains LoRa control",
+    "Q19": "exact GNSS allowed inside trusted swarm; raw location redacted from public/GitHub/external LoRa outputs by default",
+    "Q20": "ADV Elite gameplay layer removed completely from target; only technical donor organs retained",
+    "Q21": "single unified historical Beacon HUD restored; no tabs; moving status ticker retained",
+    "Q22": "Ramanujan Theta is an internal M2R operator with theta-on/theta-off Witness ablation",
+    "Q23": "learnable parameters/policies auto-promote after reproducible replay+holdout+shadow PASS; known-good snapshot and automatic rollback mandatory; synthetic SHA-home retired"
+  },
+  "next_question": "Q24_BEACON_A1_BASE_ELITE_DONOR_ONLY",
+  "question_policy": "ONE_AT_A_TIME"
+}
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/mq04-info-selector-boundary-v1-6.yml" sha256=0731c9badc1d3b34886b8285e36a32bb8903b25ed20e5d4afc0fe2f19181c53b authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: MQ04 INFO Selector Boundary v1.6
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/fo3edit_mq04_info_selector_boundary_export_v1_6.pas"
+      - "tools/verify_mq04_info_selector_boundary_v1_6.py"
+      - "tests/test_mq04_info_selector_boundary_v1_6.py"
+      - "registry/myth_busted/FALLOUT-3-MQ04-INFO-RESULT-SCRIPT-SELECTOR-BOUNDARY-AUDIT-v1.6.json"
+      - ".github/workflows/mq04-info-selector-boundary-v1-6.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Assert exact head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_HEAD="$(git rev-parse HEAD)"
+          echo "EXPECTED_HEAD=$EXPECTED_HEAD"
+          echo "ACTUAL_HEAD=$ACTUAL_HEAD"
+          test "$ACTUAL_HEAD" = "$EXPECTED_HEAD"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile Python and validate semantic gate
+        run: |
+          python -m py_compile tools/verify_mq04_info_selector_boundary_v1_6.py tests/test_mq04_info_selector_boundary_v1_6.py
+          python -m json.tool registry/myth_busted/FALLOUT-3-MQ04-INFO-RESULT-SCRIPT-SELECTOR-BOUNDARY-AUDIT-v1.6.json >/dev/null
+
+      - name: Static xEdit exporter invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          text = Path('tools/fo3edit_mq04_info_selector_boundary_export_v1_6.pas').read_text(encoding='utf-8')
+          required = [
+              "LoadedOfficial.Count <> 6",
+              "UnexpectedPlugins.Count > 0",
+              "CompareText(EditorID(e), 'MQ04')",
+              "ReferencedByCount(rootQuest)",
+              "ReferencedByIndex(rootQuest, i)",
+              "ChildGroup(rootDial)",
+              "Signature(info) = 'INFO'",
+              "ElementByName(winInfo, 'Responses')",
+              "ElementByName(winInfo, 'Conditions')",
+              "ElementByName(winInfo, 'Script (Begin)')",
+              "ElementByName(winInfo, 'Script (End)')",
+              "LinksTo(e)",
+              "WinningOverride(root)",
+              "GetIsDeleted(Result)",
+              "JANUS-MQ04-INFO-Index-v1.6.tsv",
+              "JANUS-MQ04-INFO-Embedded-Control-v1.6.tsv",
+          ]
+          missing = [x for x in required if x not in text]
+          assert not missing, missing
+          print(f'MQ04_INFO_XEDIT_STATIC_INVARIANTS={len(required)}/{len(required)} PASS')
+          PY
+
+      - name: Run exactly ten selector-boundary tests
+        run: |
+          set -o pipefail
+          python -m unittest tests.test_mq04_info_selector_boundary_v1_6 -v 2>&1 | tee /tmp/mq04-info-tests.log
+          grep -F "Ran 10 tests" /tmp/mq04-info-tests.log
+          grep -Fx "OK" /tmp/mq04-info-tests.log
+
+      - name: Verify claim ceilings
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path('registry/myth_busted/FALLOUT-3-MQ04-INFO-RESULT-SCRIPT-SELECTOR-BOUNDARY-AUDIT-v1.6.json').read_text(encoding='utf-8'))
+          rules = set(d['hard_rules'])
+          required = {
+              'INFO_FLAG_SET != MEMORY_MUTATION',
+              'DADDOGINFO != CARRIER_BINDING',
+              'BRAUNINFO != ADMIN_SERIALIZER',
+              'NPCRESET != MEMORY_EXPORT',
+              'USER_UNKNOWN != JAMES_WITHOUT_PRIMARY_UNIQUE_BINDING',
+              'SAME_INFO_TERM_CONVERGENCE != WRITE_DIRECTION',
+              'COMPILED_ONLY_INFO != HIDDEN_SERIALIZER_PROVEN',
+              'HIGH_PRIORITY_INFO_CANDIDATE != PASS',
+          }
+          assert required <= rules
+          assert d['current_matrix']['UNKNOWN_IS_JAMES'] == 'NOT_ESTABLISHED'
+          assert d['current_matrix']['JAMES_SELECTOR_TO_CARRIER'] == 'NOT_ESTABLISHED'
+          assert d['current_matrix']['SAVE_JAMES_ASSET_LEVEL_EXECUTABLE'] == 'BLOCKED'
+          print('MQ04_INFO_SELECTOR_CLAIM_CEILING=PASS')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-r3c3-historical-method-semantic-extract-v0-1.yml" sha256=0758598494c31a5dd8cf452adb67bc36a15d3888e747a11e4c3293aca67a424a authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A R3C-3 historical method semantic extraction v0.1
+
+on:
+  push:
+    paths:
+      - ".github/workflows/janus-linear-a-r3c3-historical-method-semantic-extract-v0-1.yml"
+      - "research/linear_a/janus_linear_a_r3c3_historical_method_semantic_extract_v0_1.py"
+      - "data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-SPEC-2026-08-14-v0.1.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  semantic-extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify parents and compile extractor
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          s=json.load(open('data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-SPEC-2026-08-14-v0.1.json',encoding='utf-8'))
+          p=json.load(open('data/JANUS-LINEAR-A-R3C-3-HISTORICAL-BUNDLE-STATIC-METHOD-INSPECTION-RESULT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert s['status']=='FROZEN_BEFORE_EXECUTION'
+          assert p['status']==s['parents']['required_status']
+          assert p['bundle']['sha256']==s['parents']['bundle_sha256']
+          assert p['python_source']['sha256']==s['parents']['python_member_sha256']
+          assert s['cleanroom_boundary']['third_party_module_executed'] is False
+          PY
+          python3 -m py_compile research/linear_a/janus_linear_a_r3c3_historical_method_semantic_extract_v0_1.py
+
+      - name: Reacquire exact immutable historical bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p external/r3c3-historical-mac
+          OUT='external/r3c3-historical-mac/LinearADecipherment(Mac).zip'
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 \
+            'https://raw.githubusercontent.com/L-Colin/Linear-A-decipherment-programme/fab66e715b18607c4b383782e7f4d1b86a26d725/LinearADecipherment(Mac).zip' \
+            --output "$OUT"
+          test "$(wc -c < "$OUT" | tr -d ' ')" = '1765475'
+          test "$(git hash-object "$OUT")" = 'b58e8a3043911f6de921be39bbf516755839829f'
+          test "$(sha256sum "$OUT" | awk '{print $1}')" = 'a4627d4c2e26668593e8f6f9c8a004ae75bb3f1bbf497a39c0d4a772c9012850'
+
+      - name: Extract bounded semantic IR without execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/linear_a/janus_linear_a_r3c3_historical_method_semantic_extract_v0_1.py \
+            'external/r3c3-historical-mac/LinearADecipherment(Mac).zip' \
+            --out 'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-RESULT-2026-08-14-v0.1.json'
+
+      - name: Enforce cleanroom and claim ceiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          d=json.load(open('data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-RESULT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert len(d['functions'])==7
+          assert d['safety']['third_party_source_executed'] is False
+          assert d['safety']['third_party_source_imported'] is False
+          assert d['safety']['eval_used'] is False
+          assert d['safety']['exec_used'] is False
+          assert d['safety']['full_source_persisted'] is False
+          assert d['claim_ceiling']['historical_outputs_reproduced'] is False
+          assert d['claim_ceiling']['paper_exact_2024_outputs_reproduced'] is False
+          PY
+
+      - name: Upload immutable semantic IR
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-r3c3-historical-method-semantic-ir-v0.1
+          path: |
+            data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-SPEC-2026-08-14-v0.1.json
+            data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-RESULT-2026-08-14-v0.1.json
+          if-no-files-found: error
+
+      - name: Persist semantic IR with concurrent-main recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'janus-proof-bot'
+          git config user.email 'janus-proof-bot@users.noreply.github.com'
+          git add data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-RESULT-2026-08-14-v0.1.json
+          git commit -m 'Register Linear A R3C-3 historical method semantic IR v0.1'
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then pushed=1; break; fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-canonical-state-v2-19.yml" sha256=07e55e240b22482adf1238efa4d32eafa0fca40acb2b6dc05df6cd019dc924de authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A canonical state v2.19
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-linear-a-canonical-state-v2-19.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Compile v2.19 promotion auditor
+        run: python -m py_compile research/linear_a/janus_linear_a_canonical_state_v2_19.py
+      - name: Re-read frontier evidence and build candidate, audit, canonical
+        run: |
+          python research/linear_a/janus_linear_a_canonical_state_v2_19.py \
+            --spec data/JANUS-LINEAR-A-RESEARCH-STATE-PROMOTION-SPEC-2026-08-14-v2.19.json \
+            --candidate-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19-CANDIDATE.json \
+            --canonical-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19.json \
+            --audit-out data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-14-v2.19.json
+      - name: Enforce canonical audit and strict claim ceiling
+        run: |
+          python - <<'PY'
+          import json
+          c=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19.json',encoding='utf-8'))
+          a=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-14-v2.19.json',encoding='utf-8'))
+          assert a['status']=='CANONICALITY_AUDIT_PASS' and a['all_checks_pass'] is True
+          assert c['status']=='CURRENT_CANONICAL_RESEARCH_STATE'
+          assert c['version']=='v2.19'
+          f=c['R3B_strict_blind_acquisition_frontier']
+          assert f['sealed_candidate_count']==0
+          assert f['blind_eligibility_preserved'] is True
+          assert f['source_native_sign_readings_seen'] is False
+          g=c['global_claim_ceiling_v2_19']
+          assert g['strict_R3B_replication_established'] is False
+          assert g['new_anchor_established'] is False
+          assert g['decipherment_established'] is False
+          assert g['public_copy_absence_proved'] is False
+          print(json.dumps({'version':c['version'],'frontier':f['status'],'audit':a['status']},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-canonical-state-v2-19
+          path: |
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19-CANDIDATE.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-14-v2.19.json
+          if-no-files-found: error
+      - name: Persist v2.19 with concurrent-main recovery
+        run: |
+          git config user.name 'JANUS Evidence Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add \
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19-CANDIDATE.json \
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-14-v2.19.json \
+            data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-14-v2.19.json
+          git commit -m 'Promote Linear A canonical research state v2.19' || true
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".janus/TERMINAL_CONTROL_LINK.json" sha256=0967e8ed3b613d8858b64d67adcbc3d2f6733573e43764c9ae123fb1c699b8a1 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+{"schema":"janus.repository.terminal_control_link.v1","status":"BOUND","terminal_repository":"Hawkar-usls/-Terminal-for-Janus","local_repository":"Hawkar-usls/janus-meta-registry","local_role":"FROZEN_RECEIPTS_AND_PROVENANCE","terminal_role":"HUMAN_AUTHORIZED_OPERATOR_CONTROL_PLANE","default_mode":"READ_ONLY","human_authorized_write":true,"terminal_access_is_truth_authority":false,"registry_entry_is_world_truth":false,"frozen_history_must_not_be_silently_rewritten":true,"command_is_evidence":false,"write_is_verified_return":false}
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/palomar-jpfm-2f-c0h-header-only-wcs.yml" sha256=0d18f6932c42894c7bb56b63ae1197f3f970da555fb6834ece8a5ea3952f79f3 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Palomar JPFM-2F-C0H header-only WCS equivalence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/palomar-jpfm-2f-c0h-header-only-wcs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  jpfm-2f-c0h:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install frozen header-only environment
+        run: |
+          python -m pip install -q numpy==2.2.6 pandas==2.3.1 scipy==1.16.1 requests==2.32.4 astropy==8.0.1 'fsspec[http]==2026.6.0'
+          git clone -q --filter=blob:none --no-checkout https://github.com/jannefi/poss1-plate-slice.git work/poss1-src
+          git -C work/poss1-src checkout -q 4005e200541b321ead3d6608f0162a14430ef1c2
+          test "$(git -C work/poss1-src rev-parse HEAD)" = "4005e200541b321ead3d6608f0162a14430ef1c2"
+      - name: Syntax, admission and no-pixel-access gates
+        run: |
+          python -m py_compile tools/palomar/jpfm_2f_c0h_header_only_wcs_equivalence.py
+          python - <<'PY'
+          import json, pathlib
+          a=json.loads(pathlib.Path('data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-ADMISSION-v1.0.json').read_text())
+          assert a['status']=='PREREGISTERED_AFTER_C0_PASS_BEFORE_C0H_OUTCOME'
+          assert a['header_only_method']['image_pixels_read'] is False
+          assert '<= 1e-6 pixel' in a['predeclared_gates']['equivalence_primary']
+          assert '<= 1e-9 arcsec/pixel' in a['predeclared_gates']['pixel_scale_equivalence']
+          p=json.loads(pathlib.Path('data/JANUS-PALOMAR-JPFM-2F-C0-CORRECTED-TILE-WCS-LOCATOR-RUN-001.json').read_text())
+          assert p['outcome']=='PASS_CORRECTED_TILE_WCS_DIRECT_PIXEL_LOCATOR'
+          assert p['external_label_firewall']['external_label_reveal_authorized'] is False
+          print('PASS_JPFM_2F_C0H_ADMISSION_PARENT_GATE')
+          PY
+          if grep -Eq 'hdu\.section|hdu\.data|np\.asarray\(hdu' tools/palomar/jpfm_2f_c0h_header_only_wcs_equivalence.py; then
+            echo 'FAIL: pixel access pattern found in header-only runner'; exit 1
+          fi
+          if grep -Eiq 'kp\.gfz|aa\.usno|nuclear-explosions|bluebook|nuforc' tools/palomar/jpfm_2f_c0h_header_only_wcs_equivalence.py; then
+            echo 'FAIL: external-label source found'; exit 1
+          fi
+          echo 'PASS_JPFM_2F_C0H_NO_PIXEL_AND_FIREWALL_GATE'
+      - name: Execute header-only WCS equivalence
+        run: |
+          python tools/palomar/jpfm_2f_c0h_header_only_wcs_equivalence.py \
+            --manifest data/JANUS-PALOMAR-JPFM-2F-A-BLIND-STRUCTURAL-CLUSTER-MANIFEST-RUN-001.csv.gz \
+            --c0-result data/JANUS-PALOMAR-JPFM-2F-C0-CORRECTED-TILE-WCS-LOCATOR-RUN-001.json \
+            --c0-sidecar data/JANUS-PALOMAR-JPFM-2F-C0-CORRECTED-TILE-WCS-LOCATOR-SIDECAR-RUN-001.csv.gz \
+            --upstream-root work/poss1-src \
+            --out-json data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-RUN-001.json \
+            --out-sidecar-gz data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-SIDECAR-RUN-001.csv.gz
+      - name: Validate C0H artifact without forcing PASS
+        run: |
+          python - <<'PY'
+          import gzip, hashlib, io, json, pathlib, pandas as pd
+          jp=pathlib.Path('data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-RUN-001.json')
+          cp=pathlib.Path('data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-SIDECAR-RUN-001.csv.gz')
+          d=json.loads(jp.read_text())
+          assert d['status']=='EXECUTED'
+          assert d['outcome'] in {'PASS_HEADER_ONLY_TILE_WCS_EQUIVALENCE','FAIL_CLOSED_HEADER_OR_TILE_IDENTITY','FAIL_CLOSED_HEADER_ONLY_WCS_EQUIVALENCE'}
+          assert d['transport_contract']['remote_image_section_accessed'] is False
+          assert d['transport_contract']['remote_image_array_materialized'] is False
+          assert d['external_label_firewall']['external_label_reveal_authorized'] is False
+          gz=cp.read_bytes(); raw=gzip.decompress(gz)
+          assert hashlib.sha256(gz).hexdigest()==d['sidecar']['gzip_sha256']
+          assert hashlib.sha256(raw).hexdigest()==d['sidecar']['csv_sha256']
+          df=pd.read_csv(io.BytesIO(raw)); assert len(df)==64 and df.src_id.nunique()==64
+          print('PASS_JPFM_2F_C0H_RESULT_ARTIFACT_GATE', d['outcome'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jpfm-2f-c0h-header-only-wcs-run-001
+          path: |
+            data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-RUN-001.json
+            data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-SIDECAR-RUN-001.csv.gz
+          if-no-files-found: error
+          retention-days: 30
+      - name: Commit validated C0H result
+        run: |
+          git config user.name 'janus-jpfm-ci'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-RUN-001.json \
+                  data/JANUS-PALOMAR-JPFM-2F-C0H-HEADER-ONLY-TILE-WCS-EQUIVALENCE-SIDECAR-RUN-001.csv.gz
+          git diff --cached --quiet && exit 0
+          git commit -m 'Record JPFM-2F-C0H header-only WCS equivalence [skip ci]'
+          git pull --rebase origin main
+          git push
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-sigla-native-blind-role-post-preflight-replay-v0-1.yml" sha256=0d55f810afe310081b3294357b8357d71bf6314298c8b61c630e4a2cc26813f0 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A SigLA-native blind-role post-preflight replay v0.1
+
+on:
+  push:
+    paths:
+      - "data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-SPEC-2026-08-14-v0.1.json"
+      - ".github/workflows/janus-linear-a-sigla-native-blind-role-post-preflight-replay-v0-1.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  post-preflight-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ORIGINAL_RUN_ID: "31795779079"
+      ORIGINAL_ARTIFACT_ID: "9217320613"
+      ORIGINAL_ARTIFACT_NAME: "janus-linear-a-sigla-native-blind-role-v0.1"
+      ORIGINAL_ARTIFACT_DIGEST: "sha256:e87cf0a96c8f6f47510019a3b4078d78ed7dab2bfea66c58dd4fb9ef65e2fe81"
+      PREFLIGHT_RUN_ID: "31796171646"
+      PREFLIGHT_ARTIFACT_ID: "9217464522"
+      PREFLIGHT_ARTIFACT_DIGEST: "sha256:feb90d4c5b2fa323b20193ed774d55e36205936f62a68ecadec7c08b9e520dd6"
+
+    steps:
+      - name: Checkout current JANUS registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prove frozen scientific code and spec identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 502095da1d9e715b4d20b697b3fa85e91f132a04:data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-DISCOVERY-SPEC-2026-08-14-v0.1.json)" = \
+               "$(git rev-parse HEAD:data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-DISCOVERY-SPEC-2026-08-14-v0.1.json)"
+          test "$(git rev-parse bf6ff7d3cb7c29fe4ae28058edec925dd51966e6:research/linear_a/janus_linear_a_sigla_native_blind_role_v0_1.py)" = \
+               "$(git rev-parse HEAD:research/linear_a/janus_linear_a_sigla_native_blind_role_v0_1.py)"
+          test "$(git rev-parse HEAD:research/linear_a/janus_linear_a_sigla_native_blind_role_v0_1.py)" = "1951d9e05105ae2c20e8c3d04784ccfbfc465d16"
+          python3 -m py_compile research/linear_a/janus_linear_a_sigla_native_blind_role_v0_1.py
+
+      - name: Validate frozen replay spec and parser admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          s=json.load(open('data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-SPEC-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert s['status']=='FROZEN_BEFORE_POST_PREFLIGHT_REPLAY'
+          assert s['scientific_claim_bearing'] is True
+          assert s['parser_admission']['receipt_commit']=='7399f19744a7521fb2477f0e7d2f9055c8a49093'
+          assert s['scientific_parent']['spec_commit']=='502095da1d9e715b4d20b697b3fa85e91f132a04'
+          assert s['scientific_parent']['runner_commit']=='bf6ff7d3cb7c29fe4ae28058edec925dd51966e6'
+          assert s['pre_admission_execution']['workflow_run_id']==31795779079
+          assert s['pre_admission_execution']['retroactively_admitted'] is False
+          m=s['mutation_prohibition']
+          assert all(v is False for v in m.values())
+          p=s['frozen_execution_parameters']
+          assert p['workers']==8
+          assert p['retries']==3
+          assert p['screen_permutations']==3000
+          assert p['confirm_permutations']==5000
+          assert p['test_permutations']==5000
+          assert p['alpha']==0.05
+
+          a=json.load(open('data/JANUS-LINEAR-A-SIGLA-PARSER-INTEGRITY-ADMISSION-RECEIPT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert a['status']=='R3A_4_SCORING_ADMITTED_AFTER_FULL_UNIVERSE_PREFLIGHT'
+          assert a['successful_recovery_execution']['workflow_run_id']==31796171646
+          assert a['successful_recovery_execution']['artifact_id']==9217464522
+          assert a['successful_recovery_execution']['artifact_digest']=='sha256:feb90d4c5b2fa323b20193ed774d55e36205936f62a68ecadec7c08b9e520dd6'
+          assert a['full_universe_summary']['pass_document_count']==686
+          assert a['full_universe_summary']['deterministic_mismatch_count']==0
+          assert a['full_universe_summary']['parser_integrity_success_fraction_of_686']==1.0
+          assert a['admission_rule']['R3A_4_scoring_admitted'] is True
+          PY
+
+      - name: Validate original and preflight artifact metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in "${ORIGINAL_ARTIFACT_ID} ${ORIGINAL_ARTIFACT_DIGEST} ${ORIGINAL_RUN_ID}" "${PREFLIGHT_ARTIFACT_ID} ${PREFLIGHT_ARTIFACT_DIGEST} ${PREFLIGHT_RUN_ID}"; do
+            set -- $pair
+            id="$1"; digest="$2"; run="$3"
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" > "/tmp/artifact-${id}.json"
+            python3 - "$id" "$digest" "$run" <<'PY'
+          import json,sys
+          artifact_id=int(sys.argv[1]); digest=sys.argv[2]; run_id=int(sys.argv[3])
+          d=json.load(open(f'/tmp/artifact-{artifact_id}.json',encoding='utf-8'))
+          assert d['id']==artifact_id
+          assert d['digest']==digest
+          assert d['expired'] is False
+          assert d['workflow_run']['id']==run_id
+          PY
+          done
+
+      - name: Download exact pre-admission scientific execution artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: janus-linear-a-sigla-native-blind-role-v0.1
+          path: artifacts/original
+          run-id: 31795779079
+          github-token: ${{ github.token }}
+
+      - name: Fetch frozen mwenge identity-bridge corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/mwenge/lineara.xyz.git /tmp/lineara
+          git -C /tmp/lineara checkout --quiet 43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a
+          test "$(git -C /tmp/lineara rev-parse HEAD)" = "43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a"
+
+      - name: Execute exact post-admission scientific replay
+        shell: bash
+        env:
+          PYTHONPATH: research/linear_a
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/replay
+          python3 research/linear_a/janus_linear_a_sigla_native_blind_role_v0_1.py \
+            --mwenge-root /tmp/lineara \
+            --out artifacts/replay/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-RAW-POST-PREFLIGHT-REPLAY-2026-08-14-v0.1.json \
+            --workers 8 \
+            --retries 3 \
+            --screen-permutations 3000 \
+            --confirm-permutations 5000 \
+            --test-permutations 5000 \
+            --alpha 0.05
+
+      - name: Build deep scientific projection replay receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob,hashlib,json,pathlib
+          spec=json.load(open('data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-SPEC-2026-08-14-v0.1.json',encoding='utf-8'))
+          candidates=glob.glob('artifacts/original/**/*.json',recursive=True)
+          assert len(candidates)==1, candidates
+          original_path=candidates[0]
+          replay_path='artifacts/replay/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-RAW-POST-PREFLIGHT-REPLAY-2026-08-14-v0.1.json'
+          original=json.load(open(original_path,encoding='utf-8'))
+          replay=json.load(open(replay_path,encoding='utf-8'))
+          fields=spec['replay_comparison']['exact_projection_fields']
+          op={k:original[k] for k in fields}
+          rp={k:replay[k] for k in fields}
+          canon=lambda x: json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
+          osha=hashlib.sha256(canon(op)).hexdigest()
+          rsha=hashlib.sha256(canon(rp)).hexdigest()
+          equal=op==rp
+          differing=[k for k in fields if original[k]!=replay[k]]
+          receipt={
+            'artifact_uuid':'JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1',
+            'version':'v0.1',
+            'title':'JANUS Linear A SigLA-native blind-role post-preflight replay result',
+            'node_type':'post_preflight_scientific_replay_receipt',
+            'status':'POST_PREFLIGHT_REPLAY_EXACT_SCIENTIFIC_PROJECTION_MATCH' if equal else 'POST_PREFLIGHT_REPLAY_SOURCE_OR_EXECUTION_DRIFT',
+            'frozen_replay_spec':{
+              'path':'data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-SPEC-2026-08-14-v0.1.json',
+              'commit':'461341900cce52cf9183407ccf00e7dd97659771'
+            },
+            'parser_admission':{
+              'receipt_path':'data/JANUS-LINEAR-A-SIGLA-PARSER-INTEGRITY-ADMISSION-RECEIPT-2026-08-14-v0.1.json',
+              'receipt_commit':'7399f19744a7521fb2477f0e7d2f9055c8a49093',
+              'R3A_4_scoring_admitted':True,
+              'documents_pass':686,
+              'deterministic_mismatches':0
+            },
+            'scientific_identity':{
+              'spec_commit':'502095da1d9e715b4d20b697b3fa85e91f132a04',
+              'runner_commit':'bf6ff7d3cb7c29fe4ae28058edec925dd51966e6',
+              'runner_blob_sha':'1951d9e05105ae2c20e8c3d04784ccfbfc465d16',
+              'workers':8,
+              'retries':3,
+              'screen_permutations':3000,
+              'confirm_permutations':5000,
+              'test_permutations':5000,
+              'alpha':0.05
+            },
+            'original_pre_admission_execution':{
+              'workflow_run_id':31795779079,
+              'artifact_id':9217320613,
+              'artifact_digest':'sha256:e87cf0a96c8f6f47510019a3b4078d78ed7dab2bfea66c58dd4fb9ef65e2fe81',
+              'temporal_class':'PRE_ADMISSION_EXECUTION',
+              'retroactively_admitted':False
+            },
+            'comparison':{
+              'fields':fields,
+              'original_projection_sha256':osha,
+              'replay_projection_sha256':rsha,
+              'exact_scientific_projection_match':equal,
+              'differing_fields':differing
+            },
+            'replay_summary':{
+              'status':replay['status'],
+              'classification':replay['classification'],
+              'parser_audit':replay['parser_audit'],
+              'partitions':replay['partitions'],
+              'SCREEN':{
+                'eligible_candidate_count':replay['SCREEN']['eligible_candidate_count'],
+                'tested_hypothesis_count':replay['SCREEN']['tested_hypothesis_count'],
+                'selected_count':replay['SCREEN']['selected_count'],
+                'top_three_tested':replay['SCREEN']['tested'][:3]
+              },
+              'CONFIRM':{
+                'locked_count':replay['CONFIRM']['locked_count'],
+                'evaluable_count':replay['CONFIRM']['evaluable_count'],
+                'survivor_count':replay['CONFIRM']['survivor_count'],
+                'state':replay['CONFIRM']['state']
+              },
+              'TEST':{
+                'locked_count':replay['TEST']['locked_count'],
+                'evaluable_count':replay['TEST']['evaluable_count'],
+                'survivor_count':replay['TEST']['survivor_count'],
+                'state':replay['TEST']['state']
+              },
+              'full_survivor_count':replay['full_survivor_count']
+            },
+            'epistemic_gate':{
+              'post_preflight_replay_completed':True,
+              'exact_scientific_projection_reproduced':equal,
+              'external_transcription_replication_established':False,
+              'new_lexical_anchor_established':False,
+              'decipherment_established':False,
+              'promotion':'CONFIRM_PARENT_R3A_4_OUTCOME_ONLY' if equal else 'BLOCKED_SOURCE_OR_EXECUTION_DRIFT'
+            },
+            'required_next':(
+              ['The pre-admission R3A_4 result is now independently time-ordered behind parser admission and may be treated as replay-confirmed under the frozen L1 SigLA ontology.',
+               'Continue to the already frozen R3A_5 morphology ontology without lowering thresholds, while preserving that L1 SigLA is not external transcription replication.']
+              if equal else
+              ['Do not choose the preferred R3A_4 outcome.',
+               'Freeze and inspect source/execution drift before any descendant claim-bearing stage is promoted.']
+            ),
+            'claim_ceiling':{
+              'maximum':'REPLAY_CONFIRMED_VALID_NEGATIVE_NO_FULL_SURVIVOR' if equal and replay['full_survivor_count']==0 else ('REPLAY_CONFIRMED_PARENT_OUTCOME' if equal else 'SOURCE_OR_EXECUTION_DRIFT'),
+              'external_transcription_replication_established':False,
+              'new_lexical_anchor_established':False,
+              'decipherment_established':False
+            }
+          }
+          pathlib.Path('data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+          print(json.dumps({'exact_scientific_projection_match':equal,'differing_fields':differing,'original_projection_sha256':osha,'replay_projection_sha256':rsha,'replay_status':replay['status'],'full_survivor_count':replay['full_survivor_count']},sort_keys=True))
+          PY
+
+      - name: Validate replay receipt claim ceiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          p='data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1.json'
+          d=json.load(open(p,encoding='utf-8'))
+          assert d['parser_admission']['R3A_4_scoring_admitted'] is True
+          assert d['parser_admission']['documents_pass']==686
+          assert d['parser_admission']['deterministic_mismatches']==0
+          assert d['scientific_identity']['spec_commit']=='502095da1d9e715b4d20b697b3fa85e91f132a04'
+          assert d['scientific_identity']['runner_commit']=='bf6ff7d3cb7c29fe4ae28058edec925dd51966e6'
+          assert d['original_pre_admission_execution']['retroactively_admitted'] is False
+          assert d['epistemic_gate']['external_transcription_replication_established'] is False
+          assert d['epistemic_gate']['new_lexical_anchor_established'] is False
+          assert d['epistemic_gate']['decipherment_established'] is False
+          PY
+
+      - name: Upload immutable post-preflight replay receipt before persistence
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-sigla-native-blind-role-post-preflight-replay-v0.1
+          path: |
+            data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1.json
+            artifacts/replay/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-RAW-POST-PREFLIGHT-REPLAY-2026-08-14-v0.1.json
+            /tmp/artifact-9217320613.json
+            /tmp/artifact-9217464522.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Persist replay receipt with concurrent-main recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "janus-proof-bot"
+          git config user.email "janus-proof-bot@users.noreply.github.com"
+          git add data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1.json
+          git commit -m "Register post-preflight SigLA blind-role replay v0.1"
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+      - name: Enforce frozen exact-projection replay gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          d=json.load(open('data/JANUS-LINEAR-A-SIGLA-NATIVE-BLIND-ROLE-POST-PREFLIGHT-REPLAY-RESULT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert d['comparison']['exact_scientific_projection_match'] is True, d['comparison']['differing_fields']
+          assert d['status']=='POST_PREFLIGHT_REPLAY_EXACT_SCIENTIFIC_PROJECTION_MATCH'
+          assert d['replay_summary']['full_survivor_count']==0
+          assert d['claim_ceiling']['maximum']=='REPLAY_CONFIRMED_VALID_NEGATIVE_NO_FULL_SURVIVOR'
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-r3c-2c-projection-diagnostic-decision-v0-1.yml" sha256=0de069aefafbffe25a5d659ee291c8368d8963213f8e0e9c11c06bee49762750 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A R3C-2C projection diagnostic decision v0.1
+
+on:
+  push:
+    paths:
+      - "data/JANUS-LINEAR-A-R3C-2C-REAL-IR-PROJECTION-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read persisted diagnostic and build decision receipt
+        id: decision
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          p='data/JANUS-LINEAR-A-R3C-2C-REAL-IR-PROJECTION-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json'
+          d=json.load(open(p,encoding='utf-8'))
+          status=d['status']
+          first_failure=None
+          for row in d['documents']:
+              if row.get('build_status')=='EXCEPTION' or row.get('validation_status')=='EXCEPTION':
+                  first_failure={
+                    'document':row['document'],'kind':row['kind'],
+                    'stage':'BUILD' if row.get('build_status')=='EXCEPTION' else 'VALIDATION',
+                    'exception_type':row.get('exception_type'),'exception_message':row.get('exception_message')
+                  }
+                  break
+              if row.get('validation_status')=='COMPLETED' and not row.get('validation',{}).get('projection_pass',False):
+                  first_failure={
+                    'document':row['document'],'kind':row['kind'],'stage':'VALIDATION_NONPASS',
+                    'validation':row.get('validation')
+                  }
+                  break
+          allow=status=='DIAGNOSTIC_ALL_7_WOULD_VALIDATE'
+          receipt={
+            'artifact_uuid':'JANUS-LINEAR-A-R3C-2C-PROJECTION-DIAGNOSTIC-DECISION-2026-08-14-v0.1',
+            'version':'v0.1','node_type':'projection_recovery_decision','status':'RECOVERY_ALLOWED_TRANSIENT_OR_UNPERSISTED_PARENT_FAILURE' if allow else 'RECOVERY_BLOCKED_TEMPLATE_OR_VALIDATION_FAILURE',
+            'diagnostic':p,'diagnostic_status':status,
+            'summary':d['summary'],'first_failure':first_failure,
+            'recovery_allowed':allow,
+            'frozen_projection_spec_modified':False,
+            'claim_ceiling':{'real_projection_admitted':False,'R3B_effect':'NONE','new_anchor':False,'decipherment':False}
+          }
+          out='data/JANUS-LINEAR-A-R3C-2C-PROJECTION-DIAGNOSTIC-DECISION-2026-08-14-v0.1.json'
+          open(out,'w',encoding='utf-8').write(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as fh:
+              fh.write('allow_recovery=' + ('true' if allow else 'false') + '\n')
+          print(json.dumps({'diagnostic_status':status,'allow_recovery':allow,'first_failure':first_failure},ensure_ascii=False,sort_keys=True))
+          PY
+
+      - name: Persist decision receipt first
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "janus-proof-bot"
+          git config user.email "janus-proof-bot@users.noreply.github.com"
+          git add data/JANUS-LINEAR-A-R3C-2C-PROJECTION-DIAGNOSTIC-DECISION-2026-08-14-v0.1.json
+          git commit -m "Register Linear A R3C-2C diagnostic recovery decision v0.1"
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then pushed=1; break; fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+      - name: Checkout exact current source only if diagnostic permits recovery
+        if: steps.decision.outputs.allow_recovery == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mwenge/lineara.xyz
+          ref: 43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a
+          path: external/mwenge-current
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            LinearAInscriptions.js
+          sparse-checkout-cone-mode: false
+
+      - name: Execute unchanged frozen projection only after diagnostic permission
+        if: steps.decision.outputs.allow_recovery == 'true'
+        shell: bash
+        env:
+          PYTHONPATH: research/linear_a
+        run: |
+          set -euo pipefail
+          test "$(git -C external/mwenge-current rev-parse HEAD)" = "43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a"
+          test "$(sha256sum external/mwenge-current/LinearAInscriptions.js | awk '{print $1}')" = "4da8e1f9693d30880ee505e56541fc189add70605bad88436c44a8e11a57764c"
+          rm -rf data/linear_a_r3c_2c_real_ir_v0_1
+          mkdir -p data/linear_a_r3c_2c_real_ir_v0_1
+          python3 research/linear_a/janus_linear_a_r3c_real_ir_projection_v0_1.py \
+            --source external/mwenge-current/LinearAInscriptions.js \
+            --output-dir data/linear_a_r3c_2c_real_ir_v0_1 \
+            --result data/JANUS-LINEAR-A-R3C-2C-REAL-IR-PROJECTION-RESULT-2026-08-14-v0.1.json
+
+      - name: Persist recovered package if permitted
+        if: steps.decision.outputs.allow_recovery == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "janus-proof-bot"
+          git config user.email "janus-proof-bot@users.noreply.github.com"
+          git add data/JANUS-LINEAR-A-R3C-2C-REAL-IR-PROJECTION-RESULT-2026-08-14-v0.1.json data/linear_a_r3c_2c_real_ir_v0_1
+          git commit -m "Recover Linear A seven-document real IR projection v0.1 after diagnostic"
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then pushed=1; break; fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+      - name: Enforce 7-of-7 only on permitted recovery
+        if: steps.decision.outputs.allow_recovery == 'true'
+        run: |
+          python3 - <<'PY'
+          import json
+          d=json.load(open('data/JANUS-LINEAR-A-R3C-2C-REAL-IR-PROJECTION-RESULT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert d['status']=='REAL_7_DOCUMENT_PROJECTION_PASS'
+          assert d['summary']['projection_pass_count']==7
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path="DovoD2.py" sha256=0ed3f731d9553cd9dee75f26b28bf391207bd5b09eb464af068095d26dc8de59 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+# -*- coding: utf-8 -*-
+"""
+MCT Grid Search v4 — Physarum Maze (слизевик в лабиринте)
+- Дискретная среда с памятью: частица движется по графу, собирает ресурсы.
+- Ресурсы исчезают после посещения и восстанавливаются через случайное время.
+- Положительная обратная связь: вероятность перехода в узел пропорциональна количеству ресурса.
+- Шум (температура) добавляет случайные блуждания.
+- Модель учится предсказывать следующее событие (узел + взятие ресурса).
+- vocab_size = число узлов * 2 (с ресурсом / без ресурса)
+"""
+
+import os
+import math
+import random
+import csv
+import time
+from collections import defaultdict
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import numpy as np
+
+# ==============================================================================
+# Конфигурация эксперимента
+# ==============================================================================
+DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
+N_SEEDS = 10               # число сидов на конфигурацию
+STEPS = 10000              # шагов обучения
+EVAL_EVERY = 1000          # частота оценки
+LEARNING_RATE = 0.001      # Adam
+
+# Размеры выборки
+TRAIN_SIZE = 5000
+VAL_SIZE = 1000
+
+# Параметры среды
+N_NODES = 30               # количество узлов в графе
+EDGE_PROB = 0.15           # вероятность связи между узлами (чтобы граф был связным, но не полным)
+INIT_RESOURCE = 5.0        # начальное количество ресурса в каждом узле
+RESOURCE_REGEN = 0.1       # скорость восстановления ресурса за шаг
+RESOURCE_THRESHOLD = 0.5   # порог, при котором ресурс считается доступным
+EXPLOIT_STRENGTH = 2.0     # μ – нелинейность обратной связи (аналог gain)
+NOISE_LEVEL = 0.3          # базовый уровень шума (аналог temperature)
+
+# Модель
+N_EMBD = 64
+N_LAYER = 2
+N_HEAD = 4
+SEQ_LEN = 128
+
+# Vocab size: для каждого узла два состояния (с ресурсом / без ресурса)
+VOCAB_SIZE = N_NODES * 2
+
+# ==============================================================================
+# 1. СРЕДА — Слизевик в лабиринте (Physarum Maze)
+# ==============================================================================
+class PhysarumMaze:
+    def __init__(self, n_nodes, edge_prob, init_resource, resource_regen,
+                 resource_threshold, exploit_strength, noise_level, seed=None):
+        self.n_nodes = n_nodes
+        self.edge_prob = edge_prob
+        self.init_resource = init_resource
+        self.resource_regen = resource_regen
+        self.resource_threshold = resource_threshold
+        self.exploit_strength = exploit_strength  # μ
+        self.noise_level = noise_level
+        if seed is not None:
+            random.seed(seed)
+            np.random.seed(seed)
+
+        # Создаём случайный граф (эрдёш-реньи)
+        self.adj = np.zeros((n_nodes, n_nodes), dtype=bool)
+        for i in range(n_nodes):
+            for j in range(i+1, n_nodes):
+                if random.random() < edge_prob:
+                    self.adj[i, j] = self.adj[j, i] = True
+        # Убеждаемся, что граф связный (если нет, добавляем рёбра)
+        if not self._is_connected():
+            self._make_connected()
+
+        # Ресурсы узлов (текущее количество)
+        self.resources = np.full(n_nodes, init_resource, dtype=float)
+
+    def _is_connected(self):
+        visited = np.zeros(self.n_nodes, dtype=bool)
+        stack = [0]
+        visited[0] = True
+        while stack:
+            u = stack.pop()
+            for v in range(self.n_nodes):
+                if self.adj[u, v] and not visited[v]:
+                    visited[v] = True
+                    stack.append(v)
+        return visited.all()
+
+    def _make_connected(self):
+        # Простой метод: соединяем все узлы в цепочку
+        for i in range(self.n_nodes-1):
+            self.adj[i, i+1] = self.adj[i+1, i] = True
+
+    def step(self, current_node):
+        """
+        Делает шаг: выбирает следующий узел, обновляет ресурсы.
+        Возвращает:
+            next_node: следующий узел
+            took_resource: был ли взят ресурс (0/1)
+        """
+        # Положительная обратная связь: сила перехода пропорциональна (ресурс)^μ
+        neighbors = np.where(self.adj[current_node])[0]
+        if len(neighbors) == 0:
+            # Если нет соседей (не должно быть), остаёмся на месте
+            neighbors = [current_node]
+
+        # Вычисляем веса переходов
+        weights = []
+        for v in neighbors:
+            r = self.resources[v]
+            # эксплуатируемость: (r)^μ
+            exploit = r ** self.exploit_strength
+            weights.append(exploit)
+
+        # Добавляем шум (исследование)
+        noise = np.random.uniform(0, self.noise_level, len(neighbors))
+        weights += noise
+
+        # Нормализуем
+        probs = weights / weights.sum()
+        next_node = np.random.choice(neighbors, p=probs)
+
+        # Обновляем ресурсы
+        # 1. Восстановление во всех узлах
+        self.resources += self.resource_regen
+        # 2. Если в следующем узле ресурс превышает порог, забираем его (уменьшаем на 1)
+        took = 0
+        if self.resources[next_node] >= self.resource_threshold:
+            self.resources[next_node] -= 1.0
+            took = 1
+        # 3. Ограничиваем снизу нулём
+        self.resources = np.maximum(self.resources, 0.0)
+
+        return next_node, took
+
+    def reset(self):
+        self.resources = np.full(self.n_nodes, self.init_resource, dtype=float)
+
+def generate_sequence(maze, seq_len):
+    """
+    Генерирует последовательность токенов без BOS.
+    Каждый токен: node_id * 2 + took (если took=1, то токен = 2*node_id + 1, иначе 2*node_id).
+    """
+    tokens = []
+    current_node = random.randint(0, maze.n_nodes-1)
+    maze.reset()
+    for _ in range(seq_len):
+        next_node, took = maze.step(current_node)
+        token = next_node * 2 + took
+        tokens.append(token)
+        current_node = next_node
+    return torch.tensor(tokens)
+
+def make_physarum_dataset(num_sequences, seq_len, n_nodes, edge_prob,
+                          init_resource, resource_regen, resource_threshold,
+                          exploit_strength, noise_level, seed, device='cpu'):
+    """
+    Создаёт датасет из последовательностей, сгенерированных средой PhysarumMaze.
+    """
+    data = []
+    for i in range(num_sequences):
+        maze = PhysarumMaze(
+            n_nodes=n_nodes,
+            edge_prob=edge_prob,
+            init_resource=init_resource,
+            resource_regen=resource_regen,
+            resource_threshold=resource_threshold,
+            exploit_strength=exploit_strength,
+            noise_level=noise_level,
+            seed=seed + i  # разные seed для каждой последовательности, чтобы были разные графы
+        )
+        seq = generate_sequence(maze, seq_len)
+        data.append(seq.to(device))
+    return data
+
+# ==============================================================================
+# 2. МОДЕЛЬ (без изменений)
+# ==============================================================================
+class HierarchicalTransformer(nn.Module):
+    def __init__(self, vocab_size, n_embd=64, n_head=4, n_layer=2, block_size=128):
+        super().__init__()
+        self.vocab_size = vocab_size
+        self.n_embd = n_embd
+        self.block_size = block_size
+        self.n_head = n_head
+        self.n_layer = n_layer
+
+        self.wte = nn.Embedding(vocab_size, n_embd)
+        self.wpe = nn.Embedding(block_size, n_embd)
+
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=n_embd,
+            nhead=n_head,
+            dim_feedforward=4*n_embd,
+            dropout=0.1,
+            activation='relu',
+            batch_first=True,
+            norm_first=True
+        )
+        self.transformer_encoder = nn.TransformerEncoder(encoder_layer, num_layers=n_layer)
+
+        self.ln_f = nn.LayerNorm(n_embd)
+        self.lm_head = nn.Linear(n_embd, vocab_size, bias=False)
+
+        self.apply(self._init_weights)
+
+    def _init_weights(self, module):
+        if isinstance(module, nn.Linear):
+            torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                torch.nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def forward(self, idx):
+        seq_len = idx.size(0)
+        pos = torch.arange(0, seq_len, device=idx.device)
+
+        tok_emb = self.wte(idx)               # [seq_len, n_embd]
+        pos_emb = self.wpe(pos)                # [seq_len, n_embd]
+        x = tok_emb + pos_emb
+        x = x.unsqueeze(0)                     # [1, seq_len, n_embd]
+
+        # Каузальная маска
+        attn_mask = torch.triu(torch.ones(seq_len, seq_len, device=idx.device) * float('-inf'), diagonal=1)
+
+        x = self.transformer_encoder(x, mask=attn_mask)
+        x = x.squeeze(0)                        # [seq_len, n_embd]
+        x = self.ln_f(x)
+        logits = self.lm_head(x)                # [seq_len, vocab_size]
+        return logits
+
+    def generate_next_token(self, idx, temperature=1.0, gain=1.0):
+        logits = self.forward(idx)
+        next_logits = logits[-1] * gain / temperature
+        return next_logits
+
+# ==============================================================================
+# 3. МЕТРИКИ
+# ==============================================================================
+def compute_entropy(probs):
+    eps = 1e-12
+    log_probs = torch.log(probs + eps)
+    return -(probs * log_probs).sum().item()
+
+def compute_mutual_info(sequences, vocab_size):
+    joint = np.zeros((vocab_size, vocab_size))
+    total = 0
+    for seq in sequences:
+        for i in range(len(seq)-1):
+            a, b = seq[i], seq[i+1]
+            joint[a, b] += 1
+            total += 1
+    if total == 0:
+        return 0.0
+    joint /= total
+    marg_x = joint.sum(axis=1)
+    marg_y = joint.sum(axis=0)
+    mi = 0.0
+    for i in range(vocab_size):
+        for j in range(vocab_size):
+            if joint[i,j] > 0:
+                mi += joint[i,j] * math.log(joint[i,j] / (marg_x[i] * marg_y[j] + 1e-12))
+    return mi
+
+def generate_samples(model, n_samples=100, max_len=SEQ_LEN, gain=1.0, temperature=1.0,
+                     vocab_size=VOCAB_SIZE, device='cpu', seed=None):
+    if seed is not None:
+        torch_rng = torch.get_rng_state()
+        random_state = random.getstate()
+        np_state = np.random.get_state()
+        torch.manual_seed(seed)
+        random.seed(seed)
+        np.random.seed(seed)
+
+    model.eval()
+    samples = []
+    with torch.no_grad():
+        for _ in range(n_samples):
+            tokens = [random.randint(0, vocab_size-1)]
+            for pos in range(1, max_len):
+                idx = torch.tensor(tokens, device=device)
+                logits = model.generate_next_token(idx, temperature=temperature, gain=gain)
+                probs = F.softmax(logits, dim=-1).cpu().numpy()
+                next_tok = np.random.choice(vocab_size, p=probs)
+                tokens.append(int(next_tok))
+            samples.append(tokens)
+
+    if seed is not None:
+        torch.set_rng_state(torch_rng)
+        random.setstate(random_state)
+        np.random.set_state(np_state)
+
+    return samples
+
+# ==============================================================================
+# 4. ЦИКЛ ОБУЧЕНИЯ (с сохранением истории)
+# ==============================================================================
+def train_model(model, train_data, val_data, gain=1.0, temperature=1.0,
+                steps=5000, lr=0.001, eval_every=500, device='cpu'):
+    model.train()
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+
+    history = {
+        'step': [],
+        'train_loss': [],
+        'val_loss': [],
+        'perplexity': [],
+        'entropy': [],
+        'diversity': [],
+        'mutual_info': [],
+        'time': []
+    }
+
+    for step in range(steps):
+        seq = random.choice(train_data).to(device)
+        logits = model(seq)
+        shift_logits = logits[:-1, :]
+        shift_labels = seq[1:]
+
+        shift_logits_scaled = shift_logits * gain
+        shift_logits_temp = shift_logits_scaled / temperature
+        loss = F.cross_entropy(shift_logits_temp, shift_labels)
+
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+
+        if step % eval_every == 0 and step > 0:
+            model.eval()
+            with torch.no_grad():
+                # Валидационный loss
+                val_loss = 0.0
+                val_count = 0
+                for val_seq in random.sample(val_data, min(100, len(val_data))):
+                    val_seq = val_seq.to(device)
+                    logits_val = model(val_seq)
+                    shift_logits_val = logits_val[:-1, :]
+                    shift_labels_val = val_seq[1:]
+                    shift_logits_val_scaled = shift_logits_val * gain
+                    shift_logits_val_temp = shift_logits_val_scaled / temperature
+                    val_loss += F.cross_entropy(shift_logits_val_temp, shift_labels_val, reduction='sum').item()
+                    val_count += (val_seq.size(0)-1)
+                val_loss /= val_count
+                perplexity = math.exp(val_loss)
+
+                # Генерация и метрики
+                samples = generate_samples(model, n_samples=100, max_len=SEQ_LEN,
+                                           gain=gain, temperature=temperature,
+                                           vocab_size=model.vocab_size, device=device,
+                                           seed=step)
+                unique = len(set(tuple(s) for s in samples))
+                diversity = unique / 100.0
+                mi = compute_mutual_info(samples, model.vocab_size)
+
+                # Энтропия
+                probs = F.softmax(shift_logits_val_temp, dim=-1)
+                H = -(probs * torch.log(probs + 1e-12)).sum(dim=-1).mean().item()
+
+            model.train()
+
+            history['step'].append(step)
+            history['train_loss'].append(loss.item())
+            history['val_loss'].append(val_loss)
+            history['perplexity'].append(perplexity)
+            history['entropy'].append(H)
+            history['diversity'].append(diversity)
+            history['mutual_info'].append(mi)
+            history['time'].append(time.time())
+
+            if step % 2000 == 0:
+                print(f"Step {step}: loss={loss.item():.4f}, val_loss={val_loss:.4f}, "
+                      f"ppl={perplexity:.4f}, H={H:.3f}, diversity={diversity:.3f}, mi={mi:.4f}")
+
+    final = {k: v[-1] if v else None for k, v in history.items()}
+    final['train_loss'] = history['train_loss'][-1] if history['train_loss'] else None
+    final['val_loss'] = history['val_loss'][-1] if history['val_loss'] else None
+    final['perplexity'] = history['perplexity'][-1] if history['perplexity'] else None
+    final['entropy'] = history['entropy'][-1] if history['entropy'] else None
+    final['diversity'] = history['diversity'][-1] if history['diversity'] else None
+    final['mutual_info'] = history['mutual_info'][-1] if history['mutual_info'] else None
+    return history, final
+
+# ==============================================================================
+# 5. GRID SEARCH (gain × temperature)
+# ==============================================================================
+def run_grid_search(model_sizes, gain_vals, temp_vals,
+                    num_seeds, steps=10000, eval_every=1000, lr=0.001,
+                    train_size=5000, val_size=1000, device='cpu'):
+    results = []
+    total_configs = len(model_sizes) * len(gain_vals) * len(temp_vals) * num_seeds
+    config_counter = 0
+
+    for n_embd in model_sizes:
+        for gain in gain_vals:
+            for temp in temp_vals:
+                for seed in range(num_seeds):
+                    config_counter += 1
+                    print(f"\n=== [{config_counter}/{total_configs}] n_embd={n_embd}, gain={gain}, temp={temp}, seed={seed} ===")
+
+                    random.seed(seed)
+                    np.random.seed(seed)
+                    torch.manual_seed(seed)
+
+                    train_data = make_physarum_dataset(
+                        num_sequences=train_size, seq_len=SEQ_LEN,
+                        n_nodes=N_NODES, edge_prob=EDGE_PROB,
+                        init_resource=INIT_RESOURCE, resource_regen=RESOURCE_REGEN,
+                        resource_threshold=RESOURCE_THRESHOLD,
+                        exploit_strength=EXPLOIT_STRENGTH,
+                        noise_level=NOISE_LEVEL,
+                        seed=seed, device='cpu'
+                    )
+                    val_data = make_physarum_dataset(
+                        num_sequences=val_size, seq_len=SEQ_LEN,
+                        n_nodes=N_NODES, edge_prob=EDGE_PROB,
+                        init_resource=INIT_RESOURCE, resource_regen=RESOURCE_REGEN,
+                        resource_threshold=RESOURCE_THRESHOLD,
+                        exploit_strength=EXPLOIT_STRENGTH,
+                        noise_level=NOISE_LEVEL,
+                        seed=seed+1000, device='cpu'
+                    )
+
+                    model = HierarchicalTransformer(
+                        vocab_size=VOCAB_SIZE, n_embd=n_embd, n_head=N_HEAD,
+                        n_layer=N_LAYER, block_size=SEQ_LEN
+                    ).to(device)
+
+                    start_time = time.time()
+                    _, final = train_model(
+                        model, train_data, val_data,
+                        gain=gain, temperature=temp,
+                        steps=steps, lr=lr, eval_every=eval_every, device=device
+                    )
+                    elapsed = time.time() - start_time
+
+                    result = {
+                        'n_embd': n_embd,
+                        'seed': seed,
+                        'gain': gain,
+                        'temperature': temp,
+                        'final_train_loss': final['train_loss'],
+                        'final_val_loss': final['val_loss'],
+                        'final_perplexity': final['perplexity'],
+                        'final_entropy': final['entropy'],
+                        'final_diversity': final['diversity'],
+                        'final_mutual_info': final['mutual_info'],
+                        'steps': steps,
+                        'time_sec': elapsed,
+                    }
+                    results.append(result)
+                    save_results(results, "grid_search_tmp.csv")
+
+    return results
+
+def save_results(results, filename):
+    if not results:
+        return
+    keys = results[0].keys()
+    with open(filename, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+        writer.writerows(results)
+
+# ==============================================================================
+# 6. SANITY-RUN (одна конфигурация для проверки)
+# ==============================================================================
+def sanity_run():
+    print("Sanity run on cpu")
+    print("Генерация датасета (Physarum Maze)...")
+    train_data = make_physarum_dataset(
+        num_sequences=TRAIN_SIZE, seq_len=SEQ_LEN,
+        n_nodes=N_NODES, edge_prob=EDGE_PROB,
+        init_resource=INIT_RESOURCE, resource_regen=RESOURCE_REGEN,
+        resource_threshold=RESOURCE_THRESHOLD,
+        exploit_strength=EXPLOIT_STRENGTH,
+        noise_level=NOISE_LEVEL,
+        seed=42, device='cpu'
+    )
+    val_data = make_physarum_dataset(
+        num_sequences=VAL_SIZE, seq_len=SEQ_LEN,
+        n_nodes=N_NODES, edge_prob=EDGE_PROB,
+        init_resource=INIT_RESOURCE, resource_regen=RESOURCE_REGEN,
+        resource_threshold=RESOURCE_THRESHOLD,
+        exploit_strength=EXPLOIT_STRENGTH,
+        noise_level=NOISE_LEVEL,
+        seed=42+1000, device='cpu'
+    )
+    print(f"Датасет готов: train={len(train_data)}, val={len(val_data)}")
+
+    model = HierarchicalTransformer(
+        vocab_size=VOCAB_SIZE, n_embd=N_EMBD, n_head=N_HEAD,
+        n_layer=N_LAYER, block_size=SEQ_LEN
+    ).to(DEVICE)
+    print(f"Модель создана. Параметры: {sum(p.numel() for p in model.parameters())}")
+
+    print("Обучение baseline (gain=1, temp=1)...")
+    history, final = train_model(
+        model, train_data, val_data,
+        gain=1.0, temperature=1.0,
+        steps=5000, lr=LEARNING_RATE, eval_every=1000, device=DEVICE
+    )
+
+    print("\n=== РЕЗУЛЬТАТЫ SANITY-RUN ===")
+    print(f"Финальный train loss: {final['train_loss']:.4f}")
+    print(f"Финальный val loss:   {final['val_loss']:.4f}")
+    print(f"Generalization gap:   {final['train_loss'] - final['val_loss']:.4f}")
+    print(f"Perplexity:           {final['perplexity']:.4f}")
+    print(f"Diversity:            {final['diversity']:.3f}")
+    print(f"Mutual info:          {final['mutual_info']:.4f}")
+
+    gap = final['train_loss'] - final['val_loss']
+    if gap > 0.5:
+        print("✅ Ландшафт сложный, gap достаточный.")
+        return True
+    else:
+        print("⚠️ Gap маловат. Нужно увеличить сложность (уменьшить ресурсы, добавить шума).")
+        return False
+
+# ==============================================================================
+# 7. ЗАПУСК
+# ==============================================================================
+if __name__ == "__main__":
+    # Сначала проверяем, достаточен ли gap
+    if not sanity_run():
+        print("Прерывание: среда слишком простая. Измените параметры сложности.")
+        exit()
+
+    # Параметры для grid search
+    gain_vals = [0.5, 0.8, 1.0, 1.2, 1.5, 2.0]
+    temp_vals = [0.3, 0.5, 0.8, 1.0, 1.2, 1.5]
+    model_sizes = [64]  # можно расширить
+
+    print(f"\nUsing device: {DEVICE}")
+    results = run_grid_search(
+        model_sizes=model_sizes,
+        gain_vals=gain_vals,
+        temp_vals=temp_vals,
+        num_seeds=N_SEEDS,
+        steps=STEPS,
+        eval_every=EVAL_EVERY,
+        lr=LEARNING_RATE,
+        train_size=TRAIN_SIZE,
+        val_size=VAL_SIZE,
+        device=DEVICE
+    )
+    save_results(results, "grid_search_final.csv")
+    print("Готово! Результаты сохранены в grid_search_final.csv")
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/palomar-jpfm-4a-xe454-holloman-geometry.yml" sha256=0fc3522365d5b8112903ca00f77feae80beb8f08748834f2cedab4c49aceb43f authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Palomar JPFM-4A XE454 Holloman geometry
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/palomar/jpfm_4a_xe454_holloman_geometry.py'
+      - '.github/workflows/palomar-jpfm-4a-xe454-holloman-geometry.yml'
+permissions:
+  contents: write
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m py_compile tools/palomar/jpfm_4a_xe454_holloman_geometry.py
+      - name: Execute deterministic geometry
+        run: |
+          mkdir -p out
+          python tools/palomar/jpfm_4a_xe454_holloman_geometry.py --out out/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json
+      - name: Validate rejection margin
+        run: |
+          python - <<'PY'
+          import json,pathlib
+          d=json.loads(pathlib.Path('out/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json').read_text())
+          assert d['status']=='DETERMINISTIC_GEOMETRY_EXECUTED'
+          assert d['interpretation']['direct_launch_site_high_altitude_column_inside_xe454_field'] is False
+          assert d['interpretation']['margin_vs_plate_half_diagonal_deg'] > 50
+          assert d['current_authority_changed'] is False
+          print('PASS_XE454_HOLLOMAN_GEOMETRY')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jpfm-4a-xe454-holloman-geometry-v1
+          path: out/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Commit validated certificate
+        run: |
+          cp out/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json data/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json
+          git config user.name 'janus-jpfm-ci'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/JANUS-PALOMAR-JPFM-4A-XE454-HOLLOMAN-GEOMETRY-CERTIFICATE-v1.0.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Add XE454 Holloman geometry certificate [skip ci]'
+          git pull --rebase origin main
+          git push
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-canonical-state-v2-26.yml" sha256=1284034507506eee9dc1ac235139190cbc2be969dfe99bff91f5ea7a96f45509 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A canonical state v2.26
+
+on:
+  push:
+    paths:
+      - "data/JANUS-LINEAR-A-RESEARCH-STATE-PROMOTION-REQUEST-2026-08-15-v2.26.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile research/linear_a/janus_linear_a_canonical_state_v2_26.py
+      - name: Build and audit v2.26
+        shell: bash
+        run: |
+          set -euo pipefail
+          python research/linear_a/janus_linear_a_canonical_state_v2_26.py \
+            --spec data/JANUS-LINEAR-A-RESEARCH-STATE-PROMOTION-SPEC-2026-08-15-v2.26.json \
+            --candidate-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26-CANDIDATE.json \
+            --canonical-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26.json \
+            --audit-out data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-15-v2.26.json
+      - name: Enforce claim ceiling
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          s=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26.json',encoding='utf-8'))
+          a=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-15-v2.26.json',encoding='utf-8'))
+          assert s['version']=='v2.26' and s['status']=='CURRENT_CANONICAL_RESEARCH_STATE'
+          assert a['status']=='CANONICALITY_AUDIT_PASS' and a['all_checks_pass'] is True
+          g=s['global_claim_ceiling_v2_26']
+          assert g['anchored_formula_candidate_established'] is False
+          assert g['probable_function_established'] is False
+          assert g['translation_established'] is False
+          assert g['decipherment_established'] is False
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-canonical-v2-26
+          path: |
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26-CANDIDATE.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-15-v2.26.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26.json
+          retention-days: 90
+      - name: Persist v2.26
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'JANUS Evidence Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26-CANDIDATE.json data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-15-v2.26.json data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-15-v2.26.json
+          git commit -m 'Promote Linear A canonical research state v2.26' || true
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-sentinel-mesh-24h-audit.yml" sha256=141bc656bf2a914bb54669486937e44b08b0627cecae885e09e3bd565e71641d authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Sentinel Fleet · 24h Real-Cron Independent Witness
+
+on:
+  schedule:
+    - cron: '5,35 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_sentinel_mesh_24h_audit.py'
+      - 'tests/test_janus_sentinel_mesh_24h_audit.py'
+      - '.github/workflows/janus-sentinel-mesh-24h-audit.yml'
+  pull_request:
+    paths:
+      - 'tools/janus_sentinel_mesh_24h_audit.py'
+      - 'tests/test_janus_sentinel_mesh_24h_audit.py'
+      - '.github/workflows/janus-sentinel-mesh-24h-audit.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: janus-sentinel-crossrepo-24h-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Negative-control tests for missed runs, bad history, artificial success
+        run: |
+          python -m py_compile tools/janus_sentinel_mesh_24h_audit.py
+          python -m unittest discover -v -s tests -p test_janus_sentinel_mesh_24h_audit.py
+      - name: Query real GitHub schedule events for three independently deployed Sentinel jobs
+        if: github.event_name != 'pull_request'
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime/sentinel-mesh
+          python tools/janus_sentinel_mesh_24h_audit.py --out runtime/sentinel-mesh/fleet-24h.json
+      - name: Preserve sha256 sealed original observation
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-crossrepo-fleet-24h-${{ github.run_id }}
+          path: runtime/sentinel-mesh/fleet-24h.json
+          if-no-files-found: warn
+          retention-days: 30
+
+</JANUS_REGISTRY_RECORD>

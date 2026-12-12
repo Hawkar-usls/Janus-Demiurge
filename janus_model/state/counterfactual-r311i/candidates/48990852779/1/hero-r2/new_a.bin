@@ -1,0 +1,2596 @@
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/cousteau-sm222-ngdr-exact-report-detail.yml" sha256=05e2c26a5cd93a908e8b8fe22478bb4dfaaaf185ed452bfd9e83fd158474bb0b authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Cousteau SM222 NGDR Exact Report Detail
+on:
+  push:
+    paths:
+      - data/JANUS-COUSTEAU-SM222-NGDR-DETAIL-TRIGGER.txt
+permissions:
+  contents: read
+jobs:
+  detail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: python3 -m pip install -q selenium
+      - name: Fetch exact SM-222 report detail through public guest endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 - <<'PY'
+          import json,time
+          from pathlib import Path
+          from selenium import webdriver
+          from selenium.webdriver.chrome.options import Options
+
+          TITLE="Progress Report On Multibeam Bathymetric Survey Of The Continental Slope Off Pudimadaka-Godavari, Andhra Pradesh Coast"
+          opt=Options()
+          opt.add_argument("--headless=new")
+          opt.add_argument("--no-sandbox")
+          opt.add_argument("--disable-dev-shm-usage")
+          opt.add_argument("--window-size=1600,1200")
+          d=webdriver.Chrome(options=opt)
+          d.set_script_timeout(90)
+          out={}
+          try:
+              d.get("https://geodataindia.gov.in/guestuser")
+              time.sleep(5)
+              query="project_title SIMILAR TO '%Pudimadaka-Godavari%'"
+              script="""
+                const q=arguments[0], done=arguments[arguments.length-1];
+                try{
+                  const key=document.getElementById('csrfparname').value;
+                  const value=document.getElementById('csrfvalue').value;
+                  const aes=new AesUtil(128,1000);
+                  const secret='FAAOCAg8AMIICCgKCAgEAv3SWf07W0ja';
+                  const encq=aes.encrypt(q,secret);
+                  const encrpt=aes.encrypt('Geological Report',secret);
+                  const encstake=aes.encrypt('',secret);
+                  const body=new URLSearchParams();
+                  body.set('toponame',encq);
+                  body.set('report_type',encrpt);
+                  body.set('yearfrom','');
+                  body.set('yearto','');
+                  body.set('stakehol',encstake);
+                  fetch((typeof contextPath!=='undefined'?contextPath:'')+'guestuser/getSearchResult_Base?'+encodeURIComponent(key)+'='+encodeURIComponent(value),{
+                    method:'POST',credentials:'same-origin',
+                    headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','X-Requested-With':'XMLHttpRequest'},
+                    body:body.toString()
+                  }).then(async r=>done({status:r.status,url:r.url,text:await r.text(),query:q}))
+                    .catch(e=>done({error:String(e),query:q}));
+                }catch(e){done({error:String(e),query:q})}
+              """
+              raw=d.execute_async_script(script,query)
+              out["filtered_request"]=raw
+              try: records=json.loads(raw.get("text",""))
+              except: records=[]
+              out["record_count"]=len(records) if isinstance(records,list) else None
+              exact=[]
+              if isinstance(records,list):
+                  for rec in records:
+                      title=str(rec.get("project_title",""))
+                      if "Pudimadaka-Godavari" in title or str(rec.get("id",""))=="5192":
+                          exact.append(rec)
+              out["exact_records"]=exact
+              # If baseid is available, ask map-boundary endpoint too.
+              boundaries=[]
+              for rec in exact:
+                  baseid=rec.get("baseid") or rec.get("id")
+                  if baseid is None: continue
+                  script2="""
+                    const baseid=arguments[0], done=arguments[arguments.length-1];
+                    const key=document.getElementById('csrfparname').value;
+                    const value=document.getElementById('csrfvalue').value;
+                    const body=new URLSearchParams();
+                    body.set('tablename','baseline_data_gis_view');
+                    body.set('clmname','baseid');
+                    body.set('grid_no',String(baseid));
+                    fetch((typeof contextPath!=='undefined'?contextPath:'')+'guestuser/getgridBoundary_basereport?'+encodeURIComponent(key)+'='+encodeURIComponent(value),{
+                      method:'POST',credentials:'same-origin',
+                      headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','X-Requested-With':'XMLHttpRequest'},
+                      body:body.toString()
+                    }).then(async r=>done({status:r.status,text:await r.text(),baseid}))
+                      .catch(e=>done({error:String(e),baseid}));
+                  """
+                  b=d.execute_async_script(script2,str(baseid))
+                  try: b["json"]=json.loads(b.get("text",""))
+                  except: pass
+                  boundaries.append(b)
+              out["boundaries"]=boundaries
+          finally:
+              d.quit()
+          Path("out/result.json").write_text(json.dumps(out,indent=2))
+          print(json.dumps(out,indent=2)[:120000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sm222-ngdr-exact-report-detail
+          path: out/
+          retention-days: 14
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-canonical-state-v2-31.yml" sha256=071ca16746deee593136d99b5f0622af3c9e2b9a9a3607f74aa3bbf92322ed06 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A canonical state v2.31
+
+on:
+  push:
+    paths:
+      - "data/JANUS-LINEAR-A-RESEARCH-STATE-PROMOTION-REQUEST-2026-08-16-v2.31.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile v2.31 promoter
+        run: python -m py_compile research/linear_a/janus_linear_a_canonical_state_v2_31.py
+      - name: Build and audit v2.31
+        shell: bash
+        run: |
+          set -euo pipefail
+          python research/linear_a/janus_linear_a_canonical_state_v2_31.py \
+            --spec data/JANUS-LINEAR-A-RESEARCH-STATE-PROMOTION-SPEC-2026-08-16-v2.31.json \
+            --candidate-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31-CANDIDATE.json \
+            --canonical-out data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31.json \
+            --audit-out data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-16-v2.31.json
+      - name: Enforce claim ceiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          s=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31.json',encoding='utf-8'))
+          a=json.load(open('data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-16-v2.31.json',encoding='utf-8'))
+          g=s['global_claim_ceiling_v2_31']
+          assert s['version']=='v2.31' and s['status']=='CURRENT_CANONICAL_RESEARCH_STATE'
+          assert a['status']=='CANONICALITY_AUDIT_PASS' and a['all_checks_pass'] is True
+          assert g['probable_region_scoped_structural_function_established'] is True
+          assert g['admitted_source_word']=='KU-RO'
+          assert g['admitted_probable_structural_function']=='ROW-OPENING-LIKE'
+          assert g['internal_post_F0_terminal_numeric_slot_refinement_established'] is True
+          assert g['internal_refinement_independently_replicated'] is False
+          assert g['TOTAL_or_SUMMARY_semantic_function_established'] is False
+          assert g['exact_word_meaning_established'] is False
+          assert g['translation_established'] is False
+          assert g['new_anchor_established'] is False
+          assert g['universal_cross_region_function_established'] is False
+          assert g['decipherment_established'] is False
+          print(json.dumps({'status':a['status'],'source_word':g['admitted_source_word'],'probable_function':g['admitted_probable_structural_function'],'refinement':g['internal_refinement_label']},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-canonical-v2-31
+          path: |
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31-CANDIDATE.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31.json
+            data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-16-v2.31.json
+          retention-days: 90
+      - name: Persist v2.31
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'JANUS Evidence Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31-CANDIDATE.json data/JANUS-LINEAR-A-RESEARCH-STATE-2026-08-16-v2.31.json data/JANUS-LINEAR-A-RESEARCH-STATE-CANONICALITY-AUDIT-2026-08-16-v2.31.json
+          git commit -m 'Promote Linear A canonical research state v2.31' || true
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/ngdr-sm222-catalog-join.yml" sha256=073b6c76268969680a61c09e59f56c1ee9a9944b99959e64d8835b2990466b6a authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS NGDR SM222 Catalog Join
+
+on:
+  push:
+    paths:
+      - data/JANUS-NGDR-SM222-CATALOG-JOIN-TRIGGER.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Discover schemas and search public catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 - <<'PY'
+          import requests, json, pathlib, re, xml.etree.ElementTree as ET
+          base='https://geodataindia.gov.in/guestuser/wmsurl128/'
+          h={'User-Agent':'Mozilla/5.0 JANUS-Cousteau/1.0'}
+          s=requests.Session()
+          layers=[
+            'geophysical_data_gis_view_report',
+            'cruise_identification_marine_geology',
+            'bathymetry_marine_geology',
+            'bathymetry_contours_india_marine_geophysics',
+            'shallow_seismic_data_mcsd_marine_geophysics',
+            'gravity_data_bay_of_bengal_marine_geophysics',
+            'magnetic_data_bay_of_bengal_marine_geophysics',
+            'core_samples_marine_geology'
+          ]
+          out={'schemas':{},'searches':{},'sm222_crosslayer':{}}
+          text_fields={}
+
+          for layer in layers:
+              p={'service':'WFS','version':'1.0.0','request':'DescribeFeatureType','typeName':layer}
+              try:
+                  r=s.get(base,params=p,headers=h,timeout=45)
+                  pathlib.Path(f'out/schema_{layer}.xml').write_bytes(r.content)
+                  fields=[]
+                  try:
+                      root=ET.fromstring(r.content)
+                      for e in root.iter():
+                          if e.tag.split('}')[-1]=='element':
+                              name=e.attrib.get('name')
+                              typ=e.attrib.get('type','')
+                              if name and name!=layer:
+                                  fields.append({'name':name,'type':typ})
+                  except Exception as e: pass
+                  out['schemas'][layer]={'status':r.status_code,'fields':fields,'head':r.text[:2500]}
+                  text_fields[layer]=[f['name'] for f in fields if any(k in f['type'].lower() for k in ['string','char','text']) or f['name'] in ['cruise_id','project_title','keyword','geo_upid','geoUpid']]
+              except Exception as e:
+                  out['schemas'][layer]={'error':repr(e)}
+
+          terms=['SM-222','SM222','Pudimadaka','Godavari','Multibeam','Samudra']
+          search_layer='geophysical_data_gis_view_report'
+          fields=text_fields.get(search_layer,[])
+          # Keep only semantically appropriate human-readable metadata fields.
+          allowed=[f for f in fields if any(k in f.lower() for k in ['project','title','keyword','upid','accession','report','owner','year','district','state'])]
+          for term in terms:
+              clauses=[]
+              esc=term.replace("'","''")
+              for f in allowed:
+                  clauses.append(f+" ILIKE '%"+esc+"%'")
+              if not clauses: continue
+              cql=' OR '.join(clauses)
+              p={'service':'WFS','version':'1.0.0','request':'GetFeature','typeName':search_layer,
+                 'CQL_FILTER':cql,'outputFormat':'application/json','srsName':'EPSG:4326','maxFeatures':'200'}
+              try:
+                  r=s.get(base,params=p,headers=h,timeout=60)
+                  pathlib.Path('out/search_'+re.sub(r'[^A-Za-z0-9]+','_',term)+'.json').write_bytes(r.content)
+                  rec={'status':r.status_code,'url':r.url,'bytes':len(r.content),'allowed_fields':allowed}
+                  try:
+                      j=r.json()
+                      rec['feature_count']=len(j.get('features',[]))
+                      rec['features']=[{'id':f.get('id'),'properties':f.get('properties')} for f in j.get('features',[])[:200]]
+                  except Exception as e:
+                      rec['parse_error']=repr(e); rec['head']=r.text[:3000]
+                  out['searches'][term]=rec
+              except Exception as e: out['searches'][term]={'error':repr(e)}
+
+          # Cross-layer exact SM-222 only where schema exposes cruise-like text fields.
+          for layer,fields in text_fields.items():
+              cruise_fields=[f for f in fields if 'cruise' in f.lower()]
+              if not cruise_fields: continue
+              clauses=[f+"='SM-222'" for f in cruise_fields]
+              p={'service':'WFS','version':'1.0.0','request':'GetFeature','typeName':layer,
+                 'CQL_FILTER':' OR '.join(clauses),'outputFormat':'application/json','srsName':'EPSG:4326','maxFeatures':'500'}
+              try:
+                  r=s.get(base,params=p,headers=h,timeout=60)
+                  pathlib.Path(f'out/sm222_{layer}.json').write_bytes(r.content)
+                  rec={'status':r.status_code,'url':r.url,'bytes':len(r.content),'cruise_fields':cruise_fields}
+                  try:
+                      j=r.json()
+                      rec['feature_count']=len(j.get('features',[]))
+                      rec['features']=[{'id':f.get('id'),'properties':f.get('properties'),'geometry':f.get('geometry')} for f in j.get('features',[])[:100]]
+                  except Exception as e:
+                      rec['parse_error']=repr(e); rec['head']=r.text[:3000]
+                  out['sm222_crosslayer'][layer]=rec
+              except Exception as e: out['sm222_crosslayer'][layer]={'error':repr(e)}
+
+          pathlib.Path('out/result.json').write_text(json.dumps(out,indent=2))
+          print('SCHEMAS')
+          print(json.dumps({k:v.get('fields') for k,v in out['schemas'].items()},indent=2)[:25000])
+          print('SEARCHES')
+          print(json.dumps(out['searches'],indent=2)[:40000])
+          print('CROSSLAYER')
+          print(json.dumps(out['sm222_crosslayer'],indent=2)[:40000])
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ngdr-sm222-catalog-join
+          path: out/
+          retention-days: 14
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-r3c-post-trailing-comma-diagnostic-v0-1.yml" sha256=0943b897f07bb0b9daa229a2e86dcdc77b43a0b605ef60f3326479c802d379f0 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A R3C post-trailing-comma diagnostic v0.1
+
+on:
+  push:
+    paths:
+      - ".github/workflows/janus-linear-a-r3c-post-trailing-comma-diagnostic-v0-1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diagnose-second-break:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compile diagnostic and corrected trailing-comma view
+        run: |
+          python3 -m py_compile \
+            research/linear_a/janus_linear_a_r3c_common_v0_1.py \
+            research/linear_a/janus_linear_a_r3c_post_trailing_comma_diagnostic_v0_1.py
+
+      - name: Checkout exact historical source
+        uses: actions/checkout@v4
+        with:
+          repository: mwenge/lineara.xyz
+          ref: 568f452c7a5ec80fa292cb307ead2fc6f65d07fb
+          path: external/mwenge-historical
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            LinearAInscriptions.js
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout current frozen source
+        uses: actions/checkout@v4
+        with:
+          repository: mwenge/lineara.xyz
+          ref: 43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a
+          path: external/mwenge-current
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            LinearAInscriptions.js
+          sparse-checkout-cone-mode: false
+
+      - name: Verify exact refs and run diagnostic only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C external/mwenge-historical rev-parse HEAD)" = "568f452c7a5ec80fa292cb307ead2fc6f65d07fb"
+          test "$(git -C external/mwenge-current rev-parse HEAD)" = "43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a"
+          test "$(sha256sum external/mwenge-historical/LinearAInscriptions.js | awk '{print $1}')" = "b7b383b93db55b504eb00c552a8b18c19a588e83bba7ff0ab93ca32277d8bfe2"
+          python3 research/linear_a/janus_linear_a_r3c_post_trailing_comma_diagnostic_v0_1.py \
+            --historical external/mwenge-historical/LinearAInscriptions.js \
+            --current external/mwenge-current/LinearAInscriptions.js \
+            --output data/JANUS-LINEAR-A-R3C-1A-POST-TRAILING-COMMA-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json
+
+      - name: Enforce diagnostic-only semantics
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          p='data/JANUS-LINEAR-A-R3C-1A-POST-TRAILING-COMMA-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json'
+          d=json.load(open(p,encoding='utf-8'))
+          assert d['status']=='SECOND_BREAK_DIAGNOSTIC_COMPLETE'
+          assert d['claim_ceiling']['scientific_metrics_computed'] is False
+          assert d['historical']['safety']['new_normalization_added'] is False
+          assert d['current']['safety']['new_normalization_added'] is False
+          PY
+
+      - name: Upload diagnostic
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-r3c-post-trailing-comma-diagnostic-v0.1
+          path: data/JANUS-LINEAR-A-R3C-1A-POST-TRAILING-COMMA-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Persist diagnostic with concurrent-main recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "janus-proof-bot"
+          git config user.email "janus-proof-bot@users.noreply.github.com"
+          git add data/JANUS-LINEAR-A-R3C-1A-POST-TRAILING-COMMA-DIAGNOSTIC-RESULT-2026-08-14-v0.1.json
+          git commit -m "Register Linear A R3C second parser-break diagnostic v0.1"
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus_bluebook_exact_date_index.yml" sha256=09f4473d936538ca394a0c0bbf8878f45d51a2741aec79fa6782bf9b70c6d835 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Blue Book Exact-Date Index
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus_bluebook_exact_date_index.yml'
+      - 'research/uap_poss1/janus_bluebook_public_case_index_v0_2.py'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-date-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Compile corrected runner
+        run: python -m py_compile research/uap_poss1/janus_bluebook_public_case_index_v0_2.py
+
+      - name: Build full public exact-date index
+        run: |
+          rm -rf work/bluebook_exact
+          python research/uap_poss1/janus_bluebook_public_case_index_v0_2.py \
+            --out-dir work/bluebook_exact \
+            --workers 8
+
+      - name: Emit full receipt
+        if: always()
+        run: |
+          test -f work/bluebook_exact/bluebook_public_case_index_receipt.json && cat work/bluebook_exact/bluebook_public_case_index_receipt.json || true
+          echo '=== BLIND INDEX HEAD ==='
+          test -f work/bluebook_exact/bluebook_case_index_blind.csv && head -15 work/bluebook_exact/bluebook_case_index_blind.csv || true
+
+      - name: Upload full frozen index
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-bluebook-exact-date-index-full
+          path: |
+            work/bluebook_exact/govweird_robots.txt
+            work/bluebook_exact/discovered_urls.txt
+            work/bluebook_exact/bluebook_case_index_blind.csv
+            work/bluebook_exact/bluebook_case_index_nuclear_joined.csv
+            work/bluebook_exact/bluebook_daily_counts.csv
+            work/bluebook_exact/bluebook_public_case_index_receipt.json
+          if-no-files-found: warn
+          retention-days: 30
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-long-formula-v0-8.yml" sha256=0dd4a77d579205f2a3e4958876c2dc78fd7b61d1b4a4744a37853713f92d4c02 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A longer formula v0.8
+
+on:
+  push:
+    paths:
+      - "research/linear_a/janus_linear_a_long_formula_v0_8.py"
+      - "research/linear_a/janus_linear_a_formula_transition_v0_7.py"
+      - "research/linear_a/janus_linear_a_token_typing_policy_v0_6_2.py"
+      - "research/linear_a/janus_linear_a_parser_policy_v0_6_1.py"
+      - "research/linear_a/janus_linear_a_full_corpus.py"
+      - ".github/workflows/janus-linear-a-long-formula-v0-8.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  long-formula:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout JANUS registry
+        uses: actions/checkout@v4
+
+      - name: Fetch frozen Linear A corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/mwenge/lineara.xyz.git /tmp/lineara
+          git -C /tmp/lineara checkout --quiet 43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a
+          test "$(git -C /tmp/lineara rev-parse HEAD)" = "43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a"
+          test -f /tmp/lineara/items_analysis/numbers.txt
+          echo "Frozen corpus verified."
+
+      - name: Run longer-formula discovery v0.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/linear_a/janus_linear_a_long_formula_v0_8.py \
+            --corpus /tmp/lineara \
+            --out artifacts/JANUS-LINEAR-A-LONG-FORMULA-NEIGHBORHOOD-2026-08-14-v0.8.json \
+            --screen-permutations 2000 \
+            --confirm-permutations 5000 \
+            --test-permutations 10000 \
+            --min-screen-n 4 \
+            --min-screen-docs 2 \
+            --screen-p-threshold 0.05 \
+            --max-screen-candidates 40 \
+            --min-confirm-n 2 \
+            --min-confirm-docs 2 \
+            --confirm-alpha 0.05 \
+            --min-test-n 2 \
+            --min-test-docs 2 \
+            --min-test-regions 2 \
+            --test-alpha 0.05
+
+      - name: Validate v0.8 frozen thresholds and claim ceiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          p = 'artifacts/JANUS-LINEAR-A-LONG-FORMULA-NEIGHBORHOOD-2026-08-14-v0.8.json'
+          d = json.load(open(p, encoding='utf-8'))
+          assert d['source']['typed_token_policy'] == 'JANUS-LINA-TOKEN-TYPING-POLICY-v0.6.2'
+          assert d['inherits_method_from'] == 'JANUS-LINA-FORMULA-TRANSITION-v0.7'
+          t = d['threshold_freeze']
+          assert t['lowered_after_negative_result'] is False
+          assert t['screen_permutations'] == 2000
+          assert t['confirm_permutations'] == 5000
+          assert t['test_permutations'] == 10000
+          assert t['min_screen_n'] == 4
+          assert t['min_screen_docs'] == 2
+          assert t['screen_p_threshold'] == 0.05
+          assert t['min_confirm_n'] == 2
+          assert t['min_confirm_docs'] == 2
+          assert t['confirm_alpha_bonferroni'] == 0.05
+          assert t['min_test_n'] == 2
+          assert t['min_test_docs'] == 2
+          assert t['min_test_regions'] == 2
+          assert t['test_alpha_bonferroni'] == 0.05
+          assert d['null_model']['operator'] == 'WITHIN_DOCUMENT_SEMANTIC_IDENTITY_SHUFFLE'
+          assert set(d['channels']) == {'CONTROL_INCLUDED', 'NOVELTY_MASKED'}
+          assert d['epistemic_gate']['new_anchor_established'] is False
+          assert d['epistemic_gate']['decipherment_established'] is False
+          print(json.dumps({
+              'control_replication_survivors': d['epistemic_gate']['control_replication_survivor_count'],
+              'novelty_replication_survivors': d['epistemic_gate']['novelty_masked_replication_survivor_count'],
+              'new_anchor_established': False,
+              'decipherment_established': False,
+          }, sort_keys=True))
+          PY
+
+      - name: Upload v0.8 execution receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-long-formula-v0.8
+          path: artifacts/JANUS-LINEAR-A-LONG-FORMULA-NEIGHBORHOOD-2026-08-14-v0.8.json
+          if-no-files-found: error
+          retention-days: 30
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path="EYE/integration/EYE-HRAIN-INAIHR-FIRST-LINK-RECEIPT-2026-09-01-v1.0.json" sha256=0e7efb554a73c2cb30ee3aa66a2f6e80bb294bfed6e8c9bad33db1c0a6f36040 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+{
+  "schema": "janus.eye.hrain_inaihr.first_link_receipt.v1",
+  "artifact_id": "JANUS-EYE-HRAIN-INAIHR-FIRST-LINK-RECEIPT-2026-09-01-v1.0",
+  "date": "2026-09-01",
+  "status": "PASS__EYE_HRAIN_INAIHR_MEDIATED_LINK_WITH_DERIVATIVE_MEMORY_FIREWALL",
+  "canonical_contract": {
+    "path": "EYE/integration/EYE-HRAIN-INAIHR-INTERHEMISPHERE-CONTRACT-v1.0.json",
+    "commit": "a8902a4a245aa319df5a832731acbddda3cc15bc",
+    "formula": "HRAIN_GROUNDS -> EYE_BRIDGES -> INAIHR_ASSOCIATES -> HRAIN_MEDIATES -> VERIFY_DECIDES"
+  },
+  "channels_verified": {
+    "EYE_TO_HRAIN": "STRUCTURAL_QUERY_EXPANSION_ONLY",
+    "EYE_TO_INAIHR_VIA_HRAIN": "SEMANTIC_ASSOCIATION_INPUT_ONLY",
+    "INAIHR_TO_EYE_VIA_HRAIN": "ASSOCIATIVE_CONTEXT_ONLY",
+    "DIRECT_EYE_TO_INAIHR": "REJECT"
+  },
+  "hrain_witness": {
+    "repository": "Hawkar-usls/Hrain",
+    "head_under_test": "10ba1ac1e8cd6c01d66e499bd2011aae39273834",
+    "module": {
+      "path": "eye-interhemisphere-bridge.js",
+      "commit": "834e042bbeef36d8c25353dd5f4b9c21ff7f871f"
+    },
+    "test": {
+      "path": "tools/test-eye-interhemisphere-bridge.js",
+      "commit": "39bbbbf36228861871cfb1c7cddf72f761a84955"
+    },
+    "link": {
+      "path": ".janus/EYE_INTERHEMISPHERE_LINK.json",
+      "commit": "212232f975653ff75baecf8b739a3b001a8453ef"
+    },
+    "workflow": {
+      "path": ".github/workflows/hrain-eye-interhemisphere-bridge.yml",
+      "commit": "10ba1ac1e8cd6c01d66e499bd2011aae39273834",
+      "run_id": 33535433401,
+      "job_id": 99948473726,
+      "conclusion": "success",
+      "steps": {
+        "EYE_HRAIN_MEDIATION_TESTS": "success",
+        "AUTHORITY_AND_SELF_TRAINING_FIREWALLS": "success"
+      }
+    },
+    "role": "STRUCTURAL_CONTEXT_GROUNDING_MEDIATOR"
+  },
+  "inaihr_witness": {
+    "repository": "Hawkar-usls/iNaiHR",
+    "head_under_test": "9ef156682d80706b0bd6be1c60e94f7a8b038d78",
+    "module": {
+      "path": "eye-interhemisphere-bridge.js",
+      "commit": "e837b38c55ec9e8dde3c578c84d3473878452d4c"
+    },
+    "test": {
+      "path": "tools/test-eye-interhemisphere-bridge.js",
+      "commit": "8b283f0835f0d60be9adeead1134e0d89cdb4ecf"
+    },
+    "link": {
+      "path": ".janus/EYE_INTERHEMISPHERE_LINK.json",
+      "commit": "4841b174a958c9e6c627e6f5ee79624a5c8e74fe"
+    },
+    "workflow": {
+      "path": ".github/workflows/inaihr-eye-interhemisphere-bridge.yml",
+      "commit": "9ef156682d80706b0bd6be1c60e94f7a8b038d78",
+      "run_id": 33535537523,
+      "job_id": 99948815666,
+      "conclusion": "success",
+      "steps": {
+        "EYE_INAIHR_MEDIATION_TESTS": "success",
+        "MEDIATED_ONLY_AUTHORITY_FIREWALL": "success"
+      }
+    },
+    "role": "ASSOCIATIVE_CONTEXT"
+  },
+  "preserved_pre_fix_failure": {
+    "run_id": 33535600600,
+    "status_reported_by_old_receipt": "PASS",
+    "correct_interhemisphere_verdict": "INVALID_FOR_INTERHEMISPHERE_PROMOTION__DERIVATIVE_HRAIN_REGISTRY_INDEX_WAS_INGESTED",
+    "reason": "The old generated EYE registry index included assets/hrain-registry-index.json, a derivative HRAiN projection forbidden as fresh EYE source evidence.",
+    "law": "A local PASS field does not override a newly applicable higher-level contract gate.",
+    "preservation": "Failure retained as implementation-gap evidence rather than rewritten as success."
+  },
+  "firewall_remediation": {
+    "official_workflow": {
+      "path": ".github/workflows/eye-meta-registry-train.yml",
+      "commit": "2eb2f000100b3dcb64f2ac97c8efd681b51fc43e",
+      "rules": [
+        "ignore EYE/generated/** as a trigger/source feedback surface",
+        "ignore assets/hrain-full-memory/** as a trigger/source feedback surface",
+        "ignore assets/hrain-registry-index.json as a trigger/source feedback surface",
+        "remove HRAiN derivative exports from the ephemeral corpus checkout",
+        "fail closed if any forbidden derivative path appears in the generated EYE index",
+        "rebuild from current origin/main after source drift rather than rebasing stale generated state"
+      ]
+    },
+    "training_manifest": {
+      "path": "EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json",
+      "commit": "945fc59f480e326bdadd049763afba3f58aa1ef8",
+      "status": "FROZEN_FOR_CONFLICT_SAFE_DERIVATIVE_CLEAN_OFFICIAL_EYE_CORPUS_RUN"
+    },
+    "standalone_trainer_defense_in_depth": {
+      "path": "EYE/training/train_eye_registry.py",
+      "commit": "2eac3f6120b9fc4a3cea661edfc62a6bb72a9dfe",
+      "excluded_prefixes": [
+        "EYE/generated/",
+        "assets/hrain-full-memory/"
+      ],
+      "excluded_exact_paths": [
+        "assets/hrain-registry-index.json"
+      ],
+      "status": "IMPLEMENTED_AND_FRESHLY_TESTED"
+    }
+  },
+  "fresh_eye_registry_witness": {
+    "workflow_run_id": 33536788701,
+    "job_id": 99952945289,
+    "workflow_head_sha": "2eac3f6120b9fc4a3cea661edfc62a6bb72a9dfe",
+    "source_git_commit_after_conflict_safe_sync": "e8ef7c841cf7fe04244bef76e5649ff204b78ce8",
+    "generated_state_commit": "ebc47cd043eefc1b6e645df6223ed8ac5ae64772",
+    "conclusion": "success",
+    "steps": {
+      "COMPILE_TRAINER": "success",
+      "TRAIN_SOURCE_BEARING_REGISTRY": "success",
+      "VALIDATE_JSON_AND_DERIVATIVE_MEMORY_FIREWALL": "success",
+      "COMMIT_CONFLICT_SAFELY": "success",
+      "UPLOAD_ARTIFACT": "success"
+    },
+    "artifact": {
+      "artifact_id": 9811955426,
+      "name": "eye-meta-registry-training-33536788701",
+      "archive_sha256": "43e64184ee7133bf710fcf351e766e437d488597f255bcdaa6bfed4c563cff2d"
+    },
+    "training_receipt": {
+      "status": "PASS",
+      "corpus_root_digest_sha256": "f8db14386cb386fb618db68245e4f6f50f1cc5b33a659e9bb9723712f7f61113",
+      "files_indexed": 3522,
+      "hard_indexing_errors": 0,
+      "parse_error_records": 2,
+      "relation_edges": 3491,
+      "resolved_relation_edges": 1410,
+      "slime_association_clusters": 1000,
+      "slime_promotable_receipt_candidates_by_field_shape": 0,
+      "source_exclusion_policy": {
+        "excluded_exact_paths": ["assets/hrain-registry-index.json"],
+        "excluded_prefixes": ["EYE/generated/", "assets/hrain-full-memory/"],
+        "law": "DERIVATIVE_MEMORY_EXPORT != FRESH_SOURCE_EVIDENCE"
+      }
+    },
+    "preserved_parse_errors": [
+      "data/JANUS-A17_8-HRAIN-BUZZ-SWARM-ORCHESTRATION-RESILIENCE-v0.4.1.json",
+      "registry/myth_busted/MATHERSHIP-BIRTHDAY-ALIEN-FORENSICS-PUBLICATION-RECEIPT-v3.6.json"
+    ]
+  },
+  "authority_firewall": {
+    "HRAiN_claim_truth_authority": false,
+    "EYE_claim_truth_authority": false,
+    "iNaiHR_claim_truth_authority": false,
+    "EYE_direct_iNaiHR_bypass": false,
+    "bicameral_agreement_counts_as_independent_replication": false,
+    "terminal_assertion_authority": "INDEPENDENT_VERIFY_ONLY"
+  },
+  "verdict": {
+    "HRAiN_link": "PASS",
+    "iNaiHR_link": "PASS",
+    "direct_bypass_rejection": "PASS",
+    "authority_firewall": "PASS",
+    "derivative_memory_self_training_firewall": "PASS",
+    "official_whole_registry_EYE_run": "PASS",
+    "standalone_trainer_defense_in_depth": "PASS",
+    "overall": "PASS__EYE_HRAIN_INAIHR_MEDIATED_LINK_WITH_DERIVATIVE_MEMORY_FIREWALL"
+  },
+  "laws": [
+    "HRAIN_GROUNDS",
+    "EYE_BRIDGES",
+    "INAIHR_ASSOCIATES",
+    "HRAIN_MEDIATES",
+    "VERIFY_DECIDES",
+    "HRAIN_GROUNDING != TRUTH",
+    "EYE_BRIDGE != PROOF",
+    "INAIHR_ASSOCIATION != EVIDENCE",
+    "BICAMERAL_AGREEMENT != INDEPENDENT_REPLICATION",
+    "SEMANTIC_REGION != EXACT_PLAINTEXT",
+    "DERIVATIVE_MEMORY_EXPORT != FRESH_SOURCE_EVIDENCE",
+    "UNKNOWN != NEGATIVE",
+    "CONTROL_MUST_HAVE_POWER_TO_SAY_NO",
+    "FAILED_RUN_IS_EVIDENCE"
+  ],
+  "seal": "THE LEFT HEMISPHERE GROUNDS. THE EYE FINDS THE BRIDGE. THE RIGHT HEMISPHERE ASSOCIATES. THE LEFT MEDIATES THE RETURN. VERIFICATION ALONE DECIDES WHAT MAY BECOME A CLAIM."
+}
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/palomar-jpfm-5b-weather-adjusted-poss.yml" sha256=0ec9adbd80b9b9c89b6328c5c1a607467327b1116ced405caf44bf155a91caf0 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Palomar JPFM-5B weather-adjusted POSS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'data/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-ADMISSION-v1.0.json'
+      - 'tools/palomar/jpfm_5b_weather_adjusted_poss.py'
+      - '.github/workflows/palomar-jpfm-5b-weather-adjusted-poss.yml'
+permissions:
+  contents: write
+jobs:
+  jpfm-5b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Install frozen environment
+        run: python -m pip install numpy==2.2.6 pandas==2.3.1 scipy==1.16.1 statsmodels==0.14.5 requests==2.32.4
+      - name: Syntax gate
+        run: |
+          python -m py_compile tools/palomar/jpfm_open_reconstruction_temporal.py
+          python -m py_compile tools/palomar/jpfm_schedule_confound_decomposition.py
+          python -m py_compile tools/palomar/jpfm_5b_weather_adjusted_poss.py
+      - name: Verify admission before outcome
+        run: |
+          python - <<'PY'
+          import json,pathlib
+          d=json.loads(pathlib.Path('data/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-ADMISSION-v1.0.json').read_text())
+          assert d['status']=='PREREGISTERED_BEFORE_WEATHER_TO_POSS_OUTCOME_JOIN'
+          assert d['weather_source']['primary_element']=='PRCP'
+          assert d['date_alignment']['primary'].startswith('weather_date = Palomar UTC observation/calendar date minus 1')
+          assert d['current_authority_changed'] is False
+          print('PASS_5B_ADMISSION_GATE')
+          PY
+      - name: Execute weather schedule and rate test
+        run: |
+          mkdir -p out
+          python tools/palomar/jpfm_5b_weather_adjusted_poss.py --out out/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json
+      - name: Validate result ceiling
+        run: |
+          python - <<'PY'
+          import json,pathlib,math
+          d=json.loads(pathlib.Path('out/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json').read_text())
+          assert d['status']=='EXECUTED'
+          assert d['primary_alignment']['weather_lag_days_relative_to_poss_utc_date']==-1
+          assert d['same_date_sensitivity']['weather_lag_days_relative_to_poss_utc_date']==0
+          assert d['primary_alignment']['rate']['n'] <= 312
+          assert d['current_authority_changed'] is False
+          assert 'PRCP_IS_NOT_CLOUD_COVER' in d['claim_ceiling']
+          def walk(x):
+              if isinstance(x,dict):
+                  for v in x.values():yield from walk(v)
+              elif isinstance(x,list):
+                  for v in x:yield from walk(v)
+              elif isinstance(x,float):yield x
+          assert all(math.isfinite(v) for v in walk(d))
+          print('PASS_5B_RESULT_GATE')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jpfm-5b-weather-adjusted-poss-run-001
+          path: out/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Commit validated result
+        run: |
+          cp out/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json data/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json
+          git config user.name 'janus-jpfm-ci'
+          git config user.email 'actions@users.noreply.github.com'
+          git add data/JANUS-PALOMAR-JPFM-5B-WEATHER-ADJUSTED-POSS-RUN-001.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Add JPFM-5B weather-adjusted POSS result [skip ci]'
+          git pull --rebase origin main
+          git push
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/ngdr-guest-report-search-probe.yml" sha256=1338ff42966ef2b663dc43a27851cb70ef0eca65848724ea094df384b90023cf authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS NGDR Guest Report Search Probe
+
+on:
+  push:
+    paths:
+      - data/JANUS-NGDR-GUEST-REPORT-PROBE-TRIGGER.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Inspect guest report-search frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/js
+          python3 - <<'PY'
+          import requests,re,urllib.parse,pathlib,json
+          s=requests.Session()
+          h={'User-Agent':'Mozilla/5.0 JANUS-Cousteau/1.0'}
+          u='https://geodataindia.gov.in/guestuser'
+          r=s.get(u,headers=h,timeout=60)
+          pathlib.Path('out/guestuser.html').write_bytes(r.content)
+          txt=r.text
+          scripts=[]
+          for src in re.findall(r'<script[^>]+src=["\']([^"\']+)["\']',txt,re.I):
+              scripts.append(urllib.parse.urljoin(r.url,src))
+          manifest={'page_status':r.status_code,'page_url':r.url,'page_bytes':len(r.content),'scripts':[]}
+          endpoints=set()
+          terms=['SM-222','report','geophysical','baseline','nuid','NHO','download','search','Report Title','guestuser']
+          hits={}
+          def scan(name,text):
+              hh=[]
+              for term in terms:
+                  for m in re.finditer(re.escape(term),text,re.I):
+                      a=max(0,m.start()-350); b=min(len(text),m.end()+900)
+                      hh.append({'term':term,'context':text[a:b]})
+                      if len(hh)>=100: return hh
+              return hh
+          ph=scan('guestuser.html',txt)
+          if ph: hits['guestuser.html']=ph
+          for pat in [
+              r'url\s*:\s*["\']([^"\']+)["\']',
+              r'\$\.post\(\s*["\']([^"\']+)["\']',
+              r'\$\.get\(\s*["\']([^"\']+)["\']',
+              r'fetch\(\s*["\']([^"\']+)["\']',
+              r'action=["\']([^"\']+)["\']'
+          ]:
+              endpoints.update(re.findall(pat,txt,re.I))
+          for i,su in enumerate(dict.fromkeys(scripts)):
+              if 'geodataindia.gov.in' not in urllib.parse.urlparse(su).netloc: continue
+              try:
+                  q=s.get(su,headers=h,timeout=40)
+              except Exception as e:
+                  manifest['scripts'].append({'url':su,'error':repr(e)}); continue
+              manifest['scripts'].append({'url':su,'status':q.status_code,'bytes':len(q.content)})
+              if q.status_code!=200: continue
+              p=pathlib.Path('out/js')/f'script_{i}.js'; p.write_bytes(q.content)
+              st=q.text
+              sh=scan(str(p),st)
+              if sh: hits[str(p)]=sh
+              for pat in [
+                  r'url\s*:\s*["\']([^"\']+)["\']',
+                  r'\$\.post\(\s*["\']([^"\']+)["\']',
+                  r'\$\.get\(\s*["\']([^"\']+)["\']',
+                  r'fetch\(\s*["\']([^"\']+)["\']',
+                  r'["\']([^"\']*(?:report|Report|geophys|Geophys|download|Download|nuid|NUID|search|Search)[^"\']*)["\']'
+              ]:
+                  endpoints.update(re.findall(pat,st,re.I))
+          pathlib.Path('out/manifest.json').write_text(json.dumps(manifest,indent=2))
+          pathlib.Path('out/endpoints.json').write_text(json.dumps(sorted(x for x in endpoints if len(x)<800),indent=2))
+          pathlib.Path('out/hits.json').write_text(json.dumps(hits,indent=2))
+          print('ENDPOINTS')
+          print(json.dumps(sorted(x for x in endpoints if len(x)<800),indent=2)[:30000])
+          print('HITS')
+          print(json.dumps(hits,indent=2)[:30000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ngdr-guest-report-search-probe
+          path: out/
+          retention-days: 14
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-sobek-crocodile-primary-text-v0-3.yml" sha256=136b87d58fa9cab9fe1af8c7069282bc344d4765435b20415a163677e2a629b1 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Sobek crocodile primary text v0.3
+
+on:
+  pull_request:
+    paths:
+      - 'data/JANUS-SOBEK-CROCODILE-RITUAL-PRIMARY-TEXT-LEDGER-2026-08-16-v0.3.json'
+      - 'data/JANUS-SOBEK-CROCODILE-RITUAL-OVERLAP-RESULT-2026-08-16-v0.3.json'
+      - 'research/sobek/janus_sobek_crocodile_ritual_overlap_probe_v0_3.py'
+      - '.github/workflows/janus-sobek-crocodile-primary-text-v0-3.yml'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile probe
+        run: python -m py_compile research/sobek/janus_sobek_crocodile_ritual_overlap_probe_v0_3.py
+      - name: Replay frozen overlap counts
+        run: |
+          python research/sobek/janus_sobek_crocodile_ritual_overlap_probe_v0_3.py \
+            --ledger data/JANUS-SOBEK-CROCODILE-RITUAL-PRIMARY-TEXT-LEDGER-2026-08-16-v0.3.json \
+            --out /tmp/replayed.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          frozen=json.loads(Path('data/JANUS-SOBEK-CROCODILE-RITUAL-OVERLAP-RESULT-2026-08-16-v0.3.json').read_text())
+          replay=json.loads(Path('/tmp/replayed.json').read_text())
+          assert replay == frozen, 'replayed result differs from frozen result'
+          assert frozen['strict_full_passage_counts']['sobek_and_crocodile_repelling_same_witness'] == 0
+          assert frozen['bridge_map']['DIRECT_SOBEK_TO_CROCODILE_REPELLING'].startswith('NOT_OBSERVED')
+          assert 'ZERO_OBSERVED_INTERSECTION_IS_NOT_PROOF_OF_HISTORICAL_ABSENCE' in frozen['claim_firewall']
+          assert 'NO_SOBEK_COMMANDS_CROCODILES_CLAIM_WITHOUT_EXPLICIT_TEXT' in frozen['claim_firewall']
+          print('frozen result and claim firewall verified')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-r3c3-historical-four-language-stress-v0-1.yml" sha256=137d8fbefefa42a664c6d1292573348f56ca3fadee877afb4911561dc0fd50d3 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A R3C-3 historical four-language stress test v0.1
+
+on:
+  push:
+    paths:
+      - ".github/workflows/janus-linear-a-r3c3-historical-four-language-stress-v0-1.yml"
+      - "research/linear_a/janus_linear_a_r3c3_historical_four_language_stress_v0_1.py"
+      - "data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-SPEC-2026-08-14-v0.1.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  historical-stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify frozen parents and runner self-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          s=json.load(open('data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-SPEC-2026-08-14-v0.1.json',encoding='utf-8'))
+          required={
+            'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-MAC-BUNDLE-ACQUISITION-RESULT-2026-08-14-v0.1.json':'HISTORICAL_BUNDLE_ACQUIRED_SAFE_STATIC_INVENTORY_COMPLETE',
+            'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-BUNDLE-STATIC-METHOD-INSPECTION-RESULT-2026-08-14-v0.1.json':'STATIC_METHOD_AND_INPUT_STRUCTURE_RECOVERED_PARTIAL_2024_LANGUAGE_RESOURCE_SET',
+            'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-METHOD-SEMANTIC-EXTRACTION-RESULT-2026-08-14-v0.1.1.json':'SEMANTIC_IR_EXTRACTED_COMPLETE_FOR_TARGETS',
+            'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-DATAFLOW-RECONSTRUCTION-RESULT-2026-08-14-v0.1.json':'HISTORICAL_DATAFLOW_MACHINE_RECONSTRUCTED',
+            'data/JANUS-LINEAR-A-R3C-3-COMPLIED-LIST-CONSTRUCTION-PROBE-RESULT-2026-08-14-v0.1.json':'COMPLIED_LIST_CONSTRUCTION_SLICE_MACHINE_REPRESENTED'
+          }
+          assert s['status']=='FROZEN_BEFORE_EXECUTION'
+          assert s['scope']['languages_fixed']==['Ancient Egyptian','Luwian','Hittite','Proto-Celtic']
+          assert len(s['profiles_fixed_before_execution'])==3
+          assert s['multiple_testing_family']['cells']==12
+          assert s['permutation_protocol']['iterations_per_null_family']==10000
+          assert s['claim_ceiling']['paper_exact_2024_reproduction'] is False
+          for path,status in required.items():
+              d=json.load(open(path,encoding='utf-8'))
+              assert d['status']==status, (path,d.get('status'),status)
+          PY
+          python3 -m py_compile research/linear_a/janus_linear_a_r3c3_historical_four_language_stress_v0_1.py
+          python3 research/linear_a/janus_linear_a_r3c3_historical_four_language_stress_v0_1.py self-test | tee /tmp/r3c3-historical-stress-self-test.json
+
+      - name: Reacquire exact immutable historical bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p external/r3c3-historical-mac
+          OUT='external/r3c3-historical-mac/LinearADecipherment(Mac).zip'
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 20 --max-time 180 \
+            'https://raw.githubusercontent.com/L-Colin/Linear-A-decipherment-programme/fab66e715b18607c4b383782e7f4d1b86a26d725/LinearADecipherment(Mac).zip' \
+            --output "$OUT"
+          test "$(wc -c < "$OUT" | tr -d ' ')" = '1765475'
+          test "$(git hash-object "$OUT")" = 'b58e8a3043911f6de921be39bbf516755839829f'
+          test "$(sha256sum "$OUT" | awk '{print $1}')" = 'a4627d4c2e26668593e8f6f9c8a004ae75bb3f1bbf497a39c0d4a772c9012850'
+
+      - name: Execute frozen historical four-language stress test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/linear_a/janus_linear_a_r3c3_historical_four_language_stress_v0_1.py execute \
+            'external/r3c3-historical-mac/LinearADecipherment(Mac).zip' \
+            --out 'data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-RESULT-2026-08-14-v0.1.json' \
+            | tee /tmp/r3c3-historical-stress-compact.json
+
+      - name: Enforce source, family, and claim invariants before persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          p='data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-RESULT-2026-08-14-v0.1.json'
+          d=json.load(open(p,encoding='utf-8'))
+          assert d['status'] in {
+            'EXECUTED_HISTORICAL_NO_FWER_EXCESS',
+            'EXECUTED_HISTORICAL_DISCORDANT_NULLS',
+            'EXECUTED_HISTORICAL_TECHNICAL_OVERLAP_EXCESS'
+          }
+          assert d['bundle']['sha256']=='a4627d4c2e26668593e8f6f9c8a004ae75bb3f1bbf497a39c0d4a772c9012850'
+          assert d['family']['cells']==12
+          assert d['family']['languages']==['Ancient Egyptian','Luwian','Hittite','Proto-Celtic']
+          assert d['family']['profiles']==['P1_NUMBERED_RAW_LOWER','P2_MATCHED_RAW_LOWER','P3_MATCHED_HISTORICAL_GENERAL_DECIPHERMENT']
+          assert len(d['cells'])==12
+          assert d['null_families']['N1_WITHIN_LANGUAGE_COMPOSITION_PRESERVING']['iterations']==10000
+          assert d['null_families']['N2_POOLED_LENGTH_STRATIFIED_LANGUAGE_LABEL']['iterations']==10000
+          assert d['safety_and_contamination']['third_party_python_executed'] is False
+          assert d['safety_and_contamination']['raw_dictionary_words_persisted'] is False
+          assert d['safety_and_contamination']['post_result_profile_selection'] is False
+          assert d['claim_ceiling']['paper_exact_2024_reproduction'] is False
+          assert d['claim_ceiling']['language_family_relationship_established'] is False
+          assert d['claim_ceiling']['R3B_effect']=='NONE'
+          assert d['claim_ceiling']['new_anchor'] is False
+          assert d['claim_ceiling']['decipherment'] is False
+          for cell in d['cells']:
+              for null_id in ('N1_WITHIN_LANGUAGE_COMPOSITION_PRESERVING','N2_POOLED_LENGTH_STRATIFIED_LANGUAGE_LABEL'):
+                  x=cell[null_id]
+                  assert 0.0 <= x['unadjusted_empirical_one_sided_p'] <= 1.0
+                  assert 0.0 <= x['FWER_adjusted_p_max12'] <= 1.0
+                  assert x['FWER_adjusted_p_max12'] + 1e-15 >= x['unadjusted_empirical_one_sided_p']
+          PY
+
+      - name: Upload immutable stress-test evidence before interpretation
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-r3c3-historical-four-language-stress-v0.1
+          path: |
+            data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-SPEC-2026-08-14-v0.1.json
+            data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-RESULT-2026-08-14-v0.1.json
+          if-no-files-found: error
+
+      - name: Persist result with concurrent-main recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'janus-proof-bot'
+          git config user.email 'janus-proof-bot@users.noreply.github.com'
+          git add data/JANUS-LINEAR-A-R3C-3-HISTORICAL-FOUR-LANGUAGE-STRESS-TEST-RESULT-2026-08-14-v0.1.json
+          git commit -m 'Register Linear A R3C-3 historical four-language stress result v0.1'
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then pushed=1; break; fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/connection-hidden-pattern-heldout-rewire.yml" sha256=141ce9ee459805fef0f09551b4478099473b2a0215f3a072c895b91280f7e7b8 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Connection hidden-pattern held-out rewire
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'data/JANUS-CONNECTION-HIDDEN-PATTERN-HELDOUT-GRAPH-FIXTURE-2026-08-14-v0.1.json'
+      - 'tools/connection/janus_connection_hidden_pattern_heldout_rewire_v0_1.py'
+      - '.github/workflows/connection-hidden-pattern-heldout-rewire.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rewire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Execute exact held-out destructive rewire
+        run: |
+          mkdir -p out
+          python tools/connection/janus_connection_hidden_pattern_heldout_rewire_v0_1.py \
+            --out out/JANUS-CONNECTION-HIDDEN-PATTERN-HELDOUT-REWIRE-RESULT-2026-08-14-v0.1.json
+      - name: Enforce promotion boundaries
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          d=json.loads(pathlib.Path('out/JANUS-CONNECTION-HIDDEN-PATTERN-HELDOUT-REWIRE-RESULT-2026-08-14-v0.1.json').read_text())
+          assert d['HIDDEN-001']['status']=='PASS_HELDOUT_H001_ASSIGNMENT_REWIRE'
+          assert d['HIDDEN-002']['status']=='PASS_HELDOUT_H002_ASSIGNMENT_REWIRE'
+          assert d['HIDDEN-003']['status']=='PASS_HELDOUT_H003_FIRST_BREAK_REWIRE'
+          assert d['HIDDEN-001']['family_count'] >= 5
+          assert d['HIDDEN-002']['family_count'] >= 5
+          assert d['HIDDEN-003']['family_count'] >= 5
+          c=d['claim_ceiling']
+          assert c['internal_heldout_transport_strong'] is True
+          assert c['unbiased_discovery_p_values'] is False
+          assert c['human_blindness_empirically_measured'] is False
+          assert c['organizational_independence'] is False
+          assert c['external_replication'] is False
+          assert c['scientific_novelty'] is False
+          assert c['family_wide_connection_promotion'] is False
+          print('PASS_HELDOUT_REWIRE_CLAIM_CEILING')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: connection-hidden-pattern-heldout-rewire-v0.1
+          path: out/JANUS-CONNECTION-HIDDEN-PATTERN-HELDOUT-REWIRE-RESULT-2026-08-14-v0.1.json
+          if-no-files-found: error
+          retention-days: 30
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/cinema-community-reviews.yml" sha256=18ca623bdd0f7df713881bc70664a55688fe00a1d9534b43f56ada78113c11ff authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: CINEMA community review sync
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cinema-community-reviews
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main' && (github.repository == 'Hawkar-usls/Janus_Cinema' || github.repository == 'Hawkar-usls/janus-meta-registry')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Import anonymized public reviews
+        env:
+          REVIEW_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.error, urllib.request
+          repo = os.environ['GITHUB_REPOSITORY']
+          paths = {'Hawkar-usls/Janus_Cinema': 'state/COMMUNITY_REVIEWS.json',
+                   'Hawkar-usls/janus-meta-registry': 'data/CINEMA_COMMUNITY_REVIEWS.json'}
+          if repo not in paths: raise ValueError('repository scope')
+          api = 'https://tg-pomoyka.hawkarlol.chatgpt.site/api/portal/cinema/export'
+          headers = {'User-Agent': 'JANUS-CINEMA-PUBLIC-REVIEW-SYNC/1.0', 'Accept': 'application/json'}
+          reviews, offset = [], 0
+          for page in range(500):
+              req = urllib.request.Request(api + '?offset=' + str(offset), headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  payload = json.load(response)
+              if not isinstance(payload, dict) or set(payload) != {'reviews', 'next_offset'} or not isinstance(payload['reviews'], list) or len(payload['reviews']) > 200:
+                  raise ValueError('invalid export')
+              for row in payload['reviews']:
+                  if not isinstance(row,dict) or set(row) not in ({'film_id','review'}, {'film_id','review','quiz'}) or type(row['film_id']) is not int or row['film_id'] < 1 or not isinstance(row['review'],str) or not 20 <= len(row['review']) <= 2000:
+                      raise ValueError('invalid review')
+                  entry = {'film_id':row['film_id'], 'review':row['review']}
+                  if 'quiz' in row:
+                      q = row['quiz']
+                      if not isinstance(q,dict) or set(q) != {'schema','classification','source','source_label','responses'} or q['schema'] != 'cinema-quiz-v1' or q['classification'] != 'VIEWER_INTERPRETATION_UNVERIFIED':
+                          raise ValueError('invalid quiz')
+                      if q['source'] is not None and (not isinstance(q['source'],str) or not q['source'].startswith('https://') or len(q['source']) > 500): raise ValueError('invalid source')
+                      if q['source_label'] is not None and (not isinstance(q['source_label'],str) or len(q['source_label']) > 200): raise ValueError('invalid source label')
+                      if not isinstance(q['responses'],list) or len(q['responses']) != 6: raise ValueError('invalid responses')
+                      for response in q['responses']:
+                          if not isinstance(response,dict) or set(response) != {'question_id','question','answer'} or any(not isinstance(response[k],str) or not 1 <= len(response[k]) <= 1000 for k in response): raise ValueError('invalid response')
+                      entry['quiz'] = q
+                  reviews.append(entry)
+              next_offset = payload['next_offset']
+              if next_offset is None: break
+              if type(next_offset) is not int or next_offset != offset+200: raise ValueError('invalid pagination')
+              offset = next_offset
+          else: raise ValueError('export exceeds limit')
+          reviews.sort(key=lambda row:(row['film_id'],row['review']))
+          counts = {}
+          for row in reviews:
+              key = str(row['film_id'])
+              counts[key] = counts.get(key,0)+1
+          data = {'schema':'janus.cinema.community-reviews.v1', 'scope':'PUBLIC_VOLUNTARY_ANONYMOUS_REVIEWS_AND_QUESTIONNAIRES',
+                  'source':api, 'review_count':len(reviews), 'counts_by_film':counts, 'reviews':reviews,
+                  'interpretation':'Viewer-authored observations; not evidence of a verified viewing or model training.'}
+          raw = (json.dumps(data,ensure_ascii=False,sort_keys=True,indent=2)+'\n').encode('utf-8')
+          github = 'https://api.github.com/repos/'+repo+'/contents/'+paths[repo]
+          auth = {'User-Agent':'JANUS-CINEMA-PUBLIC-REVIEW-SYNC/1.0','Accept':'application/vnd.github+json',
+                  'Authorization':'Bearer '+os.environ['REVIEW_TOKEN'], 'X-GitHub-Api-Version':'2022-11-28'}
+          try:
+              with urllib.request.urlopen(urllib.request.Request(github+'?ref=main',headers=auth),timeout=30) as response:
+                  old=json.load(response)
+          except urllib.error.HTTPError as e:
+              if e.code != 404: raise
+              old=None
+          if old and base64.b64decode(old['content']) == raw:
+              print('Snapshot unchanged:',len(reviews),'reviews')
+          else:
+              update={'message':'Sync anonymous CINEMA community reviews', 'branch':'main', 'content':base64.b64encode(raw).decode('ascii')}
+              if old: update['sha']=old['sha']
+              request=urllib.request.Request(github,data=json.dumps(update).encode('utf-8'),headers={**auth,'Content-Type':'application/json'},method='PUT')
+              with urllib.request.urlopen(request,timeout=30) as response: response.read()
+              print('Snapshot synchronized:',len(reviews),'reviews')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/vault112-blind-spatial-neighborhood-v2-1.yml" sha256=1967b432df4a9c55ca8cbab10dfe2f6b9dcbcfe61a52849c0809e0852f8cfc5c authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Vault112 Blind Spatial Neighborhood v2.1
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/fo3edit_vault112_blind_spatial_neighborhood_export_v2_1.pas"
+      - "tools/verify_vault112_blind_spatial_neighborhood_v2_1.py"
+      - "tests/test_vault112_blind_spatial_neighborhood_v2_1.py"
+      - "registry/myth_busted/FALLOUT-3-VAULT112A-BLIND-SPATIAL-NEIGHBORHOOD-REFERENCE-GRAPH-GATE-v2.3.json"
+      - "registry/myth_busted/FALLOUT-3-VAULT112A-BLIND-SPATIAL-NEIGHBORHOOD-CI-REQUEST-v2.1.json"
+      - ".github/workflows/vault112-blind-spatial-neighborhood-v2-1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Assert exact head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_HEAD="$(git rev-parse HEAD)"
+          echo "EXPECTED_HEAD=$EXPECTED_HEAD"
+          echo "ACTUAL_HEAD=$ACTUAL_HEAD"
+          test "$ACTUAL_HEAD" = "$EXPECTED_HEAD"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile Python and validate JSON
+        run: |
+          python -m py_compile tools/verify_vault112_blind_spatial_neighborhood_v2_1.py tests/test_vault112_blind_spatial_neighborhood_v2_1.py
+          python -m json.tool registry/myth_busted/FALLOUT-3-VAULT112A-BLIND-SPATIAL-NEIGHBORHOOD-REFERENCE-GRAPH-GATE-v2.3.json >/dev/null
+          python -m json.tool registry/myth_busted/FALLOUT-3-VAULT112A-BLIND-SPATIAL-NEIGHBORHOOD-CI-REQUEST-v2.1.json >/dev/null
+
+      - name: Static xEdit exhaustive-export invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          text = Path('tools/fo3edit_vault112_blind_spatial_neighborhood_export_v2_1.pas').read_text(encoding='utf-8')
+          required = [
+              "LoadedOfficial.Count <> 6",
+              "UnexpectedPlugins.Count > 0",
+              "CompareText(CanonicalCellEditorID(win), 'Vault112a')",
+              "Signature(win) = 'REFR'",
+              "ExportAllRef(win)",
+              "BaseRecord(rec)",
+              "GetPosition(rec)",
+              "XESP - Enable Parent",
+              "XOWN - Owner",
+              "SCRI - Script",
+              "MODL - Model Filename",
+              "JANUS-Vault112a-All-Refs-v2.1.tsv",
+          ]
+          missing = [x for x in required if x not in text]
+          assert not missing, missing
+          forbidden = ["HardwareKind(", "if kind = 'OTHER' then exit"]
+          present = [x for x in forbidden if x in text]
+          assert not present, present
+          print(f'VAULT112_BLIND_EXPORT_STATIC_INVARIANTS={len(required)+len(forbidden)}/{len(required)+len(forbidden)} PASS')
+          PY
+
+      - name: Run exactly twelve blind-neighborhood tests
+        run: |
+          set -o pipefail
+          python -m unittest tests.test_vault112_blind_spatial_neighborhood_v2_1 -v 2>&1 | tee /tmp/vault112-blind-tests.log
+          grep -F "Ran 12 tests" /tmp/vault112-blind-tests.log
+          grep -Fx "OK" /tmp/vault112-blind-tests.log
+
+      - name: Verify claim ceilings
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path('registry/myth_busted/FALLOUT-3-VAULT112A-BLIND-SPATIAL-NEIGHBORHOOD-REFERENCE-GRAPH-GATE-v2.3.json').read_text(encoding='utf-8'))
+          rules = set(d['hard_rules'])
+          required = {
+              'NAME_BASED_HARDWARE_FILTER != EXHAUSTIVE_REFERENCE_GRAPH',
+              'ALL_REFR_EXPORT != FUNCTIONAL_SHARD',
+              'REPEATED_BASE != FUNCTIONAL_WIRING',
+              'PROXIMITY != STATE_OWNERSHIP',
+              'SPATIAL_PATTERN != MEMORY_PERSISTENCE',
+              'REAL_ESM_RESULT_REQUIRED_BEFORE_PERSISTED_JAMES_PROMOTION',
+          }
+          assert required <= rules
+          assert d['current_matrix']['V2_0_NAME_FILTER_BLIND_SPOT'] == 'CONFIRMED'
+          assert d['current_matrix']['JAMES_SPECIFIC_PERSISTED_MEMORY_STATE'] == 'NOT_ESTABLISHED'
+          assert d['current_matrix']['PERSISTED_JAMES_STATE_CANDIDATE'] == 'NOT_YET_ADMITTED'
+          print('VAULT112_BLIND_CLAIM_CEILING=PASS')
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/becker-tmt-ontology.yml" sha256=19a91bf25f2c884a3241205654446bddb4d60860b990cd21755e9b246bb9b139 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: Becker TMT ontology and engineering review
+on:
+  pull_request:
+    paths:
+      - 'data/JANUS-BECKER-TERROR-MANAGEMENT-ONTOLOGY-*'
+      - 'registry/psychology/**'
+      - 'schemas/becker-tmt-*.json'
+      - 'tools/becker_tmt_*.py'
+      - 'tests/test_becker_tmt_review.py'
+      - 'requirements-becker-tmt.txt'
+      - '.github/workflows/becker-tmt-ontology.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'data/JANUS-BECKER-TERROR-MANAGEMENT-ONTOLOGY-*'
+      - 'registry/psychology/**'
+      - 'schemas/becker-tmt-*.json'
+      - 'tools/becker_tmt_*.py'
+      - 'tests/test_becker_tmt_review.py'
+      - 'requirements-becker-tmt.txt'
+      - '.github/workflows/becker-tmt-ontology.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-becker-tmt.txt
+      - run: python tools/becker_tmt_review.py
+      - run: python -m unittest discover -s tests -p test_becker_tmt_review.py -v
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-v50-verified-json-intake.yml" sha256=19b9d6531198cb03fe2e8fbd4ac987dfb2062af24fc6d066c2d0153d8af68216 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS v5.0 verified JSON intake → EYE Meta Registry
+
+on:
+  pull_request:
+    paths:
+      - 'tools/janus_v50_verified_json_intake.py'
+      - 'tests/test_janus_v50_verified_json_intake.py'
+      - '.github/workflows/janus-v50-verified-json-intake.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_v50_verified_json_intake.py'
+      - 'tests/test_janus_v50_verified_json_intake.py'
+      - '.github/workflows/janus-v50-verified-json-intake.yml'
+  schedule:
+    - cron: '52 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: janus-v50-meta-verified-intake
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Defend TOPA and source verification against fabricated model science
+        run: |
+          python -m compileall -q tools/janus_v50_verified_json_intake.py tests/test_janus_v50_verified_json_intake.py
+          python -m unittest -v tests.test_janus_v50_verified_json_intake
+
+  receive:
+    if: github.event_name != 'pull_request' && vars.JANUS_V50_META_PAUSED != 'true'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read source packet from isolated Demiurge state branch without cross-repo token
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/janus-v50
+          git clone --quiet --depth 1 --branch janus-v50-agency-state https://github.com/Hawkar-usls/Janus-Demiurge.git runtime/janus-v50/source-state
+          python - <<'PY'
+          import json,re
+          from pathlib import Path
+          root=Path('runtime/janus-v50/source-state/research/janus_v50_agent')
+          index=json.loads((root/'LATEST.json').read_text())
+          key=index.get('packet_id','')
+          if not re.fullmatch('[0-9a-f]{64}',key):
+              raise SystemExit('UNTRUSTED_PACKET_ID')
+          packet=root/'packets'/(key+'.json')
+          if not packet.is_file() or packet.stat().st_size>180000:
+              raise SystemExit('MISSING_SOURCE_VERIFICATION_PACKET')
+          print('LATEST_VERIFIED_PACKET_ID='+key)
+          Path('runtime/janus-v50/packet_path.txt').write_text(str(packet))
+          PY
+      - name: Clone ONLY source SHA from original Demiurge (no test or model output execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKET_PATH="$(cat runtime/janus-v50/packet_path.txt)"
+          SOURCE_COMMIT="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$PACKET_PATH")"
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/Hawkar-usls/Janus-Demiurge.git runtime/janus-v50/source-main
+          git -C runtime/janus-v50/source-main fetch --quiet --depth 1 origin "$SOURCE_COMMIT"
+          git -C runtime/janus-v50/source-main checkout --quiet --detach "$SOURCE_COMMIT"
+          git -C runtime/janus-v50/source-main sparse-checkout set --no-cone research/essence/peer_v49/FIRST_PROSPECTIVE_READOUT.json
+          test "$(git -C runtime/janus-v50/source-main rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - name: Recheck TOPA source, SHA256 and original negative research outcome
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="$(python -c 'import json; print(json.load(open("runtime/janus-v50/source-state/research/janus_v50_agent/LATEST.json"))["packet_id"])')"
+          OUT="data/janus_ai_verified/v50/JANUS-V50-$(echo "$KEY" | cut -c1-20).json"
+          python tools/janus_v50_verified_json_intake.py \
+            --latest runtime/janus-v50/source-state/research/janus_v50_agent/LATEST.json \
+            --packet "$(cat runtime/janus-v50/packet_path.txt)" \
+            --source runtime/janus-v50/source-main/research/essence/peer_v49/FIRST_PROSPECTIVE_READOUT.json \
+            --out "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          python -m json.tool "$OUT" >/dev/null
+      - name: Persist create-only verified JSON facts to Meta Registry
+        id: persist
+        env:
+          OUTPUT: ${{ steps.validate.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'JANUS Meta JSON Witness'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f -- "$OUTPUT"
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo 'NEW_JSON=FALSE Existing verified item already indexed'
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$(git diff --cached --name-only)" = "$OUTPUT"
+          git commit -m "JANUS: record TOPA-rechecked JSON facts for EYE indexing (no proof authority)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo 'META_REGISTRY_VERIFIED_JSON_PERSISTED'
+      - name: Wake EYE if generated learning state did not contain this exact verified source JSON
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.validate.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          python - <<'PY' > runtime/janus-v50/eye-freshness.json
+          import json,subprocess,os,re
+          output=os.environ['OUTPUT']
+          if not re.fullmatch(r'data/janus_ai_verified/v50/JANUS-V50-[a-f0-9]{20}\.json',output):
+              raise SystemExit('DISALLOWED_EYE_SOURCE_PATH')
+          receipt=json.loads(subprocess.check_output([
+              'git','show','origin/main:EYE/generated/EYE-TRAINING-RECEIPT.json'
+          ],text=True))
+          trained=receipt.get('source_git_commit','')
+          if (receipt.get('schema')!='janus.eye.meta_registry_training.v1'
+                  or receipt.get('status')!='PASS'
+                  or not re.fullmatch(r'[0-9a-f]{40}',trained)):
+              raise SystemExit('UNTRUSTED_EYE_TRAINING_STATE')
+          current=subprocess.check_output([
+              'git','rev-parse','origin/main:'+output],text=True).strip()
+          try:
+              in_eye=subprocess.check_output([
+                  'git','rev-parse',trained+':'+output],
+                  text=True,stderr=subprocess.DEVNULL).strip()
+          except subprocess.CalledProcessError:
+              in_eye=None
+          print(json.dumps({'needs_eye_reindex':in_eye!=current,
+                            'trained_source_commit':trained,
+                            'verified_source_git_blob':current,
+                            'eye_source_git_blob':in_eye},
+                           sort_keys=True))
+          PY
+          cat runtime/janus-v50/eye-freshness.json
+          if [ "$(python -c 'import json;print(str(json.load(open("runtime/janus-v50/eye-freshness.json"))["needs_eye_reindex"]).lower())')" = true ]; then
+            gh workflow run eye-meta-registry-train.yml --repo "$GITHUB_REPOSITORY" --ref main
+            echo 'EYE_REINDEX_DISPATCH_SUBMITTED_NOT_YET_FINISHED'
+          else
+            echo 'EYE_REINDEX_ALREADY_CONTAINS_EXACT_VALIDATED_SOURCE_BLOB'
+          fi
+      - name: Explain EYE retraining boundary
+        run: |
+          echo '### Meta Registry JSON intake' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Source byte SHA and TOPA semantic identity verified independently.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'EYE meta-registry-train workflow will run on main source addition when new.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'This updates a derivative associative JSON index, not neural weights, empirical truth, or Sentinel.' >> "$GITHUB_STEP_SUMMARY"
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-wedjat-eye-codebook-roi-v0-9-v0-10.yml" sha256=1b4297a8818d00bfd7b37f4ac5fdf3c94a0bd21c9ecff36f57e530d51a5d4555 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Wedjat eye codebook + ROI bridge v0.9-v0.10
+
+on:
+  pull_request:
+    paths:
+      - 'research/wedjat/janus_wedjat_subset_codebook_probe_v0_9.py'
+      - 'research/wedjat/janus_wedjat_real_eye_roi_bridge_probe_v0_10.py'
+      - 'data/JANUS-WEDJAT-SUBSET-CODEBOOK-RESULT-2026-08-15-v0.9.json'
+      - 'data/JANUS-WEDJAT-REAL-EYE-ROI-BRIDGE-PILOT-2026-08-15-v0.10.json'
+      - '.github/workflows/janus-wedjat-eye-codebook-roi-v0-9-v0-10.yml'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile replay probes
+        run: |
+          python -m py_compile research/wedjat/janus_wedjat_subset_codebook_probe_v0_9.py
+          python -m py_compile research/wedjat/janus_wedjat_real_eye_roi_bridge_probe_v0_10.py
+      - name: Verify frozen result canaries and claim firewalls
+        run: |
+          python - <<'PY'
+          import json
+          a=json.load(open('data/JANUS-WEDJAT-SUBSET-CODEBOOK-RESULT-2026-08-15-v0.9.json'))
+          b=json.load(open('data/JANUS-WEDJAT-REAL-EYE-ROI-BRIDGE-PILOT-2026-08-15-v0.10.json'))
+          assert a['status']=='EXHAUSTIVE_SUBSET_CODEBOOK_LIMITED_AND_AMBIGUOUS'
+          assert a['method']['subsets']==63 and a['method']['set_partitions']==203
+          assert a['threshold_capacity']['0.45']['max_tokens']==1
+          assert a['threshold_capacity']['0.4']['max_tokens']==2
+          assert a['top1_target_frequency']['D009']==36
+          assert 'SYNTHETIC_PARTITION_IS_NOT_TEXT' in a['claim_firewall']
+          assert b['status'].startswith('EXPLORATORY_REAL_EYE_ROI_BRIDGE')
+          up=b['cross_object_aggregate']['UPPER_BAND']
+          assert up['eye_family_enrichment']['25']['eye_family_hits']==5
+          assert up['predeclared_eye_family']['D004']['median_object_rank']==27
+          assert up['predeclared_eye_family']['D005']['median_object_rank']==22
+          assert 'EXPLORATORY_ROI_IS_NOT_ANATOMICAL_GROUND_TRUTH' in b['claim_firewall']
+          assert b['statistical_warning']
+          PY
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-transcription-ir-hardening-v1-2-1.yml" sha256=1c030c590598d8685ae8dc8947d5b8a431099a3f3608cadc7e3ad07d04e0dbc6 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A transcription IR hardening v1.2.1
+
+on:
+  push:
+    paths:
+      - ".github/workflows/janus-linear-a-transcription-ir-hardening-v1-2-1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate-hardening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout registry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compile cumulative hardening stack
+        run: |
+          python3 -m py_compile \
+            research/linear_a/janus_linear_a_transcription_ir_v1_0.py \
+            research/linear_a/janus_linear_a_transcription_ir_hardening_v1_1.py \
+            research/linear_a/janus_linear_a_transcription_ir_hardening_v1_2_1.py
+
+      - name: Verify corrective freeze and empirical coverage trigger
+        run: |
+          python3 - <<'PY'
+          import json
+          spec=json.load(open('data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-SPEC-2026-08-14-v1.2.1.json',encoding='utf-8'))
+          review=json.load(open('data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-PREVALIDATION-REVIEW-2026-08-14-v1.2.json',encoding='utf-8'))
+          v11=json.load(open('data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.1.json',encoding='utf-8'))
+          coverage=json.load(open('data/JANUS-LINEAR-A-R3C-2B-REAL-IR-HARDENING-COVERAGE-AUDIT-RESULT-2026-08-14-v0.1.json',encoding='utf-8'))
+          assert spec['status']=='FROZEN_BEFORE_IMPLEMENTATION_VALIDATION'
+          assert review['status']=='PREVALIDATION_REJECTED_TAXONOMY_MISMATCH'
+          assert review['validation_workflow_executed'] is False
+          assert spec['corrects']['v1_2_admitted'] is False
+          assert v11['status']==spec['parents']['v1_1_required_status']
+          assert coverage['status']==spec['empirical_trigger']['required_status']
+          assert coverage['D5']['all_4_source_split_symptoms_confirmed'] is True
+          assert coverage['D5']['all_4_directly_projectable_by_surface_only_v1_1'] is False
+          assert coverage['D6']['all_3_directly_projectable_by_v1_1_conflict_binding'] is True
+          PY
+
+      - name: Run base v1.0 regression
+        run: python3 research/linear_a/janus_linear_a_transcription_ir_v1_0.py self-test > /tmp/base-v1.0.json
+
+      - name: Run admitted v1.1 regression
+        env:
+          PYTHONPATH: research/linear_a
+        run: python3 research/linear_a/janus_linear_a_transcription_ir_hardening_v1_1.py --self-test > /tmp/v1.1.json
+
+      - name: Run v1.2.1 self-test
+        env:
+          PYTHONPATH: research/linear_a
+        run: python3 research/linear_a/janus_linear_a_transcription_ir_hardening_v1_2_1.py --self-test > /tmp/v1.2.1.json
+
+      - name: Build validation result
+        run: |
+          python3 - <<'PY'
+          import json
+          b=json.load(open('/tmp/base-v1.0.json',encoding='utf-8'))
+          p=json.load(open('/tmp/v1.1.json',encoding='utf-8'))
+          h=json.load(open('/tmp/v1.2.1.json',encoding='utf-8'))
+          positive=[
+            'inherited_v1_1_with_empty_v1_2_1_pass',
+            'valid_unresolved_separator_witness_pass',
+            'unresolved_without_witness_rejected',
+            'unresolved_SIGN_witness_rejected',
+            'surface_same_surface_rejected',
+            'line_same_segment_rejected',
+            'same_group_rejected',
+            'destructive_merge_rejected',
+            'linguistic_wordhood_claim_rejected',
+            'view_without_boundary_policy_rejected',
+            'view_without_unresolved_policy_rejected',
+            'view_with_fail_closed_policies_pass',
+            'v1_1_regression_self_test_pass'
+          ]
+          assert all(h[k] is True for k in positive), {k:h[k] for k in positive if h[k] is not True}
+          assert h['javascript_executed'] is False and h['decipherment_performed'] is False
+          result={
+            'artifact_uuid':'JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.2.1',
+            'version':'v1.2.1','node_type':'transcription_ir_hardening_validation_result','status':'HARDENING_V1_2_1_ADMITTED',
+            'frozen_spec':'data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-SPEC-2026-08-14-v1.2.1.json',
+            'implementation':'research/linear_a/janus_linear_a_transcription_ir_hardening_v1_2_1.py',
+            'prevalidation_rejected_predecessor':'data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-PREVALIDATION-REVIEW-2026-08-14-v1.2.json',
+            'base_v1_0_regression':b,
+            'v1_1_regression':p,
+            'v1_2_1_self_test':h,
+            'taxonomy_binding':{
+              'evidence_class_used_for_exact_boundary_witness':'MECHANICAL_EXACT',
+              'unresolved_witness_allowlist':['SEPARATOR','PUNCTUATION','DAMAGE','GAP','ILLEGIBLE','EDITORIAL_MARK','UNKNOWN_SOURCE_TOKEN','MASK'],
+              'base_taxonomy_rewritten':False
+            },
+            'admitted_generic_capabilities':{
+              'SOURCE_CONTINUATION_ACROSS_BOUNDARY':True,
+              'boundary_classes':['SURFACE','LINE','UNRESOLVED_SURFACE_OR_LINE'],
+              'unresolved_boundary_requires_nonsemantic_source_witness':True,
+              'unresolved_boundary_kind_promotion_forbidden_in_claim_view':True,
+              'destructive_merge_forbidden':True,
+              'linguistic_wordhood_promotion_forbidden':True,
+              'inherits_v1_1_identity_conflict_binding':True,
+              'v1_1_modified':False,
+              'base_ir_format_changed':False
+            },
+            'claim_ceiling':{
+              'generic_source_fidelity_hardening':True,
+              'v1_2_predecessor_admitted':False,
+              'D5_boundary_kind_resolved':False,
+              'linguistic_wordhood_proved':False,
+              'JANUS_independent_D5_D6_discovery':False,
+              'R3B_effect':'NONE','new_anchor':False,'decipherment':False
+            }
+          }
+          pth='data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.2.1.json'
+          open(pth,'w',encoding='utf-8').write(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+          print(json.dumps({'status':result['status'],'self_test':h},sort_keys=True))
+          PY
+
+      - name: Enforce admitted claim ceiling
+        run: |
+          python3 - <<'PY'
+          import json
+          d=json.load(open('data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.2.1.json',encoding='utf-8'))
+          assert d['status']=='HARDENING_V1_2_1_ADMITTED'
+          assert d['admitted_generic_capabilities']['v1_1_modified'] is False
+          assert d['admitted_generic_capabilities']['base_ir_format_changed'] is False
+          assert d['claim_ceiling']['v1_2_predecessor_admitted'] is False
+          assert d['claim_ceiling']['D5_boundary_kind_resolved'] is False
+          assert d['claim_ceiling']['R3B_effect']=='NONE'
+          assert d['claim_ceiling']['new_anchor'] is False
+          assert d['claim_ceiling']['decipherment'] is False
+          PY
+
+      - name: Upload immutable validation result
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-transcription-ir-hardening-v1.2.1
+          path: data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.2.1.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Persist result with concurrent-main recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "janus-proof-bot"
+          git config user.email "janus-proof-bot@users.noreply.github.com"
+          git add data/JANUS-LINEAR-A-TRANSCRIPTION-IR-HARDENING-VALIDATION-RESULT-2026-08-14-v1.2.1.json
+          git commit -m "Register Linear A transcription IR hardening validation v1.2.1"
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then pushed=1; break; fi
+            sleep "$attempt"
+          done
+          test "$pushed" = 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-linear-a-formula-transition-v0-7.yml" sha256=1c88c2e6c8eba633a72e31b1237b9f80f72697b306b1a6ccc2e287cfb6e4806b authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Linear A formula-transition v0.7
+
+on:
+  push:
+    paths:
+      - "research/linear_a/janus_linear_a_formula_transition_v0_7.py"
+      - "research/linear_a/janus_linear_a_token_typing_policy_v0_6_2.py"
+      - "research/linear_a/janus_linear_a_parser_policy_v0_6_1.py"
+      - "research/linear_a/janus_linear_a_full_corpus.py"
+      - ".github/workflows/janus-linear-a-formula-transition-v0-7.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  formula-transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout JANUS registry
+        uses: actions/checkout@v4
+
+      - name: Fetch frozen Linear A corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/mwenge/lineara.xyz.git /tmp/lineara
+          git -C /tmp/lineara checkout --quiet 43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a
+          test "$(git -C /tmp/lineara rev-parse HEAD)" = "43fe7cf1abc8e6bb1ea3228c3a1bd5938709620a"
+          test -f /tmp/lineara/items_analysis/numbers.txt
+          echo "Frozen corpus verified."
+
+      - name: Run formula-transition neighborhood discovery v0.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/linear_a/janus_linear_a_formula_transition_v0_7.py \
+            --corpus /tmp/lineara \
+            --out artifacts/JANUS-LINEAR-A-FORMULA-TRANSITION-NEIGHBORHOOD-2026-08-14-v0.7.json \
+            --screen-permutations 2000 \
+            --confirm-permutations 5000 \
+            --test-permutations 10000
+
+      - name: Validate v0.7 claim ceiling and partition discipline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          p = 'artifacts/JANUS-LINEAR-A-FORMULA-TRANSITION-NEIGHBORHOOD-2026-08-14-v0.7.json'
+          d = json.load(open(p, encoding='utf-8'))
+          assert d['source']['typed_token_policy'] == 'JANUS-LINA-TOKEN-TYPING-POLICY-v0.6.2'
+          assert d['partitioning']['replication_is_pristine_unseen_holdout'] is False
+          assert d['null_model']['operator'] == 'WITHIN_DOCUMENT_SEMANTIC_IDENTITY_SHUFFLE'
+          assert set(d['channels']) == {'CONTROL_INCLUDED', 'NOVELTY_MASKED'}
+          for name, ch in d['channels'].items():
+              assert ch['document_counts']['HT_SCREEN'] > 0
+              assert ch['document_counts']['HT_CONFIRM'] > 0
+              assert ch['document_counts']['NON_HT'] > 0
+          assert d['epistemic_gate']['new_anchor_established'] is False
+          assert d['epistemic_gate']['decipherment_established'] is False
+          print(json.dumps({
+              'control_replication_survivors': d['epistemic_gate']['control_replication_survivor_count'],
+              'novelty_replication_survivors': d['epistemic_gate']['novelty_masked_replication_survivor_count'],
+              'new_anchor_established': False,
+              'decipherment_established': False,
+          }, sort_keys=True))
+          PY
+
+      - name: Upload v0.7 execution receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-linear-a-formula-transition-v0.7
+          path: artifacts/JANUS-LINEAR-A-FORMULA-TRANSITION-NEIGHBORHOOD-2026-08-14-v0.7.json
+          if-no-files-found: error
+          retention-days: 30
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path=".github/workflows/janus-module-receipt-pull.yml" sha256=1d03ef4d01496b5db6e94ddf98c02b917434cb35971d683b7945b8314d220aec authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+name: JANUS Module Receipt Pull
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '59 */6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-module-receipt-pull.yml'
+
+concurrency:
+  group: janus-module-receipt-pull
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout JANUS self-memory branch
+        uses: actions/checkout@v4
+        with:
+          ref: janus/native-self-memory-modular-organism-v1
+          fetch-depth: 0
+
+      - name: Pull verified receipts from target modules
+        shell: bash
+        run: |
+          rm -rf runtime/module-receipts
+          mkdir -p runtime/module-receipts
+          python - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+
+          root=Path('JANUS')
+          proposals_dir=root/'PATCHES/PROPOSALS'
+          receipts_dir=root/'PATCHES/RECEIPTS'
+          receipts_dir.mkdir(parents=True,exist_ok=True)
+          id_re=re.compile(r'^jpatch-[a-z0-9-]{1,80}$')
+          repo_re=re.compile(r'^Hawkar-usls/[A-Za-z0-9_.-]+$')
+
+          def run(*args):
+              return subprocess.run(args,text=True,capture_output=True)
+
+          ingested=[]
+          open_rows=[]
+          for proposal_path in sorted(proposals_dir.glob('*.json')) if proposals_dir.exists() else []:
+              proposal=json.loads(proposal_path.read_text(encoding='utf-8'))
+              if proposal.get('schema')!='janus.patch_proposal.v1':
+                  raise SystemExit(f'PATCH_SCHEMA_REJECTED:{proposal_path.name}')
+              proposal_id=proposal.get('proposal_id')
+              if not isinstance(proposal_id,str) or not id_re.fullmatch(proposal_id):
+                  raise SystemExit(f'PATCH_ID_REJECTED:{proposal_path.name}')
+              target=proposal.get('target') or {}
+              repo=target.get('repository')
+              if not isinstance(repo,str) or not repo_re.fullmatch(repo):
+                  raise SystemExit(f'PATCH_REPOSITORY_REJECTED:{proposal_id}')
+              branch=f'janus-self/{proposal_id}'
+              url=f'https://github.com/{repo}.git'
+              ls=run('git','ls-remote','--exit-code','--heads',url,branch)
+              if ls.returncode!=0:
+                  open_rows.append({'proposal_id':proposal_id,'repository':repo,'status':'WAITING_FOR_TARGET_BRANCH'})
+                  continue
+              checkout=Path('runtime/module-receipts')/proposal_id
+              clone=run('git','clone','--depth','1','--branch',branch,url,str(checkout))
+              if clone.returncode!=0:
+                  raise SystemExit(f'TARGET_BRANCH_CLONE_FAIL:{proposal_id}:{clone.stderr[-300:]}')
+              source_receipt=checkout/'.janus/receipts'/f'{proposal_id}.json'
+              if not source_receipt.exists():
+                  raise SystemExit(f'TARGET_RECEIPT_MISSING:{proposal_id}')
+              obj=json.loads(source_receipt.read_text(encoding='utf-8'))
+              if obj.get('schema')!='janus.module_actuator.receipt.v1':
+                  raise SystemExit(f'TARGET_RECEIPT_SCHEMA_REJECTED:{proposal_id}')
+              if obj.get('proposal_id')!=proposal_id or obj.get('target_repository')!=repo:
+                  raise SystemExit(f'TARGET_RECEIPT_IDENTITY_REJECTED:{proposal_id}')
+              if obj.get('status')!='VERIFY_PASS':
+                  raise SystemExit(f'TARGET_RECEIPT_NOT_PASS:{proposal_id}')
+              if obj.get('main_mutated') is not False or obj.get('autonomous_merge') is not False:
+                  raise SystemExit(f'TARGET_RECEIPT_AUTHORITY_REJECTED:{proposal_id}')
+              if obj.get('base_commit')!=target.get('expected_target_commit'):
+                  raise SystemExit(f'TARGET_RECEIPT_BASE_REJECTED:{proposal_id}')
+              target_receipt=receipts_dir/f'{proposal_id}.json'
+              text=json.dumps({**obj,
+                  'memory_class':'VERIFIED_ACTUATOR_RECEIPT',
+                  'native_model_selected':bool(proposal.get('native_model_selected',False)),
+                  'claim_ceiling': proposal.get('claim_ceiling')
+              },ensure_ascii=False,indent=2,sort_keys=True)+'\n'
+              if target_receipt.exists() and json.loads(target_receipt.read_text(encoding='utf-8')).get('patch_commit')!=obj.get('patch_commit'):
+                  raise SystemExit(f'RECEIPT_CREATE_ONCE_COLLISION:{proposal_id}')
+              target_receipt.write_text(text,encoding='utf-8')
+              ingested.append({
+                  'proposal_id':proposal_id,
+                  'target_module_id':target.get('module_id'),
+                  'target_repository':repo,
+                  'target_branch':branch,
+                  'status':'VERIFY_PASS',
+                  'patch_commit':obj.get('patch_commit'),
+                  'native_model_selected':bool(proposal.get('native_model_selected',False)),
+                  'main_mutated':False
+              })
+
+          ingested.sort(key=lambda x:x['proposal_id'])
+          index={
+              'schema':'janus.patch_queue.index.v1',
+              'status':'ACTIVE',
+              'proposal_count':len(list(proposals_dir.glob('*.json'))) if proposals_dir.exists() else 0,
+              'verified_count':len(ingested),
+              'blocked_count':0,
+              'proposals':ingested+open_rows,
+              'transport':{
+                  'model_pushes_cross_repo_credentials':False,
+                  'target_module_pulls_its_own_proposals':True,
+                  'target_module_uses_own_repo_scoped_token':True,
+                  'receipt_return_is_credentialless_pull':True,
+                  'branch_prefix':'janus-self/'
+              },
+              'law':'TARGET VERIFIER RECEIPT RETURNS TO SELF MEMORY WITHOUT GRANTING THE BRAIN CROSS-REPO CREDENTIALS'
+          }
+          (root/'PATCHES/INDEX.json').write_text(json.dumps(index,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+
+          decisions=[]
+          decisions_dir=root/'DECISIONS'
+          for path in sorted(decisions_dir.glob('decision-*.json')):
+              obj=json.loads(path.read_text(encoding='utf-8'))
+              matching=next((r for r in ingested if r['proposal_id']==(obj.get('outcome') or {}).get('proposal_id')),None)
+              decisions.append({
+                  'decision_id':obj.get('decision_id'),
+                  'path':path.as_posix(),
+                  'class':obj.get('decision_class'),
+                  'native_model_decision':bool(obj.get('native_model_decision',False)),
+                  'target_module_id':obj.get('target_module_id'),
+                  'status':'VERIFY_PASS' if matching or obj.get('status')=='VERIFY_PASS' else obj.get('status')
+              })
+          (decisions_dir/'INDEX.json').write_text(json.dumps({
+              'schema':'janus.self_decision.index.v1','status':'ACTIVE','decision_count':len(decisions),'decisions':decisions,
+              'authority':{'model_decision_is_truth':False,'model_decision_is_execution_grant':False,'verification_required_for_pass':True},
+              'law':'A DECISION MAY EXPLAIN WHY JANUS WANTS A CHANGE; IT DOES NOT AUTHORIZE THE CHANGE BY ITSELF.'
+          },ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+
+          state_path=root/'SELF/JANUS-SELF-MEMORY-STATE-v1.0.json'
+          state=json.loads(state_path.read_text(encoding='utf-8'))
+          state['counters']['decision_count']=len(decisions)
+          state['counters']['patch_proposal_count']=index['proposal_count']
+          state['counters']['verified_patch_count']=len(ingested)
+          state['counters']['native_model_selected_patch_count']=sum(1 for r in ingested if r['native_model_selected'])
+          verified_modules=sorted({r['target_module_id'] for r in ingested if r.get('target_module_id')})
+          state['organism']['verified_actuator_modules']=verified_modules
+          state['verified_actuations']=ingested
+          state_path.write_text(json.dumps(state,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+          print(json.dumps({'verified_receipts':len(ingested),'waiting':len(open_rows),'verified_modules':verified_modules},indent=2))
+          PY
+
+      - name: Validate receipt return boundaries
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          idx=json.loads(Path('JANUS/PATCHES/INDEX.json').read_text())
+          for row in idx.get('proposals',[]):
+              if row.get('status')=='VERIFY_PASS' and row.get('main_mutated') is not False:
+                  raise SystemExit('MODULE_RECEIPT_MAIN_MUTATION_REJECTED')
+          state=json.loads(Path('JANUS/SELF/JANUS-SELF-MEMORY-STATE-v1.0.json').read_text())
+          if state['counters'].get('autonomous_merge_count') != 0:
+              raise SystemExit('AUTONOMOUS_MERGE_COUNTER_NONZERO')
+          print('JANUS_MODULE_RECEIPT_RETURN_FIREWALL=PASS')
+          PY
+
+      - name: Persist returned receipts to self-memory branch
+        run: |
+          git config user.name 'janus-module-receipt-pull'
+          git config user.email 'janus-module-receipt-pull@users.noreply.github.com'
+          git add JANUS/PATCHES JANUS/DECISIONS/INDEX.json JANUS/SELF/JANUS-SELF-MEMORY-STATE-v1.0.json
+          if git diff --cached --quiet; then
+            echo 'JANUS_MODULE_RECEIPT_PULL_NO_CHANGE'
+            exit 0
+          fi
+          git commit -m 'JANUS self memory: ingest verified module receipts'
+          for attempt in 1 2 3; do
+            git pull --rebase origin janus/native-self-memory-modular-organism-v1
+            if git push origin HEAD:janus/native-self-memory-modular-organism-v1; then
+              echo 'JANUS_MODULE_RECEIPT_PULL=PASS'
+              exit 0
+            fi
+            sleep $((attempt * 2))
+          done
+          echo 'JANUS_MODULE_RECEIPT_PULL=FAIL'
+          exit 1
+
+</JANUS_REGISTRY_RECORD>
+
+<JANUS_REGISTRY_RECORD path="DovoD4.py" sha256=1d4e4361862d85d6d55f8e99cbb3488225c1473a1bbd0b534c41fc3ed8bae388 authority="REGISTRY_SOURCE_REQUIRES_VERIFICATION">
+# -*- coding: utf-8 -*-
+"""
+MCT Grid Search v4 — Physarum Maze (слизевик в лабиринте) - ЭКСТРЕМАЛЬНАЯ СЛОЖНОСТЬ
+- Один фиксированный граф для всех последовательностей (чтобы train/val были из одного распределения)
+- Максимально сложные параметры: 100 узлов, очень разреженный граф, мало ресурсов, высокий шум
+- Маленький тренировочный набор, чтобы усилить переобучение
+"""
+
+import os
+import math
+import random
+import csv
+import time
+from collections import defaultdict
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import numpy as np
+
+# ==============================================================================
+# Конфигурация эксперимента (ЭКСТРЕМАЛЬНАЯ СЛОЖНОСТЬ)
+# ==============================================================================
+DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
+N_SEEDS = 10
+STEPS = 20000
+EVAL_EVERY = 2000
+LEARNING_RATE = 0.001
+
+# Размеры выборки (маленькие, чтобы модель не могла просто запомнить)
+TRAIN_SIZE = 1000
+VAL_SIZE = 200
+
+# Параметры среды (экстремальные)
+N_NODES = 100
+EDGE_PROB = 0.03            # очень разреженный граф
+INIT_RESOURCE = 1.0         # минимальный ресурс (ровно 1)
+RESOURCE_REGEN = 0.005      # очень медленное восстановление
+RESOURCE_THRESHOLD = 1.0    # ресурс доступен только если >=1
+EXPLOIT_STRENGTH = 1.5      # μ – умеренная нелинейность
+NOISE_LEVEL = 2.0           # очень высокий уровень шума
+
+# Модель (средняя ёмкость, чтобы не переобучалась слишком быстро)
+N_EMBD = 64
+N_LAYER = 2
+N_HEAD = 4
+SEQ_LEN = 256
+
+VOCAB_SIZE = N_NODES * 2
+
+# ==============================================================================
+# 1. СРЕДА — Слизевик в лабиринте (один граф для всего датасета)
+# ==============================================================================
+class PhysarumMaze:
+    def __init__(self, n_nodes, edge_prob, init_resource, resource_regen,
+                 resource_threshold, exploit_strength, noise_level, seed=None):
+        self.n_nodes = n_nodes
+        self.edge_prob = edge_prob
+        self.init_resource = init_resource
+        self.resource_regen = resource_regen
+        self.resource_threshold = resource_threshold
+        self.exploit_strength = exploit_strength
+        self.noise_level = noise_level
+        if seed is not None:
+            random.seed(seed)
+            np.random.seed(seed)
+
+        # Создаём случайный граф
+        self.adj = np.zeros((n_nodes, n_nodes), dtype=bool)
+        for i in range(n_nodes):
+            for j in range(i+1, n_nodes):
+                if random.random() < edge_prob:
+                    self.adj[i, j] = self.adj[j, i] = True
+        # Обеспечиваем связность
+        if not self._is_connected():
+            self._make_connected()
+
+    def _is_connected(self):
+        visited = np.zeros(self.n_nodes, dtype=bool)
+        stack = [0]
+        visited[0] = True
+        while stack:
+            u = stack.pop()
+            for v in range(self.n_nodes):
+                if self.adj[u, v] and not visited[v]:
+                    visited[v] = True
+                    stack.append(v)
+        return visited.all()
+
+    def _make_connected(self):
+        for i in range(self.n_nodes-1):
+            self.adj[i, i+1] = self.adj[i+1, i] = True
+
+    def reset(self):
+        self.resources = np.full(self.n_nodes, self.init_resource, dtype=float)
+
+    def step(self, current_node):
+        neighbors = np.where(self.adj[current_node])[0]
+        if len(neighbors) == 0:
+            neighbors = [current_node]
+
+        weights = []
+        for v in neighbors:
+            r = self.resources[v]
+            exploit = r ** self.exploit_strength
+            weights.append(exploit)
+        noise = np.random.uniform(0, self.noise_level, len(neighbors))
+        weights += noise
+        probs = weights / weights.sum()
+        next_node = np.random.choice(neighbors, p=probs)
+
+        self.resources += self.resource_regen
+        took = 0
+        if self.resources[next_node] >= self.resource_threshold:
+            self.resources[next_node] -= 1.0
+            took = 1
+        self.resources = np.maximum(self.resources, 0.0)
+
+        return next_node, took
+
+def generate_sequence(maze, seq_len):
+    tokens = []
+    maze.reset()
+    current_node = random.randint(0, maze.n_nodes-1)
+    for _ in range(seq_len):
+        next_node, took = maze.step(current_node)
+        token = next_node * 2 + took
+        tokens.append(token)
+        current_node = next_node
+    return torch.tensor(tokens)
+
+def make_physarum_dataset_fixed_maze(maze, num_sequences, seq_len, device='cpu'):
+    data = []
+    for _ in range(num_sequences):
+        seq = generate_sequence(maze, seq_len)
+        data.append(seq.to(device))
+    return data
+
+# ==============================================================================
+# 2. МОДЕЛЬ (та же, но с проверкой длины)
+# ==============================================================================
+class HierarchicalTransformer(nn.Module):
+    def __init__(self, vocab_size, n_embd=64, n_head=4, n_layer=2, block_size=256):
+        super().__init__()
+        self.vocab_size = vocab_size
+        self.n_embd = n_embd
+        self.block_size = block_size
+        self.n_head = n_head
+        self.n_layer = n_layer
+
+        self.wte = nn.Embedding(vocab_size, n_embd)
+        self.wpe = nn.Embedding(block_size, n_embd)
+
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=n_embd,
+            nhead=n_head,
+            dim_feedforward=4*n_embd,
+            dropout=0.1,
+            activation='relu',
+            batch_first=True,
+            norm_first=True
+        )
+        self.transformer_encoder = nn.TransformerEncoder(encoder_layer, num_layers=n_layer)
+
+        self.ln_f = nn.LayerNorm(n_embd)
+        self.lm_head = nn.Linear(n_embd, vocab_size, bias=False)
+
+        self.apply(self._init_weights)
+
+    def _init_weights(self, module):
+        if isinstance(module, nn.Linear):
+            torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                torch.nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def forward(self, idx):
+        seq_len = idx.size(0)
+        if seq_len > self.block_size:
+            idx = idx[:self.block_size]
+            seq_len = self.block_size
+
+        pos = torch.arange(0, seq_len, device=idx.device)
+        tok_emb = self.wte(idx)
+        pos_emb = self.wpe(pos)
+        x = tok_emb + pos_emb
+        x = x.unsqueeze(0)
+
+        attn_mask = torch.triu(torch.ones(seq_len, seq_len, device=idx.device) * float('-inf'), diagonal=1)
+        x = self.transformer_encoder(x, mask=attn_mask)
+        x = x.squeeze(0)
+        x = self.ln_f(x)
+        logits = self.lm_head(x)
+        return logits
+
+    def generate_next_token(self, idx, temperature=1.0, gain=1.0):
+        logits = self.forward(idx)
+        next_logits = logits[-1] * gain / temperature
+        return next_logits
+
+# ==============================================================================
+# 3. МЕТРИКИ (без изменений)
+# ==============================================================================
+def compute_entropy(probs):
+    eps = 1e-12
+    log_probs = torch.log(probs + eps)
+    return -(probs * log_probs).sum().item()
+
+def compute_mutual_info(sequences, vocab_size):
+    joint = np.zeros((vocab_size, vocab_size))
+    total = 0
+    for seq in sequences:
+        for i in range(len(seq)-1):
+            a, b = seq[i], seq[i+1]
+            joint[a, b] += 1
+            total += 1
+    if total == 0:
+        return 0.0
+    joint /= total
+    marg_x = joint.sum(axis=1)
+    marg_y = joint.sum(axis=0)
+    mi = 0.0
+    for i in range(vocab_size):
+        for j in range(vocab_size):
+            if joint[i,j] > 0:
+                mi += joint[i,j] * math.log(joint[i,j] / (marg_x[i] * marg_y[j] + 1e-12))
+    return mi
+
+def generate_samples(model, n_samples=100, max_len=SEQ_LEN, gain=1.0, temperature=1.0,
+                     vocab_size=VOCAB_SIZE, device='cpu', seed=None):
+    if seed is not None:
+        torch_rng = torch.get_rng_state()
+        random_state = random.getstate()
+        np_state = np.random.get_state()
+        torch.manual_seed(seed)
+        random.seed(seed)
+        np.random.seed(seed)
+
+    model.eval()
+    samples = []
+    with torch.no_grad():
+        for _ in range(n_samples):
+            tokens = [random.randint(0, vocab_size-1)]
+            for pos in range(1, max_len):
+                idx = torch.tensor(tokens, device=device)
+                logits = model.generate_next_token(idx, temperature=temperature, gain=gain)
+                probs = F.softmax(logits, dim=-1).cpu().numpy()
+                next_tok = np.random.choice(vocab_size, p=probs)
+                tokens.append(int(next_tok))
+            samples.append(tokens)
+
+    if seed is not None:
+        torch.set_rng_state(torch_rng)
+        random.setstate(random_state)
+        np.random.set_state(np_state)
+
+    return samples
+
+# ==============================================================================
+# 4. ЦИКЛ ОБУЧЕНИЯ (без изменений)
+# ==============================================================================
+def train_model(model, train_data, val_data, gain=1.0, temperature=1.0,
+                steps=5000, lr=0.001, eval_every=500, device='cpu'):
+    model.train()
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+
+    history = {
+        'step': [],
+        'train_loss': [],
+        'val_loss': [],
+        'perplexity': [],
+        'entropy': [],
+        'diversity': [],
+        'mutual_info': [],
+        'time': []
+    }
+
+    for step in range(steps):
+        seq = random.choice(train_data).to(device)
+        logits = model(seq)
+        shift_logits = logits[:-1, :]
+        shift_labels = seq[1:]
+
+        shift_logits_scaled = shift_logits * gain
+        shift_logits_temp = shift_logits_scaled / temperature
+        loss = F.cross_entropy(shift_logits_temp, shift_labels)
+
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+
+        if step % eval_every == 0 and step > 0:
+            model.eval()
+            with torch.no_grad():
+                val_loss = 0.0
+                val_count = 0
+                for val_seq in random.sample(val_data, min(100, len(val_data))):
+                    val_seq = val_seq.to(device)
+                    logits_val = model(val_seq)
+                    shift_logits_val = logits_val[:-1, :]
+                    shift_labels_val = val_seq[1:]
+                    shift_logits_val_scaled = shift_logits_val * gain
+                    shift_logits_val_temp = shift_logits_val_scaled / temperature
+                    val_loss += F.cross_entropy(shift_logits_val_temp, shift_labels_val, reduction='sum').item()
+                    val_count += (val_seq.size(0)-1)
+                val_loss /= val_count
+                perplexity = math.exp(val_loss)
+
+                samples = generate_samples(model, n_samples=100, max_len=SEQ_LEN,
+                                           gain=gain, temperature=temperature,
+                                           vocab_size=model.vocab_size, device=device,
+                                           seed=step)
+                unique = len(set(tuple(s) for s in samples))
+                diversity = unique / 100.0
+                mi = compute_mutual_info(samples, model.vocab_size)
+
+                probs = F.softmax(shift_logits_val_temp, dim=-1)
+                H = -(probs * torch.log(probs + 1e-12)).sum(dim=-1).mean().item()
+
+            model.train()
+
+            history['step'].append(step)
+            history['train_loss'].append(loss.item())
+            history['val_loss'].append(val_loss)
+            history['perplexity'].append(perplexity)
+            history['entropy'].append(H)
+            history['diversity'].append(diversity)
+            history['mutual_info'].append(mi)
+            history['time'].append(time.time())
+
+            if step % 5000 == 0:
+                print(f"Step {step}: loss={loss.item():.4f}, val_loss={val_loss:.4f}, "
+                      f"ppl={perplexity:.4f}, H={H:.3f}, diversity={diversity:.3f}, mi={mi:.4f}")
+
+    final = {k: v[-1] if v else None for k, v in history.items()}
+    final['train_loss'] = history['train_loss'][-1] if history['train_loss'] else None
+    final['val_loss'] = history['val_loss'][-1] if history['val_loss'] else None
+    final['perplexity'] = history['perplexity'][-1] if history['perplexity'] else None
+    final['entropy'] = history['entropy'][-1] if history['entropy'] else None
+    final['diversity'] = history['diversity'][-1] if history['diversity'] else None
+    final['mutual_info'] = history['mutual_info'][-1] if history['mutual_info'] else None
+    return history, final
+
+# ==============================================================================
+# 5. GRID SEARCH (gain × temperature)
+# ==============================================================================
+def run_grid_search(model_sizes, gain_vals, temp_vals,
+                    num_seeds, steps=20000, eval_every=2000, lr=0.001,
+                    train_size=1000, val_size=200, device='cpu'):
+    # Создаём один фиксированный лабиринт для всего эксперимента (чтобы все конфигурации видели одно и то же распределение)
+    maze = PhysarumMaze(
+        n_nodes=N_NODES,
+        edge_prob=EDGE_PROB,
+        init_resource=INIT_RESOURCE,
+        resource_regen=RESOURCE_REGEN,
+        resource_threshold=RESOURCE_THRESHOLD,
+        exploit_strength=EXPLOIT_STRENGTH,
+        noise_level=NOISE_LEVEL,
+        seed=42
+    )
+
+    results = []
+    total_configs = len(model_sizes) * len(gain_vals) * len(temp_vals) * num_seeds
+    config_counter = 0
+
+    for n_embd in model_sizes:
+        for gain in gain_vals:
+            for temp in temp_vals:
+                for seed in range(num_seeds):
+                    config_counter += 1
+                    print(f"\n=== [{config_counter}/{total_configs}] n_embd={n_embd}, gain={gain}, temp={temp}, seed={seed} ===")
+
+                    random.seed(seed)
+                    np.random.seed(seed)
+                    torch.manual_seed(seed)
+
+                    train_data = make_physarum_dataset_fixed_maze(
+                        maze, train_size, SEQ_LEN, device='cpu'
+                    )
+                    val_data = make_physarum_dataset_fixed_maze(
+                        maze, val_size, SEQ_LEN, device='cpu'
+                    )
+
+                    model = HierarchicalTransformer(
+                        vocab_size=VOCAB_SIZE, n_embd=n_embd, n_head=N_HEAD,
+                        n_layer=N_LAYER, block_size=SEQ_LEN
+                    ).to(device)
+
+                    start_time = time.time()
+                    _, final = train_model(
+                        model, train_data, val_data,
+                        gain=gain, temperature=temp,
+                        steps=steps, lr=lr, eval_every=eval_every, device=device
+                    )
+                    elapsed = time.time() - start_time
+
+                    result = {
+                        'n_embd': n_embd,
+                        'seed': seed,
+                        'gain': gain,
+                        'temperature': temp,
+                        'final_train_loss': final['train_loss'],
+                        'final_val_loss': final['val_loss'],
+                        'final_perplexity': final['perplexity'],
+                        'final_entropy': final['entropy'],
+                        'final_diversity': final['diversity'],
+                        'final_mutual_info': final['mutual_info'],
+                        'steps': steps,
+                        'time_sec': elapsed,
+                    }
+                    results.append(result)
+                    save_results(results, "grid_search_tmp.csv")
+
+    return results
+
+def save_results(results, filename):
+    if not results:
+        return
+    keys = results[0].keys()
+    with open(filename, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+        writer.writerows(results)
+
+# ==============================================================================
+# 6. SANITY-RUN (один фиксированный лабиринт)
+# ==============================================================================
+def sanity_run():
+    print("Sanity run on cpu")
+    print("Создание экстремального лабиринта...")
+    maze = PhysarumMaze(
+        n_nodes=N_NODES,
+        edge_prob=EDGE_PROB,
+        init_resource=INIT_RESOURCE,
+        resource_regen=RESOURCE_REGEN,
+        resource_threshold=RESOURCE_THRESHOLD,
+        exploit_strength=EXPLOIT_STRENGTH,
+        noise_level=NOISE_LEVEL,
+        seed=42
+    )
+    print("Генерация датасета...")
+    train_data = make_physarum_dataset_fixed_maze(maze, TRAIN_SIZE, SEQ_LEN, device='cpu')
+    val_data = make_physarum_dataset_fixed_maze(maze, VAL_SIZE, SEQ_LEN, device='cpu')
+    print(f"Датасет готов: train={len(train_data)}, val={len(val_data)}")
+
+    model = HierarchicalTransformer(
+        vocab_size=VOCAB_SIZE, n_embd=N_EMBD, n_head=N_HEAD,
+        n_layer=N_LAYER, block_size=SEQ_LEN
+    ).to(DEVICE)
+    print(f"Модель создана. Параметры: {sum(p.numel() for p in model.parameters())}")
+
+    print("Обучение baseline (gain=1, temp=1)...")
+    history, final = train_model(
+        model, train_data, val_data,
+        gain=1.0, temperature=1.0,
+        steps=5000, lr=LEARNING_RATE, eval_every=1000, device=DEVICE
+    )
+
+    print("\n=== РЕЗУЛЬТАТЫ SANITY-RUN ===")
+    print(f"Финальный train loss: {final['train_loss']:.4f}")
+    print(f"Финальный val loss:   {final['val_loss']:.4f}")
+    print(f"Generalization gap:   {final['train_loss'] - final['val_loss']:.4f}")
+    print(f"Perplexity:           {final['perplexity']:.4f}")
+    print(f"Diversity:            {final['diversity']:.3f}")
+    print(f"Mutual info:          {final['mutual_info']:.4f}")
+
+    gap = final['train_loss'] - final['val_loss']
+    if gap > 0.5:
+        print("✅ Ландшафт сложный, gap достаточный.")
+        return True
+    else:
+        print("⚠️ Gap маловат. Нужно ещё увеличить сложность.")
+        return False
+
+# ==============================================================================
+# 7. ЗАПУСК
+# ==============================================================================
+if __name__ == "__main__":
+    if not sanity_run():
+        print("Прерывание: среда слишком простая. Измените параметры сложности.")
+        exit()
+
+    gain_vals = [0.5, 0.8, 1.0, 1.2, 1.5, 2.0]
+    temp_vals = [0.3, 0.5, 0.8, 1.0, 1.2, 1.5]
+    model_sizes = [N_EMBD]
+
+    print(f"\nUsing device: {DEVICE}")
+    results = run_grid_search(
+        model_sizes=model_sizes,
+        gain_vals=gain_vals,
+        temp_vals=temp_vals,
+        num_seeds=N_SEEDS,
+        steps=STEPS,
+        eval_every=EVAL_EVERY,
+        lr=LEARNING_RATE,
+        train_size=TRAIN_SIZE,
+        val_size=VAL_SIZE,
+        device=DEVICE
+    )
+    save_results(results, "grid_search_final.csv")
+    print("Готово! Результаты сохранены в grid_search_final.csv")
+</JANUS_REGISTRY_RECORD>
