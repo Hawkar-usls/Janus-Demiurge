@@ -1,0 +1,105 @@
+name: TACHYON R1 Clock-Blind Native Time
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/tachyon_clock_blind_r1.py
+      - .github/workflows/tachyon-clock-blind-r1.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-clock-blind-r1
+  cancel-in-progress: false
+jobs:
+  witness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/tachyon_clock_blind_r1.py
+          sparse-checkout-cone-mode: false
+      - name: Validate and collect original main native traces
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/tachyon_clock_blind_r1.py
+          python tools/tachyon_clock_blind_r1.py collect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-blind-r1-train-features
+          path: |
+            runtime/clock-blind-r1/train.json
+            runtime/clock-blind-r1/features.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-blind-r1-witness-only
+          path: |
+            runtime/clock-blind-r1/labels.json
+            runtime/clock-blind-r1/provenance.json
+          if-no-files-found: error
+          retention-days: 14
+  tachyon:
+    needs: witness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/tachyon_clock_blind_r1.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clock-blind-r1-train-features
+          path: runtime/clock-blind-r1
+      - name: Train on real prior runs and freeze blind estimates
+        run: python tools/tachyon_clock_blind_r1.py train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-blind-r1-frozen-candidate
+          path: |
+            runtime/clock-blind-r1/predictions.json
+            runtime/clock-blind-r1/weights.json
+          if-no-files-found: error
+          retention-days: 14
+  examiner:
+    needs: tachyon
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/tachyon_clock_blind_r1.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clock-blind-r1-frozen-candidate
+          path: runtime/clock-blind-r1
+      - uses: actions/download-artifact@v4
+        with:
+          name: clock-blind-r1-witness-only
+          path: runtime/clock-blind-r1
+      - name: Independent runner scores frozen estimates against clocks
+        run: |
+          python tools/tachyon_clock_blind_r1.py evaluate
+          cat runtime/clock-blind-r1/result.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-blind-r1-exam
+          path: |
+            runtime/clock-blind-r1/result.json
+            runtime/clock-blind-r1/provenance.json
+            runtime/clock-blind-r1/predictions.json
+            runtime/clock-blind-r1/labels.json
+            runtime/clock-blind-r1/weights.json
+          if-no-files-found: error
+          retention-days: 30
