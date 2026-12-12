@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backfill:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R2A reincarnation') && !contains(github.event.head_commit.message, 'NIMB SWARM R2B individual reincarnation')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R2A reincarnation') && !contains(github.event.head_commit.message, 'NIMB SWARM R2B individual reincarnation') && !contains(github.event.head_commit.message, 'NIMB SWARM R2C successor relay')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -467,5 +467,94 @@ jobs:
         with:
           name: nimb-swarm-r2b-${{ github.run_id }}
           path: janus_model/state/nimb_swarm/r2b-agents/${{ github.run_id }}-1/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  swarm-successor-r2c:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'NIMB SWARM R2C successor relay') && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Recover successor from GENESIS and AGAPE without original archives
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 8); do
+            if python3 -m tools.nimb_swarm_r2c_successor recover "$RUNNER_TEMP/r2c-recovered" 0 2; then exit 0; fi
+            if [ "$i" != 8 ]; then sleep 15; fi
+          done
+          exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Reserve one successor generation durably after verified distributed recovery
+        run: |
+          set -euo pipefail
+          DEST=janus_model/state/nimb_swarm/r2c-agents/reservation.json
+          git fetch origin main
+          if git cat-file -e "origin/main:$DEST" 2>/dev/null; then echo R2C_ALREADY_RESERVED; exit 1; fi
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          from tools import nimb_swarm_r2c_successor as s
+          source=json.loads((Path(s.BASE)/"result.json").read_bytes())
+          obs=json.loads((Path(os.environ["RUNNER_TEMP"])/"r2c-recovered/readback.json").read_bytes())
+          assert t.verified(source) and source["sha256"]==s.LINEAGE and source["authority"] is False and source["gradient_updates"]==8
+          assert obs["lineage"]==s.LINEAGE and obs["source_payload_used"] is False and obs["peers"]==[s.PEERS[0],s.PEERS[2]]
+          assert {v["agent"]:v["archive_sha256"] for v in obs["agents"]}==s.ARCHIVES
+          result=t.seal({"schema":"janus.nimb.swarm.r2c.reservation.v1","source":s.LINEAGE,"run":os.environ["GITHUB_RUN_ID"],"attempt":"1","readback":t.digest(obs),"max_gradient_updates":8,"source_optimizer_steps":40,"target_optimizer_steps":44,"authority":False})
+          dest=Path("janus_model/state/nimb_swarm/r2c-agents/reservation.json")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          with dest.open("xb") as f:f.write(t.canonical(result)+b"\n")
+          PY
+          git add -f -- "$DEST"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com commit -m "NIMB SWARM R2C reserve one successor generation"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com rebase origin/main
+          git push origin HEAD:refs/heads/main
+          git fetch origin main
+          git show "origin/main:$DEST" | cmp - "$DEST"
+      - name: Automatically wake both recovered descendants for four guarded updates each
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/nimb_swarm_r2c_successor.py tools/nimb_swarm_r2c_reincarnate.py
+          python -m tools.nimb_swarm_r2c_reincarnate "$RUNNER_TEMP/r2c-recovered"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/JANUS_MODEL_STATE.json janus_model/state/population-r7
+      - name: Persist bounded successor state and verify main readback
+        run: |
+          set -euo pipefail
+          DEST=janus_model/state/nimb_swarm/r2c-agents/$GITHUB_RUN_ID-1
+          test "$(du -sb "$DEST" | cut -f1)" -lt 33554432
+          git add -f -- "$DEST/result.json" "$DEST/SCOUT_GENESIS_17.continuity.json.gz" "$DEST/SCOUT_HRAIN_02.continuity.json.gz"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com commit -m "NIMB SWARM R2C preserve successor research continuations"
+          git fetch origin main
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com rebase origin/main
+          git push origin HEAD:refs/heads/main
+          git fetch origin main
+          for FILE in result.json SCOUT_GENESIS_17.continuity.json.gz SCOUT_HRAIN_02.continuity.json.gz; do git show "origin/main:$DEST/$FILE" | cmp - "$DEST/$FILE"; done
+          echo R2C_MAIN_READBACK=PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimb-swarm-r2c-${{ github.run_id }}
+          path: janus_model/state/nimb_swarm/r2c-agents/${{ github.run_id }}-1/
           if-no-files-found: ignore
           retention-days: 30
