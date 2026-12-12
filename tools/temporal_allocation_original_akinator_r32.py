@@ -117,25 +117,25 @@ def main(a):
     estimates=pre["predictions"] if pre else {}
     if estimates:
         context+=" Prior evidence value classes: "+", ".join(k+"="+estimates[k].get("epistemic_state","UNKNOWN") for k,_ in menu)+". UNKNOWN is not zero benefit. These advisory classes do not override evidence selection."
-    # Read only earlier durable dispositions, never the current answer.
-    # This supplies provenance of deferred inquiry, not a semantic label or
-    # an instruction to resolve a particular option.
+    # R3.11L: use the same receipt verifier as the native HOLD path.
+    # No earlier claim or answer is treated as a semantic training label.
     previous_selective=None
-    archive=Path("janus_model/state/counterfactual-r311i/observations")
-    candidates=[v for v in archive.glob("*/*/selective-curiosity.json") if v.parent.parent.name.isdecimal() and v.parent.name.isdecimal() and int(v.parent.parent.name)<int(a.run)]
-    candidates.sort(key=lambda v:(int(v.parent.parent.name),int(v.parent.name)),reverse=True)
-    for v in candidates[:16]:
-        q=json.loads(v.read_bytes())
-        assert t.verified(q) and q["run"]==v.parent.parent.name and q["attempt"]==v.parent.name and q["authority"] is False
-        if q["parent"]!=p["parent"]:continue
-        w=json.loads((v.parent/"anticipatory-execution.json").read_bytes())
-        adm=json.loads((v.parent/"method-admission.json").read_bytes())
-        cf=json.loads((v.parent/"counterfactual-plan.json").read_bytes())
-        assert all(t.verified(z) for z in (w,adm,cf)) and w["admission_sha256"]==adm["sha256"] and cf["witness_sha256"]==w["sha256"]
-        assert cf["selective_review"]==q and q["witness_sha256"]==w["sha256"] and q["admission_sha256"]==adm["sha256"] and q["selected"] in ("REALIZE","RESEARCH","DEFER")
-        previous_selective={"run":q["run"],"attempt":q["attempt"],"sha256":q["sha256"],"selected":q["selected"],"reason":q["reason"],"scope":"prior operational disposition only; no measured information value"}
-        context+=" Previous same-generation research disposition: "+q["selected"]+". Information value remains unmeasured. Identify missing evidence."
-        break
+    previous_hereditary=None
+    try:
+        from tools.temporal_counterfactual_r311i import hereditary_review
+        previous_hereditary=hereditary_review(p,a.run,a.attempt)
+        relevant=[d for d in previous_hereditary["verified_dispositions"] if d["relation"] in ("SAME_PARENT","OBSERVED_ANCESTOR")]
+        if relevant:
+            q=relevant[0]
+            previous_selective={k:q[k] for k in ("run","attempt","sha256","selected","reason","relation")}
+            previous_selective["scope"]="verified prior disposition, not measured information value"
+            context+=" Previous research disposition: "+q["selected"]+"."
+        topics=previous_hereditary["unresolved_hypotheses"]
+        changed=sum(x["status"]=="REASSESS_EVIDENCE" for x in topics)
+        if topics:
+            context+=" Unresolved inherited hypotheses: "+str(len(topics))+", context changed for "+str(changed)+". Their value is unknown; identify missing evidence."
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        previous_hereditary=t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":a.run,"attempt":a.attempt,"parent":p["parent"],"status":"HOLD_READBACK","error":type(exc).__name__,"reason":str(exc)[:120],"authority":False,"gs_delta":0})
     trials=[];start=time.monotonic_ns()
     for order in itertools.permutations(range(3)):
         choices=[menu[i] for i in order]
@@ -160,7 +160,7 @@ def main(a):
     if stamp:
         from tools.temporal_epistemic_economy_r38 import inquiry_cost
         resource_accounting=inquiry_cost(a.run,a.attempt,len(trials),int(stamp),elapsed,calibration["training_ns"])
-    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"previous_selective_disposition":previous_selective,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":elapsed,"resource_accounting":resource_accounting,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"previous_selective_disposition":previous_selective,"previous_hereditary_curiosity":previous_hereditary,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":elapsed,"resource_accounting":resource_accounting,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
     (out/"inquiry.json").write_bytes(custody.canonical(result)+b"\n")
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
