@@ -111,6 +111,11 @@ def main(a):
              ". The registry source is "+("unchanged" if p["same_source"] else "changed")+
              ". The candidate utility predictor has only "+str(p["rows"])+" historical observations. "
              "Which evidence should be requested next to determine whether the planned learning brings protected improvement per unit of compute time?")
+    epistemic=p.get("epistemic_feedback_r65")
+    if epistemic and epistemic.get("status")=="VERIFIED_HISTORICAL_NEGATIVE":
+        from tools.native_epistemic_feedback_r65 import digest as feedback_digest
+        assert epistemic["sha256"]==feedback_digest({k:v for k,v in epistemic.items() if k!="sha256"}) and epistemic["authority"] is False
+        context+=" Historical knowledge-dose research failed acquisition in all 16 trials. It is not a current-parent ability label. Distinguish missing relevant evidence from protected regression."
     menu=[("EVAL","Compare adaptive and protected anchor evaluation losses and actual promotion status."),
           ("CLOCK","Inspect actual operation duration, including which intervals are unobserved."),
           ("CORPUS","Inspect source digest and which records were previously used.")]
