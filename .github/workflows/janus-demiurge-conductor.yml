@@ -65,6 +65,7 @@ on:
       - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_anti_dominance_r3.py'
       - 'tools/conductor_anti_dominance_r3b.py'
+      - 'tools/conductor_anti_dominance_r3c.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -111,6 +112,7 @@ on:
       - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_anti_dominance_r3.py'
       - 'tools/conductor_anti_dominance_r3b.py'
+      - 'tools/conductor_anti_dominance_r3c.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -828,6 +830,25 @@ jobs:
           PY
           python -m tools.conductor_anti_dominance_r2
 
+      - name: Check durable R3B predecessor for R3C future utility
+        id: adh_r3c
+        if: always() && steps.conduct.outputs.rc == '0' && github.run_attempt == 1
+        continue-on-error: true
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import verified
+          key="f0a04b1bad845e4883eeae598bb3f8de1f2d2b3a6b300e99a1ef314f7a5f62a5"
+          root=Path("demiurge/conductor/state")
+          p=root/"R3B_ANTI_DOMINANCE"/key/"result.json"
+          q=root/"R3C_ANTI_DOMINANCE"/key/"result.json"
+          ready=False
+          if p.is_file() and not q.exists():
+              row=json.loads(p.read_text())
+              ready=verified(row) and row["calibration_agent_updates"]==320 and row["exam_agent_updates"]==360 and row["policy_updates"]==120 and row["authority"] is False and row["screen"] in ("PASS","FAIL")
+          print("needed="+str(ready).lower())
+          PY
       - name: Check durable R3A predecessor for R3B learned utility
         id: adh_r3b
         if: always() && steps.conduct.outputs.rc == '0' && github.run_attempt == 1
@@ -883,7 +904,7 @@ jobs:
           print("needed="+str(ready).lower())
           PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -892,7 +913,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -955,6 +976,15 @@ jobs:
           python -m tools.conductor_anti_dominance_r3b
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
+      - name: R3C two-stage learned future utility actual gradient trajectories
+        if: steps.adh_r3c.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          python -m py_compile tools/conductor_anti_dominance_r3c.py
+          python -m tools.conductor_anti_dominance_r3c
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -992,6 +1022,9 @@ jobs:
             demiurge/conductor/state/R3B_ANTI_DOMINANCE/*/*.json
             runtime/adh-r3b/policy.json
             runtime/adh-r3b/plan-*.json
+            demiurge/conductor/state/R3C_ANTI_DOMINANCE/*/*.json
+            runtime/adh-r3c/policy.json
+            runtime/adh-r3c/plan-*.json
           if-no-files-found: warn
           retention-days: 30
 
