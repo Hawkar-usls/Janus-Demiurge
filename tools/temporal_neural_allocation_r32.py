@@ -51,14 +51,16 @@ def plan():
     # Only real R31 outcomes; don't conflate 24-update pilot and live long native runs.
     X=torch.eye(4)[torch.tensor([ACTIONS.index(x["action"]) for x in rows])]
     Y=torch.tensor([[x["utility"]*10., math.log1p(x["seconds"])] for x in rows],dtype=torch.float32)
-    def fit(indices,inherited=None):
+    def fit(indices,inherited=None,mask=None):
         model=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
         if inherited is not None:
             model.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in inherited.items()},strict=True)
         opt=torch.optim.AdamW(model.parameters(),lr=.025)
         before=digest({k:v.detach().tolist() for k,v in model.state_dict().items()})
         for _ in range(160):
-            opt.zero_grad();loss=nn.functional.mse_loss(model(X[indices]),Y[indices]);loss.backward();opt.step()
+            opt.zero_grad();error=(model(X[indices])-Y[indices]).square()
+            loss=error.mean() if mask is None else (error*mask[indices]).sum()/mask[indices].sum()
+            loss.backward();opt.step()
         after={k:v.detach().tolist() for k,v in model.state_dict().items()}
         require(before!=digest(after),"NO_WEIGHT_CHANGE")
         return model,after
@@ -70,7 +72,32 @@ def plan():
         baselines={a:st.mean(rows[i]["utility"] for i in train if rows[i]["action"]==a) for a in ACTIONS}
         validation.append({"heldout_shard":g,"neural_utility_mae":st.mean(abs(v[0]/10-rows[i]["utility"]) for i,v in zip(test,y)),"mean_baseline_utility_mae":st.mean(abs(baselines[rows[i]["action"]]-rows[i]["utility"]) for i in test)})
     if prior: require(prior["weights_sha256"]==digest(prior["weights"]),"INHERITED_WEIGHT_DIGEST")
-    m,weights=fit(list(range(len(rows))),prior["weights"] if prior else None)
+    # New live outcomes are legitimate utility labels only for the exact 24-step
+    # bounded action and parent. Cost labels remain separate because native spans
+    # exclude evaluation, while R31 measured training + evaluation.
+    live=[]
+    for e in prior["history"] if prior else []:
+        if e.get("executed") in ("ACQUIRE","REFLECT") and e.get("steps")==24 and e.get("parent")==state["checkpoint_sha256"] and e.get("cost_scope")=="NATIVE_TRAIN_STEP_SPANS_ONLY":
+            live.append(e)
+    live=live[-64:]
+    bootstrap_n=len(rows)
+    if live:
+        X=torch.cat((X,torch.eye(4)[torch.tensor([ACTIONS.index(e["executed"]) for e in live])]))
+        Y=torch.cat((Y,torch.tensor([[e["candidate_utility"]*10.,0.] for e in live],dtype=torch.float32)))
+    mask=torch.ones_like(Y)
+    if live:mask[bootstrap_n:,1]=0.
+    last_trained=prior.get("live_training_receipts",[]) if prior else []
+    current_receipts=[e["receipt_sha256"] for e in live]
+    if prior and last_trained==current_receipts:
+        m=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
+        m.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in prior["weights"].items()},strict=True)
+        weights=prior["weights"];updated=False
+    else:
+        m,weights=fit(list(range(len(X))),prior["weights"] if prior else None,mask)
+        updated=True
+    live_comparisons=[e for e in live if isinstance(e.get("prediction_abs_error"),(int,float)) and isinstance(e.get("baseline_abs_error"),(int,float))]
+    live_neural_mae=st.mean(e["prediction_abs_error"] for e in live_comparisons) if live_comparisons else None
+    live_baseline_mae=st.mean(e["baseline_abs_error"] for e in live_comparisons) if live_comparisons else None
     with torch.no_grad():pred=m(torch.eye(4)).tolist()
     predictions={a:{"utility":v[0]/10,"seconds":math.expm1(v[1]),"score":v[0]/10/(1+math.expm1(v[1]))} for a,v in zip(ACTIONS,pred)}
     predictions["KEEP"]={"utility":0.,"seconds":0.,"score":0.}
@@ -93,7 +120,7 @@ def plan():
             break
     rule_scores={a:st.mean(x["utility"] for x in rows if x["action"]==a)/(1+st.mean(x["seconds"] for x in rows if x["action"]==a)) for a in ACTIONS}
     rule_selected=max(eligible,key=lambda a:rule_scores[a])
-    model_valid=all(x["neural_utility_mae"]<x["mean_baseline_utility_mae"] for x in validation)
+    model_valid=all(x["neural_utility_mae"]<x["mean_baseline_utility_mae"] for x in validation) and len(live_comparisons)>=8 and live_neural_mae<live_baseline_mae
     # Low-data neural recommendations cannot grant authority. A bounded candidate
     # may use a prior evidence-supported rule with the original native gate intact.
     effective=max(eligible,key=lambda a:predictions[a]["score"]) if model_valid else rule_selected
@@ -105,7 +132,7 @@ def plan():
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":{a:st.mean(x["utility"] for x in rows if x["action"]==a) for a in ACTIONS},"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
@@ -124,13 +151,16 @@ def feedback():
     if executed in ("ACQUIRE","REFLECT"):
         require(executed==p["bounded_profile"] and len(spans)==24 and receipt["steps"]==24,"EXECUTED_PROFILE")
     event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":executed,"decision_source":execution.get("decision_source"),"cost_scope":"NATIVE_TRAIN_STEP_SPANS_ONLY","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native candidate; cost scope distinct from R31 training+evaluation; no mixed labels"}
+    if executed in ("ACQUIRE","REFLECT"):
+        u=event["candidate_utility"]
+        event.update({"predicted_utility":p["predictions"][executed]["utility"],"baseline_utility":p["rule_predictions"][executed],"prediction_abs_error":abs(p["predictions"][executed]["utility"]-u),"baseline_abs_error":abs(p["rule_predictions"][executed]-u)})
     prior=read(STATE) if STATE.exists() else None
     require((prior["seal"] if prior else None)==p["prior_state_seal"],"STALE_INHERITANCE")
     history=list(prior["history"]) if prior else []
     require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
     history.append(event)
     require(len(history)<=4096,"HISTORY_BUDGET")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
