@@ -58,10 +58,21 @@ def freeze(plan,prior):
         if answer["status"]=="REJECTED" and answer["relative_losses"][1]>=.02:
             alt_lr=base_lr/2
             reason="EVAL_ANCHOR_REGRESSION_HALF_LR_EXPLORATION"
+    # R3.9 bounded local method exploration. Distinct from knowledge acquisition:
+    # the source is already inherited, and AKINATOR abstention stays abstention.
+    # At most one pair per content identity, at most three per parent.
+    exploration=None
+    old_explorations=[e for e in previous if e.get("method_exploration") and e.get("parent")==plan["parent"]]
+    if alt_lr==base_lr and base_lr is not None and before=="REFLECT" and prior and len(old_explorations)<3 and not any(e.get("corpus_bytes_sha256")==content_sha and e.get("method_exploration") for e in previous):
+        recent=next((e for e in reversed(prior["history"]) if e["parent"]==plan["parent"] and e["executed"]=="REFLECT" and e["candidate_status"]=="REJECTED" and e["relative_losses"][1]>.0005),None)
+        if recent:
+            alt_lr=base_lr/2
+            exploration={"scope":"LOCAL_INHERITED_ERROR_METHOD_PAIR_NOT_CCV","source_run":recent["run"],"source_feedback_sha256":sha(recent),"source_receipt_sha256":recent["receipt_sha256"],"extra_updates_max":24,"parent_exploration_ordinal":len(old_explorations)+1}
+            reason="BOUNDED_LOCAL_METHOD_EXPLORATION"
     compatible=[e["delta_candidate_utility"] for e in previous if e.get("status")=="MATCHED_CANDIDATE_PAIR" and e.get("question_type")==chosen and e.get("profile")==before and e.get("parent")==plan["parent"]]
     # Forecast expected incremental candidate utility only from earlier observed pairs.
     forecast=st.mean(compatible) if compatible else None
-    return {"schema":"janus.causal.curiosity.r35.plan","previous":parent,"question_sha256":q["sha256"] if q else None,"question_run":q["run"] if q else None,"question_type":chosen,"preanswer_prediction":pre,"corpus_bytes_sha256":content_sha,"fresh_question":fresh,"question_cost_seconds":cost if fresh else None,"answer_access_ns":access_ns,"question_cost_scope":"recorded inference/permutation + calibration + local read; excludes setup/model loading","profile":before,"base_lr":base_lr,"alternative_lr":alt_lr,"reason":reason,"forecast_delta_utility":forecast,"forecast_pairs":len(compatible),"run":plan["run"],"attempt":plan["attempt"],"parent":plan["parent"],"corpus":plan["corpus"],"authority":False}
+    return {"schema":"janus.causal.curiosity.r35.plan","previous":parent,"question_sha256":q["sha256"] if q else None,"question_run":q["run"] if q else None,"question_type":chosen,"method_exploration":exploration,"preanswer_prediction":pre,"corpus_bytes_sha256":content_sha,"fresh_question":fresh,"question_cost_seconds":cost if fresh else None,"answer_access_ns":access_ns,"question_cost_scope":"recorded inference/permutation + calibration + local read; excludes setup/model loading","profile":before,"base_lr":base_lr,"alternative_lr":alt_lr,"reason":reason,"forecast_delta_utility":forecast,"forecast_pairs":len(compatible),"run":plan["run"],"attempt":plan["attempt"],"parent":plan["parent"],"corpus":plan["corpus"],"authority":False}
 
 def trace(directory,receipt,span_dir):
     envelope=read(directory/"latest.json");m=envelope["manifest"]
@@ -100,7 +111,7 @@ def run():
     execution=read(ROOT/"execution.json");receipt=read(Path("runtime/training-receipt.json"))
     require(p["run"]==os.environ["GITHUB_RUN_ID"] and p["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"] and q["run"]==p["run"] and q["corpus"]==p["corpus"],"LIVE_BINDING")
     result={**q,"plan_sha256":sha(p),"actual_profile":execution["action"],"status":"HOLD_UNMEASURED","delta_candidate_utility":None,"delta_utility_per_question_second":None,"paired_updates":0,"independent_admission":False,"gs_delta":0}
-    if not q["fresh_question"]:
+    if not q["fresh_question"] and not q.get("method_exploration"):
         result["status"]="NO_NEW_QUESTION"
     elif q["alternative_lr"]==q["base_lr"]:
         result["status"]="NO_DECISION_CHANGE"
@@ -114,6 +125,7 @@ def run():
         ALT.mkdir(parents=True,exist_ok=False)
         env=dict(os.environ,JANUS_NEURAL_ACTIVITY_DIR=str((ALT/"spans").resolve()),JANUS_NEURAL_ACTIVITY_SOURCE=p["head"])
         cmd=[sys.executable,"-m","janus_model.train_registry","--train","runtime/corpus/train.txt","--holdout","runtime/corpus/holdout.txt","--corpus-manifest","runtime/corpus/corpus_manifest.json","--incumbent",str(PARENT),"--out",str(ALT/"candidate.pt"),"--receipt",str(ALT/"receipt.json"),"--steps","24","--batch-size","12","--lr",str(q["alternative_lr"]),"--seed",str(receipt["requested_seed"]),"--continuity-dir",str(ALT/"continuity"),"--continuity-interval","40"]
+        alternative_start=time.monotonic_ns()
         first=subprocess.run(cmd+["--stop-after","12"],env=env,timeout=180)
         require(first.returncode==75,"ALT_STOP")
         seal=read(ALT/"continuity/latest-receipt.json")["manifest_sha256"]
@@ -125,7 +137,8 @@ def run():
         alternative=measure(alt,trace(ALT/"continuity",alt,ALT/"spans"))
         require(baseline["batch_sha256"]==alternative["batch_sha256"] and r.sha(PARENT.read_bytes())==p["parent"],"PAIR_BATCH_OR_PARENT")
         delta=alternative["utility"]-baseline["utility"]
-        result.update({"status":"MATCHED_CANDIDATE_PAIR","decision_changes":1,"baseline":baseline,"alternative":alternative,"paired_updates":48,"delta_candidate_utility":delta,"delta_utility_per_question_second":delta/q["question_cost_seconds"],"additional_operation_seconds":alternative["operation_seconds"]-baseline["operation_seconds"],"counterfactual_authority":False,"comparison_scope":"same actual native parent, corpus, seed, batch sequence and evaluation contract; baseline first; only candidate loss utility; alternative cannot promote"})
+        local=bool(q.get("method_exploration"))
+        result.update({"status":"MATCHED_LOCAL_METHOD_PAIR" if local else "MATCHED_CANDIDATE_PAIR","decision_changes":1,"baseline":baseline,"alternative":alternative,"paired_updates":48,"delta_candidate_utility":delta,"delta_utility_per_question_second":None if local else delta/q["question_cost_seconds"],"extra_candidate_wall_ns":time.monotonic_ns()-alternative_start,"question_causal_label_eligible":not local,"local_method_delta_per_extra_candidate_second":delta/((time.monotonic_ns()-alternative_start)/1e9) if local else None,"additional_operation_seconds":alternative["operation_seconds"]-baseline["operation_seconds"],"counterfactual_authority":False,"comparison_scope":"same actual native parent, corpus, seed, batch sequence and evaluation contract; baseline first; only candidate loss utility; alternative cannot promote"})
     write(ROOT/"causal-curiosity.json",result)
     print("R35_CURIOSITY",json.dumps(result,sort_keys=True),flush=True)
 
