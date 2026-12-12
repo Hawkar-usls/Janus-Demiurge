@@ -8,7 +8,9 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: janus-main-state-writers-r1
+  # HERO archives are immutable, scoped and published via non-force CAS.
+  # Keep the original shared state writer lock for legacy R6.3.
+  group: ${{ contains(github.event.head_commit.message, 'HERO R2 exhaustive learning') && 'janus-hero-r2-immutable-research' || 'janus-main-state-writers-r1' }}
   queue: max
   cancel-in-progress: false
 jobs:
