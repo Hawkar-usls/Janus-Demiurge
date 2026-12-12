@@ -942,7 +942,21 @@ jobs:
           git add -f "$FILE"
           if ! git diff --cached --quiet; then
             git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: retain original AKINATOR temporal inquiry $GITHUB_RUN_ID"
-            git push origin HEAD:main
+            SAVED="$RUNNER_TEMP/akinator-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+            cp "$FILE" "$SAVED"
+            PUSHED=false
+            for TRY in 1 2 3 4; do
+              git fetch origin main
+              if git cat-file -e "origin/main:$FILE" 2>/dev/null; then
+                git show "origin/main:$FILE" | cmp - "$SAVED"
+                PUSHED=true
+                break
+              fi
+              git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com rebase origin/main
+              if git push origin HEAD:main; then PUSHED=true; break; fi
+              sleep "$TRY"
+            done
+            test "$PUSHED" = true
           fi
           git fetch origin main
           git show "origin/main:$FILE" | cmp - "$FILE"
