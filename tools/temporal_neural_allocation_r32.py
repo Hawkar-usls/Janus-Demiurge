@@ -276,6 +276,19 @@ def feedback():
     write(ROOT/"feedback.json",event)
     critic()
     out["ego_review"]=read(ROOT/"ego.json")
+    # A measurement extension never authorizes candidate promotion. On a
+    # lineage gap preserve native training feedback and report explicit HOLD.
+    try:
+        from tools import temporal_becoming_r310 as becoming
+        inherited=prior.get("becoming") if prior else None
+        observed=becoming.build(history,curiosity_history,inherited)
+        out["becoming"]=observed
+        write(ROOT/"becoming.json",observed)
+        print("R310_BECOMING",json.dumps(observed["summary"],sort_keys=True),flush=True)
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+        if prior and prior.get("becoming"):out["becoming"]=prior["becoming"]
+        out["becoming_hold"]={"run":event["run"],"error":type(exc).__name__,"reason":str(exc)[:160]}
+        print("R310_BECOMING_HOLD",json.dumps(out["becoming_hold"]),flush=True)
     out.pop("seal");out["seal"]=digest(out)
     write(STATE,out)
     write(ROOT/"autodidact.json",{"source_blob":AUTODIDACT_PIN,"head":journal_head,"events":len(journal_rows),"last":journal_rows[-1],"authority":False})
