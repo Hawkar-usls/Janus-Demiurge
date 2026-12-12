@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/tachyon-organic-forecast-r37.yml'
+      - 'tools/tachyon_terminal_attention_intake_r40.py'
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -39,7 +40,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -m tools.tachyon_terminal_attention_intake_r40
+        run: |
+          python3 -m py_compile tools/tachyon_terminal_attention_intake_r40.py
+          python3 -m tools.tachyon_terminal_attention_intake_r40
       - name: Preserve separate attention intake receipt
         continue-on-error: true
         uses: actions/upload-artifact@v4
