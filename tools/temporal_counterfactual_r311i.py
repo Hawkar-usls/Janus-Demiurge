@@ -101,6 +101,7 @@ def hereditary_review(p,run,attempt):
     if becoming is not None:
         need(t.verified(becoming),"HEREDITARY_BECOMING")
         for row in becoming["observations"]:
+            if int(row["run"])>=int(run):continue
             before=t.sha(row["checkpoint_before"]);after=t.sha(row["checkpoint_after"])
             if before!=after:
                 need(after not in parents or parents[after]==before,"HEREDITARY_ANCESTRY_CONFLICT")
@@ -138,13 +139,52 @@ def hereditary_review(p,run,attempt):
         except (ValueError,KeyError,TypeError,OSError) as exc:
             errors.append({"run":v.parent.parent.name,"attempt":v.parent.name,"error":type(exc).__name__,"reason":str(exc)[:120]})
     novelty=p.get("novel_training_hashes")
+    # A new run, changing receipt count, or aggregate registry revision is
+    # not new evidence. Freeze exact train-set identity and verified paired
+    # outcomes from prior actual native feedback. No future rows in AKINATOR.
+    training_set=p.get("train_record_set_sha256")
+    if training_set is not None:t.sha(training_set)
+    history={e["run"]:e for e in prior["history"] if int(e["run"])<int(run)}
+    pairs={}
+    for v in prior.get("curiosity_history",[]):
+        e=history.get(v["run"])
+        if e is None or v["parent"]!=parent or v["status"]!="MATCHED_LOCAL_METHOD_PAIR":continue
+        need(v["seal"]==t.digest({k:x for k,x in v.items() if k!="seal"})==e["causal_curiosity_seal"] and v["baseline"]["receipt_sha256"]==e["receipt_sha256"] and v["baseline"]["batch_sha256"]==v["alternative"]["batch_sha256"] and v["paired_updates"]==48,"MATURATION_PAIR")
+        # Distinct actual content; repeat runs on the same bytes aren't new groups.
+        key=t.sha(v["corpus_bytes_sha256"])
+        pairs.setdefault(key,{"corpus":key,"source_pair":v["seal"],"gate":v["alternative"]["gate_pass"],"delta":v["delta_candidate_utility"]})
+    prerequisites={
+      "DIRECT_NEGATION":["ISOLATED_CANDIDATE_EVALUATION","VERIFIED_PARENT_RETENTION"],
+      "ASSUMPTION_ATTACK":["MATCHED_METHOD_COMPARISON","COMPARABLE_RESOURCE_METROLOGY"],
+      "ALTERNATIVE_CAUSAL_STORY":["FRESH_CORPUS_GROUPS","CROSS_GENERATION_REPLICATION"],
+      "MISSING_EVIDENCE":["DURABLE_PREOUTCOME_AND_OUTCOME","INDEPENDENT_VERIFICATION"]}
     for rec in topics.values():
+        facts={"parent":parent,"train_record_set_sha256":training_set,"matched_target_content_groups":sorted(pairs),"verified_capability_vector":None}
+        fp=t.digest({"question":rec["id"],"context":facts}) if training_set is not None else None
         triggers=[]
-        if any(s["relation"]=="OBSERVED_ANCESTOR" for s in rec["sources"]):triggers.append("CHECKPOINT_ANCESTRY_CHANGED")
-        if type(novelty) is int and novelty>0:triggers.append("NOVEL_TRAIN_RECORDS")
+        rec["maturation"]={"context":facts,"fingerprint":fp,"hypothesized_prerequisites":prerequisites[rec["lane"]],"observed_pair_sources":list(pairs.values()),"predicted_value_change":None,"capability_condition_value":None,"status":"UNKNOWN_UNCALIBRATED","authority":False}
+        if fp is None:
+            rec["status"]="DEFER_CONTEXT_IDENTITY_MISSING"
+        else:
+            mark=DURABLE/"maturation"/rec["id"]/(fp+".json")
+            if mark.exists():
+                m=read(mark)
+                need(t.verified(m) and m["question_id"]==rec["id"] and m["context_fingerprint"]==fp and m["context"]==facts and m["authority"] is False,"MATURATION_MARKER")
+                if int(m["run"])<int(run):
+                    src=archive/m["run"]/m["attempt"]/"counterfactual-plan.json"
+                    old=read(src);need(t.verified(old) and old["sha256"]==m["source_plan_sha256"],"MATURATION_SOURCE")
+                    h=old["hereditary_review"];need(t.verified(h) and any(x["id"]==rec["id"] and x["maturation"]["fingerprint"]==fp for x in h["unresolved_hypotheses"]),"MATURATION_SOURCE_TOPIC")
+                    rec["maturation"]["prior_marker_sha256"]=m["sha256"]
+                    rec["status"]="DEFER_ALREADY_REVIEWED_CONTEXT"
+                else:rec["status"]="DEFER_CONTEXT_MARKER_NOT_EARLIER"
+            else:
+                if any(s["relation"]=="OBSERVED_ANCESTOR" for s in rec["sources"]):triggers.append("CHECKPOINT_ANCESTRY_CHANGED")
+                if type(novelty) is int and novelty>0:triggers.append("NOVEL_TRAIN_RECORD_SET")
+                if pairs:triggers.append("MATCHED_TARGET_CONTENT_EVIDENCE_PRESENT")
+                rec["status"]="REASSESS_EVIDENCE" if triggers and not errors else "DEFER_UNMEASURED_CONTEXT"
+                rec["maturation"]["register_context"]=True
         rec["reevaluation_triggers"]=triggers
-        rec["status"]="REASSESS_EVIDENCE" if triggers else "DEFER_UNCHANGED_EVIDENCE"
-    return t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":run,"attempt":attempt,"parent":parent,
+    return t.seal({"schema":"janus.hereditary_curiosity.r311m.v1","run":run,"attempt":attempt,"parent":parent,
                    "source_state_seal":prior["seal"],"archive_paths_found":len(paths),"read_limit":limit,
                    "window_truncated":len(paths)>limit,"verified_dispositions":dispositions,"read_errors":errors,
                    "unresolved_hypotheses":list(topics.values()),"novel_training_hashes":novelty,
