@@ -1,0 +1,70 @@
+name: JANUS R6.4B matched knowledge dose
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-knowledge-dose-r64b.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+jobs:
+  causal:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R6.4B matched knowledge dose')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/checkout@v4
+        with:
+          ref: 7137c8e3342097cd92e78cc207f58988d722b733
+          path: runtime/r56-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 8f545dc50c8e765a65e1b9702e5b37591443943c
+          path: runtime/r56-registry
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '48990852779'
+          name: janus-native-model-48990852779
+          github-token: ${{ github.token }}
+          path: runtime/r56-historical
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: b2ad1348090cbab013dba63b7bae9692034b3d9c
+          path: runtime/r60-registry
+          persist-credentials: false
+      - name: Compile and reconstruct real historical train-only memory without updates
+        run: |
+          python -m py_compile janus_model/train_registry.py tools/native_research_replay_r56.py tools/native_causal_gradient_r60.py tools/native_replay_homeostasis_r62.py tools/native_replay_acquisition_r62b.py tools/native_adaptive_heredity_r63.py tools/native_knowledge_acquisition_r64.py tools/native_knowledge_dose_r64b.py
+          python -m tools.native_research_replay_r56 inputs-only
+      - name: Build real EYE KEYMASTER corpus
+        run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Compare matched native document exposure and replay dose
+        run: python -m tools.native_knowledge_dose_r64b
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r64b-dose-${{ github.run_id }}
+          path: |
+            runtime/r64b/arms/
+            runtime/r64b/acquisition/*/manifest.json
+            runtime/r60-corpus/corpus_manifest.json
+            janus_model/state/counterfactual-r311i/candidates/48990852779/1/r64b-dose/
+          if-no-files-found: ignore
+          retention-days: 30
