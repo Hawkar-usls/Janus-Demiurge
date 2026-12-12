@@ -6,6 +6,7 @@ on:
     paths:
       - 'janus_model/**'
       - 'tools/janus_terminal_training_relay.py'
+      - 'tools/native_learning_homeostasis_r65d.py'
       - 'tools/temporal_neural_allocation_r32.py'
       - 'tools/temporal_causal_curiosity_r35.py'
       - 'tools/temporal_epistemic_value_r36.py'
@@ -314,9 +315,19 @@ jobs:
           bound=(p.get("run")==os.environ["GITHUB_RUN_ID"] and p.get("attempt")==os.environ["GITHUB_RUN_ATTEMPT"] and p.get("parent")==parent)
           allow=forced or parent in (None,original) or (bound and route.get("hold") is False and route.get("status") in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"))
           if bound and route.get("hold") and not forced:allow=False
-          record=t.seal({"schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"reason":"ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
+          homeostasis=None
+          if bound and not allow and not forced:
+              from tools.native_learning_homeostasis_r65d import propose
+              try:
+                  homeostasis=propose(p,parent)
+              except (ValueError,OSError,KeyError,TypeError) as exc:
+                  print("R65D_HOLD",type(exc).__name__,str(exc)[:160])
+              if homeostasis:allow=True
+          record=t.seal({"schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
           (root/"method-admission.json").write_bytes(t.canonical(record)+b"\n")
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("allow="+str(allow).lower(),file=f)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("allow="+str(allow).lower(),file=f)
+              print("homeostasis="+str(homeostasis is not None).lower(),file=f)
           print("R311E_METHOD_ADMISSION",json.dumps(record,sort_keys=True))
           PY
 
@@ -354,9 +365,29 @@ jobs:
         with:
           phase: before
 
+      - name: R65D reserve bounded native dose before any gradient
+        id: homeostasis_reserve
+        if: steps.method_admission.outputs.homeostasis == 'true'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/native_learning_homeostasis_r65d.py
+          DEST=$(python -m tools.native_learning_homeostasis_r65d reserve)
+          [[ "$DEST" =~ ^janus_model/state/r65d-native-homeostasis/[a-f0-9]{64}/slot-[12]/reservation.json$ ]]
+          git fetch origin main
+          test "$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)" = "${{ steps.brain_base.outputs.state_blob }}"
+          if git cat-file -e "origin/main:$DEST" 2>/dev/null; then exit 1; fi
+          git add -f -- "$DEST"
+          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "Reserve R65D native dose $GITHUB_RUN_ID"
+          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com rebase origin/main
+          git push origin HEAD:main
+          git fetch origin main
+          git show "origin/main:$DEST" | cmp - "$DEST"
+          test "$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)" = "${{ steps.brain_base.outputs.state_blob }}"
+          echo "R65D_DURABLE_RESERVATION=PASS"
+
       - name: Train native candidate
         id: train
-        if: steps.decide.outputs.do_train == 'true' && steps.method_admission.outputs.allow == 'true'
+        if: steps.decide.outputs.do_train == 'true' && steps.method_admission.outputs.allow == 'true' && (steps.method_admission.outputs.homeostasis != 'true' || steps.homeostasis_reserve.outcome == 'success')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -375,7 +406,11 @@ jobs:
           esac
           ACTION=NATIVE_EXISTING_PROFILE
           DECISION_SOURCE=NATIVE_RETRY_PROFILE
-          if [ '${{ steps.temporal_allocation.outcome }}' = success ] && [ '${{ github.event.inputs.force_train }}' != true ]; then
+          if [ '${{ steps.method_admission.outputs.homeostasis }}' = true ]; then
+            read -r STEPS LR <<< "$(python -m tools.native_learning_homeostasis_r65d execution)"
+            ACTION=NATIVE_EXISTING_PROFILE
+            DECISION_SOURCE=R65D_BOUNDED_NATIVE_DOSE
+          elif [ '${{ steps.temporal_allocation.outcome }}' = success ] && [ '${{ github.event.inputs.force_train }}' != true ]; then
             ACTION=$(python - <<'PY'
           import json
           from pathlib import Path
@@ -407,6 +442,9 @@ jobs:
           a=json.loads((root/"method-admission.json").read_bytes())
           e=json.loads((root/"execution.json").read_bytes())
           assert t.verified(a) and a["allow_training"] is True
+          if a.get("homeostasis"):
+              h=a["homeostasis"]
+              assert t.verified(h) and e["decision_source"]=="R65D_BOUNDED_NATIVE_DOSE" and e["steps"]==h["steps"] and e["learning_rate"]==h["lr"]
           if not a["forced"] and (a.get("route") or {}).get("status") in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"):
               assert e["action"]=="REFLECT" and e["steps"]==24 and e["learning_rate"]==a["route"]["lr"], "METHOD_EXECUTION_MISMATCH"
           PY
@@ -537,6 +575,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.temporal_counterfactual_r311i execute
 
+      - name: R65D bind actual native training outcome before promotion
+        if: steps.train.outcome == 'success' && steps.method_admission.outputs.homeostasis == 'true'
+        run: python -m tools.native_learning_homeostasis_r65d outcome
+
       - name: Promote or reject candidate and persist lineage state
         if: steps.train.outcome == 'success'
         shell: bash
@@ -636,6 +678,9 @@ jobs:
             janus_model/state/JANUS_MODEL_STATE.json \
             janus_model/state/LAST_CORPUS_MANIFEST.json \
             "janus_model/receipts/training-${GITHUB_RUN_ID}.json"
+          if [ '${{ steps.method_admission.outputs.homeostasis }}' = true ]; then
+            git add -f janus_model/state/r65d-native-homeostasis
+          fi
           if [ '${{ steps.temporal_feedback.outcome }}' = success ] && [ -f janus_model/state/TEMPORAL_ALLOCATION_R32.json ]; then
             git add -f janus_model/state/TEMPORAL_ALLOCATION_R32.json
           fi
