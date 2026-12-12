@@ -199,6 +199,13 @@ def plan():
     from tools import temporal_causal_curiosity_r35 as curiosity
     output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
+    try:
+        from tools import temporal_potentiality_r311 as potentiality
+        frozen=potentiality.freeze(output,prior)
+        potentiality.write(ROOT/"potentiality-plan.json",frozen)
+        print("R311_FROZEN",frozen["sha256"],frozen["suite_sha256"],flush=True)
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+        print("R311_FREEZE_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     # Freeze current-question predictions before native training and before
     # original AKINATOR resolves the current answer. Old queued workflows also
     # execute this planner; do not require a separate workflow revision.
@@ -250,6 +257,14 @@ def feedback():
         econ=read(econpath)
         require(t.verified(econ) and econ["plan_sha256"]==event["plan_sha256"] and econ["preanswer_sha256"]==event.get("epistemic_preanswer_sha256") and econ["prior_state_seal"]==p["prior_state_seal"] and econ["authority"] is False,"ECONOMY_BINDING")
         event["epistemic_economy_sha256"]=econ["sha256"]
+    potentiality_history=list(prior.get("potentiality_history",[])) if prior else []
+    pp=ROOT/"potentiality-observation.json"
+    if pp.exists():
+        from janus_model.extensions import temporal_address as t
+        o=read(pp);frozen=read(ROOT/"potentiality-plan.json")
+        require(t.verified(o) and t.verified(frozen) and o["run"]==event["run"] and o["attempt"]==event["attempt"] and o["plan_sha256"]==event["plan_sha256"] and o["native_receipt_sha256"]==event["receipt_sha256"] and o["frozen_exam_sha256"]==frozen["sha256"] and o["authority"] is False,"POTENTIALITY_BINDING")
+        require(not any(x["run"]==o["run"] for x in potentiality_history),"POTENTIALITY_REPLAY")
+        potentiality_history.append(o);event["potentiality_sha256"]=o["sha256"]
     curiosity_history=list(prior.get("curiosity_history",[])) if prior else []
     causal_path=ROOT/"causal-curiosity.json"
     if causal_path.exists():
@@ -271,7 +286,7 @@ def feedback():
     require(len(history)<=4096 and len(curiosity_history)<=4096,"HISTORY_BUDGET")
     journal_rows,journal_head=journal(prior,history,Path("runtime/training-receipt.json"))
     require(original_autodidact().verify_chain(journal_rows[:-1])==p["autodidact_parent"],"AUTODIDACT_PLAN_PARENT")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"authority":False,"gs_delta":0}
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"potentiality_history":potentiality_history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
