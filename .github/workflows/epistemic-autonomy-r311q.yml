@@ -1,0 +1,112 @@
+name: JANUS R3.11Q Epistemic Autonomy Custody
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/epistemic-autonomy-r311q.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-nimb-backfill
+  cancel-in-progress: false
+jobs:
+  preserve:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      archive: ${{ steps.persist.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download exact pinned historical artifact archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r311p"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48963825722" > "$RUNNER_TEMP/r311p/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48963825722/artifacts" > "$RUNNER_TEMP/r311p/artifacts.json"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from janus_model.extensions.nimb_transduction_custody import HEAD,PINS
+          root=Path(os.environ["RUNNER_TEMP"])/"r311p"
+          r=json.loads((root/"run.json").read_bytes())
+          assert r["head_sha"]==HEAD and r["conclusion"]=="success" and r["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"]
+          arts=json.loads((root/"artifacts.json").read_bytes())["artifacts"]
+          for _,(ident,size,digest) in PINS.items():
+              assert sum(a["id"]==ident and a["size_in_bytes"]==size and a["digest"]=="sha256:"+digest and not a["expired"] for a in arts)==1
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16612326227/zip" > "$RUNNER_TEMP/r311p/plan.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16611539852/zip" > "$RUNNER_TEMP/r311p/outcome.zip"
+      - name: Verify and stage original negative candidates within existing NIMB quota
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/janus/nimb-neural-population-r12
+          git worktree add --detach "$RUNNER_TEMP/nimb" FETCH_HEAD
+          python -m janus_model.extensions.nimb_transduction_custody --download "$RUNNER_TEMP/r311p" --root "$RUNNER_TEMP/nimb/research/nimb_neural_population" --out runtime/r311q/staging-restore.json
+      - name: Persist only immutable research payload and confirm remote identity
+        id: persist
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/nimb"
+          DEST=research/nimb_neural_population/transduction-r311p/48963825722
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB preserve negative transduction R3.11P"
+            git push origin HEAD:refs/heads/janus/nimb-neural-population-r12
+          fi
+          archive=$(git rev-parse HEAD)
+          test "$archive" = "$(git ls-remote origin refs/heads/janus/nimb-neural-population-r12 | cut -f1)"
+          git fetch origin "$archive"
+          for file in "$DEST"/*; do git show "FETCH_HEAD:$file" | cmp - "$file"; done
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "R311Q_ARCHIVE_READBACK=$archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311q-staging-restore-${{ github.run_id }}
+          path: runtime/r311q/staging-restore.json
+          if-no-files-found: error
+          retention-days: 30
+  cold-restore:
+    needs: preserve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore from committed NIMB archive without original artifact download
+        env:
+          ARCHIVE: ${{ needs.preserve.outputs.archive }}
+        run: |
+          set -euo pipefail
+          [[ "$ARCHIVE" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --depth=1 origin "$ARCHIVE"
+          git worktree add --detach "$RUNNER_TEMP/nimb-cold" FETCH_HEAD
+          python -m janus_model.extensions.nimb_transduction_custody --root "$RUNNER_TEMP/nimb-cold/research/nimb_neural_population" --out runtime/r311q/cold-restore.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311q-cold-restore-${{ github.run_id }}
+          path: runtime/r311q/cold-restore.json
+          if-no-files-found: error
+          retention-days: 30
