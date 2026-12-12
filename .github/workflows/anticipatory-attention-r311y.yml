@@ -1,0 +1,76 @@
+name: JANUS R3.11Y Anticipatory Attention
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/anticipatory-attention-r311y.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-r311y-forecast
+  cancel-in-progress: false
+jobs:
+  freeze-forecast:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore exact X measurements and observe registry boundary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r311y
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16613939142/zip" > runtime/r311x-observation.zip
+          git -C runtime/registry-r311y init
+          git -C runtime/registry-r311y fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git f2982a8e0ed8e347b3337a11851a4ad4f2ce9f82
+          git -C runtime/registry-r311y checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-r311y rev-parse HEAD)" = f2982a8e0ed8e347b3337a11851a4ad4f2ce9f82
+          git ls-remote https://github.com/Hawkar-usls/janus-meta-registry.git refs/heads/main | cut -f1 > runtime/r311y-boundary.txt
+      - name: Freeze actual intervention dataset and fit advisory forecast
+        run: |
+          python -m py_compile tools/temporal_anticipatory_attention_r311y.py
+          python -m tools.temporal_anticipatory_attention_r311y prepare runtime/r311x-observation.zip runtime/registry-r311y "$(cat runtime/r311y-boundary.txt)"
+          python -m tools.temporal_anticipatory_attention_r311y train
+      - name: Persist immutable forecast and observation before future task
+        run: |
+          set -euo pipefail
+          DEST="janus_model/state/attention-r311y/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$DEST"
+          for NAME in plan forecast observation; do
+            SRC="runtime/anticipatory-attention-r311y/$NAME.json"
+            if [ -f "$DEST/$NAME.json" ]; then cmp "$SRC" "$DEST/$NAME.json"; else cp "$SRC" "$DEST/$NAME.json"; fi
+          done
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Freeze advisory anticipatory attention forecast $GITHUB_RUN_ID"
+            PUSHED=false
+            for TRY in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then PUSHED=true; break; fi
+            done
+            test "$PUSHED" = true
+          fi
+          git fetch origin main
+          for FILE in "$DEST"/*.json; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo "R311Y_FORECAST_MAIN_READBACK=PASS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311y-forecast-${{ github.run_id }}
+          path: runtime/anticipatory-attention-r311y/
+          if-no-files-found: ignore
+          retention-days: 30
