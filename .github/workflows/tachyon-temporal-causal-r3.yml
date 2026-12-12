@@ -1,0 +1,93 @@
+name: TACHYON R3 Temporal Causal Intelligence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/tachyon_temporal_causal_r3.py
+      - .github/workflows/tachyon-temporal-causal-r3.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-temporal-causal-r3
+  cancel-in-progress: false
+jobs:
+  freeze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48876940728
+          name: r46-results-1
+          path: runtime/prior
+      - name: Freeze inherited choice before new data
+        run: |
+          python -m py_compile tools/tachyon_temporal_causal_r3.py
+          python -m tools.tachyon_temporal_causal_r3 freeze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-frozen-policy
+          path: runtime/temporal-causal-r3/policy.json
+          if-no-files-found: error
+          retention-days: 90
+  probe:
+    needs: freeze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: r3-frozen-policy
+          path: runtime/temporal-causal-r3
+      - name: Real paired native learning on distinct registry records
+        run: |
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          git -C runtime/meta-registry rev-parse HEAD
+          python -m tools.tachyon_temporal_causal_r3 probe
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-paired-native-evidence
+          path: |
+            runtime/temporal-causal-r3/policy.json
+            runtime/temporal-causal-r3/report.json
+          if-no-files-found: error
+          retention-days: 90
+  examiner:
+    needs: probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r3-paired-native-evidence
+          path: runtime/temporal-causal-r3
+      - name: Reconcile matched updates, gate outcomes, and measured utility
+        run: |
+          python -m tools.tachyon_temporal_causal_r3 examine
+          cat runtime/temporal-causal-r3/exam.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-temporal-causal-exam
+          path: |
+            runtime/temporal-causal-r3/policy.json
+            runtime/temporal-causal-r3/report.json
+            runtime/temporal-causal-r3/exam.json
+          if-no-files-found: error
+          retention-days: 90
