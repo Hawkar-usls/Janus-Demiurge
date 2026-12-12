@@ -1,0 +1,56 @@
+name: JANUS R3.11U Adaptive Context Budget
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/adaptive-context-r311u.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311u-context-pilot
+  cancel-in-progress: false
+jobs:
+  native-context:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore original parent and exact real JSON sources
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r311u
+          git show c61e0e2de8164f27ee7f6104b48ce9e5567a3854:janus_model/checkpoints/promoted.pt > runtime/r311u-parent.pt
+          git -C runtime/registry-r311u init
+          git -C runtime/registry-r311u fetch --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+          git -C runtime/registry-r311u checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-r311u rev-parse HEAD)" = 97f4e22bd15bfb4cb390576102b7a5882b42e56c
+          python -m janus_model.corpus --registry runtime/registry-r311u --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Freeze actual fields and context choices
+        run: |
+          python -m py_compile tools/temporal_adaptive_context_r311u.py
+          python -m tools.temporal_adaptive_context_r311u freeze runtime/registry-r311u
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311u-plan-${{ github.run_id }}
+          path: runtime/adaptive-context-r311u/plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train original classifier and context budget policy, compare frozen policies
+        run: python -m tools.temporal_adaptive_context_r311u execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311u-outcome-${{ github.run_id }}
+          path: runtime/adaptive-context-r311u/
+          if-no-files-found: ignore
+          retention-days: 30
