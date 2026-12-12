@@ -942,15 +942,19 @@ jobs:
           assert w["run"]==os.environ["GITHUB_RUN_ID"] and w["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
           dest=Path("janus_model/state/counterfactual-r311i/observations")/w["run"]/w["attempt"]
           dest.mkdir(parents=True,exist_ok=True)
-          for name in ("method-admission.json","anticipatory-execution.json","counterfactual-plan.json","counterfactual-observation.json"):
+          for name in ("method-admission.json","anticipatory-execution.json","counterfactual-plan.json","selective-curiosity.json","counterfactual-observation.json"):
               src=root/name
               if src.exists():
                   v=json.loads(src.read_bytes())
                   assert t.verified(v) and v["run"]==w["run"] and v["attempt"]==w["attempt"]
                   if name=="counterfactual-plan.json": assert v["witness_sha256"]==w["sha256"]
+                  if name=="selective-curiosity.json":
+                      p=json.loads((root/"counterfactual-plan.json").read_bytes())
+                      assert t.verified(p) and v==p["selective_review"] and v["witness_sha256"]==w["sha256"] and v["admission_sha256"]==a["sha256"] and v["authority"] is False
                   if name=="counterfactual-observation.json":
                       p=json.loads((root/"counterfactual-plan.json").read_bytes())
                       assert v["witness_sha256"]==w["sha256"] and v["audit_plan_sha256"]==p["sha256"] and v["authority"] is False
+                      if "selective_review" in p: assert v["selective_sha256"]==p["selective_review"]["sha256"] and p["selective_review"]["selected"]=="RESEARCH"
                       receipt=Path("runtime/counterfactual-r311i/receipt.json")
                       assert t.digest(json.loads(receipt.read_bytes()))==v["candidate"]["receipt_sha256"]
                       shutil.copyfile(receipt,dest/"audit-training-receipt.json")
