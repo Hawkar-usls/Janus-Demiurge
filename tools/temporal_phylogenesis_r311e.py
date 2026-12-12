@@ -84,15 +84,21 @@ def forecast(p,prior):
                 opt.zero_grad();loss=nn.functional.smooth_l1_loss(m(X[ids]),Y[ids]);loss.backward();opt.step()
             return m
         # Hold out last two receipt groups; descriptive only, not generation-held-out.
-        tr=[i for i,x in enumerate(rows) if x["group"] not in groups[-2:]]
-        te=[i for i,x in enumerate(rows) if x["group"] in groups[-2:]]
-        if len(tr)>=4 and all(any(rows[j]["lr"]==rows[i]["lr"] for j in tr) for i in te):
-            m=fit(tr);trained+=100
-            with torch.no_grad():pr=m(X[te])
-            baseline=torch.tensor([[st.mean(rows[j]["y"][k] for j in tr if rows[j]["lr"]==rows[i]["lr"]) for k in range(3)] for i in te])
-            metrics={"train_groups":len(groups)-2,"holdout_groups":2,"contextual_mae_scaled":(pr-Y[te]).abs().mean(0).tolist(),"method_mean_mae_scaled":(baseline-Y[te]).abs().mean(0).tolist(),"scope":"retrospective chronological groups; not independent or generation-heldout"}
-        m=fit(list(range(len(rows))));trained+=100
-        weights={k:v.detach().tolist() for k,v in m.state_dict().items()}
+        inherited=prior.get("phylogenesis_latest")
+        if inherited and t.verified(inherited) and inherited["dataset_sha256"]==fp and inherited["features"]==list(FEATURES) and inherited.get("weights"):
+            m=model()
+            m.load_state_dict({k:torch.tensor(v,dtype=torch.float32) for k,v in inherited["weights"].items()},strict=True)
+            weights=inherited["weights"];metrics=inherited["diagnostic_validation"]
+        else:
+            tr=[i for i,x in enumerate(rows) if x["group"] not in groups[-2:]]
+            te=[i for i,x in enumerate(rows) if x["group"] in groups[-2:]]
+            if len(tr)>=4 and all(any(rows[j]["lr"]==rows[i]["lr"] for j in tr) for i in te):
+                m=fit(tr);trained+=100
+                with torch.no_grad():pr=m(X[te])
+                baseline=torch.tensor([[st.mean(rows[j]["y"][k] for j in tr if rows[j]["lr"]==rows[i]["lr"]) for k in range(3)] for i in te])
+                metrics={"train_groups":len(groups)-2,"holdout_groups":2,"contextual_mae_scaled":(pr-Y[te]).abs().mean(0).tolist(),"method_mean_mae_scaled":(baseline-Y[te]).abs().mean(0).tolist(),"scope":"retrospective chronological groups; not independent or generation-heldout"}
+            m=fit(list(range(len(rows))));trained+=100
+            weights={k:v.detach().tolist() for k,v in m.state_dict().items()}
         need(all(torch.isfinite(v).all().item() for v in m.state_dict().values()),"WEIGHTS")
         for rate in (BASE,HALF):
             x=context(hist,p["parent"],p["corpus"],rate,p.get("novel_training_hashes"),diagnostic)
@@ -107,8 +113,22 @@ def route(p,prior):
     Explicitly held if insufficient comparable evidence; native inference unaffected.
     """
     if not prior or p["parent"]==ORIGIN:return {"status":"LEGACY_ORIGIN_ROUTE","hold":False,"lr":BASE}
-    if p.get("method_transfer"):return {"status":"TRANSFER_PROBE","hold":False,"lr":BASE}
     hist=[e for e in prior["history"] if e["parent"]==p["parent"] and e["executed"] in ("ACQUIRE","REFLECT") and e["steps"]==24]
+    target_all=[e for e in prior["history"] if e["parent"]==p["parent"]]
+    # Generalize to every direct verified descendant, including descendants
+    # of successful half-rate candidates. New generations need not first
+    # suffer an expensive rejection. An actual new train record or existing
+    # target rejection is required; the native source retry gate still applies.
+    if len(hist)<2 and (p.get("novel_training_hashes") or (target_all and target_all[-1]["candidate_status"]=="REJECTED")):
+        for source in reversed(prior["history"]):
+            if source["candidate_status"]!="PROMOTED" or source["steps"]!=24 or source["executed"] not in ("REFLECT","ACQUIRE"):continue
+            raw=read("janus_model/receipts/training-"+source["run"]+".json")
+            need(t.digest(raw)==source["receipt_sha256"] and raw["status"]=="PROMOTED" and raw["promotion_gate"]["promote"] is True,"TRANSFER_SOURCE")
+            if raw["candidate_checkpoint_sha256"]!=p["parent"]:continue
+            rate=source.get("executed_lr",BASE)
+            need(rate in (BASE,HALF),"TRANSFER_RATE")
+            transfer={"status":"UNVERIFIED_METHOD_TRANSFER_PROBE","source_run":source["run"],"source_receipt_sha256":source["receipt_sha256"],"source_parent":source["parent"],"target_parent":p["parent"],"target_rejection_receipt_sha256":target_all[-1]["receipt_sha256"] if target_all and target_all[-1]["candidate_status"]=="REJECTED" else None,"novel_training_hashes":p.get("novel_training_hashes"),"previous_target_bounded_observations":len(hist),"target_probe_max":2,"steps":24,"learning_rate":rate,"authority":False,"claim_ceiling":"bounded candidate only; no replicated transfer or capability dependency"}
+            return {"status":"TRANSFER_PROBE","hold":False,"lr":rate,"transfer":transfer}
     used_half=sum(e.get("executed_lr")==HALF for e in hist)
     # At most one new half-rate feasibility trial, justified by an observed
     # matched positive alternative on the exact target parent. Never call this replication.
