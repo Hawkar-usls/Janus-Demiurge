@@ -1,0 +1,58 @@
+name: JANUS R3.11AC Intellectual Complementarity
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/intellectual-complementarity-r311ac.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311ac-readonly
+  cancel-in-progress: false
+jobs:
+  complementarity:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/nimb-neural-population-r12
+          path: nimb-source
+          sparse-checkout: |
+            research/nimb_neural_population/agent-r53/48881598842/1
+            research/nimb_neural_population/agent-r54c/48881598842
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Measure original donor-recipient token complementarity without optimizer
+        run: |
+          python -m py_compile tools/conductor_intellectual_complementarity_r311ac.py
+          python -m tools.conductor_intellectual_complementarity_r311ac nimb-source/research/nimb_neural_population
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311ac-observation-${{ github.run_id }}
+          path: runtime/complementarity-r311ac/
+          if-no-files-found: ignore
+          retention-days: 30
