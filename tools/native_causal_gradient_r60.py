@@ -130,7 +130,10 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
         from tools.native_replay_homeostasis_r62 import build_cohorts
         prev61=read(ROOT/"r61-routing"/"result.json");plan61=read(ROOT/"r61-routing"/"plan.json")
         need(p.verify(prev61) and p.verify(plan61) and prev61["plan_sha256"]==plan61["sha256"] and prev61["gradient_updates"]==48 and prev61["routing_enabled"] is False and all(a["gate"]["promote"] for a in prev61["arms"]),"R62_PREDECESSOR")
-        need(all(plan[k]==plan61[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R62_PINNED_INPUTS")
+        fixed_keys=("candidate","production_parent","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256")
+        need(all(plan[k]==plan61[k] for k in fixed_keys),"R62_FIXED_INPUTS")
+        if not hero:
+            need(all(plan[k]==plan61[k] for k in ("train_sha256","manifest_sha256")),"R62_PINNED_INPUTS")
         cohorts=build_cohorts(CORPUS,OUT,mem_ids,eval_ids,plan["train_sha256"],plan["manifest_sha256"])
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r62a.v1","r61_result_sha256":prev61["sha256"],"cohorts":[x["receipt"] for x in cohorts],"maximum_updates":len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"scope":"two nonoverlapping complete registry document cohorts crossed with two matched fresh seeds; shared verified KEYMASTER/frontier suffix and same historical train-only memory; fixed mixture ladder before fitting a new predictor; no production authority"})
     acquisition_paths={}
@@ -139,15 +142,19 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
         previous=read(ROOT/"r62-homeostasis"/"result.json")
         previous_plan=read(ROOT/"r62-homeostasis"/"plan.json")
         need(p.verify(previous) and p.verify(previous_plan) and previous["plan_sha256"]==previous_plan["sha256"] and previous["gradient_updates"]==160 and previous["context_count"]==4,"R62B_PREDECESSOR")
-        need(all(plan[k]==previous_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R62B_PINNED_INPUTS")
-        need([x["receipt"] for x in cohorts]==previous_plan["cohorts"],"R62B_COHORT_SOURCE")
+        need(all(plan[k]==previous_plan[k] for k in fixed_keys),"R62B_FIXED_INPUTS")
+        if not hero:
+            need(all(plan[k]==previous_plan[k] for k in ("train_sha256","manifest_sha256")),"R62B_PINNED_INPUTS")
+            need([x["receipt"] for x in cohorts]==previous_plan["cohorts"],"R62B_COHORT_SOURCE")
         cohorts,acquisition_paths=reserve_acquisition(cohorts,OUT,memory.read_bytes(),eval_bytes)
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r62b.v1","r62a_result_sha256":previous["sha256"],"cohorts":[x["receipt"] for x in cohorts],"acquisition_eval_sha256":{k:c.filehash(v) for k,v in acquisition_paths.items()},"acquisition_min_relative_gain":.0005,"scope":"same historical parent; prospective document-disjoint cohort validation reserved before this trial; compare against matched MEMORY_ONLY; previously available registry material, not lifetime-unseen or independent EGO"})
     if hereditary:
         previous=read(ROOT/"r62b-acquisition"/"result.json")
         previous_plan=read(ROOT/"r62b-acquisition"/"plan.json")
         need(p.verify(previous) and p.verify(previous_plan) and previous["plan_sha256"]==previous_plan["sha256"] and previous["gradient_updates"]==128 and previous["acquisition"]["eligible_acquisition_across_contexts"]==[],"R63_NEGATIVE_EXPERIENCE")
-        need(all(plan[k]==previous_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256","cohorts","acquisition_eval_sha256","acquisition_min_relative_gain")),"R63_MATCHED_INPUTS")
+        need(all(plan[k]==previous_plan[k] for k in (*fixed_keys,"acquisition_min_relative_gain")),"R63_FIXED_INPUTS")
+        if not hero:
+            need(all(plan[k]==previous_plan[k] for k in ("train_sha256","manifest_sha256","cohorts","acquisition_eval_sha256")),"R63_MATCHED_INPUTS")
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r63.v1","r62b_result_sha256":previous["sha256"],"r62b_negative_acquisition":True,"adaptive_policy":{"fractions":[0,.25,.5,.75,1],"memory_floor_fraction_of_fixed_replay_descent":.25,"preview_evaluations_per_adaptive_step":21,"max_parameter_displacement_error":2e-7,"source":"actual current AdamW moments, exact train-only gradients; analytic not learned"},"scope":"fresh seeds, same reserved cohort validation, fixed controls and per-layer AdamW lookahead; no production authority"})
     if knowledge:
         previous=read(ROOT/"r63-hereditary"/"result.json");previous_plan=read(ROOT/"r63-hereditary"/"plan.json")
@@ -163,8 +170,14 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
         prior_hero=read(ROOT/"r64b-dose"/"result.json")
         prior_plan=read(ROOT/"r64b-dose"/"plan.json")
         need(p.verify(prior_hero) and p.verify(prior_plan) and prior_hero["plan_sha256"]==prior_plan["sha256"] and prior_hero["gradient_updates"]==128 and prior_hero["acquisition"]["eligible_acquisition_across_contexts"]==[],"HERO_NEGATIVE_EVIDENCE")
-        need(all(plan[k]==prior_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256","cohorts","acquisition_eval_sha256","acquisition_min_relative_gain")),"HERO_INPUTS")
-        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.hero.exhaustive.plan.r2.v1","registry_commit":"1fc94ea3a3e78b68625f384f6974f999bb39ce3f","r64b_negative_receipt":prior_hero["sha256"],"policy":"ALL_EIGHT_DECLARED_ARMS_EVERY_CONTEXT_NO_PRUNING","max_adaptive_preview_evaluations":len(cohorts)*len(SEEDS)*STEPS*21,"scope":"matched real historical candidate; 5 fixed replay fractions, adaptive preview, 2 alternative learning rates; same reserved diagnostic validation; no optimizer family or attention comparison, no independent EGO or production promotion"})
+        need(all(plan[k]==prior_plan[k] for k in (*fixed_keys,"acquisition_min_relative_gain")),"HERO_FIXED_INPUTS")
+        historical_keys=("train_sha256","manifest_sha256","cohorts","acquisition_eval_sha256")
+        changed=[k for k in historical_keys if plan[k]!=prior_plan[k]]
+        # A new experiment on an explicitly frozen current pack, not a historical replication.
+        # Identical data across the eight arms is still enforced by paired_batch_sha256.
+        need(corpus["keymaster_training_only"] is True,"HERO_TRAIN_ONLY")
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"historical_comparison":{"mode":"NEW_CORPUS_NOT_HISTORIC_REPLICATION" if changed else "EXACT_HISTORICAL_INPUTS","changed_fields":changed,"prior_plan_sha256":prior_plan["sha256"],"prior_train_sha256":prior_plan["train_sha256"],"prior_manifest_sha256":prior_plan["manifest_sha256"],"current_keymaster_contribution_sha256":corpus["keymaster_contribution_sha256"],"current_registry_source_digest":corpus["registry_source_digest"]}})
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.hero.exhaustive.plan.r2.v1","registry_commit":"1fc94ea3a3e78b68625f384f6974f999bb39ce3f","r64b_negative_receipt":prior_hero["sha256"],"policy":"ALL_EIGHT_DECLARED_ARMS_EVERY_CONTEXT_NO_PRUNING","max_adaptive_preview_evaluations":len(cohorts)*len(SEEDS)*STEPS*21,"scope":"matched real historical candidate; 5 fixed replay fractions, adaptive preview, 2 alternative learning rates; newly reserved validation from fixed registry with current KEYMASTER suffix; may reuse earlier validation documents; no optimizer family or attention comparison, no independent EGO or production promotion"})
     h.DEST=DEST
     write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
     original_train=args.train;original_manifest=args.corpus_manifest
@@ -324,7 +337,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
             cpu=sum(x["train_cpu_ns"] for x in rs)/1e9
             summary[arm]={"contexts":len(rs),"acquisition_passes":sum(x["acquisition_pass"] for x in rs),"protected_passes":sum(x["protected_gate"] for x in rs),"mean_own_gain":sum(x["own_gain"] for x in rs)/len(rs),"sum_gain_per_cpu_second":sum(x["own_gain"] for x in rs)/cpu,"train_cpu_seconds":cpu,"admitted_across_contexts":arm in eligible}
         best=max(eligible,key=lambda a:summary[a]["sum_gain_per_cpu_second"]) if eligible else None
-        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.hero.exhaustive.result.r2.v1","hero":{"declared_arms":list(ARMS),"expected_observations":len(expected),"observed":len(records),"coverage":len(records)/len(expected),"cost_records":costs,"arm_summary":summary,"best_observed_admissible_proxy":best,"independent_capability_gain":None,"selection_authority":False,"scope":"training-loop CPU only; sum relative byte NLL gains / sum CPU; no statistical superiority or heldout independence claim"},"scope":"all declared arms trained, exact matched batches and inherited optimizer, reused reserved diagnostic cohorts; no production authority"})
+        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.hero.exhaustive.result.r2.v1","hero":{"declared_arms":list(ARMS),"expected_observations":len(expected),"observed":len(records),"coverage":len(records)/len(expected),"cost_records":costs,"arm_summary":summary,"best_observed_admissible_proxy":best,"independent_capability_gain":None,"selection_authority":False,"scope":"training-loop CPU only; sum relative byte NLL gains / sum CPU; no statistical superiority or heldout independence claim"},"scope":"all declared arms trained, exact matched batches and inherited optimizer, current frozen cohorts; not a historical replication if corpus changed; no production authority"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
     print(("HERO_R2_MAIN_READBACK=" if hero else "R64B_MAIN_READBACK=" if knowledge_dose else "R64_MAIN_READBACK=" if knowledge else "R63_MAIN_READBACK=" if hereditary else "R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":main()
