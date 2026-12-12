@@ -6,6 +6,7 @@ on:
       - '.github/workflows/epistemic-residual-r311ah.yml'
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: janus-r311ah-readonly
   cancel-in-progress: false
@@ -50,7 +51,26 @@ jobs:
       - uses: ./.github/actions/key-cpu-runtime
         with:
           save-cache: 'false'
-      - name: Fit matched prior residuals and calibrate abstention
+      - name: Recover original sealed AH artifact without training replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16622260308/zip > "$RUNNER_TEMP/ah-source.zip"
+          echo "b2ad0f572d3237981a8f7607601e39f5ade4520a4158dfbeec62a0ed7d7b1859  $RUNNER_TEMP/ah-source.zip" | sha256sum -c -
+          python - <<'PY'
+          import os,zipfile
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"ah-source"
+          root.mkdir()
+          with zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"])/"ah-source.zip") as z:
+              for name in ("plan.json","frozen.json"):
+                  candidates=[x for x in z.infolist() if Path(x.filename).name==name and not x.is_dir()]
+                  assert len(candidates)==1 and candidates[0].file_size<2000000
+                  (root/name).write_bytes(z.read(candidates[0]))
+          PY
+          echo "R311AH_RECOVERY=$RUNNER_TEMP/ah-source" >> "$GITHUB_ENV"
+      - name: Evaluate restored prior residuals without optimizer replay
         run: |
           python -m py_compile tools/conductor_epistemic_residual_r311ah.py
           python -m tools.conductor_epistemic_residual_r311ah nimb-source/research/nimb_neural_population inputs/registry-r311ah
@@ -60,7 +80,7 @@ jobs:
           set -euo pipefail
           DEST="janus_model/state/complementarity-r311ah/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
           mkdir -p "$DEST"
-          for FILE in plan.json frozen.json observation.json; do
+          for FILE in plan.json frozen.json observation.json source-plan.json source-frozen.json; do
             cp "runtime/epistemic-residual-r311ah/$FILE" "$DEST/$FILE"
           done
           python - <<'PY'
@@ -72,6 +92,11 @@ jobs:
           assert all(t.verified(x) and x["authority"] is False for x in (p,f,o))
           assert p["sha256"]==f["plan_sha256"]==o["plan_sha256"] and f["sha256"]==o["frozen_sha256"]
           assert p["run"]==o["run"]==os.environ["GITHUB_RUN_ID"]
+          assert o["gradient_updates"]==0 and o["recovered_gradient_updates"]==144
+          oldp,oldf=[json.loads((root/x).read_bytes()) for x in ("source-plan.json","source-frozen.json")]
+          assert t.verified(oldp) and t.verified(oldf) and oldp["sha256"]==oldf["plan_sha256"]
+          assert oldf["sha256"]==o["source_frozen_sha256"]==p["recovery"]["source_frozen_sha256"]
+          assert f["heads"]==oldf["heads"]
           PY
           git config user.name janus-nimb-durability
           git config user.email janus-nimb-durability@users.noreply.github.com
@@ -85,7 +110,7 @@ jobs:
           done
           test "$PUSHED" = true
           git fetch origin main
-          for FILE in plan.json frozen.json observation.json; do
+          for FILE in plan.json frozen.json observation.json source-plan.json source-frozen.json; do
             git show "origin/main:$DEST/$FILE" | cmp - "$DEST/$FILE"
           done
           echo "R311AH_MAIN_READBACK=PASS"
