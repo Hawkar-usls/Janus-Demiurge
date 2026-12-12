@@ -165,12 +165,16 @@ def main():
     c.atomic(DEST/"additional.bin",(OUT/"additional.bin").read_bytes())
     publish(files+[DEST/"result.json",DEST/"additional.bin"])
     print("R58_MATCHED_MAIN_READBACK="+p.canonical(result).decode(),flush=True)
-def cold():
+def cold(source_run=None):
     c.configure()
+    verifier_run=os.environ["GITHUB_RUN_ID"]
+    source_run=source_run or verifier_run
     plan,result=read(OUT/"plan.json"),read(OUT/"result.json")
-    need(p.verify(plan) and p.verify(result) and plan["run"]==os.environ["GITHUB_RUN_ID"]==result["run"] and result["plan_sha256"]==plan["sha256"] and result["gradient_updates"]==plan["maximum_updates"],"R58_COLD_BIND")
+    need(p.verify(plan) and p.verify(result) and plan["run"]==source_run==result["run"] and result["plan_sha256"]==plan["sha256"] and result["gradient_updates"]==plan["maximum_updates"],"R58_COLD_BIND")
     git("fetch","origin","main")
-    need(git("show","origin/main:"+str(DEST/"result.json"))==(OUT/"result.json").read_bytes(),"R58_COLD_REMOTE")
+    need(git("show","origin/main:"+str(DEST/"result.json"))==(OUT/"result.json").read_bytes() and git("show","origin/main:"+str(DEST/"plan.json"))==(OUT/"plan.json").read_bytes(),"R58_COLD_REMOTE")
+    # Original cold checkout is pinned to the pre-reservation commit. Materialize only the exact remote plan.
+    if not (DEST/"plan.json").exists():c.atomic(DEST/"plan.json",(OUT/"plan.json").read_bytes())
     parent=ROOT/"candidate.pt";ret=ROOT/"evaluation-inputs/adaptive.bin"
     need(c.filehash(ret)==plan["holdout_sha256"] and c.filehash(n.DEFAULT_ANCHOR)==plan["anchor_sha256"] and c.filehash(OUT/"additional.bin")==plan["additional_sha256"],"R58_COLD_EVAL")
     streams={"adaptive":n.tokens(ret),"anchor":n.tokens(n.DEFAULT_ANCHOR),"additional":n.tokens(OUT/"additional.bin")}
@@ -194,9 +198,12 @@ def cold():
     path=Path(os.environ["R58_EGO_SOURCE"]);spec=importlib.util.spec_from_file_location("r58_ego",path)
     ego=importlib.util.module_from_spec(spec);spec.loader.exec_module(ego)
     review=ego.review(plan["source"],{"CONTINUAL_LEARNING":{"verdict":"UNKNOWN","receipt_sha256":result["sha256"],"change_sha":plan["source"]}})
-    proof=p.seal({"schema":"janus.hereditary.factorial.cold.r58.v1","run":plan["run"],"result_sha256":result["sha256"],"checked":checked,"gradient_updates":0,"ego_shadow_review":review,"independent_ego_attestation":None,"production_promotion":False,"authority":False,"gs_delta":0})
+    proof=p.seal({"schema":"janus.hereditary.factorial.cold.r58.v1","run":plan["run"],"verification_run":verifier_run,"verification_attempt":os.environ["GITHUB_RUN_ATTEMPT"],"result_sha256":result["sha256"],"checked":checked,"gradient_updates":0,"ego_shadow_review":review,"independent_ego_attestation":None,"production_promotion":False,"authority":False,"gs_delta":0})
     write(DEST/"cold.json",proof);publish([DEST/"cold.json"])
     print("R58_COLD_MAIN_READBACK="+p.canonical(proof).decode(),flush=True)
 if __name__=="__main__":
     import sys
-    {"train":main,"cold":cold}[sys.argv[1]]()
+    if sys.argv[1]=="cold" and len(sys.argv)==3:
+        need(sys.argv[2]=="48997147852","R58_RECOVERY_SOURCE")
+        cold(sys.argv[2])
+    else:{"train":main,"cold":cold}[sys.argv[1]]()
