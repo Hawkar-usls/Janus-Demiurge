@@ -719,3 +719,62 @@ def test_causal_predecessor_real_git_state(monkeypatch):
         load_cycle_predecessor(head, state, out, expected_cycle=prior["cycle_id"],
                                expected_digest="0"*64, expected_run="48879095910",
                                expected_state=prior["state_sha256"])
+
+
+@pytest.mark.parametrize("head", ["a"*40, "b"*40])
+def test_startup_slot_waits_without_adopting_run(monkeypatch, head):
+    from tools import demiurge_conductor as c
+    from types import SimpleNamespace
+    rows=iter([[{"databaseId":123,"status":"in_progress","headSha":head}],
+               [{"databaseId":123,"status":"completed","headSha":head}]])
+    pins=[]
+    monkeypatch.setattr(c,"fresh_dispatch_source",lambda *a: pins.append(a) or "a"*40)
+    monkeypatch.setattr(c.subprocess,"run",lambda *a,**k: SimpleNamespace(returncode=0,stdout=json.dumps(next(rows))))
+    monkeypatch.setattr(c.time,"sleep",lambda n: None)
+    r=c.await_startup_slot("Hawkar-usls/Janus-Demiurge","janus-research-spine.yml","a"*40,STARTUP_POLICY)
+    assert r["status"]=="SLOT_READY" and r["phase_source_sha"]=="a"*40
+    assert len(pins)==3
+    assert r["observed_conflicts"]==[{"run_id":123,"head_sha":head,
+        "relation":"SAME_SOURCE" if head=="a"*40 else "OTHER_SOURCE",
+        "terminal_seen":True,"adopted_as_child":False}]
+
+
+def test_startup_slot_blocks_changed_pins(monkeypatch):
+    from tools import demiurge_conductor as c
+    from types import SimpleNamespace
+    calls=[]
+    def pin(*args):
+        calls.append(1)
+        if len(calls)>1:raise ValueError("CHILD_WORKFLOW_PIN_CHANGED")
+        return "a"*40
+    monkeypatch.setattr(c,"fresh_dispatch_source",pin)
+    monkeypatch.setattr(c.subprocess,"run",lambda *a,**k: SimpleNamespace(returncode=0,stdout=json.dumps([{"databaseId":123,"status":"queued","headSha":"b"*40}])))
+    monkeypatch.setattr(c.time,"sleep",lambda n: None)
+    r=c.dispatch_and_wait(chosen={"workflow":"janus-research-spine.yml","phase":"SENSE"},repo="Hawkar-usls/Janus-Demiurge",source_sha="a"*40,launcher_policy=LAUNCHER,policy=STARTUP_POLICY,prompt="test")
+    assert r["status"]=="PHASE_SOURCE_HOLD" and r["terminal"] is False
+    assert len(r["active_slot"]["observed_conflicts"])==1
+
+
+def test_startup_slot_timeout_never_adopts_child(monkeypatch):
+    from tools import demiurge_conductor as c
+    from types import SimpleNamespace
+    clock=[0.]
+    monkeypatch.setattr(c.time,"monotonic",lambda: clock[0])
+    monkeypatch.setattr(c.time,"sleep",lambda n: clock.__setitem__(0,clock[0]+n))
+    monkeypatch.setattr(c,"fresh_dispatch_source",lambda *a:"a"*40)
+    monkeypatch.setattr(c.subprocess,"run",lambda *a,**k: SimpleNamespace(returncode=0,stdout=json.dumps([{"databaseId":123,"status":"queued","headSha":"b"*40}])))
+    policy={**STARTUP_POLICY,"wait_timeout_seconds":3,"poll_interval_seconds":1}
+    r=c.await_startup_slot("Hawkar-usls/Janus-Demiurge","janus-research-spine.yml","a"*40,policy)
+    assert r["status"]=="ACTIVE_SLOT_TIMEOUT_HOLD" and clock[0]==3.
+    assert r["observed_conflicts"][0]["adopted_as_child"] is False
+
+
+def test_startup_slot_does_not_treat_disappeared_run_as_completed(monkeypatch):
+    from tools import demiurge_conductor as c
+    from types import SimpleNamespace
+    rows=iter([[{"databaseId":123,"status":"queued","headSha":"b"*40}],[]])
+    monkeypatch.setattr(c,"fresh_dispatch_source",lambda *a:"a"*40)
+    monkeypatch.setattr(c.subprocess,"run",lambda *a,**k: SimpleNamespace(returncode=0,stdout=json.dumps(next(rows))))
+    monkeypatch.setattr(c.time,"sleep",lambda n: None)
+    r=c.await_startup_slot("Hawkar-usls/Janus-Demiurge","janus-research-spine.yml","a"*40,STARTUP_POLICY)
+    assert r["status"]=="ACTIVE_SLOT_TERMINAL_UNVERIFIED_HOLD"

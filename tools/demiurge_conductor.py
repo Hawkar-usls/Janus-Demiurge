@@ -470,33 +470,86 @@ def fresh_dispatch_source(source_sha: str, workflow: str, policy: dict[str, Any]
     return fresh
 
 
+def await_startup_slot(repo, workflow, source_sha, policy):
+    """Bounded resource wait, never causal adoption of another run."""
+    timeout = int(policy.get("wait_timeout_seconds", 900))
+    poll = int(policy.get("poll_interval_seconds", 10))
+    if not 1 <= timeout <= 900 or not 1 <= poll <= 60:
+        return {"status":"ACTIVE_SLOT_POLICY_HOLD","observed_conflicts":[]}
+    start = time.monotonic()
+    deadline = start + timeout
+    seen = {}
+    def finish(status, **extra):
+        return dict(status=status, observed_conflicts=list(seen.values()),
+                    slot_wait_ms=int((time.monotonic()-start)*1000), **extra)
+    while time.monotonic() < deadline:
+        try:
+            fresh = fresh_dispatch_source(source_sha, workflow, policy)
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+            return finish("PHASE_SOURCE_HOLD", reason=str(exc)[:300])
+        remaining = deadline-time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            q = subprocess.run(["gh","run","list","--repo",repo,"--workflow",workflow,
+                "--branch","main","--limit","100","--json","databaseId,status,headSha"],
+                text=True,capture_output=True,timeout=min(30,remaining))
+            if q.returncode:
+                return finish("ACTIVE_INVENTORY_HOLD")
+            rows = json.loads(q.stdout)
+            if not isinstance(rows,list) or len(rows)>=100:
+                return finish("ACTIVE_INVENTORY_INCOMPLETE_HOLD")
+            active = []
+            ids = set()
+            for row in rows:
+                rid, status, head = row["databaseId"], row["status"], row["headSha"]
+                if (type(rid) is not int or rid<=0 or rid in ids or
+                    not isinstance(status,str) or not status or
+                    not isinstance(head,str) or not re.fullmatch(r"[0-9a-f]{40}",head)):
+                    return finish("ACTIVE_INVENTORY_INVALID_HOLD")
+                ids.add(rid)
+                if rid in seen and seen[rid]["head_sha"] != head:
+                    return finish("ACTIVE_INVENTORY_IDENTITY_HOLD")
+                if status=="completed":
+                    if rid in seen:seen[rid]["terminal_seen"]=True
+                    continue
+                active.append(rid)
+                if rid not in seen:
+                    seen[rid]={"run_id":rid,"head_sha":head,
+                               "relation":"SAME_SOURCE" if head==fresh else "OTHER_SOURCE",
+                               "terminal_seen":False,"adopted_as_child":False}
+            if len(seen)>4:
+                return finish("ACTIVE_SLOT_CONFLICT_BUDGET_HOLD")
+            if not active:
+                # A disappeared run is not proven terminal; do not adopt it.
+                if any(not x["terminal_seen"] for x in seen.values()):
+                    return finish("ACTIVE_SLOT_TERMINAL_UNVERIFIED_HOLD")
+                if time.monotonic()>=deadline:break
+                checked=fresh_dispatch_source(source_sha,workflow,policy)
+                if checked!=fresh:continue
+                if time.monotonic()>=deadline:break
+                return finish("SLOT_READY",phase_source_sha=checked)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+            return finish("ACTIVE_INVENTORY_HOLD",reason=str(exc)[:300])
+        time.sleep(min(poll,max(0.,deadline-time.monotonic())))
+    return finish("ACTIVE_SLOT_TIMEOUT_HOLD")
+
+
 def dispatch_and_wait(
     *, chosen: dict[str, Any], repo: str, source_sha: str,
     launcher_policy: dict[str, Any], policy: dict[str, Any], prompt: str,
 ) -> dict[str, Any]:
     workflow = str(chosen["workflow"])
+    slot = None
     if policy.get("startup_sequence"):
-        try:
-            phase_source_sha = fresh_dispatch_source(source_sha, workflow, policy)
-        except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
-            return {"workflow": workflow, "phase": chosen["phase"], "status": "PHASE_SOURCE_HOLD", "reason": str(exc)[:300], "conclusion": "unknown", "terminal": False}
-        # A schedule or an upstream organ may already have started this exact workflow.
-        # Observe instead of triggering a duplicate. This is not causal dispatch evidence.
-        q = subprocess.run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, "--branch", "main", "--limit", "20", "--json", "databaseId,status,headSha"], text=True, capture_output=True, timeout=30)
-        if q.returncode != 0:
-            return {"workflow": workflow, "phase": chosen["phase"], "status": "ACTIVE_INVENTORY_HOLD", "conclusion": "unknown", "terminal": False}
-        active = [x for x in json.loads(q.stdout) if x["status"] != "completed"]
-        if len(active) > 1:
-            return {"workflow": workflow, "phase": chosen["phase"], "status": "AMBIGUOUS_ACTIVE_RUN_HOLD", "conclusion": "unknown", "terminal": False}
-        if active:
-            if active[0].get("headSha") != phase_source_sha:
-                return {"workflow": workflow, "phase": chosen["phase"], "status": "ACTIVE_OTHER_SOURCE_HOLD", "run_id": active[0]["databaseId"], "conclusion": "unknown", "terminal": False}
-            rid = active[0]["databaseId"]
-            result = wait_run(repo, rid, int(policy.get("wait_timeout_seconds", 900)), int(policy.get("poll_interval_seconds", 10)))
-            return {"workflow": workflow, "phase": chosen["phase"], "status": "EXISTING_RUN_OBSERVED_NOT_DISPATCHED", "run_id": rid, "conclusion": result.get("conclusion"), "terminal": result.get("terminal") is True, "child_head_sha": result.get("headSha"), "child_url": result.get("url")}
+        slot=await_startup_slot(repo,workflow,source_sha,policy)
+        if slot["status"]!="SLOT_READY":
+            return {"workflow":workflow,"phase":chosen["phase"],"status":slot["status"],
+                    "active_slot":slot,"conclusion":"unknown","terminal":False}
+        phase_source_sha=slot["phase_source_sha"]
     else:
-        phase_source_sha = source_sha
-    before = list_workflow_run_ids(repo, workflow)
+        phase_source_sha=source_sha
+    before = set() if slot is not None else list_workflow_run_ids(repo, workflow)
     row = {
         "file": workflow,
         "declares_target_sha": chosen.get("declares_target_sha") is True,
@@ -513,6 +566,7 @@ def dispatch_and_wait(
         "workflow": workflow,
         "phase": chosen["phase"],
         "dispatch_started_at": started,
+        "active_slot": slot,
         "dispatch_source_sha": phase_source_sha,
         "dispatch_command": cmd,
         "dispatch_returncode": p.returncode,
