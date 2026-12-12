@@ -207,6 +207,10 @@ def plan():
             from tools import temporal_epistemic_value_r36 as epistemic
             forecast=epistemic.forecast(output,prior)
             epistemic.write(ROOT/"epistemic-preanswer.json",forecast)
+            from tools import temporal_epistemic_economy_r38 as economy
+            accounting=economy.plan(output,forecast,prior)
+            economy.write(ROOT/"epistemic-economy.json",accounting)
+            print("R38_ECONOMY",json.dumps(accounting,sort_keys=True),flush=True)
             print("R37_PREANSWER",json.dumps({k:v for k,v in forecast.items() if k!="models"},sort_keys=True),flush=True)
         except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
             print("R37_FORECAST_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
@@ -240,6 +244,12 @@ def feedback():
         pre=read(prepath)
         require(t.verified(pre) and pre["plan_sha256"]==event["plan_sha256"] and pre["run"]==event["run"] and pre["attempt"]==event["attempt"] and pre["state_seal"]==p["prior_state_seal"] and pre["authority"] is False,"EPISTEMIC_PREANSWER_BINDING")
         event["epistemic_preanswer_sha256"]=pre["sha256"]
+    econpath=ROOT/"epistemic-economy.json"
+    if econpath.exists():
+        from janus_model.extensions import temporal_address as t
+        econ=read(econpath)
+        require(t.verified(econ) and econ["plan_sha256"]==event["plan_sha256"] and econ["preanswer_sha256"]==event.get("epistemic_preanswer_sha256") and econ["prior_state_seal"]==p["prior_state_seal"] and econ["authority"] is False,"ECONOMY_BINDING")
+        event["epistemic_economy_sha256"]=econ["sha256"]
     curiosity_history=list(prior.get("curiosity_history",[])) if prior else []
     causal_path=ROOT/"causal-curiosity.json"
     if causal_path.exists():
