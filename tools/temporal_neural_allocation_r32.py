@@ -241,6 +241,10 @@ def plan():
         frozen=potentiality.freeze(output,prior)
         potentiality.write(ROOT/"potentiality-plan.json",frozen)
         print("R311_FROZEN",frozen["sha256"],frozen["suite_sha256"],flush=True)
+        try:
+            potentiality.readiness(output,frozen)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+            print("R311N_READINESS_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
         print("R311_FREEZE_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     # Freeze current-question predictions before native training and before
