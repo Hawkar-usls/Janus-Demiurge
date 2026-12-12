@@ -79,8 +79,13 @@ def main(a):
     ego=list(Path(a.evidence).rglob("temporal-allocation-r32/ego.json"))
     assert len(plans)==len(feedback)==len(ego)==1
     p=json.loads(plans[0].read_bytes())
-    pre=json.loads(Path(a.preanswer).read_bytes())
-    assert t.verified(pre) and pre["run"]==a.run and pre["attempt"]==a.attempt and pre["parent"]==p["parent"] and pre["plan_sha256"]==t.digest(p) and pre["authority"] is False
+    # Older already queued native revisions may not have a pre-answer receipt.
+    # Do not manufacture one retrospectively.
+    pre_paths=[Path(a.preanswer)] if a.preanswer else list(Path(a.evidence).rglob("temporal-allocation-r32/epistemic-preanswer.json"))
+    assert len(pre_paths)<=1
+    pre=json.loads(pre_paths[0].read_bytes()) if pre_paths else None
+    if pre is not None:
+        assert t.verified(pre) and pre["run"]==a.run and pre["attempt"]==a.attempt and pre["parent"]==p["parent"] and pre["plan_sha256"]==t.digest(p) and pre["authority"] is False
     f=json.loads(feedback[0].read_bytes());e=json.loads(ego[0].read_bytes())
     def h(x):return hashlib.sha256(custody.canonical(x)).hexdigest()
     assert p["run"]==f["run"]==a.run and p["attempt"]==f["attempt"]==a.attempt and h(p)==f["plan_sha256"]
@@ -109,9 +114,9 @@ def main(a):
           ("CORPUS","Inspect source digest and which records were previously used.")]
     # Only admitted advisory forecasts may appear in the original model prompt.
     # Unknown values must remain unknown rather than be substituted by zero.
-    estimates=pre["predictions"]
-    if all(estimates[k]["prediction_ccv"] is not None for k,_ in menu):
-        context+=" Historical estimates of incremental candidate utility per question second: "+", ".join(k+"="+format(estimates[k]["prediction_ccv"],".5g") for k,_ in menu)+". These are uncertain; select useful evidence."
+    estimates=pre["predictions"] if pre else {}
+    if estimates:
+        context+=" Prior evidence value classes: "+", ".join(k+"="+estimates[k].get("epistemic_state","UNKNOWN") for k,_ in menu)+". UNKNOWN is not zero benefit. These advisory classes do not override evidence selection."
     trials=[];start=time.monotonic_ns()
     for order in itertools.permutations(range(3)):
         choices=[menu[i] for i in order]
@@ -135,5 +140,6 @@ def main(a):
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    for k in ("original","brain","model","archive","evidence","out","run","attempt","preanswer"):p.add_argument("--"+k,required=True)
+    for k in ("original","brain","model","archive","evidence","out","run","attempt"):p.add_argument("--"+k,required=True)
+    p.add_argument("--preanswer")
     main(p.parse_args())
