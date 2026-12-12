@@ -1,0 +1,46 @@
+name: JANUS R5.9A hereditary evidence custody
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-hereditary-evidence-r59.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+jobs:
+  custody:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify the exact historical run and artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/48997147852 --jq '[.id,.head_sha,.status] | @tsv' > "$RUNNER_TEMP/r59-source"
+          test "$(cat "$RUNNER_TEMP/r59-source")" = "$(printf '48997147852\t047a248bb937d82dce9b0acf445196189e87e28b\tcompleted')"
+          test "$(gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16626238533 --jq '[.id,.name,.expired] | @tsv')" = "$(printf '16626238533\tr58-matched-48997147852\tfalse')"
+      - uses: actions/download-artifact@v4
+        with:
+          name: r58-matched-48997147852
+          run-id: '48997147852'
+          github-token: ${{ github.token }}
+          path: runtime/r58
+      - name: Validate and preserve all fourteen real optimizer states
+        run: |
+          python -m py_compile tools/native_hereditary_evidence_r59.py
+          python -m tools.native_hereditary_evidence_r59
