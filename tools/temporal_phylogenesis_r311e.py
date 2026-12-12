@@ -107,6 +107,14 @@ def forecast(p,prior):
     else:
         for rate in (BASE,HALF):
             out[str(rate)]={"features":context(hist,p["parent"],p["corpus"],rate,p.get("novel_training_hashes"),diagnostic),"predicted_relative_losses":None,"predicted_active_seconds":None,"status":"UNKNOWN_INSUFFICIENT_ROWS"}
+    # Freeze a simple method-conditioned historical mean before each outcome.
+    # Same active-span scope, no implied generation-generalization.
+    for rate in (BASE,HALF):
+        samples=[r for r in rows if r["lr"]==rate]
+        x=out[str(rate)]
+        x["mean_baseline_relative_losses"]=[st.mean(r["relative_losses"][i] for r in samples) for i in range(2)] if samples else None
+        x["mean_baseline_log_active_seconds"]=st.mean(r["y"][2] for r in samples) if samples else None
+        x["mean_baseline_rows"]=len(samples)
     return t.seal({"schema":"janus.phylogenesis.r311e.forecast","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"prior_state_seal":prior["seal"],"features":list(FEATURES),"dataset_sha256":fp,"training_rows":len(rows),"groups":len(groups),"generation_count":len({x["parent"] for x in rows}),"biographies":bios,"forecasts":out,"diagnostic_validation":metrics,"weights":weights,"optimizer_updates":trained,"fit_wall_ns":time.monotonic_ns()-start,"scope":"actual bounded candidate signed loss/active seconds; historical context reconstruction and public diagnostic only; no capability labels or policy authority","authority":False,"gs_delta":0})
 def route(p,prior):
     """No hardcoded descendant fallback to expensive profile after bounded probes.
