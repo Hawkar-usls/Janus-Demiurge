@@ -143,7 +143,14 @@ def plan():
     old_hashes={x["sha256"] for x in read(previous_manifest).get("records",[]) if x.get("split")=="train"} if previous_manifest.exists() else set()
     current_hashes={x["sha256"] for x in corpus.get("records",[]) if x.get("split")=="train"}
     novel_count=len(current_hashes-old_hashes) if old_hashes else None
-    eligible=["REFLECT","TRAIN","KEEP"] if same else (["ACQUIRE","TRAIN","KEEP"] if novel_count else ["TRAIN","KEEP"])
+    # A changed aggregate source digest is not proof of novel training records.
+    # After observed rejection, REFLECT is a conservative METHOD intervention,
+    # not a claim that the entire corpus is identical. Retry limits stay native.
+    rejected=state.get("last_training_status")=="REJECTED"
+    eligible=["TRAIN","KEEP"]
+    if novel_count and not same:eligible.insert(0,"ACQUIRE")
+    if rejected:eligible.insert(0,"REFLECT")
+    if not rejected and same:eligible.insert(0,"REFLECT")
     inquiry=None
     if prior:
         from janus_model.extensions import temporal_address as t
@@ -180,7 +187,7 @@ def plan():
     # Low-data neural recommendations cannot grant authority. A bounded candidate
     # may use a prior evidence-supported rule with the original native gate intact.
     effective=max(eligible,key=lambda a:predictions[a]["score"]) if model_valid else rule_selected
-    supported=effective in ("ACQUIRE","REFLECT") and all(x["gate"] for x in rows if x["action"]==effective)
+    supported=effective in ("ACQUIRE","REFLECT") and all(x["gate"] for x in rows if x["action"]==effective) and rule_predictions[effective]>0
     parent_scope=state["checkpoint_sha256"]=="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662"
     # If the original inquiry requests more evidence, keep the evidence explicit;
     # no invented answer or independent authority from a menu selection.
@@ -188,7 +195,7 @@ def plan():
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"eligible_actions":eligible,"last_native_status":state.get("last_training_status"),"reflection_scope":"conservative method after actual rejection; no claim of identical full corpus","inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
