@@ -54,6 +54,43 @@ class Scout:
         changed=next_w!=self.w;self.w=next_w;self.steps+=1
         return {"loss":.5*(y-target)**2,"gradient_norm":math.sqrt(sum(g*g for g in grad)),"weights_changed":changed}
     def state(self):return {"weights":self.w,"steps":self.steps}
+class ResidualScout(Scout):
+    """Bounded correction to persistence. No authority over admission."""
+    SCALE=.25
+    VERSION="janus.resource.scouts.residual.r85a1.v1"
+    def __init__(self,seed,index,legacy,state=None):
+        super().__init__(seed,state)
+        self.index=index
+        if state is None:
+            # Retain the hidden representation but initialize the new output
+            # head to zero. This is a new research line, not old SGD steps.
+            self.w=list(legacy.w[:H*N+H])+[0.]*(H+1)
+    def forward(self,x):
+        need(len(x)==N and all(unit(v) for v in x),"R85A1_FEATURE")
+        h=[math.tanh(sum(self.w[j*N+i]*v for i,v in enumerate(x))+self.w[H*N+j]) for j in range(H)]
+        z=sum(self.w[H*N+H+j]*h[j] for j in range(H))+self.w[-1]
+        correction=self.SCALE*math.tanh(z)
+        return h, min(1.,max(0.,x[self.index]+correction)), correction
+    def predict(self,x):return self.forward(x)[1]
+    def learn(self,x,target,prediction):
+        need(unit(target),"R85A1_TARGET")
+        h,y,correction=self.forward(x)
+        need(y==prediction,"R85A1_FORECAST_DRIFT")
+        # Optimize the unclipped residual error; score the bounded prediction.
+        # This avoids a zero derivative at a clipped physical boundary.
+        raw=x[self.index]+correction
+        delta=(raw-target)*self.SCALE*(1-(correction/self.SCALE)**2)
+        grad=[0.]*len(self.w)
+        for j in range(H):
+            d=delta*self.w[H*N+H+j]*(1-h[j]**2)
+            for i,v in enumerate(x):grad[j*N+i]=d*v
+            grad[H*N+j]=d;grad[H*N+H+j]=delta*h[j]
+        grad[-1]=delta
+        new=[w-LR*g for w,g in zip(self.w,grad)]
+        need(all(finite(v) and abs(v)<=8 for v in new),"R85A1_SGD")
+        changed=new!=self.w;self.w=new;self.steps+=1
+        return {"loss":.5*(raw-target)**2,"gradient_norm":math.sqrt(sum(g*g for g in grad)),"weights_changed":changed,"correction":correction}
+
 def features(prev,row):
     g=row["guest"];p=prev["guest"]
     a=p.get("cpu_ticks");b=g.get("cpu_ticks")
@@ -83,6 +120,12 @@ class Scouts:
             self.parent={"run":head["run"],"receipt_sha256":r["sha256"]}
         self.models={name:Scout(seed,state["models"][name] if state else None) for name,seed in (("CPU",8501),("RAM",8502))}
         self.initial_steps={name:m.steps for name,m in self.models.items()}
+        residual=state.get("residual_r85a1") if state else None
+        if residual is not None:
+            need(residual["schema"]==ResidualScout.VERSION and residual["authority"] is False and residual["status"]=="OBSERVED" and set(residual["models"])==set(self.models),"R85A1_PARENT")
+        self.residual={name:ResidualScout(seed,i,self.models[name],residual["models"][name] if residual else None) for i,(name,seed) in enumerate((("CPU",8501),("RAM",8502)))}
+        self.residual_initial={name:m.steps for name,m in self.residual.items()}
+        self.residual_parent=self.parent if residual else None
     def step(self,row,interval):
         # Forecast is made on observed features only. Never cross a run boundary.
         x=features(self.prev,row) if self.prev is not None else None
@@ -99,12 +142,16 @@ class Scouts:
                     pred=last["prediction"][name];actual=x[i];base=last["x"][i]
                     update=self.models[name].learn(last["x"],actual,pred)
                     realized["forecasts"][name]={"predicted":pred,"actual":actual,"persistence":base,"absolute_error":abs(pred-actual),"persistence_error":abs(base-actual),**update}
+                    rp=last["residual_prediction"][name]
+                    ru=self.residual[name].learn(last["x"],actual,rp)
+                    realized["forecasts"][name]["residual"]={"predicted":rp,"absolute_error":abs(rp-actual),**ru}
                 self.events.append(realized)
             else:self.skipped+=1
         vector=x+[interval/30.]
         prediction={name:m.predict(vector) for name,m in self.models.items()}
-        self.pending={"x":vector,"stamp":stamp,"horizon":interval,"prediction":prediction}
-        return {"status":"FORECAST","forecast_stamp_ns":stamp,"horizon_seconds":interval,"prediction":prediction,"realized":realized,"authority":False}
+        residual_prediction={name:m.predict(vector) for name,m in self.residual.items()}
+        self.pending={"x":vector,"stamp":stamp,"horizon":interval,"prediction":prediction,"residual_prediction":residual_prediction}
+        return {"status":"FORECAST","forecast_stamp_ns":stamp,"horizon_seconds":interval,"prediction":prediction,"residual_prediction":residual_prediction,"realized":realized,"authority":False}
     def summary(self):
         updates=sum(m.steps-self.initial_steps[n] for n,m in self.models.items())
         metrics={}
@@ -112,7 +159,14 @@ class Scouts:
             e=[v["forecasts"][name] for v in self.events]
             metrics[name]={"forecasts_scored":len(e),"mae":sum(z["absolute_error"] for z in e)/len(e) if e else None,"persistence_mae":sum(z["persistence_error"] for z in e)/len(e) if e else None,"weights_changed_steps":sum(z["weights_changed"] for z in e),"initial_steps":self.initial_steps[name],"final_steps":self.models[name].steps}
         need(updates==2*len(self.events),"R85A_ACCOUNT")
-        return {"schema":VERSION,"status":"OBSERVED" if updates else "HOLD_NO_REALIZED_TRANSITIONS","parent":self.parent,"updates":updates,"parameters_per_scout":H*N+H+H+1,"models":{n:m.state() for n,m in self.models.items()},"metrics":metrics,"skipped_or_warmup":self.skipped,"scope":"two 7-4-1 MLPs with analytic SGD on actual guest telemetry, forecast-before-update, comparable horizon; no resident full-model agent training, no independent resource-policy admission","authority":False,"gs_delta":0}
+        residual_updates=sum(m.steps-self.residual_initial[n] for n,m in self.residual.items())
+        need(residual_updates==updates,"R85A1_PAIRED_ACCOUNT")
+        residual_metrics={}
+        for name in self.residual:
+            e=[v["forecasts"][name] for v in self.events]
+            residual_metrics[name]={"forecasts_scored":len(e),"mae":sum(z["residual"]["absolute_error"] for z in e)/len(e) if e else None,"persistence_mae":metrics[name]["persistence_mae"],"absolute_scout_mae":metrics[name]["mae"],"weights_changed_steps":sum(z["residual"]["weights_changed"] for z in e),"initial_steps":self.residual_initial[name],"final_steps":self.residual[name].steps}
+        residual_summary={"schema":ResidualScout.VERSION,"status":"OBSERVED" if residual_updates else "HOLD_NO_REALIZED_TRANSITIONS","parent":self.residual_parent,"initialization":"inherited residual state" if self.residual_parent else "legacy hidden weights, zero correction output head, new step counter","updates":residual_updates,"parameters_per_scout":H*N+H+H+1,"models":{n:m.state() for n,m in self.residual.items()},"metrics":residual_metrics,"correction_bound":ResidualScout.SCALE,"lr":LR,"scope":"same real transitions and horizons as absolute scouts and persistence; forecasts before update; no replay training, no scheduling authority","authority":False,"gs_delta":0}
+        return {"schema":VERSION,"status":"OBSERVED" if updates else "HOLD_NO_REALIZED_TRANSITIONS","parent":self.parent,"updates":updates,"parameters_per_scout":H*N+H+H+1,"models":{n:m.state() for n,m in self.models.items()},"residual_r85a1":residual_summary,"metrics":metrics,"skipped_or_warmup":self.skipped,"scope":"two 7-4-1 MLPs with analytic SGD on actual guest telemetry, forecast-before-update, comparable horizon; no resident full-model agent training, no independent resource-policy admission","authority":False,"gs_delta":0}
 def publish_head(run,receipt):
     scout=receipt["resource_scouts_r85a"]
     if scout["status"]!="OBSERVED":return
