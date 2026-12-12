@@ -961,11 +961,33 @@ jobs:
                   target=dest/name
                   if target.exists(): assert target.read_bytes()==src.read_bytes()
                   else: shutil.copyfile(src,target)
+          cf=dest/"counterfactual-plan.json"
+          if cf.exists():
+              p=json.loads(cf.read_bytes())
+              h=p.get("hereditary_review")
+              if h and h.get("schema")=="janus.hereditary_curiosity.r311m.v1":
+                  assert t.verified(p) and t.verified(h) and h["authority"] is False and h["run"]==w["run"] and h["attempt"]==w["attempt"]
+                  for q in h.get("unresolved_hypotheses",[]):
+                      m=q["maturation"]
+                      if not m.get("register_context"): continue
+                      ident=t.sha(q["id"]); fp=t.sha(m["fingerprint"])
+                      assert fp==t.digest({"question":ident,"context":m["context"]})
+                      assert m["authority"] is False and m["predicted_value_change"] is None
+                      target=Path("janus_model/state/counterfactual-r311i/maturation")/ident/(fp+".json")
+                      if target.exists():
+                          earlier=json.loads(target.read_bytes())
+                          assert t.verified(earlier) and earlier["question_id"]==ident and earlier["context_fingerprint"]==fp and earlier["context"]==m["context"] and earlier["authority"] is False
+                          continue
+                      marker=t.seal({"schema":"janus.maturation.context.v1","question_id":ident,"context_fingerprint":fp,"context":m["context"],"run":w["run"],"attempt":w["attempt"],"source_plan_sha256":p["sha256"],"review_status":q["status"],"authority":False})
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      target.write_bytes(t.canonical(marker)+b"\n")
           PY
           DEST="janus_model/state/counterfactual-r311i/observations/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
           git config user.name janus-nimb-durability
           git config user.email janus-nimb-durability@users.noreply.github.com
           git add -f -- "$DEST"
+          MATURATION="janus_model/state/counterfactual-r311i/maturation"
+          if [ -d "$MATURATION" ]; then git add -f -- "$MATURATION"; fi
           if ! git diff --cached --quiet; then
             git commit -m "Preserve counterfactual witness $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
             PUSHED=false
@@ -978,6 +1000,21 @@ jobs:
           fi
           git fetch origin main
           for FILE in "$DEST"/*.json; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          if [ -d "$MATURATION" ]; then
+            python - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          count=0
+          for path in Path("janus_model/state/counterfactual-r311i/maturation").glob("*/*.json"):
+              marker=json.loads(path.read_bytes())
+              if marker["run"]!=os.environ["GITHUB_RUN_ID"] or marker["attempt"]!=os.environ["GITHUB_RUN_ATTEMPT"]:continue
+              assert t.verified(marker)
+              assert subprocess.check_output(["git","show","origin/main:"+path.as_posix()])==path.read_bytes()
+              count+=1
+          print("R311M_CONTEXT_READBACK",count)
+          PY
+          fi
           echo "R311I_WITNESS_MAIN_READBACK=PASS"
 
       - name: Report measured neural operations without changing native admission
