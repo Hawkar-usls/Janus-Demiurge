@@ -78,7 +78,10 @@ def main(a):
     feedback=list(Path(a.evidence).rglob("temporal-allocation-r32/feedback.json"))
     ego=list(Path(a.evidence).rglob("temporal-allocation-r32/ego.json"))
     assert len(plans)==len(feedback)==len(ego)==1
-    p=json.loads(plans[0].read_bytes());f=json.loads(feedback[0].read_bytes());e=json.loads(ego[0].read_bytes())
+    p=json.loads(plans[0].read_bytes())
+    pre=json.loads(Path(a.preanswer).read_bytes())
+    assert t.verified(pre) and pre["run"]==a.run and pre["attempt"]==a.attempt and pre["parent"]==p["parent"] and pre["plan_sha256"]==t.digest(p) and pre["authority"] is False
+    f=json.loads(feedback[0].read_bytes());e=json.loads(ego[0].read_bytes())
     def h(x):return hashlib.sha256(custody.canonical(x)).hexdigest()
     assert p["run"]==f["run"]==a.run and p["attempt"]==f["attempt"]==a.attempt and h(p)==f["plan_sha256"]
     assert e["results"]["CONTINUAL_LEARNING"]["receipt_sha256"]==h(f) and e["authority"] is False
@@ -104,6 +107,11 @@ def main(a):
     menu=[("EVAL","Compare adaptive and protected anchor evaluation losses and actual promotion status."),
           ("CLOCK","Inspect actual operation duration, including which intervals are unobserved."),
           ("CORPUS","Inspect source digest and which records were previously used.")]
+    # Only admitted advisory forecasts may appear in the original model prompt.
+    # Unknown values must remain unknown rather than be substituted by zero.
+    estimates=pre["predictions"]
+    if all(estimates[k]["prediction_ccv"] is not None for k,_ in menu):
+        context+=" Historical estimates of incremental candidate utility per question second: "+", ".join(k+"="+format(estimates[k]["prediction_ccv"],".5g") for k,_ in menu)+". These are uncertain; select useful evidence."
     trials=[];start=time.monotonic_ns()
     for order in itertools.permutations(range(3)):
         choices=[menu[i] for i in order]
@@ -122,10 +130,10 @@ def main(a):
     answers={"EVAL":{"status":f["candidate_status"],"relative_losses":f["relative_losses"]},
              "CLOCK":{"operation_seconds":f["operation_seconds"],"steps":f["steps"],"wall_duration":None},
              "CORPUS":{"source_digest":p["corpus"],"same_source":p["same_source"]}}
-    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":time.monotonic_ns()-start,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.akinator.temporal_allocation.r32.live.v1","run":a.run,"attempt":a.attempt,"plan_sha256":h(p),"feedback_sha256":h(f),"ego_review_sha256":e["review_sha256"],"adapter_sha256":before,"archive_commit":ARCHIVE,"trials":trials,"preanswer_prediction":pre,"position_calibration":calibration,"permutation_robustness":robustness,"selected":selected,"answer":answers.get(selected),"elapsed_ns":time.monotonic_ns()-start,"scope":"actual native cycle; original restored adapter; inherited learned position correction and six-permutation aggregation after run; no independent question-utility attestation","authority":False,"gs_delta":0})
     (out/"inquiry.json").write_bytes(custody.canonical(result)+b"\n")
     print("R32_ORIGINAL_AKINATOR",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    for k in ("original","brain","model","archive","evidence","out","run","attempt"):p.add_argument("--"+k,required=True)
+    for k in ("original","brain","model","archive","evidence","out","run","attempt","preanswer"):p.add_argument("--"+k,required=True)
     main(p.parse_args())
