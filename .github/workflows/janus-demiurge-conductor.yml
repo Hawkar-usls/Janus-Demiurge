@@ -57,6 +57,7 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
+      - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -95,6 +96,7 @@ on:
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
+      - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -1056,3 +1058,114 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/nimb-r54c-readback" FETCH_HEAD
           python -m tools.conductor_agent_causal_symbiosis_r54c "$RUNNER_TEMP/nimb-r54c-readback/research/nimb_neural_population/agent-r54c/48881598842"
           echo "CONDUCTOR_AGENT_R54C_REMOTE_ACK=$(git -C "$RUNNER_TEMP/nimb-r54c-readback" rev-parse HEAD)"
+
+  yo-neural-continuity:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      observed: ${{ steps.train.outputs.observed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check exact population parent before spending compute
+        id: parent
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,re
+          from pathlib import Path
+          h=json.loads(Path("janus_model/state/population-r7/head.json").read_text())
+          assert re.fullmatch("[a-f0-9]{64}",h["sha256"])
+          print("needed="+str(h["cycle"]==3 and not (Path("janus_model/state/population-yo-r1")/h["sha256"]/"result.json").is_file()).lower())
+          PY
+      - uses: actions/checkout@v4
+        if: steps.parent.outputs.needed == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.parent.outputs.needed == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.parent.outputs.needed == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.parent.outputs.needed == 'true'
+      - name: Train actual inherited agents with matched phase coordination
+        id: train
+        if: steps.parent.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/conductor_yo_r1.py
+          python -m tools.conductor_yo_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+          if test -f runtime/yo-r1/result.json; then
+            echo 'observed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'observed=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.train.outputs.observed == 'true'
+        with:
+          name: conductor-yo-r1-${{ github.run_id }}
+          path: |
+            runtime/yo-r1/plan.json
+            runtime/yo-r1/result.json
+            runtime/yo-r1/*.json.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  yo-neural-custody:
+    needs: yo-neural-continuity
+    if: needs.yo-neural-continuity.outputs.observed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: conductor-yo-r1-${{ github.run_id }}
+          path: runtime/yo-r1
+      - name: NIMB independent-runner cold restore and durable receipt
+        run: |
+          set -euo pipefail
+          ROOT=janus_model/state/population-yo-r1
+          PARENT=$(git rev-parse HEAD:janus_model/state/population-r7/head.json)
+          python -m tools.conductor_yo_r1 verify
+          test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
+          git add -f -- "$ROOT"
+          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB YO R1: cold restore phase-guided agents $GITHUB_RUN_ID"
+          git fetch origin main
+          test "$PARENT" = "$(git rev-parse origin/main:janus_model/state/population-r7/head.json)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          root=Path("janus_model/state/population-yo-r1")
+          parent=json.loads(Path("janus_model/state/population-r7/head.json").read_text())["sha256"]
+          for f in (root/parent).iterdir():
+              assert subprocess.check_output(["git","show","origin/main:"+str(f)])==f.read_bytes()
+          print("YO_MAIN_READBACK=PASS")
+          PY
