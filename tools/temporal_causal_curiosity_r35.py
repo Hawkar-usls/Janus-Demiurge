@@ -39,6 +39,13 @@ def freeze(plan,prior):
         cal_ns=q.get("position_calibration",{}).get("training_ns",0)
         require(type(cal_ns) is int and cal_ns>=0,"CALIBRATION_CLOCK")
         cost=(ns+cal_ns+access_ns)/1e9
+    pre=q.get("preanswer_prediction") if q else None
+    if pre is not None:
+        require(t.verified(pre) and pre["run"]==q["run"] and pre["attempt"]==q["attempt"] and pre["plan_sha256"]==q["plan_sha256"] and pre["parent"]==source["parent"] and pre["authority"] is False,"PREANSWER_BINDING")
+    # Fingerprint actual train and holdout bytes, not changing registry metadata.
+    train_hash=r.sha(Path("runtime/corpus/train.txt").read_bytes())
+    hold_hash=r.sha(Path("runtime/corpus/holdout.txt").read_bytes())
+    content_sha=sha({"train":train_hash,"holdout":hold_hash})
     chosen=q.get("selected") if q else None
     fresh=bool(q and not any(e.get("question_sha256")==q["sha256"] for e in previous))
     answer=q.get("answer") if q else None
@@ -54,7 +61,7 @@ def freeze(plan,prior):
     compatible=[e["delta_candidate_utility"] for e in previous if e.get("status")=="MATCHED_CANDIDATE_PAIR" and e.get("question_type")==chosen and e.get("profile")==before and e.get("parent")==plan["parent"]]
     # Forecast expected incremental candidate utility only from earlier observed pairs.
     forecast=st.mean(compatible) if compatible else None
-    return {"schema":"janus.causal.curiosity.r35.plan","previous":parent,"question_sha256":q["sha256"] if q else None,"question_run":q["run"] if q else None,"question_type":chosen,"fresh_question":fresh,"question_cost_seconds":cost if fresh else None,"answer_access_ns":access_ns,"question_cost_scope":"recorded inference/permutation + calibration + local read; excludes setup/model loading","profile":before,"base_lr":base_lr,"alternative_lr":alt_lr,"reason":reason,"forecast_delta_utility":forecast,"forecast_pairs":len(compatible),"run":plan["run"],"attempt":plan["attempt"],"parent":plan["parent"],"corpus":plan["corpus"],"authority":False}
+    return {"schema":"janus.causal.curiosity.r35.plan","previous":parent,"question_sha256":q["sha256"] if q else None,"question_run":q["run"] if q else None,"question_type":chosen,"preanswer_prediction":pre,"corpus_bytes_sha256":content_sha,"fresh_question":fresh,"question_cost_seconds":cost if fresh else None,"answer_access_ns":access_ns,"question_cost_scope":"recorded inference/permutation + calibration + local read; excludes setup/model loading","profile":before,"base_lr":base_lr,"alternative_lr":alt_lr,"reason":reason,"forecast_delta_utility":forecast,"forecast_pairs":len(compatible),"run":plan["run"],"attempt":plan["attempt"],"parent":plan["parent"],"corpus":plan["corpus"],"authority":False}
 
 def trace(directory,receipt,span_dir):
     envelope=read(directory/"latest.json");m=envelope["manifest"]
