@@ -199,6 +199,17 @@ def plan():
     from tools import temporal_causal_curiosity_r35 as curiosity
     output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
+    # Freeze current-question predictions before native training and before
+    # original AKINATOR resolves the current answer. Old queued workflows also
+    # execute this planner; do not require a separate workflow revision.
+    if prior is not None:
+        try:
+            from tools import temporal_epistemic_value_r36 as epistemic
+            forecast=epistemic.forecast(output,prior)
+            epistemic.write(ROOT/"epistemic-preanswer.json",forecast)
+            print("R37_PREANSWER",json.dumps({k:v for k,v in forecast.items() if k!="models"},sort_keys=True),flush=True)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+            print("R37_FORECAST_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
     p=read(ROOT/"plan.json");receipt=read(Path("runtime/training-receipt.json"))
@@ -223,6 +234,12 @@ def feedback():
     require((prior["seal"] if prior else None)==p["prior_state_seal"],"STALE_INHERITANCE")
     history=list(prior["history"]) if prior else []
     require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
+    prepath=ROOT/"epistemic-preanswer.json"
+    if prepath.exists():
+        from janus_model.extensions import temporal_address as t
+        pre=read(prepath)
+        require(t.verified(pre) and pre["plan_sha256"]==event["plan_sha256"] and pre["run"]==event["run"] and pre["attempt"]==event["attempt"] and pre["state_seal"]==p["prior_state_seal"] and pre["authority"] is False,"EPISTEMIC_PREANSWER_BINDING")
+        event["epistemic_preanswer_sha256"]=pre["sha256"]
     curiosity_history=list(prior.get("curiosity_history",[])) if prior else []
     causal_path=ROOT/"causal-curiosity.json"
     if causal_path.exists():
