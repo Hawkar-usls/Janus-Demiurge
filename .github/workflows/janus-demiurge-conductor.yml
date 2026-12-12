@@ -62,6 +62,7 @@ on:
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
       - 'tools/conductor_anti_dominance_r2.py'
+      - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -105,6 +106,7 @@ on:
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
       - 'tools/conductor_anti_dominance_r2.py'
+      - 'tools/conductor_anti_dominance_r2b.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -822,6 +824,79 @@ jobs:
           PY
           python -m tools.conductor_anti_dominance_r2
 
+      - name: Check R2B transfer diagnostic eligibility
+        id: adh_r2b
+        if: always() && steps.conduct.outputs.rc == '0' && github.run_attempt == 1
+        continue-on-error: true
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import verified
+          source="fe3ff55290a2c17bb1418a1632ba6d4e9e6de3335195e84998a996fb40ee7291"
+          p=Path("demiurge/conductor/state/R2_ANTI_DOMINANCE")/source/"result.json"
+          q=Path("demiurge/conductor/state/R2B_ANTI_DOMINANCE")/source/"result.json"
+          ready=False
+          if p.is_file() and not q.exists():
+              row=json.loads(p.read_text())
+              ready=verified(row) and row["source_seal"]==source and row["authority"] is False and row["retrospective_screen"] in ("PASS","FAIL")
+          print("needed="+str(ready).lower())
+          PY
+      - uses: actions/checkout@v4
+        if: steps.adh_r2b.outputs.needed == 'true'
+        continue-on-error: true
+        id: adh_hrain
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.adh_r2b.outputs.needed == 'true'
+        continue-on-error: true
+        id: adh_genesis
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.adh_r2b.outputs.needed == 'true'
+        continue-on-error: true
+        id: adh_compiler
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: bb3a8c17a73e8c6bdb248b7c2ace3b5626a4c5db
+          path: genesis-adh-r2b
+          sparse-checkout: tools/population_knowledge_r74.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.adh_r2b.outputs.needed == 'true'
+        continue-on-error: true
+        id: adh_registry
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: f18f43137cea45d851808b44d4cfb94d82d45fd0
+          path: registry-adh-r2b
+          sparse-checkout: |
+            data/JANUS-STRUCTURAL-JSON-INTELLIGENCE-R12-2026-12-11.json
+            data/JANUS-STRUCTURAL-PLASTICITY-RECOVERY-R12B-2026-12-11.json
+            data/JANUS-THEORY-OF-BECOMING-STRUCTURAL-UNDERSTANDING-R311T-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CONTEXTUAL-INTELLIGENCE-R311V-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CAUSAL-ATTENTION-R311W-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-ADAPTIVE-CONTEXT-BUDGET-R311U-2026-12-12.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: R2B prospective document-blind transfer diagnostic
+        if: steps.adh_r2b.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success' && steps.adh_compiler.outcome == 'success' && steps.adh_registry.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          python -m py_compile tools/conductor_anti_dominance_r2b.py
+          python -m tools.conductor_anti_dominance_r2b
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -851,6 +926,9 @@ jobs:
             demiurge/conductor/state/R84B_CORE_INVENTORY/result.json
             demiurge/conductor/state/R1_ANTI_DOMINANCE/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/R2_ANTI_DOMINANCE/*/result.json
+            demiurge/conductor/state/R2B_ANTI_DOMINANCE/*/*.json
+            runtime/adh-r2b/plan.json
+            runtime/adh-r2b/predictor.json
           if-no-files-found: warn
           retention-days: 30
 
