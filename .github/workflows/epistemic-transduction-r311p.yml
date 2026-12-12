@@ -1,0 +1,51 @@
+name: JANUS R3.11P Epistemic Transduction
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/epistemic-transduction-r311p.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311p-bounded-pilot
+  cancel-in-progress: false
+jobs:
+  native-pilot:
+    if: github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Build original native protected corpus
+        run: |
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Freeze real historical receipt split and resource bound
+        run: |
+          python -m py_compile tools/temporal_transduction_r311p.py
+          python -m tools.temporal_transduction_r311p freeze
+      - name: Preserve plan before optimizer
+        uses: actions/upload-artifact@v4
+        with:
+          name: r311p-frozen-plan-${{ github.run_id }}
+          path: runtime/transduction-r311p/plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train isolated native candidates and evaluate without knowledge prefix
+        run: python -m tools.temporal_transduction_r311p execute
+      - name: Preserve actual outcomes and quarantined candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r311p-outcomes-${{ github.run_id }}
+          path: runtime/transduction-r311p/
+          if-no-files-found: ignore
+          retention-days: 30
