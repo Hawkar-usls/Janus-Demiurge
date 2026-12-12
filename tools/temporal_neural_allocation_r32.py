@@ -242,7 +242,7 @@ def plan():
         potentiality.write(ROOT/"potentiality-plan.json",frozen)
         print("R311_FROZEN",frozen["sha256"],frozen["suite_sha256"],flush=True)
         try:
-            potentiality.readiness(output,frozen)
+            potentiality.readiness(output,frozen,prior)
         except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
             print("R311N_READINESS_HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
