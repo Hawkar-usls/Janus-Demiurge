@@ -705,6 +705,16 @@ jobs:
           path: runtime/DORMAMMU_HOMEOSTASIS.json
           if-no-files-found: error
           retention-days: 30
+      - name: R6.5 read actual acquisition feedback before next cognitive cycle
+        run: |
+          python -m py_compile tools/native_epistemic_feedback_r65.py
+          python -m tools.native_epistemic_feedback_r65 --out demiurge/conductor/state/R65_EPISTEMIC_FEEDBACK.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r65-epistemic-feedback-${{ github.run_id }}
+          path: demiurge/conductor/state/R65_EPISTEMIC_FEEDBACK.json
+          if-no-files-found: error
+          retention-days: 30
       - name: JANUS chooses and presses bounded Demiurge buttons
         id: conduct
         shell: bash
