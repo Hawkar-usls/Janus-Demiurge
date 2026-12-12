@@ -37,13 +37,13 @@ class MoonlightClock:
     def step(self,row):
         g=row["guest"];cpu=g.get("cpu_pressure_avg10");mem=g.get("memory_pressure_avg10")
         pressure=row["argus"]["pressure"]["state"]
-        valid=all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=100 for v in (cpu,mem))
+        valid=all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=100 for v in (cpu,mem)) and pressure in ("NOMINAL","PRESSURE")
         old=self.phase
         if not valid:
             self.phase="PRESTO";self.quiet=0;reason="UNKNOWN_FAST_REOBSERVATION"
         elif cpu>=30 or mem>=10 or pressure=="PRESSURE":
             self.phase="PRESTO";self.quiet=0;reason="OBSERVED_PRESSURE"
-        elif cpu<=15 and mem<=5 and pressure in ("OK","NORMAL","STABLE","HEALTHY"):
+        elif cpu<=15 and mem<=5 and pressure=="NOMINAL":
             self.quiet+=1
             if old=="PRESTO":
                 self.phase="ALLEGRETTO" if self.quiet>=2 else "PRESTO"
@@ -52,9 +52,24 @@ class MoonlightClock:
                 self.phase="ADAGIO" if self.quiet>=3 else "ALLEGRETTO"
             reason="QUIET_EVIDENCE"
         else:
-            self.quiet=0;self.phase="ALLEGRETTO";reason="INTERMEDIATE_OR_UNCLASSIFIED"
+            self.quiet=0;self.phase="PRESTO" if old=="PRESTO" else "ALLEGRETTO";reason="INTERMEDIATE_HYSTERESIS"
         interval={"ADAGIO":30.,"ALLEGRETTO":10.,"PRESTO":5.}[self.phase]
         return {"previous":old,"phase":self.phase,"reason":reason,"quiet_streak":self.quiet,"next_interval_seconds":interval,"telemetry_known":valid,"authority":False}
+def moonlight_history():
+    """Replay exact already observed rows, never fabricate pressure or outcome."""
+    from janus_model.extensions.temporal_address import verified
+    root=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")
+    expected={"49021716917":"2f9f9d934715e20f62766234489be09219ed01c53cec4c4985f52b67ce273e02","49021751231":"3f6145527cf91d747e4d5b163220c2086fe2d410c86c24937a5d0bd071661d01"}
+    from collections import Counter
+    results=[]
+    for run,expected_hash in expected.items():
+        p=root/(run+"-1.json")
+        if p.is_symlink() or not p.is_file() or p.stat().st_size>2_000_000:raise ValueError("MOONLIGHT_HISTORY_FILE")
+        r=json.loads(p.read_bytes())
+        if not verified(r) or r["sha256"]!=expected_hash or r["run"]!=run or r["attempt"]!="1" or r["schema"]!="janus.conductor.resource_sense.r83a.v1" or r["authority_delta"]!=0 or r["status"]!="OBSERVED" or r["sample_count"]!=len(r["samples"]) or len(r["samples"])>MAX_SAMPLES:raise ValueError("MOONLIGHT_HISTORY_BIND")
+        m=MoonlightClock();d=[m.step(row) for row in r["samples"]]
+        results.append({"source_run":run,"source_sha256":expected_hash,"rows":len(d),"phase_counts":dict(Counter(z["phase"] for z in d)),"transitions":sum(z["previous"]!=z["phase"] for z in d),"unknown_rows":sum(not z["telemetry_known"] for z in d)})
+    return {"status":"REAL_HISTORICAL_ROWS_REPLAYED","sources":results,"rows":sum(z["rows"] for z in results),"new_hardware_samples":0,"scope":"offline policy decisions on existing sampling times; not observed alternative timing, savings or proof of pressure response"}
 def fish_value():
     """FISH R1: price measured neural improvement from durable YO receipts.
     Read-only, no new runner, no scheduler or promotion authority.
@@ -152,6 +167,10 @@ def main():
         from collections import Counter
         phase_rows=[v["moonlight_r1"] for v in rows if "moonlight_r1" in v]
         body["moonlight_r1"]={"schema":"janus.conductor.moonlight.r1.v1","status":"OBSERVED" if phase_rows and len(phase_rows)==len(rows) else "PARTIAL" if phase_rows else "UNKNOWN","sample_count":len(phase_rows),"phase_counts":dict(Counter(z["phase"] for z in phase_rows)),"transition_count":sum(z["previous"]!=z["phase"] for z in phase_rows),"unknown_fast_observations":sum(z["reason"]=="UNKNOWN_FAST_REOBSERVATION" for z in phase_rows),"observer_policy_cpu_seconds":moon_cpu,"actual_sampling_policy":"MOONLIGHT_HYSTERESIS_V1","legacy_comparator":"counterfactual decisions on same sampled rows only; not a matched intervention or measured savings","sampling_capped":capped,"training_updates":0,"authority":False,"gs_delta":0}
+        history_cpu=time.thread_time()
+        try:history=moonlight_history()
+        except Exception as exc:history={"status":"UNKNOWN","reason":type(exc).__name__,"new_hardware_samples":0}
+        body["moonlight_r1"]["historical_replay"]={**history,"cpu_seconds":time.thread_time()-history_cpu}
         result=seal(body)
         path=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")/(run+"-"+attempt+".json")
         path.parent.mkdir(parents=True,exist_ok=True)
