@@ -7,6 +7,10 @@ on:
       - 'tools/scout_model_preflight.py'
       - 'tools/demiurge_scout_swarm.py'
       - 'tests/test_scout_model_preflight.py'
+      - 'tests/test_scout_ascent_consumers.py'
+      - 'tests/test_scout_evidence_schema.py'
+      - 'tools/janus_git_life.py'
+      - 'tools/demiurge_beetle_director.py'
       - 'tools/demiurge_scout_snapshot_only.py'
       - '.github/workflows/janus-demiurge-scout-swarm.yml'
       - '.github/workflows/validate-scout-model-preflight.yml'
@@ -16,6 +20,10 @@ on:
       - 'tools/scout_model_preflight.py'
       - 'tools/demiurge_scout_swarm.py'
       - 'tests/test_scout_model_preflight.py'
+      - 'tests/test_scout_ascent_consumers.py'
+      - 'tests/test_scout_evidence_schema.py'
+      - 'tools/janus_git_life.py'
+      - 'tools/demiurge_beetle_director.py'
       - 'tools/demiurge_scout_snapshot_only.py'
       - '.github/workflows/janus-demiurge-scout-swarm.yml'
       - '.github/workflows/validate-scout-model-preflight.yml'
@@ -35,10 +43,10 @@ jobs:
       - name: Self-test snapshot-only preflight fallback
         run: python tools/demiurge_scout_snapshot_only.py --self-test
       - name: Test strict JSON assistant preflight and scoped model canary
-        run: python -m unittest -v tests/test_scout_model_preflight.py
+        run: python -m unittest -v tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_evidence_schema
       - name: Compile Scout fallback, preflight and canonical engine
         run: python -m py_compile tools/demiurge_scout_snapshot_only.py tools/demiurge_scout_swarm.py tools/scout_model_preflight.py
-      - name: Check workflow contains one shared preflight and bounded fallback
+      - name: Check workflow holds model access and preserves snapshots
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -47,8 +55,9 @@ jobs:
           assert "failure_reason" in text
           assert "SKIPPED_POLICY" in text
           assert "max-parallel: 4" in text
-          assert "matrix.id == 'SCOUT_TERMINAL_07'" in text
-          assert "tools/scout_model_preflight.py" in text
+          assert "KEY_SCOUT_ROUTE_UNAVAILABLE" in text
+          assert "copilot-requests: write" not in text
+          assert "copilot -p" not in text
           assert 'demiurge_scout_snapshot_only.py' in text
           assert 'model_call=SKIPPED' not in text  # emitted by helper, not fabricated in workflow
           print('JANUS_SCOUT_SHARED_MODEL_PREFLIGHT_STATIC_GATE=PASS')

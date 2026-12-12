@@ -1,0 +1,204 @@
+{
+  "schema": "janus.demiurge.architectural_recovery.audit.v1",
+  "issue": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1135",
+  "reviewed_base": "82479ff82d965f40543106a46e4265a4cd3a52e1",
+  "tested_code_commit": "62fcaf2d63f034d2ec7c8e5b2e3a797c44a68598",
+  "reviewed_at_utc": "2026-12-10",
+  "status": "PARTIAL_HOLD",
+  "findings": {
+    "key": {
+      "status": "HOLD",
+      "evidence": [
+        "tools/key_universal_gateway.py",
+        "tools/key_external_ai_egress.py",
+        "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1114#issuecomment-7597478643"
+      ],
+      "result": "Repository Scout synthesis and its workflow preflight are disabled pending an authorized KEY route. The existing gateway has no approved Scout Copilot execution route. Mail research and other direct AI entrypoints remain outside this mitigation; complete gateway routing, quota, replay and provider accounting remain unverified."
+    },
+    "spiral": {
+      "status": "FAIL",
+      "evidence": ["tools/demiurge_scout_swarm.py"],
+      "result": "An isolated temporary-state probe accepted turn 99 with an incorrect parent after turn 4 and replaced the test head. Atomic compare-and-set, replay protection, legacy quarantine and crash recovery remain unimplemented."
+    },
+    "ascent": {
+      "status": "HOLD",
+      "evidence": ["tests/test_scout_model_preflight.py", "tools/demiurge_scout_snapshot_only.py"],
+      "result": "Initial and changed-SHA Scout snapshots are observation-only; unavailable targets and repeated snapshot-only reports are not ascent. Capability gain remains NOT_VERIFIED; a preregistered held-out gain and retention admission path is not implemented."
+    },
+    "documentation": {
+      "status": "HOLD",
+      "evidence": ["https://github.com/Hawkar-usls/Janus-Demiurge/pull/1134"],
+      "result": "Current main has a historical evidence-bound README pilot. Shared manifest generation and CI drift checking for README and PROJECT_STATUS are not established."
+    },
+    "heritage": {
+      "status": "HOLD",
+      "evidence": [
+        "janus_model/receipts/training-48634882153.json",
+        "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1117#issuecomment-7598580016"
+      ],
+      "result": "No native AUTODIDACT training integration, independent real-defect holdout, durable candidate receipt or teacher-disabled gain was established in this change. Champion promotion was not attempted."
+    }
+  },
+  "validation": {
+    "local_command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -v tests.test_scout_model_preflight tests.test_scout_observation_health tools.key_external_ai_egress",
+    "local_result": "18 tests passed; the added provider and workflow checks failed before mitigation, and the added observation checks failed before the ascent change",
+    "self_tests": ["tools/demiurge_scout_snapshot_only.py --self-test", "tools/demiurge_scout_swarm.py --self-test", "tools/scout_observation_health.py --self-test"],
+    "provider_calls": 0,
+    "resource_usage": "Local offline tests only; CPU time and memory not measured; no paid provider calls.",
+    "github_actions": [
+      {
+        "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48644361023",
+        "commit": "62fcaf2d63f034d2ec7c8e5b2e3a797c44a68598",
+        "conclusion": "action_required",
+        "note": "No jobs ran; this is not passing CI evidence."
+      }
+    ],
+    "independent_ego_snap_review": "NOT_ESTABLISHED"
+  },
+  "follow_up_r12": {
+    "tested_code_commit": "f5d41f3797c21d694fd3a2aaacf221c003720d79",
+    "matrix": {
+      "key": "HOLD",
+      "spiral": "HOLD",
+      "ascent": "HOLD",
+      "documentation": "HOLD",
+      "heritage": "HOLD"
+    },
+    "local_validation": [
+      {
+        "command": "PYTHONPATH=/tmp/janus-research-deps PYTHONDONTWRITEBYTECODE=1 python -m unittest -v tests.test_demiurge_mail_research_swarm",
+        "result": "3 passed after changes; failed before changes with provider mocked",
+        "limitations": "Existing workflow parser dependencies installed in temporary directory; no live provider call."
+      },
+      {
+        "command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -q tests.test_scout_evidence_schema tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_observation_health",
+        "result": "21 passed; turn 4 to 99 with wrong parent and legacy ascent steering failed before their respective changes",
+        "limitations": "No concurrent-writer or crash-recovery proof."
+      },
+      {
+        "command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -v tests.test_essence_beetle_core_bridge",
+        "result": "7 passed and 1 failed, including the same failure when run against the prior committed director",
+        "limitations": "Failure at tests/test_essence_beetle_core_bridge.py:144; existing desire ad-hoc directions precede the core bridge."
+      }
+    ],
+    "ci": {
+      "historical_head": "3dd323c3bae6d46d757118fe86d82e59e551abd1",
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48644667010",
+      "conclusion": "action_required",
+      "jobs": 0,
+      "reason": "GitHub API reports no jobs and does not expose a more specific reason.",
+      "owner_action": "Inspect the PR Actions approval controls and approve or otherwise resolve the action_required state, then run the checks; do not treat this as a pass."
+    },
+    "coordination": {
+      "key_1131": "Open; read-only resource observation, no Copilot execution authority.",
+      "heritage_1132": "Open draft; experimental head only; native AUTODIDACT and independent EGO/SNAP remain HOLD.",
+      "documentation_1134": "Merged historical README pilot.",
+      "documentation_1137": "Open review-only CONDUCTOR proposal, no automatic publication."
+    },
+    "follow_up_findings": [
+      {
+        "area": "KEY",
+        "location": "tools/key_universal_gateway.py:17-20,30-45; tools/key_external_ai_egress.py:9-28",
+        "reproduction": "The gateway accepts frozen AURA public cards only; the routing policy has no Scout entry and engineering advice is HOLD_BILLING_ROWAN.",
+        "risk": "Re-enabling direct CLI execution bypasses zero-overage admission, reservation, replay and receipt controls.",
+        "acceptance": "Extend the original KEY/ROWAN reviewed path with a bounded Scout request, authenticated caller, verified allowance, atomic one-shot reservation, provider accounting and durable receipt; demonstrate zero provider calls on all denied and replay paths."
+      },
+      {
+        "area": "SPIRAL",
+        "location": "tools/demiurge_scout_swarm.py:422-485; .github/workflows/janus-demiurge-scout-swarm.yml:142-164",
+        "reproduction": "The new turn 4 to 99/wrong-parent fixture now rejects before local mutation, but validation and multi-file writes are separate and git pull --rebase follows consolidation.",
+        "risk": "Concurrent writers can validate the same head, and a crash can leave a partially published state; unique report IDs and legacy history quarantine remain absent.",
+        "acceptance": "Use a durable shared compare-and-set with immutable report IDs and crash-atomic publication; test two independent writers, restart, replay, invalid legacy quarantine and unchanged last good head."
+      },
+      {
+        "area": "ASCENT",
+        "location": "tools/demiurge_scout_swarm.py:305-329; tools/janus_git_life.py:119-180; tools/demiurge_beetle_director.py:120-140",
+        "reproduction": "Legacy ASCENDED_NEW_EVIDENCE previously produced a Git Life candidate and a Beetle +12 priority boost; focused tests now prevent both.",
+        "risk": "Observation and changed text are not independently validated capability improvements.",
+        "acceptance": "Require preregistered disjoint held-out comparisons, measured gain, retention guard and an independently verifiable receipt before any verified capability gain."
+      }
+    ],
+    "independent_ego_snap_review": "NOT_ESTABLISHED",
+    "provider_calls_by_tests": 0,
+    "resources": "Local offline tests; CPU and memory not measured; no paid calls."
+  },
+  "follow_up_r13": {
+    "tested_code_commit": "4bf5376be2f4a3707a3ec62d6e5a3e808c74de55",
+    "verdict": "HOLD",
+    "stages": {
+      "spiral": {
+        "status": "HOLD",
+        "evidence": ["tests/test_scout_evidence_schema.py", ".github/workflows/janus-demiurge-scout-swarm.yml"],
+        "observed": "Wrong parent and turn are rejected before writes; reused run IDs, malformed reports and corrupt heads now fail closed. Workflow no longer rebases after validation, so a stale non-fast-forward push fails rather than replaying old state over a newer branch.",
+        "remaining": "No verified cross-runner compare-and-set across all writers, crash-consistent local multi-file publication, report-ID uniqueness across runs, or provenance-linked quarantine of invalid history. Existing legacy heads are not verified as complete historical chains."
+      },
+      "autodidact": {
+        "status": "HOLD",
+        "evidence": ["tools/rubicon_organic_failure_intake_r13c.py", "janus_model/README.md", ".github/workflows/janus-native-model.yml"],
+        "observed": "The native model workflow has an incumbent training interface, but the inspected RUBICON intake explicitly reports training_eligible_count=0 and HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION. No qualifying provenance-linked defect examples or frozen family-disjoint split were admitted for this change.",
+        "baseline_checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+        "baseline_evidence": "janus_model/state/JANUS_MODEL_STATE.json and local SHA-256 of janus_model/checkpoints/promoted.pt match; this is integrity evidence, not an independent skills assessment.",
+        "candidate_checkpoint_sha256": null,
+        "training_performed": false
+      },
+      "nimb": {
+        "status": "HOLD",
+        "evidence": ["janus_model/extensions/nimb_payload_durability.py", "janus_model/checkpoint_admission.py"],
+        "observed": "The inspected NIMB retention mechanism stages first/final continuity JSON pairs. No candidate checkpoint, optimizer state, split manifest or fresh-runner reload was bound to this task."
+      },
+      "ego_snap": {
+        "status": "HOLD",
+        "evidence": ["https://github.com/Hawkar-usls/Janus-Demiurge/pull/1132", "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1117"],
+        "observed": "No independent blinded evaluator or fresh-runner comparison of this task's candidate was established.",
+        "baseline_metrics": null,
+        "candidate_metrics": null,
+        "sample_size": null,
+        "uncertainty": null,
+        "promotion": false
+      }
+    },
+    "local_validation": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -q tests.test_scout_evidence_schema tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_observation_health",
+      "result": "25 passed locally; new regression tests for run overwrite, corrupt head, rebase and invalid input failed before changes.",
+      "limitations": "Static workflow check is not a two-runner CAS exam or crash-recovery proof.",
+      "checkpoint_admission_test": "Could not import tests.test_janus_checkpoint_admission: torch is not installed; no test cases ran."
+    },
+    "ci": {
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48647515156",
+      "commit": "4bf5376be2f4a3707a3ec62d6e5a3e808c74de55",
+      "conclusion": "action_required",
+      "reason": "GitHub API returned zero jobs and no more specific reason.",
+      "owner_action": "Inspect PR Actions approval controls and repository billing/policy restrictions, resolve the action_required block, then rerun the exact-head checks."
+    },
+    "resource_usage": "Local offline tests and one checkpoint digest; CPU and memory not measured; no provider calls.",
+    "independent_review": "NOT_ESTABLISHED"
+  },
+  "follow_up_r14": {
+    "tested_code_commit": "a30fbe9433ddd79825f35dec872eae5f5cdc392e",
+    "verdict": "HOLD",
+    "finding_matrix": {
+      "key": "HOLD",
+      "spiral": "HOLD",
+      "ascent": "HOLD",
+      "documentation": "HOLD",
+      "heritage": "HOLD"
+    },
+    "spiral": {
+      "observed": "A missing agent head now rejects genesis when a same-agent outbox receipt exists; the shared previous-state loader also rejects it during report generation. The original receipt and summary are unchanged on rejection. A receipt for another agent does not prevent genesis.",
+      "failing_before": "python -m unittest discover -s tests -p test_scout_evidence_schema.py -k missing_head failed: SCOUT_MISSING_HEAD_WITH_HISTORY was not raised.",
+      "passing_after": "PYTHONDONTWRITEBYTECODE=1 python -m unittest -q tests.test_scout_evidence_schema tests.test_scout_model_preflight tests.test_scout_ascent_consumers tests.test_scout_observation_health: 26 tests passed locally. PYTHONDONTWRITEBYTECODE=1 python tools/demiurge_scout_swarm.py --self-test: PASS.",
+      "remaining": "Sequential outbox, head and summary writes are not crash-atomic. Interrupted-run recovery, complete staged-byte verification, concurrent local writers, independent-clone non-fast-forward tests, distributed compare-and-set, report-ID uniqueness and legacy quarantine remain unimplemented or unverified. A partial run can still block retry. This guard does not validate historical lineage or guarantee that all legacy receipts are present.",
+      "follow_up": "Migrate consumers to a single committed immutable generation or an equivalent crash-consistent transaction, reconcile interrupted staging without exposing partial outputs, then test every publication boundary and competing writers locally and across independent Git checkouts."
+    },
+    "ci": {
+      "run": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/48648880398",
+      "commit": "a30fbe9433ddd79825f35dec872eae5f5cdc392e",
+      "conclusion": "action_required",
+      "jobs": 0,
+      "reason": "GitHub API did not expose a more specific cause. No exact-head independent CI result is established.",
+      "owner_action": "Inspect PR Actions approval controls and repository policy or billing restrictions, resolve the action_required block, then rerun exact-head checks."
+    },
+    "independent_ego_snap_review": "NOT_ESTABLISHED",
+    "resources": "Local offline tests; CPU and memory not measured; no provider calls."
+  }
+}

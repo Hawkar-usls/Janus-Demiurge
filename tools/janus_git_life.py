@@ -173,23 +173,6 @@ def collect_candidates(
                     }
                 )
 
-        if ascent.get(agent_id) == "ASCENDED_NEW_EVIDENCE":
-            turn = (status.get("agent_spiral_turns") or {}).get(agent_id)
-            key = make_evidence_key("NEW_EVIDENCE_ASCENT", agent_id, snapshot, {"turn": turn})
-            if key not in processed:
-                candidates.append(
-                    {
-                        "kind": "NEW_EVIDENCE_ASCENT",
-                        "priority": PRIORITY["NEW_EVIDENCE_ASCENT"],
-                        "agent_id": agent_id,
-                        "evidence_key": key,
-                        "target": snapshot,
-                        "observed": {"spiral_turn": turn, "ascent_status": "ASCENDED_NEW_EVIDENCE"},
-                        "focus": agent.get("focus"),
-                        "rationale": "Scout marked the agent as having ascended on new evidence; freeze one bounded verification frontier.",
-                    }
-                )
-
     if not candidates:
         for agent_id, outcome in sorted(ascent.items()):
             if outcome != "NO_ASCENT" or agent_id not in agents:

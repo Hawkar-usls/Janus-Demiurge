@@ -12,12 +12,9 @@ import argparse
 from io import BytesIO
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import secrets
-import subprocess
-import tempfile
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -285,105 +282,19 @@ def extract_copilot_jsonl(stdout: str) -> Dict[str, Any]:
 
 
 def model_analyze(agent: Dict[str, Any], discovery: Dict[str, Any]) -> tuple[Dict[str, Any], Optional[str]]:
-    usable = [s for s in discovery.get("sources", []) if s.get("status") == "FETCHED"]
-    evidence_pack = [
-        {
-            "url": s.get("final_url") or s.get("url"),
-            "title": s.get("title"),
-            "text_sha256": s.get("text_sha256"),
-            "excerpt": s.get("excerpt", "")[:12000],
-        }
-        for s in usable
-    ]
-    if not evidence_pack:
+    if not any(s.get("status") == "FETCHED" for s in discovery.get("sources", [])):
         return {
             "summary": "No public source text was successfully fetched in this pass.",
             "findings": [],
             "gaps": ["PUBLIC_SOURCE_TEXT_NOT_FETCHED"],
             "next_checks": list(agent.get("queries", [])),
         }, "NO_FETCHED_EVIDENCE"
-
-    prompt = f"""You are one JANUS Scout performing a bounded public-data research mission.
-SCOUT_ID: {agent['id']}
-TRACK: {agent['track']}
-FOCUS: {agent['focus']}
-
-RULES:
-- Use ONLY the supplied evidence pack for factual findings.
-- Model knowledge and previous Scout output are not evidence.
-- Every positive factual finding must cite one or more exact URLs from the pack.
-- Distinguish FOUND, POINTER_ONLY, NOT_FOUND_IN_THIS_PASS, and NEEDS_CUSTODIAN_REPLY.
-- Do not infer absence from a failed fetch.
-- Do not claim dataset coverage of a coordinate unless the source states bounds/track/coordinates sufficient to support it.
-- Preserve conflicts and uncertainty.
-- The user's goal is physical data validation, not archaeological identification.
-
-EVIDENCE PACK:
-{json.dumps(evidence_pack, ensure_ascii=False)}
-
-Return ONLY one JSON object:
-{{
-  "summary": "concise synthesis",
-  "findings": [
-    {{"claim":"...","status":"FOUND|POINTER_ONLY|NOT_FOUND_IN_THIS_PASS|NEEDS_CUSTODIAN_REPLY","source_urls":["exact supplied URL"],"confidence":"LOW|MEDIUM|HIGH"}}
-  ],
-  "gaps": ["..."],
-  "next_checks": ["..."]
-}}
-"""
-    with tempfile.TemporaryDirectory(prefix="janus-mail-research-") as td:
-        env = os.environ.copy()
-        env.update({
-            "COPILOT_HOME": str(Path(td) / ".copilot"),
-            "COPILOT_AUTO_UPDATE": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP": "false",
-        })
-        cmd = [
-            "copilot", "-p", prompt, "--output-format=json", "--no-ask-user", "--no-color",
-            "--no-custom-instructions", "--no-remote", "--no-remote-export", "--disable-builtin-mcps",
-            "--deny-tool=read", "--deny-tool=write", "--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory",
-        ]
-        try:
-            result = subprocess.run(cmd, cwd=td, env=env, text=True, capture_output=True, timeout=180)
-            if result.returncode != 0:
-                raise RuntimeError(f"COPILOT_CLI_EXIT_{result.returncode}:{scrub((result.stderr or result.stdout or '')[-1200:])}")
-            raw = extract_copilot_jsonl(result.stdout)
-        except Exception as exc:
-            return {
-                "summary": "Evidence was collected; model interpretation was unavailable, so no model-derived findings were admitted.",
-                "findings": [],
-                "gaps": ["MODEL_INTERPRETATION_UNAVAILABLE"],
-                "next_checks": list(agent.get("queries", [])),
-            }, scrub(f"{type(exc).__name__}:{exc}")[:1400]
-
-    source_urls = {str(item["url"]) for item in evidence_pack}
-    findings: List[Dict[str, Any]] = []
-    for item in raw.get("findings", []) if isinstance(raw.get("findings"), list) else []:
-        if not isinstance(item, dict):
-            continue
-        status = str(item.get("status") or "NOT_FOUND_IN_THIS_PASS")
-        if status not in {"FOUND", "POINTER_ONLY", "NOT_FOUND_IN_THIS_PASS", "NEEDS_CUSTODIAN_REPLY"}:
-            status = "NOT_FOUND_IN_THIS_PASS"
-        urls = [str(u) for u in (item.get("source_urls") or []) if str(u) in source_urls]
-        if status in {"FOUND", "POINTER_ONLY"} and not urls:
-            continue
-        confidence = str(item.get("confidence") or "LOW").upper()
-        if confidence not in {"LOW", "MEDIUM", "HIGH"}:
-            confidence = "LOW"
-        findings.append({
-            "claim": str(item.get("claim") or "")[:3000],
-            "status": status,
-            "source_urls": urls,
-            "confidence": confidence,
-        })
     return {
-        "summary": str(raw.get("summary") or "")[:6000],
-        "findings": findings[:40],
-        "gaps": [str(x)[:1500] for x in (raw.get("gaps") or [])[:30]],
-        "next_checks": [str(x)[:1500] for x in (raw.get("next_checks") or [])[:30]],
-    }, None
+        "summary": "Evidence was collected; model interpretation is held pending KEY authorization.",
+        "findings": [],
+        "gaps": ["MODEL_INTERPRETATION_UNAVAILABLE"],
+        "next_checks": list(agent.get("queries", [])),
+    }, "KEY_SCOUT_ROUTE_UNAVAILABLE"
 
 
 def run_agent(agent_id: str, output: Path) -> None:
