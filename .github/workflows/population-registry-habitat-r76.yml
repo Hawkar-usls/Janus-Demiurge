@@ -1,0 +1,69 @@
+name: JANUS population full registry habitat R7.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-registry-habitat-r76.yml','tools/population_registry_habitat_r76.py']
+  workflow_dispatch:
+  schedule:
+    - cron: '18 */6 * * *'
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  agent-registry-read:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 2632bf906476900444762e3afebbe69773aba961
+          path: genesis-r76
+          sparse-checkout: tools/population_registry_habitat_r76.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: main
+          path: registry-r76
+          sparse-checkout: assets/hrain-full-memory
+          persist-credentials: false
+      - name: Resolve original catalog source tree read-only
+        run: |
+          set -euo pipefail
+          SOURCE=$(python -c 'import json;print(json.load(open("registry-r76/assets/hrain-full-memory/manifest.json"))["source_commit"])')
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          git -C registry-r76 fetch --depth=1 --filter=blob:none origin "$SOURCE"
+          test "$(git -C registry-r76 rev-parse FETCH_HEAD)" = "$SOURCE"
+      - name: Actual inherited agents discover and read registry knowledge
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_registry_habitat_r76.py genesis-r76/tools/population_registry_habitat_r76.py
+          python -m tools.population_registry_habitat_r76
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          test -f runtime/registry-habitat/persist.json || exit 0
+          DIR=$(python -c 'import json;print(json.load(open("runtime/registry-habitat/persist.json"))["path"])')
+          [[ "$DIR" =~ ^janus_model/state/population-r76/[a-f0-9]{64}$ ]]
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR/result.json"
+          git commit -m "NIMB R7.6: retain agent full registry access and neural read evidence"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          git show "origin/main:$DIR/result.json" | cmp - "$DIR/result.json"
+          echo 'R76_MAIN_READBACK=PASS'
