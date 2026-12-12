@@ -27,6 +27,53 @@ def point(guardian,deadline):
     load=a["load"]["load_1m"]/quota
     # ARGUS guest RAM classification is not a cgroup admission decision.
     return {"monotonic_ns":time.monotonic_ns(),"lag_ms":max(0.,(start-deadline)*1000),"guest":guest,"argus":a,"load_1m_per_effective_cpu":load,"observer_cpu_seconds":time.thread_time()-cpu,"observer_wall_seconds":time.monotonic()-start}
+def fish_value():
+    """FISH R1: price measured neural improvement from durable YO receipts.
+    Read-only, no new runner, no scheduler or promotion authority.
+    Historical evidence is not a new training event.
+    """
+    from janus_model.extensions.temporal_address import verified
+    from statistics import mean
+    root=Path("janus_model/state")
+    def load(path):
+        if path.is_symlink() or not path.is_file() or not 0<path.stat().st_size<=2_000_000:raise ValueError("FISH_FILE")
+        obj=json.loads(path.read_bytes())
+        if not verified(obj) or obj.get("authority") is not False:raise ValueError("FISH_SEAL")
+        return obj
+    h=load(root/"population-r7/head.json")
+    parent=h["sha256"]
+    if not re.fullmatch("[a-f0-9]{64}",parent):raise ValueError("FISH_PARENT")
+    folder=root/"population-yo-r1"/parent
+    if not (folder/"result.json").is_file():
+        return {"status":"UNKNOWN","reason":"YO_DURABLE_RESULT_NOT_AVAILABLE","parent":parent,"new_gradient_updates":0}
+    p=load(folder/"plan.json");r=load(folder/"result.json")
+    if p.get("schema")!="janus.population.yo.r1.plan.v1" or r.get("schema")!="janus.population.yo.r1.result.v1" or p["parent"]!=parent or r["parent"]!=parent or r["plan_sha256"]!=p["sha256"] or r["run"]!=p["run"] or r["production_promotion"] is not False:raise ValueError("FISH_BIND")
+    agents=sorted(h["agents"])
+    if len(agents)!=2 or set(p["parents"])!=set(agents) or set(r["arms"])!={"FIXED","YO"}:raise ValueError("FISH_ARMS")
+    if any(p["parents"][a]!=h["agents"][a]["working"]["tensor_sha256"] for a in agents):raise ValueError("FISH_TENSORS")
+    def num(x,positive=False):
+        if type(x) not in (int,float) or not math.isfinite(x) or (positive and x<=0):raise ValueError("FISH_NUMBER")
+        return float(x)
+    arms={}
+    for mode in ("FIXED","YO"):
+        arm=r["arms"][mode];rows=arm["agents"]
+        if set(rows)!=set(agents):raise ValueError("FISH_AGENTS")
+        cpu=num(arm["train_cpu_seconds"],True);wall=num(arm["train_wall_seconds"],True)
+        details={}
+        for a in agents:
+            v=rows[a]
+            if v["gradient_updates"]!=p["steps"] or v["requests"]!=p["query_budget"] or [z["batch_sha256"] for z in v["trace"]]!=p["batch_hashes"][a]:raise ValueError("FISH_MATCH")
+            before=num(v["before"][a],True);after=num(v["after"][a],True)
+            protected=max(0.,*(num(v["after"][k],True)/num(v["before"][k],True)-1 for k in (*agents,"anchor") if k!=a))
+            details[a]={"relative_own_nll_gain":(before-after)/before,"protected_relative_regression":protected,"local_gate":v["local_gate"] is True,"requests":v["requests"],"accepted":v["accepted"]}
+        gain=mean(z["relative_own_nll_gain"] for z in details.values())
+        gate=all(z["local_gate"] for z in details.values())
+        arms[mode]={"agents":details,"mean_relative_nll_gain":gain,"train_cpu_seconds":cpu,"train_wall_seconds":wall,"gradient_updates":sum(z["gradient_updates"] for z in rows.values()),"all_local_gates":gate,"gain_per_cpu_second":gain/cpu,"cpu_seconds_per_unit_positive_gain":cpu/gain if gain>0 and gate else None}
+    for a in agents:
+        if r["arms"]["FIXED"]["agents"][a]["before"]!=r["arms"]["YO"]["agents"][a]["before"]:raise ValueError("FISH_BASE")
+    if sum(z["gradient_updates"] for z in arms.values())!=r["gradient_updates"]:raise ValueError("FISH_COUNT")
+    delta=arms["YO"]["gain_per_cpu_second"]-arms["FIXED"]["gain_per_cpu_second"]
+    return {"status":"OBSERVED_HISTORICAL_MATCHED_NLL_COST","parent":parent,"source_run":r["run"],"source_receipt_sha256":r["sha256"],"arms":arms,"yo_minus_fixed_gain_per_cpu_second":delta,"new_gradient_updates":0,"independent_capability_gain":None,"selection_authority":False,"scope":"training CPU only; excludes corpus setup/evaluation/custody; not monetary price, not full lifecycle cost; one seed, no promotion or independent EGO exam"}
 def main():
     args=sys.argv[1:]
     # No arbitrary command interface: exact existing module and its CLI arguments.
@@ -64,6 +111,10 @@ def main():
         lag=tech.observe_lag([v["lag_ms"] for v in rows]) if rows else None
         status="OBSERVED" if rows and not errors and not capped else "PARTIAL" if rows else "UNKNOWN"
         body={"schema":"janus.conductor.resource_sense.r83a.v1","run":run,"attempt":attempt,"cycle_source_sha":source,"demihead_commit":DEMI,"guardian_blob":GUARDIAN_BLOB,"status":status,"child_exit_code":rc,"samples":rows,"sample_count":len(rows),"sampling_capped":capped,"errors":errors,"technoviking":lag,"observer_cpu_seconds":setup_cost+sum(v["observer_cpu_seconds"] for v in rows)+time.thread_time()-c,"elapsed_seconds":time.monotonic()-begin,"scope":"actual local Conductor process lifetime; guest telemetry not child runner telemetry; sampled lag not full event loop; only sampling/import/summary CPU, excludes checkout and receipt write; no resource scheduling authority","physical_temperature":None,"physical_power":None,"account_capacity":None,"authority_delta":0,"gs_delta":0}
+        fish_cpu=time.thread_time()
+        try:fish=fish_value()
+        except Exception as exc:fish={"status":"UNKNOWN","reason":type(exc).__name__,"new_gradient_updates":0}
+        body["fish_value_r1"]={**fish,"observer_cpu_seconds":time.thread_time()-fish_cpu,"authority":False,"gs_delta":0}
         result=seal(body)
         path=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")/(run+"-"+attempt+".json")
         path.parent.mkdir(parents=True,exist_ok=True)
