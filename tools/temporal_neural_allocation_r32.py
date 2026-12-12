@@ -38,13 +38,16 @@ def plan():
     import torch
     from torch import nn
     torch.set_num_threads(2);torch.manual_seed(3201)
-    p,rows=bootstrap()
     state=read(Path("janus_model/state/JANUS_MODEL_STATE.json"))
     corpus=read(Path("runtime/corpus/corpus_manifest.json"))
     prior=read(STATE) if STATE.exists() else None
     if prior:
         require(prior["seal"]==digest({k:v for k,v in prior.items() if k!="seal"}),"INHERITANCE_SEAL")
         require(prior["bootstrap_sha256"]==REPORT_SHA,"BOOTSTRAP_CHANGED")
+        rows=prior["bootstrap_rows"]
+        require(len(rows)==16 and prior["bootstrap_rows_sha256"]==digest(rows),"BOOTSTRAP_ROWS")
+    else:
+        _,rows=bootstrap()
     # Only real R31 outcomes; don't conflate 24-update pilot and live long native runs.
     X=torch.eye(4)[torch.tensor([ACTIONS.index(x["action"]) for x in rows])]
     Y=torch.tensor([[x["utility"]*10., math.log1p(x["seconds"])] for x in rows],dtype=torch.float32)
@@ -76,9 +79,9 @@ def plan():
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"authority":"ADVISORY_ONLY_SMALL_PAIRED_SAMPLE","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"authority":"ADVISORY_ONLY_SMALL_PAIRED_SAMPLE","gs_delta":0}
     write(ROOT/"plan.json",output)
-    print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k!="weights"},sort_keys=True),flush=True)
+    print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
     p=read(ROOT/"plan.json");receipt=read(Path("runtime/training-receipt.json"))
     require(p["run"]==os.environ["GITHUB_RUN_ID"] and p["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"],"RUN_BINDING")
@@ -97,7 +100,7 @@ def feedback():
     require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
     history.append(event)
     require(len(history)<=4096,"HISTORY_BUDGET")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"weights":p["weights"],"weights_sha256":p["weights_sha256"],"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
