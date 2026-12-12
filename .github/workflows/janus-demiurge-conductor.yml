@@ -56,6 +56,7 @@ on:
       - 'tools/conductor_growth_r24.py'
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
+      - 'tools/conductor_resource_sense_r83a.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -93,6 +94,7 @@ on:
       - 'tools/conductor_growth_r24.py'
       - 'tools/conductor_homeostasis_r26.py'
       - 'tools/demiurge_conductor.py'
+      - 'tools/conductor_resource_sense_r83a.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -715,6 +717,16 @@ jobs:
           path: demiurge/conductor/state/R65_EPISTEMIC_FEEDBACK.json
           if-no-files-found: error
           retention-days: 30
+      - name: Restore pinned DEMI HEAD observer for the existing Conductor job
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 62ec46ba0b95e5e076ba4bf5a6943b64eddeaee8
+          path: demihead-r83a
+          sparse-checkout: tools/github_runner_guardian_r1.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: JANUS chooses and presses bounded Demiurge buttons
         id: conduct
         shell: bash
@@ -730,7 +742,7 @@ jobs:
         run: |
           mkdir -p runtime demiurge/conductor/runs demiurge/conductor/state
           set +e
-          python -m tools.demiurge_conductor \
+          python -m tools.conductor_resource_sense_r83a -- \
             --policy demiurge/JANUS_CONDUCTOR_POLICY.json \
             --launcher-policy demiurge/DEMIURGE_LAUNCHER_POLICY.json \
             --repo "$GITHUB_REPOSITORY" \
@@ -793,6 +805,7 @@ jobs:
             demiurge/conductor/runs/*.json
             demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json
             runtime/janus-conductor-summary.json
+            demiurge/conductor/state/R83_RESOURCE_SENSE/${{ github.run_id }}-${{ github.run_attempt }}.json
           if-no-files-found: warn
           retention-days: 30
 
