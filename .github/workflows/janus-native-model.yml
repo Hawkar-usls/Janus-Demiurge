@@ -332,7 +332,7 @@ jobs:
               ACQUIRE|REFLECT)
                 STEPS=24
                 LR=0.00003
-                DECISION_SOURCE=$(python -c 'import json; p=json.load(open("runtime/temporal-allocation-r32/plan.json")); print("NEURAL_CANDIDATE" if p["model_beats_baseline"] else "EVIDENCE_RULE_FALLBACK")')
+                DECISION_SOURCE=$(python -c 'import json; p=json.load(open("runtime/temporal-allocation-r32/plan.json")); print("UNVERIFIED_METHOD_TRANSFER_PROBE" if p.get("method_transfer") else "NEURAL_CANDIDATE" if p["model_beats_baseline"] else "EVIDENCE_RULE_FALLBACK")')
                 ;;
               NATIVE_EXISTING_PROFILE) ;;
               *) exit 2 ;;
