@@ -1,0 +1,115 @@
+"""Native-cycle neural allocation, observed candidate feedback and original critic/inquiry.
+Candidate policy has no promotion authority. R31 bootstrap is not independent validation.
+"""
+import argparse,hashlib,json,math,os,statistics as st,sys,time
+from pathlib import Path
+from tools import tachyon_temporal_causal_r3 as r
+from tools import tachyon_clock_blind_r1 as cb
+
+ROOT=Path("runtime/temporal-allocation-r32")
+STATE=Path("janus_model/state/TEMPORAL_ALLOCATION_R32.json")
+ACTIONS=("ACQUIRE","TRAIN","REFLECT","KEEP")
+REPORT_SHA="d73618edcd168b8a2942eb2174a43181f38590769a9ac76a4402e74fe3bece04"
+POLICY_SHA="5e9ab4e0def97db962281bf4df63e2fa9dce227a57b3499442e60716c4e41550"
+ARTIFACT=16606565364
+ARTIFACT_SHA="c274aaebe4af11870cc36e96ecc8341f56dc09934f7ae1480d8c79046e6e049a"
+def write(path,x):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes(r.canon(x)+b"\n")
+def read(path):return json.loads(path.read_bytes())
+def digest(x):return r.sha(r.canon(x))
+def require(ok,reason):r.require(ok,reason)
+def bootstrap():
+    import io,zipfile
+    raw=cb.api("/repos/"+cb.REPO+"/actions/artifacts/"+str(ARTIFACT)+"/zip",4_000_000)
+    require(r.sha(raw)==ARTIFACT_SHA,"R31_ARCHIVE")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        p=cb.zip_json(z,"policy.json",500_000);report=cb.zip_json(z,"report.json",500_000)
+    require(digest(p)==POLICY_SHA and digest(report)==REPORT_SHA and report["policy_sha256"]==POLICY_SHA and report["status"]=="REAL_FOUR_ACTION_PILOT","R31_BINDING")
+    rows=[]
+    for s in report["shards"]:
+        for t in s["trials"]:
+            for a in ACTIONS:
+                v=t["arms"][a]
+                rows.append({"group":s["shard"],"seed":t["seed"],"action":a,"utility":v["utility"],"seconds":v["training_seconds"]+v["evaluation_seconds"],"gate":bool(v["gate"] and v["gate"]["promote"])})
+    require(len(rows)==16,"R31_ROWS")
+    return p,rows
+def plan():
+    import torch
+    from torch import nn
+    torch.set_num_threads(2);torch.manual_seed(3201)
+    p,rows=bootstrap()
+    state=read(Path("janus_model/state/JANUS_MODEL_STATE.json"))
+    corpus=read(Path("runtime/corpus/corpus_manifest.json"))
+    prior=read(STATE) if STATE.exists() else None
+    if prior:
+        require(prior["seal"]==digest({k:v for k,v in prior.items() if k!="seal"}),"INHERITANCE_SEAL")
+        require(prior["bootstrap_sha256"]==REPORT_SHA,"BOOTSTRAP_CHANGED")
+    # Only real R31 outcomes; don't conflate 24-update pilot and live long native runs.
+    X=torch.eye(4)[torch.tensor([ACTIONS.index(x["action"]) for x in rows])]
+    Y=torch.tensor([[x["utility"]*10., math.log1p(x["seconds"])] for x in rows],dtype=torch.float32)
+    def fit(indices):
+        model=nn.Sequential(nn.Linear(4,8),nn.Tanh(),nn.Linear(8,2),nn.Softplus())
+        opt=torch.optim.AdamW(model.parameters(),lr=.025)
+        before=digest({k:v.detach().tolist() for k,v in model.state_dict().items()})
+        for _ in range(160):
+            opt.zero_grad();loss=nn.functional.mse_loss(model(X[indices]),Y[indices]);loss.backward();opt.step()
+        after={k:v.detach().tolist() for k,v in model.state_dict().items()}
+        require(before!=digest(after),"NO_WEIGHT_CHANGE")
+        return model,after
+    validation=[]
+    for g in (0,1):
+        train=[i for i,x in enumerate(rows) if x["group"]!=g];test=[i for i,x in enumerate(rows) if x["group"]==g]
+        m,_=fit(train)
+        with torch.no_grad(): y=m(X[test]).tolist()
+        baselines={a:st.mean(rows[i]["utility"] for i in train if rows[i]["action"]==a) for a in ACTIONS}
+        validation.append({"heldout_shard":g,"neural_utility_mae":st.mean(abs(v[0]/10-rows[i]["utility"]) for i,v in zip(test,y)),"mean_baseline_utility_mae":st.mean(abs(baselines[rows[i]["action"]]-rows[i]["utility"]) for i in test)})
+    m,weights=fit(list(range(len(rows))))
+    with torch.no_grad():pred=m(torch.eye(4)).tolist()
+    predictions={a:{"utility":v[0]/10,"seconds":math.expm1(v[1]),"score":v[0]/10/(1+math.expm1(v[1]))} for a,v in zip(ACTIONS,pred)}
+    predictions["KEEP"]={"utility":0.,"seconds":0.,"score":0.}
+    same=state.get("last_source_digest")==corpus["source_digest"]
+    eligible=["REFLECT","TRAIN","KEEP"] if same else ["ACQUIRE","TRAIN","KEEP"]
+    # Live decision only selects among observable corpus availability. Existing native
+    # retry budget and admission remain authoritative; no automatic skip on this small dataset.
+    selected=max(eligible,key=lambda a:predictions[a]["score"])
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"authority":"ADVISORY_ONLY_SMALL_PAIRED_SAMPLE","gs_delta":0}
+    write(ROOT/"plan.json",output)
+    print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k!="weights"},sort_keys=True),flush=True)
+def feedback():
+    p=read(ROOT/"plan.json");receipt=read(Path("runtime/training-receipt.json"))
+    require(p["run"]==os.environ["GITHUB_RUN_ID"] and p["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"],"RUN_BINDING")
+    require(receipt["parent_checkpoint_sha256"]==p["parent"] and receipt["source_digest"]==p["corpus"],"RECEIPT_BINDING")
+    spans=[]
+    for path in Path("runtime/neural-activity").glob("TRAIN_STEP-*.json"):
+        x=read(path);require(cb.sealed(x) and str(x["run_id"])==p["run"] and str(x["attempt"])==p["attempt"] and x["operation"]=="TRAIN_STEP","SPAN_BINDING");spans.append(x)
+    spans.sort(key=lambda x:x["ordinal"])
+    require([x["ordinal"] for x in spans]==list(range(1,len(spans)+1)) and spans,"SPAN_SEQUENCE")
+    seconds=sum(x["elapsed_monotonic_ns"] for x in spans)/1e9
+    delta=[receipt["candidate_eval_loss"]/receipt["incumbent_eval_loss"]-1,receipt["candidate_anchor_eval_loss"]/receipt["incumbent_anchor_eval_loss"]-1]
+    event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":"NATIVE_EXISTING_PROFILE","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native profile, not matched 24-step action outcome; not used for bootstrap fit"}
+    prior=read(STATE) if STATE.exists() else None
+    require((prior["seal"] if prior else None)==p["prior_state_seal"],"STALE_INHERITANCE")
+    history=list(prior["history"]) if prior else []
+    require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
+    history.append(event)
+    require(len(history)<=4096,"HISTORY_BUDGET")
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"weights":p["weights"],"weights_sha256":p["weights_sha256"],"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
+    out["seal"]=digest(out)
+    write(STATE,out);write(ROOT/"feedback.json",event)
+    print("R32_FEEDBACK",json.dumps(event,sort_keys=True),flush=True)
+def critic():
+    # Original EGO source from exact immutable Git object. No new critic substituted.
+    import subprocess,types
+    commit="e72e7bcfc6978334b7df1a8b2e3d05aba759a200"
+    raw=subprocess.check_output(["git","show",commit+":research/ego/critic.py"])
+    blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+    require(blob=="940d3cbae91a11a7d59a01aa8113df81740c8e90","EGO_SOURCE_PIN")
+    mod=types.ModuleType("original_ego");exec(compile(raw,"original_ego","exec"),mod.__dict__)
+    f=read(ROOT/"feedback.json");p=read(ROOT/"plan.json")
+    review=mod.review(p["head"],{"CONTINUAL_LEARNING":{"verdict":"UNKNOWN","receipt_sha256":digest(f),"change_sha":p["head"]}})
+    require(not review["independent_verification"] and not review["authority"],"EGO_AUTHORITY")
+    write(ROOT/"ego.json",review)
+    print("R32_EGO",json.dumps(review,sort_keys=True),flush=True)
+if __name__=="__main__":
+    {"plan":plan,"feedback":feedback,"critic":critic}[sys.argv[1]]()
