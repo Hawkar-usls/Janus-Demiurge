@@ -196,6 +196,8 @@ def plan():
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
     output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"eligible_actions":eligible,"last_native_status":state.get("last_training_status"),"reflection_scope":"conservative method after actual rejection; no claim of identical full corpus","inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    from tools import temporal_causal_curiosity_r35 as curiosity
+    output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
@@ -221,11 +223,21 @@ def feedback():
     require((prior["seal"] if prior else None)==p["prior_state_seal"],"STALE_INHERITANCE")
     history=list(prior["history"]) if prior else []
     require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
+    curiosity_history=list(prior.get("curiosity_history",[])) if prior else []
+    causal_path=ROOT/"causal-curiosity.json"
+    if causal_path.exists():
+        causal=read(causal_path)
+        require(causal["run"]==event["run"] and causal["attempt"]==event["attempt"] and causal["plan_sha256"]==event["plan_sha256"] and causal["previous"]==(curiosity_history[-1]["seal"] if curiosity_history else None) and causal["authority"] is False,"CAUSAL_CURIOSITY_BINDING")
+        if causal["status"]=="MATCHED_CANDIDATE_PAIR":
+            require(causal["baseline"]["receipt_sha256"]==event["receipt_sha256"] and causal["baseline"]["utility"]==event["candidate_utility"],"CAUSAL_BASELINE")
+        causal["seal"]=digest(causal)
+        curiosity_history.append(causal)
+        event["causal_curiosity_seal"]=causal["seal"]
     history.append(event)
-    require(len(history)<=4096,"HISTORY_BUDGET")
+    require(len(history)<=4096 and len(curiosity_history)<=4096,"HISTORY_BUDGET")
     journal_rows,journal_head=journal(prior,history,Path("runtime/training-receipt.json"))
     require(original_autodidact().verify_chain(journal_rows[:-1])==p["autodidact_parent"],"AUTODIDACT_PLAN_PARENT")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"authority":False,"gs_delta":0}
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
