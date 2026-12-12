@@ -7,6 +7,7 @@ from janus_model.extensions import temporal_address as t
 from restored import ghost_rider_adversarial_challenger as ghost
 from janus_model.algorithmic.topa_router import TOPAEpistemicRouter
 from tools import temporal_causal_curiosity_r35 as native
+from janus_model.train_registry import resolve_training_seed
 ROOT=Path("runtime/temporal-allocation-r32")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
 STATE=Path("janus_model/state/TEMPORAL_ALLOCATION_R32.json")
@@ -15,8 +16,13 @@ DURABLE=Path("janus_model/state/counterfactual-r311i")
 RESEARCH_MAX_PER_PARENT=3
 def research_marker(parent,audit):
     return DURABLE/"reservations-r54"/t.sha(parent)/(t.sha(audit["research_identity"])+".json")
-def research_identity(parent,train,holdout,lr):
-    return t.digest({"parent":parent,"train_sha256":train,"holdout_sha256":holdout,"lr":lr,"steps":24,"seed":1337})
+def research_identity(parent,train,holdout,lr,seed,mode="EXPLORATION"):
+    need(type(seed) is int and 0<=seed<=0x7FFFFFFF and mode in ("EXPLORATION","EXACT_REPLAY","MATCHED_COMPARISON"),"RESEARCH_SEED")
+    return t.digest({"schema":"janus.research.identity.r56.v1","parent":parent,"train_sha256":train,"holdout_sha256":holdout,"lr":lr,"steps":24,"seed":seed,"seed_mode":mode,"batch_size":12})
+def validate_seed(audit):
+    seed,source=resolve_training_seed(1337)
+    need(audit["seed_mode"]=="EXPLORATION" and audit["requested_seed"]==1337 and audit["seed"]==seed and audit["seed_derivation"]==source,"FROZEN_SEED_BINDING")
+    return seed
 def prior_reservations(parent):
     legacy=DURABLE/"reservations"/(t.sha(parent)+".json")
     root=DURABLE/"reservations-r54"/t.sha(parent)
@@ -233,13 +239,14 @@ def freeze():
         # Research may start without a positive result. Do not replay identical
         # parent/data/profile or spend an unbounded budget on the same parent.
         rates=(.000015,.00003,.0000075)
-        choices=[(lr,research_identity(p["parent"],train,holdout,lr)) for lr in rates]
+        seed,seed_source=resolve_training_seed(1337)
+        choices=[(lr,research_identity(p["parent"],train,holdout,lr,seed)) for lr in rates]
         choices=[(lr,i) for lr,i in choices if not research_marker(p["parent"],{"research_identity":i}).exists()]
         if existing>=RESEARCH_MAX_PER_PARENT:result["reason"]="PARENT_RESEARCH_BUDGET_EXHAUSTED"
         elif not choices:result["reason"]="MATCHED_RESEARCH_ALREADY_RESERVED"
         else:
             lr,ident=choices[0]
-            result.update(status="BOUNDED_AUDIT_ELIGIBLE",reason="BOUNDED_RESEARCH_DOES_NOT_REQUIRE_POSITIVE_TARGET_EVIDENCE",audit={"action":"REFLECT","source_pair":None,"source_run":None,"lr":lr,"steps":24,"control":"KEEP_NO_UPDATE","train_sha256":train,"holdout_sha256":holdout,"manifest_sha256":filehash("runtime/corpus/corpus_manifest.json"),"corpus":p["corpus"],"seed":1337,"max_updates":24,"promotion_authority":False,"research_identity":ident,"parent_reservation_limit":RESEARCH_MAX_PER_PARENT,"prior_reservations":existing})
+            result.update(status="BOUNDED_AUDIT_ELIGIBLE",reason="BOUNDED_RESEARCH_DOES_NOT_REQUIRE_POSITIVE_TARGET_EVIDENCE",audit={"action":"REFLECT","source_pair":None,"source_run":None,"lr":lr,"steps":24,"control":"KEEP_NO_UPDATE","train_sha256":train,"holdout_sha256":holdout,"manifest_sha256":filehash("runtime/corpus/corpus_manifest.json"),"corpus":p["corpus"],"seed":seed,"requested_seed":1337,"seed_mode":"EXPLORATION","seed_derivation":seed_source,"max_updates":24,"promotion_authority":False,"research_identity":ident,"parent_reservation_limit":RESEARCH_MAX_PER_PARENT,"prior_reservations":existing})
     result["topa_review"]=topa_review(challenge,attacks,w,a,result["audit"])
     if not result["topa_review"]["all_admissible"]:
         result.update(status="HOLD_UNMEASURED",reason="TOPA_HYPOTHESIS_REJECTED",audit=None)
@@ -292,9 +299,9 @@ def reserve():
     require_topa(f,w,a)
     audit=f["audit"]
     marker=research_marker(f["parent"],audit)
-    need(audit["research_identity"]==research_identity(f["parent"],audit["train_sha256"],audit["holdout_sha256"],audit["lr"]),"RESEARCH_IDENTITY")
+    need(audit["research_identity"]==research_identity(f["parent"],audit["train_sha256"],audit["holdout_sha256"],audit["lr"],validate_seed(audit),audit["seed_mode"]),"RESEARCH_IDENTITY")
     need(not marker.exists() and prior_reservations(f["parent"])<RESEARCH_MAX_PER_PARENT,"ALREADY_RESERVED_OR_BUDGET")
-    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"selective_sha256":f["selective_review"]["sha256"],"research_identity":audit["research_identity"],"max_updates":24,"authority":False}))
+    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"selective_sha256":f["selective_review"]["sha256"],""research_identity":audit["research_identity"],"training_seed":audit["seed"],"seed_mode":audit["seed_mode"],"max_updates":24,"authority":False}))
     # Reserve against the latest remote tree without touching the worktree or
     # bypassing concurrent writers. Parent and total budget are rechecked.
     def git(*args,env=None,input=None):
@@ -330,13 +337,14 @@ def execute():
     require_topa(f,w,admission)
     a=f["audit"];marker=research_marker(f["parent"],a)
     m=read(marker)
-    need(t.verified(m) and run_identity(m) and m["audit_plan_sha256"]==f["sha256"] and m["selective_sha256"]==f["selective_review"]["sha256"] and m["max_updates"]==a["steps"]==24 and a["lr"] in (.000015,.00003,.0000075) and m["research_identity"]==a["research_identity"]==research_identity(f["parent"],a["train_sha256"],a["holdout_sha256"],a["lr"]),"RESERVATION")
+    need(t.verified(m) and run_identity(m) and m["audit_plan_sha256"]==f["sha256"] and m["selective_sha256"]==f["selective_review"]["sha256"] and m["max_updates"]==a["steps"]==24 and a["lr"] in (.000015,.00003,.0000075) and m["research_identity"]==a["research_identity"]==research_identity(f["parent"],a["train_sha256"],a["holdout_sha256"],a["lr"],validate_seed(a),a["seed_mode"]),"RESERVATION")
+    need(m["training_seed"]==a["seed"] and m["seed_mode"]==a["seed_mode"],"RESERVATION_SEED")
     remote=subprocess.check_output(["git","show","origin/main:"+marker.as_posix()])
     need(remote==marker.read_bytes(),"RESERVATION_NOT_DURABLE")
     need(filehash(PARENT)==f["parent"] and filehash("runtime/corpus/train.txt")==a["train_sha256"] and filehash("runtime/corpus/holdout.txt")==a["holdout_sha256"] and filehash("runtime/corpus/corpus_manifest.json")==a["manifest_sha256"],"AUDIT_INPUT")
     AUDIT.mkdir(parents=True,exist_ok=False)
     env=dict(os.environ,JANUS_NEURAL_ACTIVITY_DIR=str((AUDIT/"spans").resolve()),JANUS_NEURAL_ACTIVITY_SOURCE=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip())
-    cmd=[sys.executable,"-m","janus_model.train_registry","--train","runtime/corpus/train.txt","--holdout","runtime/corpus/holdout.txt","--corpus-manifest","runtime/corpus/corpus_manifest.json","--incumbent",str(PARENT),"--out",str(AUDIT/"candidate.pt"),"--receipt",str(AUDIT/"receipt.json"),"--steps","24","--batch-size","12","--lr",str(a["lr"]),"--seed",str(a["seed"]),"--continuity-dir",str(AUDIT/"continuity"),"--continuity-interval","40"]
+    cmd=[sys.executable,"-m","janus_model.train_registry","--train","runtime/corpus/train.txt","--holdout","runtime/corpus/holdout.txt","--corpus-manifest","runtime/corpus/corpus_manifest.json","--incumbent",str(PARENT),"--out",str(AUDIT/"candidate.pt"),"--receipt",str(AUDIT/"receipt.json"),"--steps","24","--batch-size","12","--lr",str(a["lr"]),"--seed",str(a["seed"]),"--exact-seed","--continuity-dir",str(AUDIT/"continuity"),"--continuity-interval","40"]
     env["JANUS_TRAINING_SCOPE"]="ISOLATED_NATIVE_RESEARCH_NO_PROMOTION"
     cmd=[sys.executable,"tools/janus_terminal_training_relay.py","24",str(a["lr"]),"--",*cmd]
     start=time.monotonic_ns()
@@ -344,9 +352,9 @@ def execute():
     seal=read(AUDIT/"continuity/latest-receipt.json")["manifest_sha256"]
     need(subprocess.run(cmd+["--resume-seal",seal],env=env,timeout=240).returncode in (0,2),"RESUME")
     r=read(AUDIT/"receipt.json")
-    need(r["parent_checkpoint_sha256"]==f["parent"] and r["source_digest"]==a["corpus"] and r["steps"]==24 and filehash(PARENT)==f["parent"],"OUTCOME")
+    need(r["parent_checkpoint_sha256"]==f["parent"] and r["source_digest"]==a["corpus"] and r["steps"]==24 and r["training_seed"]==a["seed"] and r["training_seed_source"]=="CLI_FROZEN_EXACT" and filehash(PARENT)==f["parent"],"OUTCOME")
     o=native.measure(r,native.trace(AUDIT/"continuity",r,AUDIT/"spans"))
-    out=t.seal({"schema":"janus.counterfactual.r311i.observation.v1","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"reservation_sha256":m["sha256"],"selective_sha256":f["selective_review"]["sha256"],"witness_sha256":w["sha256"],"candidate":o,"research_identity":a["research_identity"],"research_lr":a["lr"],"production_checkpoint_unchanged":True,"production_promotion":False,"actual_audit_updates":24,"audit_wall_ns":time.monotonic_ns()-start,"keep_control":"same parent, zero parameter updates, no separate training","opportunity_proxy":o["utility"],"net_opportunity_value":None,"independent_ego_attestation":None,"status":"OBSERVED_BOUNDED_REJECTED_OPTION","counterfactual_saved_compute":None,"policy_effect":None,"scope":"real isolated 24-step candidate vs unchanged parent on same evaluation; not the blocked long profile; no reactive recovery cost or independent capability proof","authority":False,"gs_delta":0})
+    out=t.seal({"schema":"janus.counterfactual.r311i.observation.v1","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"reservation_sha256":m["sha256"],"selective_sha256":f["selective_review"]["sha256"],"witness_sha256":w["sha256"],"candidate":o,"research_identity":a["research_identity"],"research_lr":a["lr"],"training_seed":a["seed"],"seed_mode":a["seed_mode"],"production_checkpoint_unchanged":True,"production_promotion":False,"actual_audit_updates":24,"audit_wall_ns":time.monotonic_ns()-start,"keep_control":"same parent, zero parameter updates, no separate training","opportunity_proxy":o["utility"],"net_opportunity_value":None,"independent_ego_attestation":None,"status":"OBSERVED_BOUNDED_REJECTED_OPTION","counterfactual_saved_compute":None,"policy_effect":None,"scope":"real isolated 24-step candidate vs unchanged parent on same evaluation; not the blocked long profile; no reactive recovery cost or independent capability proof","authority":False,"gs_delta":0})
     write(ROOT/"counterfactual-observation.json",out)
     print("R311I_COUNTERFACTUAL_OBSERVATION",json.dumps(out,sort_keys=True),flush=True)
     print("R54_NATIVE_RESEARCH_UPDATES=24;PRODUCTION_PROMOTION=FALSE",flush=True)

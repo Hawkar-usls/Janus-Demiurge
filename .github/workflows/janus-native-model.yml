@@ -950,6 +950,23 @@ jobs:
                       receipt=Path("runtime/counterfactual-r311i/receipt.json")
                       assert t.digest(json.loads(receipt.read_bytes()))==v["candidate"]["receipt_sha256"]
                       shutil.copyfile(receipt,dest/"audit-training-receipt.json")
+                      from janus_model.extensions import native_continuity as c, native_portable as portable
+                      training=json.loads(receipt.read_bytes())
+                      cont=Path("runtime/counterfactual-r311i/continuity")
+                      source=cont/"latest.json"
+                      assert not source.is_symlink() and 0<source.stat().st_size<=c.MAX_FILE
+                      manifest=json.loads(source.read_bytes())["manifest"]
+                      cr=training["continuity"]["receipt"]
+                      assert portable.verify(cr) and cr["step"]==cr["target"]==training["steps"]==24
+                      state,checked=c.read(cont,manifest["identity"],cr["manifest_sha256"])
+                      ident=checked["identity"]
+                      assert portable.digest(portable.canonical(ident))==cr["identity_sha256"] and checked["payload_sha256"]==cr["payload_sha256"]
+                      assert portable.digest(portable.canonical(state["trace"]))==cr["trace_sha256"]
+                      assert ident["parent"]==v["parent"] and ident["seed"]==training["training_seed"]==p["audit"]["seed"]
+                      assert ident["train"]==p["audit"]["train_sha256"] and ident["holdout"]==p["audit"]["holdout_sha256"] and ident["corpus"]==p["audit"]["manifest_sha256"]
+                      target=dest/"audit-continuity.bin"
+                      if target.exists(): assert target.read_bytes()==source.read_bytes()
+                      else: shutil.copyfile(source,target)
                   target=dest/name
                   if target.exists(): assert target.read_bytes()==src.read_bytes()
                   else: shutil.copyfile(src,target)
@@ -986,6 +1003,10 @@ jobs:
           dest=root/"observations"/run/attempt
           names={"method-admission.json","anticipatory-execution.json","counterfactual-plan.json","selective-curiosity.json","counterfactual-observation.json","audit-training-receipt.json"}
           files=sorted(dest.glob("*.json"))
+          payload=dest/"audit-continuity.bin"
+          if payload.exists():
+              assert (dest/"counterfactual-observation.json").is_file() and (dest/"audit-training-receipt.json").is_file()
+              names.add(payload.name);files.append(payload)
           assert {"method-admission.json","anticipatory-execution.json"}<={p.name for p in files}
           assert all(p.name in names and p.is_file() and not p.is_symlink() for p in files)
           count=0
@@ -998,8 +1019,8 @@ jobs:
               assert p.is_file() and not p.is_symlink()
               files.append(p);count+=1
           data={p.as_posix():p.read_bytes() for p in files}
-          assert 2<=len(data)<=128 and sum(map(len,data.values()))<=8_000_000
-          assert all(0<len(b)<=2_000_000 for b in data.values())
+          assert 2<=len(data)<=129 and sum(len(b) for p,b in data.items() if p!=payload.as_posix())<=8_000_000
+          assert all(0<len(b)<=(16_000_000 if p==payload.as_posix() else 2_000_000) for p,b in data.items())
           def git(*args,env=None,input=None):
               return subprocess.check_output(["git",*args],env=env,input=input,timeout=90)
           def verify(base):
@@ -1094,6 +1115,7 @@ jobs:
             runtime/counterfactual-r311i/spans/
             runtime/counterfactual-r311i/candidate.pt
             runtime/counterfactual-r311i/continuity/latest-receipt.json
+            runtime/counterfactual-r311i/continuity/latest.json
             runtime/neural-activity-window-start.txt
             runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json

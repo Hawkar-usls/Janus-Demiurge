@@ -444,6 +444,14 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertEqual(next_source, "GITHUB_RUN_ID_DERIVED")
         self.assertNotEqual(next_seed, first_seed)
 
+    def test_r56_frozen_seed_does_not_expand_sentinel(self):
+        with patch.dict(os.environ, {"GITHUB_RUN_ID":"1234","GITHUB_RUN_ATTEMPT":"1","GITHUB_SHA":"a"*40}, clear=True):
+            self.assertEqual(resolve_training_seed(1337, exact=True), (1337, "CLI_FROZEN_EXACT"))
+            seed, _ = resolve_training_seed(1337)
+            self.assertEqual(resolve_training_seed(seed, exact=True)[0], seed)
+        with self.assertRaises(ValueError):
+            resolve_training_seed(-1, exact=True)
+
     def test_bicameral_organ_context_and_prompt(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

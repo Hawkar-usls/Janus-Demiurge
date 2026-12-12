@@ -311,13 +311,17 @@ def seed_everything(seed):
     torch.manual_seed(seed)
 
 
-def resolve_training_seed(requested_seed):
+def resolve_training_seed(requested_seed, *, exact=False):
     """Keep local runs reproducible while making GitHub Actions exploration unique.
 
     The historical 1337 value remains the local/default sentinel. Inside Actions,
     that sentinel is deterministically expanded from the immutable run identity,
     so every distinct run gets a distinct, replayable training trajectory.
     """
+    if exact:
+        if type(requested_seed) is not int or not 0 <= requested_seed <= 0x7FFFFFFF:
+            raise ValueError("EXACT_SEED_BOUND")
+        return requested_seed, "CLI_FROZEN_EXACT"
     run_id = os.environ.get("GITHUB_RUN_ID")
     if requested_seed != 1337 or not run_id:
         return requested_seed, "CLI_EXPLICIT_OR_LOCAL_DEFAULT"
@@ -576,6 +580,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=12)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--exact-seed", action="store_true", help="Do not expand the seed sentinel")
     ap.add_argument("--continuity-dir")
     ap.add_argument("--continuity-interval", type=int, default=40)
     ap.add_argument("--resume-seal")
@@ -589,7 +594,7 @@ def main():
         if not 1 <= a.continuity_interval <= 320 or (a.stop_after is not None and not 1 <= a.stop_after < a.steps):
             raise SystemExit("CONTINUITY_INTERVAL_BOUND")
 
-    training_seed, training_seed_source = resolve_training_seed(a.seed)
+    training_seed, training_seed_source = resolve_training_seed(a.seed, exact=a.exact_seed)
     seed_everything(training_seed)
     train_stream = tokens(a.train)
     holdout_stream = tokens(a.holdout)
