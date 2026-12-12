@@ -255,6 +255,16 @@ jobs:
           echo "source_attempt_ordinal=$SOURCE_ATTEMPT_ORDINAL" >> "$GITHUB_OUTPUT"
           echo "max_source_attempts=$MAX_SOURCE_ATTEMPTS" >> "$GITHUB_OUTPUT"
 
+      - name: TACHYON R3.2 neural allocation before actual native training
+        id: temporal_allocation
+        if: steps.decide.outputs.do_train == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/temporal_neural_allocation_r32.py
+          python -m tools.temporal_neural_allocation_r32 plan
+
       - name: CHRONOSYNC before neural window
         if: github.ref == 'refs/heads/main' && github.event.repository.private == false
         continue-on-error: true
@@ -372,6 +382,12 @@ jobs:
           grep -q '"external_llm": false' runtime/native-inspect.json
           echo 'JANUS_NATIVE_CHECKPOINT_LOAD=PASS'
 
+      - name: R3.2 actual CHRONOS feedback and original EGO critique
+        id: temporal_feedback
+        if: steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success'
+        continue-on-error: true
+        run: python -m tools.temporal_neural_allocation_r32 feedback
+
       - name: Persist training lineage before downstream cognition
         id: training_persist
         if: steps.decide.outputs.do_train == 'true'
@@ -398,6 +414,9 @@ jobs:
             janus_model/state/JANUS_MODEL_STATE.json \
             janus_model/state/LAST_CORPUS_MANIFEST.json \
             "janus_model/receipts/training-${GITHUB_RUN_ID}.json"
+          if [ '${{ steps.temporal_feedback.outcome }}' = success ] && [ -f janus_model/state/TEMPORAL_ALLOCATION_R32.json ]; then
+            git add -f janus_model/state/TEMPORAL_ALLOCATION_R32.json
+          fi
           if ! git diff --cached --quiet; then
             git commit -m "JANUS native model: persist training lineage ${GITHUB_RUN_ID}"
             PUSHED=false
@@ -668,6 +687,9 @@ jobs:
           mkdir -p "$DEST"
           cp runtime/living-timeline/{journal.json,receipt.json,chronos.json} "$DEST/"
           cp runtime/training-receipt.json "$DEST/training.json"
+          if [ -f runtime/temporal-allocation-r32/feedback.json ] && [ -f runtime/temporal-allocation-r32/ego.json ]; then
+            cp runtime/temporal-allocation-r32/{plan.json,feedback.json,ego.json} "$DEST/"
+          fi
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
           # Byte-budgeted retention, no fixed attempt count; never evict history.
           set +e
@@ -735,6 +757,7 @@ jobs:
           path: |
             runtime/brain-base.json
             runtime/neural-activity/
+            runtime/temporal-allocation-r32/
             runtime/neural-activity-window-start.txt
             runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json
