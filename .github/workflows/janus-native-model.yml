@@ -294,6 +294,33 @@ jobs:
             2) STEPS=320; LR=0.0002 ;;
             *) STEPS=180; LR=0.0004 ;;
           esac
+          ACTION=NATIVE_EXISTING_PROFILE
+          DECISION_SOURCE=NATIVE_RETRY_PROFILE
+          if [ '${{ steps.temporal_allocation.outcome }}' = success ] && [ '${{ github.event.inputs.force_train }}' != true ]; then
+            ACTION=$(python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("runtime/temporal-allocation-r32/plan.json").read_text())
+          c=json.loads(Path("runtime/corpus/corpus_manifest.json").read_text())
+          assert p["corpus"]==c["source_digest"]
+          a=p["bounded_profile"]
+          assert a in ("ACQUIRE","REFLECT","NATIVE_EXISTING_PROFILE")
+          print(a)
+          PY
+            )
+            case "$ACTION" in
+              ACQUIRE|REFLECT)
+                STEPS=24
+                LR=0.00003
+                DECISION_SOURCE=$(python -c 'import json; p=json.load(open("runtime/temporal-allocation-r32/plan.json")); print("NEURAL_CANDIDATE" if p["model_beats_baseline"] else "EVIDENCE_RULE_FALLBACK")')
+                ;;
+              NATIVE_EXISTING_PROFILE) ;;
+              *) exit 2 ;;
+            esac
+          fi
+          mkdir -p runtime/temporal-allocation-r32
+          printf '{"action":"%s","decision_source":"%s","steps":%s,"learning_rate":%s}\n' "$ACTION" "$DECISION_SOURCE" "$STEPS" "$LR" > runtime/temporal-allocation-r32/execution.json
+          echo "JANUS_NATIVE_ALLOCATION_ACTION=$ACTION:$DECISION_SOURCE"
           echo "JANUS_NATIVE_BOUNDED_TRAINING_PROFILE=ORDINAL_${ORD}:STEPS_${STEPS}:LR_${LR}"
           ARGS=(--train runtime/corpus/train.txt --holdout runtime/corpus/holdout.txt --corpus-manifest runtime/corpus/corpus_manifest.json "${INCUMBENT[@]}" --out runtime/candidate.pt --receipt runtime/training-receipt.json --steps "$STEPS" --batch-size 12 --lr "$LR" --seed 1337 --continuity-dir runtime/native-continuity --continuity-interval 40)
           HALF=$((STEPS / 2))
