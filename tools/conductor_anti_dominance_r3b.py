@@ -85,9 +85,9 @@ def main():
         for a in p.AGENTS:
             for k in range(4,21,4):
                 if k>4:step(state,a,bank,seed,4)
-                gains[a][k]=(start[a]-reward(state,a,seed))/start[a]
+                gains[a][str(k)]=(start[a]-reward(state,a,seed))/start[a]
             need(all(v["step"].item()==56 for v in state[a]["opt"].state.values()),"R3B_CAL_STEPS")
-        u=[utility([gains[A][i],gains[B][j]]) for i,j in ALLOC]
+        u=[utility([gains[A][str(i)],gains[B][str(j)]]) for i,j in ALLOC]
         cal.append({"seed":seed,"x":x,"utilities":u,"gains":gains,"traces":{a:state[a]["trace"] for a in p.AGENTS},"train_cpu_seconds":sum(state[a]["train_cpu"] for a in p.AGENTS)})
         print("R3B_CALIBRATION",seed,json.dumps(u),flush=True)
     # Prefix reuse: each independent lineage is actually trained once to 20.
