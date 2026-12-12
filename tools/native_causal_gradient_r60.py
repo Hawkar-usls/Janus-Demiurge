@@ -66,16 +66,17 @@ def transform(model,mem,policy,obs,router=None):
             before+=a;after+=z;refs+=b
     obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
 
-def main(*,predictive=False,mixture=False):
+def main(*,predictive=False,mixture=False,acquisition=False):
     # Same native training loop, same MAAT and immutable custody. R6.1 changes
     # only the bounded research policy, not the live checkpoint or gate.
-    need(not (predictive and mixture),"R62_MODE")
-    DEST=ROOT/("r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
-    OUT=Path("runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
-    SEEDS=(20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
+    need(not (predictive and mixture) and (not acquisition or mixture),"R62_MODE")
+    DEST=ROOT/("r62b-acquisition" if acquisition else "r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
+    OUT=Path("runtime/r62b" if acquisition else "runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
+    SEEDS=(20261221,20261222) if acquisition else (20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
     STEPS=8 if mixture else globals()["STEPS"]
     ARMS=({"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"REPLAY_75":(True,LR/2,"mix:0.75"),"MEMORY_ONLY":(True,LR/2,"mix:1")} if mixture else
           {"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"])
+    if acquisition: ARMS={k:v for k,v in ARMS.items() if k!="REPLAY_25"}
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","R60_SCOPE")
     c.configure()
     router=None
@@ -117,13 +118,27 @@ def main(*,predictive=False,mixture=False):
         need(all(plan[k]==plan61[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R62_PINNED_INPUTS")
         cohorts=build_cohorts(CORPUS,OUT,mem_ids,eval_ids,plan["train_sha256"],plan["manifest_sha256"])
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r62a.v1","r61_result_sha256":prev61["sha256"],"cohorts":[x["receipt"] for x in cohorts],"maximum_updates":len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"scope":"two nonoverlapping complete registry document cohorts crossed with two matched fresh seeds; shared verified KEYMASTER/frontier suffix and same historical train-only memory; fixed mixture ladder before fitting a new predictor; no production authority"})
+    acquisition_paths={}
+    if acquisition:
+        from tools.native_replay_acquisition_r62b import reserve_acquisition
+        previous=read(ROOT/"r62-homeostasis"/"result.json")
+        previous_plan=read(ROOT/"r62-homeostasis"/"plan.json")
+        need(p.verify(previous) and p.verify(previous_plan) and previous["plan_sha256"]==previous_plan["sha256"] and previous["gradient_updates"]==160 and previous["context_count"]==4,"R62B_PREDECESSOR")
+        need(all(plan[k]==previous_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R62B_PINNED_INPUTS")
+        need([x["receipt"] for x in cohorts]==previous_plan["cohorts"],"R62B_COHORT_SOURCE")
+        cohorts,acquisition_paths=reserve_acquisition(cohorts,OUT,memory.read_bytes(),eval_bytes)
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r62b.v1","r62a_result_sha256":previous["sha256"],"cohorts":[x["receipt"] for x in cohorts],"acquisition_eval_sha256":{k:c.filehash(v) for k,v in acquisition_paths.items()},"acquisition_min_relative_gain":.0005,"scope":"same historical parent; prospective document-disjoint cohort validation reserved before this trial; compare against matched MEMORY_ONLY; previously available registry material, not lifetime-unseen or independent EGO"})
     h.DEST=DEST
     write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
     original_train=args.train;original_manifest=args.corpus_manifest
     memstream=n.tokens(memory)
     streams={"adaptive":n.tokens(ret),"anchor":n.tokens(args.anchor),"additional":n.tokens(additional)}
+    if acquisition: streams.update({k:n.tokens(v) for k,v in acquisition_paths.items()})
     baseline=h.evaluate(n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)[0],streams)
     rows=[];files=[]
+    if acquisition:
+        for key,path in acquisition_paths.items():
+            dest=DEST/(key+".bin");c.atomic(dest,path.read_bytes());files.append(dest)
     contexts=[(cohort,seed) for cohort in (cohorts or [None]) for seed in SEEDS]
     for seed_idx,(cohort,seed) in enumerate(contexts):
         args.train=cohort["train"] if cohort else original_train
@@ -146,6 +161,7 @@ def main(*,predictive=False,mixture=False):
             identity=c.identity(args,h.CANDIDATE,seed,model.config.to_dict())
             identity.update(optimizer_step_offset=offset,gradient_policy=policy,plan_sha256=plan["sha256"],memory_sha256=plan["memory_sha256"],memory_seed=seed+2,arm=name)
             if cohort:identity["cohort"]=cohort["receipt"]["cohort"]
+            if acquisition:identity["acquisition_eval_sha256"]=plan["acquisition_eval_sha256"]
             digest=p.digest(p.canonical(identity));trace=[];measurements=[];pair_hashes=[]
             start=time.monotonic_ns()
             for step in range(1,STEPS+1):
@@ -208,6 +224,10 @@ def main(*,predictive=False,mixture=False):
     if mixture:
         need(len(rows)==len(cohorts)*len(SEEDS)*len(ARMS) and result["gradient_updates"]==plan["maximum_updates"],"R62_COMPLETE")
         result=p.seal({**{k:v for k,v in result.items() if k not in ("sha256","eligible_across_both_seeds")},"schema":"janus.causal.gradient.result.r62a.v1","eligible_across_all_contexts":[a for a in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==a)],"context_count":len(contexts),"cohort_count":len(cohorts),"predictive_routing":"HOLD_R61_FAILED; NEW_LABELS_ONLY","scope":"same protected evaluation streams, two disjoint registry training cohorts with shared suffix and shared memory; not unseen lifetime knowledge or independent EGO"})
+    if acquisition:
+        from tools.native_replay_acquisition_r62b import summarize_acquisition
+        evidence=summarize_acquisition(rows,plan)
+        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r62b.v1","acquisition":evidence,"predictive_routing":"HOLD_NO_INDEPENDENT_PREDICTOR","scope":"new cohort validation reserved before this trial; not lifetime-unseen; protected fixed losses and matched memory-only control; no production authority"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
-    print(("R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
+    print(("R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":main()
