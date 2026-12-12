@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backfill:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -301,3 +301,65 @@ jobs:
           PY
           git -C readback rev-parse HEAD
 
+
+  swarm-generation66-tracker:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'NIMB SWARM R1.2 generation66 tracker')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Read each available pair independently without excluded store or source fallback
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/nimb-generation66"
+          for pair in 01 02 12; do
+            for attempt in 1 2 3; do
+              if python -m tools.nimb_swarm_r12_generation66 pair "$ROOT/$pair" "${pair:0:1}" "${pair:1:1}"; then break; fi
+              if [ "$attempt" != 3 ]; then sleep 15; fi
+            done
+          done
+          test -f "$ROOT/01/result.json" || test -f "$ROOT/02/result.json" || test -f "$ROOT/12/result.json"
+      - name: Fetch pinned timeline metadata after recovery
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 8d84dc95895ca510ebdd5426fe60647f4146cd98
+          git worktree add --detach ledger FETCH_HEAD
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Validate recovered native tensors and record exact pair availability
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from janus_model.extensions import nimb_payload_durability as d,temporal_address as t
+          root=Path(os.environ["RUNNER_TEMP"])/"nimb-generation66"
+          pairs={}
+          for pair in ("01","02","12"):
+              path=root/pair
+              if not (path/"result.json").exists():
+                  pairs[pair]={"status":"HOLD_UNAVAILABLE_OR_UNVERIFIED"};continue
+              r=d.validate(Path("ledger/research/living_timeline/49035906207/1"),path/"restored/first",path/"restored/final")
+              assert r["sha256"]=="4f53a12c89b6d8f2d3b51d71c61f724c6486bf711a18b4ac8495a5a0a083c8a4"
+              obs=json.loads((path/"result.json").read_bytes())
+              assert obs["source_pair"]=="0cebf8b94564802d67afb62688d40208ca8ad469158728913a6e95d419f645f4" and obs["source_payload_used"] is False
+              pairs[pair]={"status":"PASS","pair":obs,"timeline_receipt":r["sha256"],"native_payload_validation":True}
+          count=sum(v["status"]=="PASS" for v in pairs.values())
+          assert count>=1
+          result=t.seal({"schema":"janus.nimb.swarm.generation66.readback.r12.v1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"source_pair":"0cebf8b94564802d67afb62688d40208ca8ad469158728913a6e95d419f645f4","pairs":pairs,"verified_pair_count":count,"status":"ALL_PAIRS_PASS" if count==3 else "PARTIAL_PAIR_PASS","native_training_resume_verified":False,"individual_agent_seeders_verified":False,"authority":False,"gs_delta":0})
+          dest=Path("janus_model/state/nimb_swarm/r1")/result["source_pair"]/(result["run"]+"-"+result["attempt"]+".json")
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          with dest.open("xb") as f:f.write(t.canonical(result)+b"\n")
+          print("SWARM_GENERATION66",result["status"],result["sha256"])
+          PY
+          DEST=janus_model/state/nimb_swarm/r1/0cebf8b94564802d67afb62688d40208ca8ad469158728913a6e95d419f645f4/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json
+          git add -f -- "$DEST"
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com commit -m "NIMB SWARM R1.2: generation66 native payload pair evidence"
+          git fetch origin main
+          git -c user.name=janus-nimb-tracker -c user.email=janus-nimb-tracker@users.noreply.github.com rebase origin/main
+          git push origin HEAD:refs/heads/main
+          git fetch origin main
+          git show "origin/main:$DEST" | cmp - "$DEST"
