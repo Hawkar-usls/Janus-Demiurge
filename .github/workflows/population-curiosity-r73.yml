@@ -1,0 +1,110 @@
+name: JANUS population scientific curiosity R7.3A
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-curiosity-r73.yml','tools/population_curiosity_r73.py']
+  workflow_dispatch:
+  schedule:
+    - cron: '19 */6 * * *'
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  matched-curiosity:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check immutable research budget
+        id: budget
+        run: |
+          if test -f janus_model/state/population-r73/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/result.json; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: main
+          path: registry
+          sparse-checkout: agent-observatory/population-feedback-r72
+          persist-credentials: false
+      - name: Require registry feedback before CPU allocation
+        id: intake
+        if: steps.budget.outputs.run == 'true'
+        run: |
+          if test -f registry/agent-observatory/population-feedback-r72/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b.json; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo 'R73_HOLD_REGISTRY_RETURN_NOT_DURABLE'
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.intake.outputs.ready == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.intake.outputs.ready == 'true'
+      - name: Verify original historical artifact
+        if: steps.intake.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/16573701446 | jq -e '.id==16573701446 and .expired==false and .workflow_run.id==48884297082 and .workflow_run.head_sha=="89c3cd280fcbbad65d876b852dac6577959cd7a6" and .digest=="sha256:6b28c86d4aed9c8f04d585f254457466521deefc903b4ae578ee935b5b7732d1"'
+      - uses: actions/download-artifact@v4
+        if: steps.intake.outputs.ready == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48884297082
+          name: r54b-protected-48884297082-1
+          path: prior-r54b
+      - uses: actions/checkout@v4
+        if: steps.intake.outputs.ready == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.intake.outputs.ready == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Train forecast then measure prospective matched agent pair
+        if: steps.intake.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_curiosity_r73.py
+          python -m tools.population_curiosity_r73
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          DIR=janus_model/state/population-r73/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b
+          test -f "$DIR/result.json" || exit 0
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R7.3A: retain learned shadow forecasts and matched research outcomes"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R73_MAIN_READBACK=PASS'
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.intake.outputs.ready == 'true'
+        with:
+          name: population-curiosity-r73-${{ github.run_id }}
+          path: runtime/r73/plan.json
+          if-no-files-found: ignore
+          retention-days: 30
