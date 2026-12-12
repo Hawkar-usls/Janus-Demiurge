@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backfill:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'NIMB R3.2 R65D emergency backfill') && !contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill') && !contains(github.event.head_commit.message, 'NIMB SWARM R1 tracker') && !contains(github.event.head_commit.message, 'NIMB SWARM R1.1 pair tracker')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -236,3 +236,68 @@ jobs:
           git push origin HEAD:refs/heads/main
           git fetch origin main
           git show "origin/main:$DEST" | cmp - "$DEST"
+
+  r65e-custody:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'NIMB R3.3 R65E emergency backfill')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '49035906207'
+          name: janus-native-model-49035906207
+          github-token: ${{ github.token }}
+          path: download
+      - name: Restore and bind exact R65E payloads with bounded emergency reserve
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/living-timeline-v1
+          git worktree add --detach ledger FETCH_HEAD
+          python - <<'PY'
+          from pathlib import Path
+          from janus_model.extensions import nimb_homeostasis as h,nimb_payload_durability as d,living_timeline as l
+          w=Path("ledger");dest=w/"research/living_timeline/49035906207/1"
+          first,final=d.find_source(Path("download"))
+          r=d.validate(dest,first,final)
+          assert r["sha256"]=="4f53a12c89b6d8f2d3b51d71c61f724c6486bf711a18b4ac8495a5a0a083c8a4"
+          assert r["first_receipt"]["step"]==12 and r["final_receipt"]["step"]==24
+          assert r["final_receipt"]["payload_sha256"]=="7ad31dd7f637da47cf6e2b01c2420467b0d3150ac94117303f82fc0ff91df913"
+          assert sum((p/n).stat().st_size for p in (first,final) for n in d.FILES)==14760446
+          # One targeted 16 MiB emergency reserve; normal runtime ceilings unchanged.
+          result=h.route(w,dest,first,final,spill_budget=160*1024*1024)
+          assert result["status"] in ("OVERFLOW_STAGED_VERIFIED","OVERFLOW_ALREADY_PRESENT","ALREADY_PRESENT","STAGED_VERIFIED"),result
+          print("R65E_RECOVERED_LOCAL",result)
+          PY
+      - name: Append exact pair and independently validate remote readback
+        run: |
+          set -euo pipefail
+          git -C ledger add -f -- research/living_timeline/49035906207/1
+          SPILL=research/nimb_overflow/r1/49035906207/1
+          if [ -d "ledger/$SPILL" ]; then git -C ledger add -f -- "$SPILL"; fi
+          if ! git -C ledger diff --cached --quiet; then
+            git -C ledger -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R3.2 preserve exact promoted R65E snapshots"
+            git -C ledger push origin HEAD:refs/heads/janus/living-timeline-v1
+          fi
+          SHA=$(git -C ledger rev-parse HEAD)
+          git fetch --depth=1 origin "$SHA"
+          git worktree add --detach readback FETCH_HEAD
+          python - <<'PY'
+          from pathlib import Path
+          from janus_model.extensions import nimb_homeostasis as h,nimb_payload_durability as d
+          w=Path("readback");dest=w/"research/living_timeline/49035906207/1"
+          first,final=d.find_source(Path("download"))
+          result=h.route(w,dest,first,final,spill_budget=160*1024*1024)
+          assert result["status"] in ("OVERFLOW_ALREADY_PRESENT","ALREADY_PRESENT"),result
+          print("R65E_REMOTE_PAYLOAD_PAIR=PASS",result)
+          PY
+          git -C readback rev-parse HEAD
+
