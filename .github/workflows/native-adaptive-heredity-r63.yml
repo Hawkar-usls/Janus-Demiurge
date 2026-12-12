@@ -55,7 +55,7 @@ jobs:
           python -m tools.native_research_replay_r56 inputs-only
       - name: Build real EYE KEYMASTER corpus
         run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
-      - name: Compare AdamW-aware layer routing against fixed controls on reserved cohort validation
+      - name: Compare native methods on frozen matched cohorts (HERO R2.1)
         run: |
           if [[ "$HERO_MODE" == "true" ]]; then
             python -c 'from tools.native_causal_gradient_r60 import main; main(mixture=True, acquisition=True, hereditary=True, hero=True)'
@@ -73,6 +73,11 @@ jobs:
             runtime/r63/acquisition/*/manifest.json
             runtime/hero-r2/arms/
             runtime/hero-r2/acquisition/*/manifest.json
+            runtime/hero-r2/acquisition/*/train.txt
+            runtime/hero-r2/acquisition/*/valid.bin
+            runtime/r60-corpus/train.txt
+            runtime/r60-corpus/registry_train.txt
+            runtime/r60-corpus/holdout.txt
             janus_model/state/counterfactual-r311i/candidates/48990852779/1/hero-r2/
             runtime/r60-corpus/corpus_manifest.json
             janus_model/state/counterfactual-r311i/candidates/48990852779/1/r63-hereditary/
