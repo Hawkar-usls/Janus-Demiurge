@@ -1,0 +1,101 @@
+name: JANUS population JUXTAPOSE R7.8A
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-juxtapose-r78.yml','tools/population_juxtapose_r78.py']
+  workflow_dispatch:
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  measured-metabolism:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check immutable experiment budget
+        id: budget
+        run: |
+          if test -f janus_model/state/population-r78/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/result.json; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.budget.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.budget.outputs.run == 'true'
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 2632bf906476900444762e3afebbe69773aba961
+          path: genesis-r76
+          sparse-checkout: tools/population_registry_habitat_r76.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 13b7ad68b3e5ff4c55a8984bd24dff378214128c
+          path: registry-r76
+          sparse-checkout: assets/hrain-full-memory
+          persist-credentials: false
+      - name: Resolve exact HRAiN source tree
+        if: steps.budget.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          SOURCE=7aaf62fb22291247107a08d573bfe2195374059b
+          test "$(python -c 'import json;print(json.load(open("registry-r76/assets/hrain-full-memory/manifest.json"))["source_commit"])')" = "$SOURCE"
+          git -C registry-r76 fetch --depth=1 --filter=blob:none origin "$SOURCE"
+          test "$(git -C registry-r76 rev-parse FETCH_HEAD)" = "$SOURCE"
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Run original COLD mode gate and bounded full-field knowledge search
+        if: steps.budget.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_juxtapose_r78.py
+          python -m tools.population_juxtapose_r78
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          DIR=janus_model/state/population-r78/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b
+          test -f "$DIR/result.json" || exit 0
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R7.8A: preserve COLD measured routes and shadow order observations"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R78_MAIN_READBACK=PASS'
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.budget.outputs.run == 'true'
+        with:
+          name: population-juxtapose-r78-${{ github.run_id }}
+          path: runtime/r78/plan.json
+          if-no-files-found: ignore
+          retention-days: 30
