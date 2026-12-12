@@ -11,6 +11,7 @@ on:
       - 'tools/temporal_epistemic_value_r36.py'
       - 'tools/temporal_epistemic_economy_r38.py'
       - 'tools/temporal_becoming_r310.py'
+      - 'tools/temporal_potentiality_r311.py'
       - 'tools/temporal_allocation_original_akinator_r32.py'
       - '!janus_model/checkpoints/**'
       - '!janus_model/state/**'
@@ -373,6 +374,18 @@ jobs:
         run: |
           python -m py_compile tools/temporal_causal_curiosity_r35.py
           python -m tools.temporal_causal_curiosity_r35
+
+      - name: R3.11 compare actual parent and native candidate on frozen operational tasks
+        id: potentiality_exam
+        if: steps.train.outcome == 'success' && steps.temporal_allocation.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if [ -f runtime/temporal-allocation-r32/potentiality-plan.json ]; then
+            python -m py_compile tools/temporal_potentiality_r311.py
+            python -m tools.temporal_potentiality_r311
+          else
+            echo "R311_EXAM_HOLD_NO_FROZEN_PLAN"
+          fi
 
       - name: Promote or reject candidate and persist lineage state
         if: steps.decide.outputs.do_train == 'true'
@@ -758,6 +771,8 @@ jobs:
             if [ -f runtime/temporal-allocation-r32/epistemic-preanswer.json ]; then cp runtime/temporal-allocation-r32/epistemic-preanswer.json "$DEST/"; fi
             if [ -f runtime/temporal-allocation-r32/epistemic-economy.json ]; then cp runtime/temporal-allocation-r32/epistemic-economy.json "$DEST/"; fi
             if [ -f runtime/temporal-allocation-r32/becoming.json ]; then cp runtime/temporal-allocation-r32/becoming.json "$DEST/"; fi
+            if [ -f runtime/temporal-allocation-r32/potentiality-plan.json ]; then cp runtime/temporal-allocation-r32/potentiality-plan.json "$DEST/"; fi
+            if [ -f runtime/temporal-allocation-r32/potentiality-observation.json ]; then cp runtime/temporal-allocation-r32/potentiality-observation.json "$DEST/"; fi
             if [ -f runtime/causal-curiosity-alternative-r35/receipt.json ]; then cp runtime/causal-curiosity-alternative-r35/receipt.json "$DEST/causal-alternative-receipt.json"; fi
           fi
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
