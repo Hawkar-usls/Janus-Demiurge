@@ -42,13 +42,18 @@ def history(state,run):
         pre=c["preanswer_prediction"]
         require(t.verified(pre) and int(pre["run"])<int(c["run"]) and pre["run"]==c["question_run"] and pre["parent"]==c["parent"],"PREANSWER_BINDING")
         q=c["question_type"];entry=pre["predictions"][q];x=entry["context"]
-        require(x["question"]==q and c["profile"]==x["profile"],"PROFILE_SHIFT")
+        require(x["question"]==q,"QUESTION_SCOPE")
+        source=next((v for v in state["history"] if v["run"]==pre["run"] and v["attempt"]==pre["attempt"]),None)
+        if source is None or source.get("epistemic_preanswer_sha256")!=pre["sha256"] or source["plan_sha256"]!=pre["plan_sha256"]:
+            rejected["NO_DURABLE_PREANSWER_BINDING"]=rejected.get("NO_DURABLE_PREANSWER_BINDING",0)+1;continue
+        if c["profile"]!=x["profile"]:
+            rejected["PROFILE_SHIFT"]=rejected.get("PROFILE_SHIFT",0)+1;continue
         u=c["alternative"]["utility"]-c["baseline"]["utility"]
         cost=c["question_cost_seconds"]
         require(math.isfinite(u) and math.isfinite(cost) and cost>0 and math.isclose(u,c["delta_candidate_utility"],abs_tol=1e-12) and math.isclose(u/cost,c["delta_utility_per_question_second"],abs_tol=1e-12),"CCV_LABEL")
         require(c["baseline"]["batch_sha256"]==c["alternative"]["batch_sha256"] and c["baseline"]["receipt_sha256"]==e["receipt_sha256"],"PAIR_BINDING")
         seen_groups.add(c["corpus_bytes_sha256"])
-        rows.append({"run":c["run"],"parent":c["parent"],"context":x,"target":u/cost,"receipt":c["seal"],"preanswer_sha256":pre["sha256"]})
+        rows.append({"run":c["run"],"parent":c["parent"],"context":x,"target":u/cost,"receipt":c["seal"],"preanswer_sha256":pre["sha256"],"frozen_candidate_prediction":entry.get("candidate_prediction_ccv"),"frozen_baseline_prediction":entry.get("baseline_ccv"),"frozen_historical_pass":entry.get("status")=="HISTORICAL_GATE_PASS_FUTURE_HOLD" or entry.get("historical_gate_pass") is True})
     return rows,rejected
 def forecast(p,state):
     import torch
@@ -86,8 +91,37 @@ def forecast(p,state):
             passed=bmae>0 and mae<=.95*bmae
             item.update({"prediction_ccv":pred if passed else None,"candidate_prediction_ccv":pred,"baseline_ccv":baseline,"status":"HISTORICAL_GATE_PASS_FUTURE_HOLD" if passed else "HOLD_BASELINE_NOT_BEATEN","validation":{"train":len(train),"holdout":len(test),"neural_mae":mae,"baseline_mae":bmae,"holdout_receipts":[v["receipt"] for v in test]},"weights_sha256":digest(weights)})
             models[q]={"weights":weights,"scale":scale,"train_receipts":[v["receipt"] for v in train]}
+        # R3.7: no value classification based only on retrospective fit.
+        # Residuals are from genuinely earlier frozen predictions, evaluated once
+        # on distinct observed corpus content. Refit predictions are not residuals.
+        prospective=[v for v in sample if v["frozen_historical_pass"] and isinstance(v["frozen_candidate_prediction"],(int,float)) and isinstance(v["frozen_baseline_prediction"],(int,float)) and math.isfinite(v["frozen_candidate_prediction"]) and math.isfinite(v["frozen_baseline_prediction"])]
+        item["historical_gate_pass"]=item["status"]=="HISTORICAL_GATE_PASS_FUTURE_HOLD"
+        item["epistemic_state"]="UNKNOWN"
+        item["prediction_interval"]=None
+        item["prospective_pairs"]=len(prospective)
+        item["prediction_ccv"]=None
+        item["classification_reason"]="INSUFFICIENT_DISTINCT_PROSPECTIVE_PAIRS"
+        if len(prospective)>=9 and item["historical_gate_pass"]:
+            errs=sorted(abs(v["frozen_candidate_prediction"]-v["target"]) for v in prospective)
+            bmae=st.mean(abs(v["frozen_baseline_prediction"]-v["target"]) for v in prospective)
+            mae=st.mean(errs)
+            item["prospective_neural_mae"]=mae
+            item["prospective_baseline_mae"]=bmae
+            # Finite empirical residual envelope, not a guaranteed coverage claim.
+            k=math.ceil(.9*(len(errs)+1))
+            if k<=len(errs) and bmae>0 and mae<=.95*bmae:
+                width=errs[k-1]
+                pred=item["candidate_prediction_ccv"]
+                lo,hi=pred-width,pred+width
+                item["prediction_interval"]=[lo,hi]
+                item["prediction_ccv"]=pred
+                item["epistemic_state"]="USEFUL" if lo>0 else ("NON_BENEFICIAL" if hi<=0 else "UNKNOWN")
+                item["classification_reason"]="EMPIRICAL_ENVELOPE_POSITIVE" if lo>0 else ("EMPIRICAL_ENVELOPE_NONPOSITIVE" if hi<=0 else "ENVELOPE_STRADDLES_ZERO")
+            else:item["classification_reason"]="PROSPECTIVE_BASELINE_OR_ENVELOPE_GATE_HOLD"
+        elif len(prospective)>=9:
+            item["classification_reason"]="HISTORICAL_GATE_HOLD"
         predictions[q]=item
-    return t.seal({"schema":"janus.epistemic.value.r36.preanswer","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":digest(p),"state_seal":state["seal"],"labels":len(rows),"rejected":rejected,"predictions":predictions,"models":models,"elapsed_ns":time.monotonic_ns()-start,"authority":False,"gs_delta":0,"scope":"only prior sealed native matched pairs; no current answer; predictions are advisory; no original adapter weight update"})
+    return t.seal({"schema":"janus.epistemic.value.r36.preanswer","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":digest(p),"state_seal":state["seal"],"labels":len(rows),"rejected":rejected,"predictions":predictions,"models":models,"elapsed_ns":time.monotonic_ns()-start,"authority":False,"gs_delta":0,"scope":"prior sealed native matched pairs; empirical residual envelope from frozen distinct-content predictions, not guaranteed coverage; advisory only; no current answer or original adapter weight update"})
 if __name__=="__main__":
     a=argparse.ArgumentParser()
     for k in ("plan","state","out"):a.add_argument("--"+k,required=True)
