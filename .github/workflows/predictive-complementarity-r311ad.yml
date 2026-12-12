@@ -1,0 +1,92 @@
+name: JANUS R3.11AD Predictive Complementarity
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/predictive-complementarity-r311ad.yml'
+permissions:
+  contents: write
+concurrency:
+  group: janus-r311ad-readonly
+  cancel-in-progress: false
+jobs:
+  complementarity:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/nimb-neural-population-r12
+          path: nimb-source
+          sparse-checkout: |
+            research/nimb_neural_population/agent-r53/48881598842/1
+            research/nimb_neural_population/agent-r54c/48881598842
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Fit and evaluate bounded label-free donor advantage predictors
+        run: |
+          python -m py_compile tools/conductor_predictive_complementarity_r311ad.py
+          python -m tools.conductor_predictive_complementarity_r311ad nimb-source/research/nimb_neural_population
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - name: Preserve frozen predictor and sealed observation in main
+        run: |
+          set -euo pipefail
+          DEST="janus_model/state/complementarity-r311ad/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$DEST"
+          for FILE in plan.json frozen.json observation.json; do
+            cp "runtime/predictive-complementarity-r311ad/$FILE" "$DEST/$FILE"
+          done
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          root=Path("janus_model/state/complementarity-r311ad")/os.environ["GITHUB_RUN_ID"]/os.environ["GITHUB_RUN_ATTEMPT"]
+          p,f,o=[json.loads((root/x).read_bytes()) for x in ("plan.json","frozen.json","observation.json")]
+          assert all(t.verified(x) and x["authority"] is False for x in (p,f,o))
+          assert p["sha256"]==f["plan_sha256"]==o["plan_sha256"] and f["sha256"]==o["frozen_sha256"]
+          assert p["run"]==o["run"]==os.environ["GITHUB_RUN_ID"]
+          PY
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f -- "$DEST"
+          git commit -m "Preserve R311AD frozen predictive complementarity $GITHUB_RUN_ID"
+          PUSHED=false
+          for TRY in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then PUSHED=true; break; fi
+          done
+          test "$PUSHED" = true
+          git fetch origin main
+          for FILE in plan.json frozen.json observation.json; do
+            git show "origin/main:$DEST/$FILE" | cmp - "$DEST/$FILE"
+          done
+          echo "R311AD_MAIN_READBACK=PASS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311ad-observation-${{ github.run_id }}
+          path: runtime/predictive-complementarity-r311ad/
+          if-no-files-found: ignore
+          retention-days: 30
