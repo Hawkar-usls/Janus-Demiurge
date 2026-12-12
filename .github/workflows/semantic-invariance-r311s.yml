@@ -1,0 +1,55 @@
+name: JANUS R3.11S Semantic Invariance
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/semantic-invariance-r311s.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311s-objective
+  cancel-in-progress: false
+jobs:
+  native-objective:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore exact NIMB parent
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fb58e1a34efff491801c81841c2fcfa5dc726820
+          test "$(git rev-parse FETCH_HEAD)" = fb58e1a34efff491801c81841c2fcfa5dc726820
+          git worktree add --detach "$RUNNER_TEMP/nimb-r311s" FETCH_HEAD
+      - name: Build native protected corpus
+        run: |
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Freeze matched objective comparison
+        run: |
+          python -m py_compile tools/temporal_semantic_invariance_r311s.py
+          python -m tools.temporal_semantic_invariance_r311s freeze "$RUNNER_TEMP/nimb-r311s/research/nimb_neural_population"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311s-plan-${{ github.run_id }}
+          path: runtime/semantic-invariance-r311s/plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train three isolated candidates with identical budget
+        run: python -m tools.temporal_semantic_invariance_r311s execute "$RUNNER_TEMP/nimb-r311s/research/nimb_neural_population"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311s-outcome-${{ github.run_id }}
+          path: runtime/semantic-invariance-r311s/
+          if-no-files-found: ignore
+          retention-days: 30
