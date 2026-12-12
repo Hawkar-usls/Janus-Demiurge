@@ -1,5 +1,5 @@
 """Clock-blind research head on original native training traces; no production writes."""
-import base64, hashlib, io, json, math, os, random, statistics as st, sys, urllib.request, zipfile
+import base64, hashlib, io, json, math, os, random, statistics as st, sys, urllib.request, urllib.parse, zipfile
 from pathlib import Path
 
 ROOT=Path("runtime/clock-blind-r1")
@@ -19,10 +19,24 @@ def save(name,x):
     (ROOT/name).write_bytes(canon(x)+b"\n")
 def read(name):
     return json.loads((ROOT/name).read_bytes())
+class ArtifactRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old=urllib.parse.urlsplit(req.full_url)
+        new=urllib.parse.urlsplit(newurl)
+        require(new.scheme=="https" and not new.username and not new.password,"UNSAFE_REDIRECT")
+        if new.hostname!=old.hostname:
+            host=new.hostname or ""
+            require(host.endswith(".blob.core.windows.net") or host.endswith(".actions.githubusercontent.com") or host.endswith(".githubusercontent.com"),"REDIRECT_HOST")
+        redirected=super().redirect_request(req,fp,code,msg,headers,newurl)
+        if redirected is not None and new.hostname!=old.hostname:
+            for header in ("Authorization","Cookie","Proxy-Authorization"):
+                redirected.remove_header(header)
+        return redirected
+
 def api(path,limit=4_000_000):
     require(path.startswith("/repos/"+REPO+"/"),"API_SCOPE")
     req=urllib.request.Request("https://api.github.com"+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","User-Agent":"JANUS-clock-blind-r1"})
-    with urllib.request.urlopen(req,timeout=60) as f:
+    with urllib.request.build_opener(ArtifactRedirect()).open(req,timeout=60) as f:
         data=f.read(limit+1)
     require(len(data)<=limit,"API_BOUND")
     return data
@@ -104,6 +118,7 @@ def collect():
     # No adjacent block from the same run may cross the split.
     provenance={"schema":"janus.tachyon.clock_blind.r1.sources","admitted":[a[3] for a in admitted],"rejected":rejected,"source_runs":len(admitted),"target":"sum of original TRAIN_STEP monotonic spans, not wall time","external_llm_calls":0,"synthetic_rows":0}
     save("provenance.json",provenance)
+    print("CLOCK_BLIND_SOURCE_AUDIT",json.dumps({"admitted":len(admitted),"rejected":len(rejected),"reasons":dict(__import__("collections").Counter(x["reason"] for x in rejected))},sort_keys=True),flush=True)
     if len(admitted)<8:
         save("train.json",{"status":"HOLD_INSUFFICIENT_REAL_RUNS","rows":[]})
         save("features.json",{"status":"HOLD_INSUFFICIENT_REAL_RUNS","rows":[]})
@@ -165,7 +180,7 @@ def train():
 def evaluate():
     p=read("predictions.json"); labels=read("labels.json"); source=read("provenance.json")
     if p["status"]!="PREDICTIONS_FROZEN":
-        save("result.json",{"status":"HOLD_INSUFFICIENT_REAL_RUNS","source_runs":source["source_runs"],"gs_delta":0}); return
+        save("result.json",{"status":"HOLD_INSUFFICIENT_REAL_RUNS","source_runs":source["source_runs"],"gs_delta":0}); print((ROOT/"result.json").read_text(),flush=True); return
     by={r["key"]:r for r in labels["rows"]}
     require(len(by)==len(labels["rows"])==len(p["rows"]) and set(by)=={r["key"] for r in p["rows"]},"PAIRING")
     keys=["count_baseline","pro","retro","pro_knn","retro_knn"]
@@ -175,6 +190,19 @@ def evaluate():
         groups.setdefault(g,[]).append({k:abs(math.log(r[k]/y)) for k in keys})
     scores={k:st.mean(st.mean(v[k] for v in rows) for rows in groups.values()) for k in keys}
     paired={k:[st.mean(v["count_baseline"]-v[k] for v in rows) for rows in groups.values()] for k in ("pro","retro")}
+    # Three axes: measured operation duration, internally reconstructed duration,
+    # and real but non-admitted learning dynamics. Never infer growth from elapsed seconds.
+    triplets=[]
+    for r in p["rows"]:
+        label=by[r["key"]]
+        triplets.append({"key":r["key"],"objective_operation_seconds":label["label"],
+                         "predicted_seconds":r["pro"],"reconstructed_seconds":r["retro"],
+                         "training_loss_change":label["loss_change"],
+                         "admitted_capability_gain":None,
+                         "growth_status":"BLOCK_LOSS_CHANGE_NOT_HELDOUT_CAPABILITY"})
+    save("temporal_self_awareness.json",{"schema":"janus.tachyon.temporal_self_awareness.r1","scope":"historical native training operation blocks","triplets":triplets,
+          "run_level_candidate_evaluation":source["admitted"],"production_admission":False,"gs_delta":0})
+    print("TEMPORAL_SELF_AWARENESS",json.dumps({"measured_blocks":len(triplets),"source_runs":source["source_runs"],"growth_admitted":False},sort_keys=True),flush=True)
     save("result.json",{"status":"REAL_HISTORICAL_SHADOW_EXAM__INDEPENDENT_FRESH_REPLICATION_HOLD","source_runs":source["source_runs"],"holdout_groups":len(groups),"holdout_blocks":len(by),"group_weighted_mean_absolute_log_error":scores,"paired_group_gain_vs_count":paired,"all_baselines_beaten":{k:scores[k]<min(scores["count_baseline"],scores[k+"_knn"]) for k in ("pro","retro")},"predictions_sha256":sha(canon(p)),"labels_sha256":sha(canon(labels)),"candidate_training_dynamics_not_admitted_growth":source["admitted"],"no_production_weight_changes":True,"gs_delta":0,"claim_ceiling":"completed historical TRAIN_STEP call durations; prospective prefix vs retrospective reconstruction; not phenomenal time, wall duration or newly acquired capability"})
     print((ROOT/"result.json").read_text())
 if __name__=="__main__":
