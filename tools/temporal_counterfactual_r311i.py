@@ -5,6 +5,7 @@ import json,math,os,subprocess,sys,time,hashlib
 from pathlib import Path
 from janus_model.extensions import temporal_address as t
 from restored import ghost_rider_adversarial_challenger as ghost
+from janus_model.algorithmic.topa_router import TOPAEpistemicRouter
 from tools import temporal_causal_curiosity_r35 as native
 ROOT=Path("runtime/temporal-allocation-r32")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
@@ -17,6 +18,46 @@ def read(p):return json.loads(Path(p).read_bytes())
 def write(p,x):p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.canonical(x)+b"\n")
 def filehash(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def run_identity(x):return x["run"]==os.environ["GITHUB_RUN_ID"] and x["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+# TOPA checks scientific admissibility, not hypothesis truth or utility.
+# The original GHOST RIDER candidates remain intact and separately sealed.
+TOPA_TESTS={
+    "DIRECT_NEGATION":"On a verified held parent, compare the isolated bounded candidate against the unchanged parent using original MAAT; a passing candidate refutes universal harmfulness in this scope.",
+    "ASSUMPTION_ATTACK":"Compare rates on matched real parent, corpus, seed, batches and evaluation; retain both gate outcomes and charged costs.",
+    "ALTERNATIVE_CAUSAL_STORY":"Repeat matched interventions across independently held-out real corpus groups and generations; do not attribute unmatched differences to the method.",
+    "MISSING_EVIDENCE":"Require a sealed pre-outcome plan, actual native receipt, original MAAT evaluation and measured research cost; absent observations remain UNKNOWN."
+}
+def topa_review(challenge,attacks,w,audit):
+    router=TOPAEpistemicRouter()
+    need([v["lane"] for v in attacks]==list(ghost.LANES),"GHOST_LANES")
+    records=[]
+    for v in attacks:
+        lane=v["lane"]
+        need(v==ghost.seal_candidate(challenge,lane,v["candidate_text"]),"GHOST_CANDIDATE_BINDING")
+        envelope={"claim_id":"R311J:"+w["run"]+":"+w["attempt"]+":"+lane,
+                  "origin_agent_id":"GHOST_RIDER","claim_text":v["candidate_text"],
+                  "claim_kind":"HYPOTHESIS","evidence_class":"HYPOTHESIS_ONLY",
+                  "status":"HYPOTHESIS_ONLY","provenance_channel":"MODEL_INFERENCE",
+                  "firsthand_status":"NOT_APPLICABLE",
+                  "source_pointers":["sha256:"+w["sha256"],"sha256:"+v["candidate_sha256"]],
+                  "alternative_hypotheses":[challenge["claim"]]+[x["candidate_text"] for x in attacks if x["lane"]!=lane],
+                  "falsification_tests":[TOPA_TESTS[lane]]}
+        records.append({"lane":lane,"candidate_sha256":v["candidate_sha256"],
+                        "envelope":envelope,"assessment":router.assess(envelope)})
+    valid=all(x["assessment"]["admissible"] and not x["assessment"]["world_truth_implied"] for x in records)
+    return t.seal({"schema":"janus.counterfactual_curiosity.topa.r311j.v1",
+                   "witness_sha256":w["sha256"],"admission_sha256":a["sha256"],
+                   "audit_sha256":t.digest(audit) if audit else None,
+                   "records":records,"admissible_hypotheses":sum(x["assessment"]["admissible"] for x in records),
+                   "all_admissible":valid,
+                   "research_status":"BOUNDED_TEST_CANDIDATE" if valid and audit else "HOLD_UNMEASURED",
+                   "expected_information_value":None,"calibrated_risk":None,"opportunity_rank":None,
+                   "scope":"original TOPA claim validation; alternatives are hypotheses, not observations; no scoring or authority",
+                   "authority":False})
+def require_topa(f,w,a):
+    review=f["topa_review"]
+    need(t.verified(review) and review==topa_review(f["challenge"],f["hypotheses"],w,a,f["audit"])
+         and review["all_admissible"] is True and review["research_status"]=="BOUNDED_TEST_CANDIDATE",
+         "TOPA_RESEARCH_GATE")
 def freeze():
     w=read(ROOT/"anticipatory-execution.json");a=read(ROOT/"method-admission.json")
     need(t.verified(w) and t.verified(a) and run_identity(w) and run_identity(a) and w["admission_sha256"]==a["sha256"] and w["parent"]==a["parent"] and w["authority"] is False,"WITNESS")
@@ -46,11 +87,19 @@ def freeze():
             manifest=read("runtime/corpus/corpus_manifest.json")
             need(manifest["source_digest"]==p["corpus"],"CORPUS")
             result.update(status="BOUNDED_AUDIT_ELIGIBLE",reason="ONE_ISOLATED_FEASIBILITY_PAIR_PER_PARENT",audit={"action":"REFLECT","source_pair":c["seal"],"source_run":c["run"],"lr":.000015,"steps":24,"control":"KEEP_NO_UPDATE","train_sha256":filehash("runtime/corpus/train.txt"),"holdout_sha256":filehash("runtime/corpus/holdout.txt"),"manifest_sha256":filehash("runtime/corpus/corpus_manifest.json"),"corpus":p["corpus"],"seed":1337,"max_updates":24,"promotion_authority":False})
+    result["topa_review"]=topa_review(challenge,attacks,w,a,result["audit"])
+    if not result["topa_review"]["all_admissible"]:
+        result.update(status="HOLD_UNMEASURED",reason="TOPA_HYPOTHESIS_REJECTED",audit=None)
+        result["topa_review"]=topa_review(challenge,attacks,w,a,None)
     out=t.seal(result);write(ROOT/"counterfactual-plan.json",out)
     print("R311I_COUNTERFACTUAL_PLAN",json.dumps({k:v for k,v in out.items() if k not in ("challenge","hypotheses")},sort_keys=True),flush=True)
 def reserve():
     f=read(ROOT/"counterfactual-plan.json")
     need(t.verified(f) and run_identity(f) and f["status"]=="BOUNDED_AUDIT_ELIGIBLE" and f["authority"] is False,"AUDIT_PLAN")
+    w=read(ROOT/"anticipatory-execution.json");a=read(ROOT/"method-admission.json")
+    need(t.verified(w) and t.verified(a) and run_identity(w) and run_identity(a)
+         and f["witness_sha256"]==w["sha256"] and w["admission_sha256"]==a["sha256"],"TOPA_WITNESS_BINDING")
+    require_topa(f,w,a)
     marker=DURABLE/"reservations"/(t.sha(f["parent"])+".json")
     need(not marker.exists(),"ALREADY_RESERVED")
     write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"max_updates":24,"authority":False}))
@@ -58,6 +107,9 @@ def reserve():
 def execute():
     f=read(ROOT/"counterfactual-plan.json");w=read(ROOT/"anticipatory-execution.json")
     need(t.verified(f) and t.verified(w) and run_identity(f) and f["witness_sha256"]==w["sha256"] and w["status"]=="HOLD_ENFORCED" and f["status"]=="BOUNDED_AUDIT_ELIGIBLE","AUDIT_BIND")
+    admission=read(ROOT/"method-admission.json")
+    need(t.verified(admission) and run_identity(admission) and w["admission_sha256"]==admission["sha256"],"TOPA_ADMISSION_BINDING")
+    require_topa(f,w,admission)
     a=f["audit"];marker=DURABLE/"reservations"/(t.sha(f["parent"])+".json")
     m=read(marker)
     need(t.verified(m) and run_identity(m) and m["audit_plan_sha256"]==f["sha256"] and m["max_updates"]==a["steps"]==24 and a["lr"]==.000015,"RESERVATION")
