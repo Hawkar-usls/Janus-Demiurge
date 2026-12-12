@@ -34,7 +34,7 @@ def pins():
     need(sha((ARCH/"candidate.pt").read_bytes())==CANDIDATE,"CANDIDATE_BYTES")
     return plan["audit"],original,custody
 
-def rebuild():
+def rebuild(*, inputs_only=False):
     # Import the actual historical corpus implementation, never execute contributor source.
     sys.path.insert(0,str(OLD))
     from janus_model import corpus as c,keymaster as k,memory_admission as m
@@ -119,6 +119,11 @@ def rebuild():
     need(sha(anchor)==custody["inputs"]["anchor"]["sha256"] and sha(holdout)==custody["inputs"]["adaptive"]["sha256"],"MAAT_BYTES")
     write(OUT/"train.txt",train);write(OUT/"holdout.txt",holdout);write(OUT/"anchor.txt",anchor);write(OUT/"corpus_manifest.json",raw)
     print("R56_EXACT_HISTORICAL_INPUTS=PASS",flush=True)
+    if inputs_only:
+        need(len(extra)>=1024 and sha(extra)==mem["source_training_sha256"],"MEMORY_SOURCE_PIN")
+        write(OUT/"memory.txt",extra)
+        print("R60_HISTORICAL_TRAIN_ONLY_MEMORY="+sha(extra),flush=True)
+        return
     # One bounded, explicit replay; original engine and actual seed, no admission bypass.
     cmd=[sys.executable,"-m","janus_model.train_registry","--train",str(OUT/"train.txt"),"--holdout",str(OUT/"holdout.txt"),"--anchor",str(OUT/"anchor.txt"),"--corpus-manifest",str(OUT/"corpus_manifest.json"),"--incumbent",str(OLD/"janus_model/checkpoints/promoted.pt"),"--out",str(OUT/"candidate.pt"),"--receipt",str(OUT/"training.json"),"--steps","24","--batch-size","12","--lr",str(LR),"--seed",str(SEED),"--continuity-dir",str(OUT/"continuity"),"--continuity-interval","40"]
     env=dict(os.environ,JANUS_TRAINING_SCOPE="R56_HISTORICAL_REPLAY_NO_PROMOTION",JANUS_NEURAL_ACTIVITY_DIR=str(OUT/"spans"),JANUS_NEURAL_ACTIVITY_SOURCE=SOURCE)
@@ -182,4 +187,5 @@ def cold():
                 print("R56_HISTORICAL_OPTIMIZER_MAIN_READBACK=PASS",flush=True);return
         raise ValueError("ARCHIVE_PUSH_HOLD")
 if __name__=="__main__":
-    {"replay":rebuild,"cold":cold}[sys.argv[1]]()
+    if sys.argv[1]=="inputs-only":rebuild(inputs_only=True)
+    else:{"replay":rebuild,"cold":cold}[sys.argv[1]]()

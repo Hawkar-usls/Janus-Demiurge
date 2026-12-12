@@ -229,7 +229,7 @@ def _maat_try_emit_r14(ordinal, stage, status, **fields):
     return True
 
 
-def maat_guarded_step(model, optimizer, logits, loss, ordinal, training_identity=None):
+def maat_guarded_step(model, optimizer, logits, loss, ordinal, training_identity=None, *, gradient_transform=None):
     """MAAT P0: fail-stop numerical integrity only, not an admission gate.
 
     Source contract: Meta Registry data/MAAT.json at
@@ -266,6 +266,14 @@ def maat_guarded_step(model, optimizer, logits, loss, ordinal, training_identity
         reject("NO_GRADIENT")
     if any(not _maat_finite(g) for g in grads):
         reject("GRADIENT")
+    # Optional research-only transform, subject to the original MAAT checks and clipping.
+    if gradient_transform is not None:
+        if len(grads) != len(params):
+            reject("NO_GRADIENT")
+        gradient_transform(model)
+        grads = tuple(p.grad for p in params if p.grad is not None)
+        if len(grads) != len(params) or any(not _maat_finite(g) for g in grads):
+            reject("GRADIENT")
     observation = None
     if (os.environ.get("JANUS_NEURAL_ACTIVITY_DIR")
             and os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"

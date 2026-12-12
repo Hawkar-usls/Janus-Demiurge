@@ -1,0 +1,157 @@
+"""R6.0A: actual native per-layer gradient interference and matched interventions.
+Training-only historical memory; evaluation corpora never enter backward passes.
+No production promotion, predictor or independent EGO claim.
+"""
+import argparse,gzip,math,os,time
+from pathlib import Path
+import torch
+from janus_model import train_registry as n
+from janus_model.extensions import native_continuity as c,native_portable as p
+from tools import native_hereditary_optimization_r58 as h
+ROOT=h.ROOT
+PREV=h.DEST
+DEST=ROOT/"r60-gradient"
+OUT=Path("runtime/r60")
+CORPUS=Path("runtime/r60-corpus")
+OLD=Path("runtime/r56-replay")
+SEEDS=(20261215,20261216)
+STEPS=12
+LR=.000015
+ARMS={"RESET":(False,LR,"identity"),"RESET_LOW_LR":(False,LR/2,"identity"),"ADAPTIVE_LOW_LR":(True,LR/2,"identity"),"PROJECTION":(True,LR/2,"projection"),"REPLAY":(True,LR/2,"replay")}
+EPS=1e-20
+need=h.need
+read=h.read
+write=h.write
+
+def groups(model):
+    result={}
+    for name,param in model.named_parameters():
+        parts=name.split(".")
+        key=".".join(parts[:3]) if name.startswith("blocks.layers.") else parts[0]
+        result.setdefault(key,[]).append((name,param))
+    return result
+
+def geometry(a,b):
+    aa=sum(float(x.double().square().sum()) for x in a)
+    bb=sum(float(x.double().square().sum()) for x in b)
+    ab=sum(float((x.double()*y.double()).sum()) for x,y in zip(a,b))
+    need(all(math.isfinite(v) for v in (aa,bb,ab)),"R60_GEOMETRY_FINITE")
+    return {"dot":ab,"new_norm":math.sqrt(aa),"memory_norm":math.sqrt(bb),"cosine":ab/(math.sqrt(aa*bb)+EPS) if aa>0 and bb>0 else None}
+
+def transform(model,mem,policy,obs):
+    before=[];after=[];refs=[];layer={}
+    with torch.no_grad():
+        for key,items in groups(model).items():
+            a=[q.grad.detach().clone() for _,q in items];b=[mem[name] for name,_ in items]
+            x=geometry(a,b)
+            if policy=="projection" and x["dot"]<0 and x["memory_norm"]>0:
+                scale=x["dot"]/(x["memory_norm"]**2+EPS)
+                for (_,q),m in zip(items,b):q.grad.add_(m,alpha=-scale)
+            elif policy=="replay":
+                for (_,q),m in zip(items,b):q.grad.mul_(.5).add_(m,alpha=.5)
+            z=[q.grad.detach().clone() for _,q in items]
+            y=geometry(z,b)
+            if policy=="projection":
+                need(y["dot"]>=-1e-6*(y["new_norm"]*y["memory_norm"]+1e-20),"R60_PROJECTION_RESIDUAL")
+            layer[key]={"before":x,"after":y,"parameters":sum(q.numel() for _,q in items)}
+            before+=a;after+=z;refs+=b
+    obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
+
+def main():
+    need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","R60_SCOPE")
+    c.configure()
+    prior=read(PREV/"result.json");cold=read(PREV/"cold.json");archive=read(PREV/"r59-evidence/receipt.json");prevplan=read(PREV/"plan.json")
+    need(all(p.verify(x) for x in (prior,cold,archive,prevplan)) and cold["result_sha256"]==archive["result_sha256"]==prior["sha256"] and len(cold["checked"])==len(archive["archives"])==14 and archive["observed_safe_action"]=="HOLD","R60_PREDECESSORS")
+    old=h.load_sources()
+    source=OUT/"source";source.mkdir(parents=True,exist_ok=False)
+    c.atomic(source/"latest.json",(h.REC/"continuity.bin").read_bytes())
+    wrap=read(source/"latest.json");ident=wrap["manifest"]["identity"];seal=wrap["manifest"]["sha256"]
+    state,manifest=c.read(source,ident,seal)
+    need(manifest["payload_sha256"]==h.PAYLOAD and manifest["step"]==24 and ident["implementation"]["model.py"]==c.filehash("janus_model/model.py"),"R60_SOURCE")
+    parent=ROOT/"candidate.pt"
+    need(c.filehash(parent)==h.CANDIDATE and c.filehash("janus_model/checkpoints/promoted.pt")==h.PARENT,"R60_PARENT")
+    args=argparse.Namespace(train=CORPUS/"train.txt",holdout=CORPUS/"holdout.txt",corpus_manifest=CORPUS/"corpus_manifest.json",anchor=n.DEFAULT_ANCHOR,steps=STEPS,batch_size=12,lr=LR)
+    corpus=read(args.corpus_manifest);oldmanifest=read(OLD/"corpus_manifest.json")
+    memory=OLD/"memory.txt";ret=ROOT/"evaluation-inputs/adaptive.bin";additional=PREV/"additional.bin"
+    need(c.filehash(OLD/"train.txt")==ident["train"] and c.filehash(memory)==oldmanifest["memory_v2_admission"]["source_training_sha256"] and (OLD/"train.txt").read_bytes().endswith(memory.read_bytes()),"R60_EXACT_TRAIN_MEMORY")
+    need(corpus["source_commit"]==h.REG and corpus["keymaster_contributor_count"]==8 and corpus["anchor_is_training_source"] is False and c.filehash(args.holdout)==c.filehash(ret)==prevplan["holdout_sha256"] and c.filehash(args.anchor)==prevplan["anchor_sha256"] and c.filehash(additional)==prevplan["additional_sha256"],"R60_EVAL_FIREWALL")
+    # Exact document-level disjointness: the old supplement was admitted to train only.
+    import re
+    mem_ids=set(re.findall(rb'sha256=([a-f0-9]{64})',memory.read_bytes()))
+    eval_bytes=[q.read_bytes() for q in (ret,args.anchor,additional)]
+    eval_ids=set().union(*(set(re.findall(rb'sha256=([a-f0-9]{64})',q)) for q in eval_bytes))
+    need(mem_ids and not mem_ids&eval_ids and all(memory.read_bytes() not in q for q in eval_bytes),"R60_MEMORY_EVAL_OVERLAP")
+    os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"]=h.git("rev-parse","HEAD").decode().strip()
+    plan=p.seal({"schema":"janus.causal.gradient.plan.r60.v1","run":os.environ["GITHUB_RUN_ID"],"source":os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"],"candidate":h.CANDIDATE,"production_parent":h.PARENT,"source_payload":h.PAYLOAD,"r58_result":prior["sha256"],"r58_cold":cold["sha256"],"r59_archive":archive["sha256"],"train_sha256":c.filehash(args.train),"memory_sha256":c.filehash(memory),"historical_train_sha256":ident["train"],"memory_documents":len(mem_ids),"memory_bytes":memory.stat().st_size,"memory_pack_is_substring_of_current_train":memory.read_bytes() in args.train.read_bytes(),"holdout_sha256":c.filehash(ret),"anchor_sha256":c.filehash(args.anchor),"additional_sha256":c.filehash(additional),"manifest_sha256":c.filehash(args.corpus_manifest),"seeds":list(SEEDS),"steps_per_arm":STEPS,"batch_size":12,"arms":{k:list(v) for k,v in ARMS.items()},"maximum_updates":len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(SEEDS)*len(ARMS)*STEPS,"scope":"current registry+KEYMASTER versus exact historical train-only supplement; no semantic novelty claim; matched interventions on historical candidate, not active promotion","authority":False,"production_promotion":False})
+    h.DEST=DEST
+    write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
+    train=n.tokens(args.train);memstream=n.tokens(memory)
+    streams={"adaptive":n.tokens(ret),"anchor":n.tokens(args.anchor),"additional":n.tokens(additional)}
+    baseline=h.evaluate(n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)[0],streams)
+    rows=[];files=[]
+    for seed_idx,seed in enumerate(SEEDS):
+        matched=None
+        names=list(ARMS)
+        if seed_idx:names.reverse()
+        for name in names:
+            inherit,lr,policy=ARMS[name];label=f"{seed}-{name}"
+            model,_=n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)
+            opt=torch.optim.AdamW(model.parameters(),lr=LR,weight_decay=.01);g=torch.Generator()
+            offset=c.inherit_optimizer(source,ident,seal,model,opt,g,alpha=.5,beta=.5) if inherit else 0
+            need(offset==(24 if inherit else 0),"R60_OFFSET")
+            for group in opt.param_groups:group["lr"]=lr
+            args.lr=lr
+            n.seed_everything(seed);g.manual_seed(seed+1);mg=torch.Generator().manual_seed(seed+2)
+            model.train()
+            d=OUT/"arms"/label;os.environ["JANUS_NEURAL_ACTIVITY_DIR"]=str((d/"spans").resolve())
+            identity=c.identity(args,h.CANDIDATE,seed,model.config.to_dict())
+            identity.update(optimizer_step_offset=offset,gradient_policy=policy,plan_sha256=plan["sha256"],memory_sha256=plan["memory_sha256"],memory_seed=seed+2,arm=name)
+            digest=p.digest(p.canonical(identity));trace=[];measurements=[];pair_hashes=[]
+            start=time.monotonic_ns()
+            for step in range(1,STEPS+1):
+                x,y=n.batch_from(train,args.batch_size,model.config.context_length,g)
+                mx,my=n.batch_from(memstream,args.batch_size,model.config.context_length,mg)
+                params=list(model.named_parameters())
+                old_weights={key:q.detach().clone() for key,q in params}
+                with torch.random.fork_rng(devices=[]):
+                    torch.manual_seed(seed+10000+step)
+                    ml,mloss=model(mx,my)
+                    need(bool(torch.isfinite(ml).all()) and bool(torch.isfinite(mloss)),"R60_MEMORY_LOSS")
+                    memory_grads=torch.autograd.grad(mloss,[q for _,q in params])
+                mem={key:grad.detach() for (key,_),grad in zip(params,memory_grads)}
+                need(all(bool(torch.isfinite(v).all()) for v in mem.values()),"R60_MEMORY_GRADIENT")
+                obs={"step":step,"memory_loss":float(mloss.detach()),"memory_batch_sha256":c.batch_digest(mx,my)}
+                def hook(m):transform(m,mem,policy,obs)
+                with n.observe_neural_activity("TRAIN_STEP",digest,step):
+                    logits,loss=model(x,y)
+                    value=n.maat_guarded_step(model,opt,logits,loss,step,training_identity=digest,gradient_transform=hook)
+                need(all(q.grad is not None for _,q in params),"R60_MISSING_GRADIENT")
+                with torch.no_grad():
+                    delta={key:q.detach()-old_weights[key] for key,q in params}
+                    obs["actual_memory_first_order_delta"]=sum(float((delta[k].double()*mem[k].double()).sum()) for k,_ in params)
+                    for key,items in groups(model).items():
+                        obs["layers"][key]["actual_memory_first_order_delta"]=sum(float((delta[k].double()*mem[k].double()).sum()) for k,_ in items)
+                batch=c.batch_digest(x,y);trace.append({"step":step,"batch_sha256":batch,"loss_hex":value.hex()})
+                obs["new_loss"]=value;obs["new_batch_sha256"]=batch
+                pair_hashes.append([batch,obs["memory_batch_sha256"]]);measurements.append(obs)
+            wall=time.monotonic_ns()-start
+            if matched is None:matched=pair_hashes
+            need(matched==pair_hashes and len(opt.state)==28 and all(v["step"].item()==offset+STEPS for v in opt.state.values()),"R60_MATCHED_STEPS")
+            receipt=c.save(d/"continuity",identity,model,opt,g,trace)
+            # Extra memory generator state is not part of historical NIMB schema; preserve it separately.
+            mg_bytes=bytes(mg.get_state().tolist())
+            c.atomic(d/"memory-rng.bin",mg_bytes)
+            check,_=n.load_checkpoint(parent,expected_sha256=h.CANDIDATE);co=torch.optim.AdamW(check.parameters(),lr=lr,weight_decay=.01);cg=torch.Generator()
+            need(c.restore(d/"continuity",identity,receipt["manifest_sha256"],check,co,cg)==trace and all(torch.equal(v,check.state_dict()[k]) for k,v in model.state_dict().items()) and p.digest(p.pack(opt.state_dict())[1])==p.digest(p.pack(co.state_dict())[1]),"R60_RESTORE")
+            losses=h.evaluate(model,streams)
+            gate=n.promotion_gate(candidate_loss=losses["adaptive"],incumbent_loss=baseline["adaptive"],candidate_anchor_loss=losses["anchor"],incumbent_anchor_loss=baseline["anchor"])
+            row=p.seal({"schema":"janus.causal.gradient.arm.r60.v1","arm":name,"seed":seed,"plan_sha256":plan["sha256"],"lr":lr,"policy":policy,"gradient_updates":STEPS,"memory_gradient_evaluations":STEPS,"missing_gradients":0,"parameters":n.parameter_count(model),"baseline":baseline,"losses":losses,"gate":gate,"additional_improved":losses["additional"]<baseline["additional"],"paired_batch_sha256":p.digest(p.canonical(pair_hashes)),"global_conflict_steps":sum(q["global_before"]["dot"]<0 for q in measurements),"layer_conflict_counts":{k:sum(q["layers"][k]["before"]["dot"]<0 for q in measurements) for k in measurements[0]["layers"]},"measurements":measurements,"train_wall_ns":wall,"continuity":receipt,"memory_rng_sha256":p.digest(mg_bytes),"authority":False,"production_promotion":False})
+            write(d/"receipt.json",row);write(DEST/(label+".json"),row)
+            blob=(d/"continuity/latest.json").read_bytes();packed=gzip.compress(blob,compresslevel=6,mtime=0);need(gzip.decompress(packed)==blob,"R60_ARCHIVE")
+            c.atomic(DEST/(label+".continuity.json.gz"),packed);c.atomic(DEST/(label+".memory-rng.bin"),mg_bytes)
+            files.extend(DEST/(label+suffix) for suffix in (".json",".continuity.json.gz",".memory-rng.bin"));rows.append(row)
+            print("R60_ARM="+p.canonical({k:v for k,v in row.items() if k!="measurements"}).decode(),flush=True)
+    result=p.seal({"schema":"janus.causal.gradient.result.r60.v1","run":plan["run"],"plan_sha256":plan["sha256"],"gradient_updates":sum(q["gradient_updates"] for q in rows),"memory_gradient_evaluations":sum(q["memory_gradient_evaluations"] for q in rows),"matched_pairs":True,"arms":[{k:v for k,v in q.items() if k!="measurements"} for q in rows],"hold_control":{"losses":baseline,"gradient_updates":0},"eligible_across_both_seeds":[name for name in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==name)],"predictive_routing":"HOLD_NOT_TRAINED","independent_ego_attestation":None,"authority":False,"production_promotion":False,"gs_delta":0})
+    write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
+    print("R60_MAIN_READBACK="+p.canonical(result).decode(),flush=True)
+if __name__=="__main__":main()
