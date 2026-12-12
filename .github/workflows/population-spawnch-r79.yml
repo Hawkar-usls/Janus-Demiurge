@@ -1,0 +1,118 @@
+name: JANUS SPAWNCH distributed JUXTAPOSE full-model stress R7.9
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-spawnch-r79.yml','tools/population_spawnch_r79.py','tools/population_spawnch_aggregate_r79.py']
+  workflow_dispatch:
+concurrency:
+  group: janus-population-spawnch-stress-r79
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stress:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 7aaf62fb22291247107a08d573bfe2195374059b
+          path: registry-r79
+          sparse-checkout: |
+            data/JANUS-PIPPI-WARM-INSTINCTIVE-JUXTAPOSE-V3-2026-08-28.json
+            data/JANUS-KEYMASTER-JUXTAPOSE-PIVOT-SLIME-M2R-TOPA-CALIBRATION-2026-08-28-v1.0.json
+            data/JANUS-FIRST-FUTURE-BREAK-TRANCEPTION-JUXTAPOSE-FROZEN-LAWS-2026-08-31-v1.0.json
+            reports/2026-11-14/ESSENCE-V36-JUXTAPOSE-EXACT-INTEGRATION.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 91129e40ed23ab3c9e5b857dcc524eb775afdea3
+          path: spawnch-r79
+          sparse-checkout: tools
+          persist-credentials: false
+      - name: Run full inherited neural stress cohorts
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_spawnch_r79.py
+          python -m tools.population_spawnch_r79 ${{ matrix.shard }}
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spawnch-r79-${{ matrix.shard }}
+          path: runtime/r79/shard.json
+          if-no-files-found: error
+          retention-days: 1
+  collect:
+    needs: stress
+    if: always() && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: spawnch-r79-*
+          path: runtime/r79-shards
+      - name: Aggregate actual gradient traces and preserve evidence
+        run: |
+          set -euo pipefail
+          python -m tools.population_spawnch_aggregate_r79
+          DIR=janus_model/state/population-r79/$GITHUB_RUN_ID
+          test ! -e "$DIR"
+          mkdir -p "$DIR"
+          cp runtime/r79-aggregate/*.json "$DIR/"
+          test "$(du -sb "$DIR" | cut -f1)" -lt 33554432
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R7.9: preserve distributed SPAWNCH measured stress traces"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R79_MAIN_READBACK=PASS'
