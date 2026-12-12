@@ -1,0 +1,98 @@
+name: JANUS population causal knowledge value R7.5A
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/population-causal-value-r75.yml','tools/population_causal_value_r75.py']
+  workflow_dispatch:
+  schedule:
+    - cron: '29 */6 * * *'
+concurrency:
+  group: janus-main-state-writers-r1
+  queue: max
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  matched-knowledge:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check bounded research budget
+        id: budget
+        run: |
+          if test -f janus_model/state/population-r75/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/result.json; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          elif ! test -f janus_model/state/population-r74/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/result.json; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'R75_HOLD_R74_CUSTODY_REQUIRED'
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.budget.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.budget.outputs.run == 'true'
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: f18f43137cea45d851808b44d4cfb94d82d45fd0
+          path: registry-r74
+          sparse-checkout: |
+            data/JANUS-STRUCTURAL-JSON-INTELLIGENCE-R12-2026-12-11.json
+            data/JANUS-STRUCTURAL-PLASTICITY-RECOVERY-R12B-2026-12-11.json
+            data/JANUS-THEORY-OF-BECOMING-STRUCTURAL-UNDERSTANDING-R311T-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CONTEXTUAL-INTELLIGENCE-R311V-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-CAUSAL-ATTENTION-R311W-2026-12-12.json
+            data/JANUS-THEORY-OF-BECOMING-ADAPTIVE-CONTEXT-BUDGET-R311U-2026-12-12.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: bb3a8c17a73e8c6bdb248b7c2ace3b5626a4c5db
+          path: genesis-r74
+          sparse-checkout: tools/population_causal_value_r75.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: ff27e675d8eca0f2f406a7c57df9454757218f08
+          path: inputs/SCOUT_HRAIN_02
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.budget.outputs.run == 'true'
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+          path: inputs/SCOUT_GENESIS_17
+          persist-credentials: false
+      - name: Measure all six knowledge interventions with matched control and cost
+        if: steps.budget.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/population_causal_value_r75.py
+          python -m tools.population_causal_value_r75
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          DIR=janus_model/state/population-r75/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b
+          test -f "$DIR/result.json" || exit 0
+          git config --local user.name janus-nimb-durability
+          git config --local user.email janus-nimb-durability@users.noreply.github.com
+          git add -f "$DIR"
+          git commit -m "NIMB R7.5A: retain causal knowledge labels and all matched traces"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git fetch origin main
+          for FILE in "$DIR"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo 'R75_MAIN_READBACK=PASS'
