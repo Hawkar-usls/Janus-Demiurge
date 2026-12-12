@@ -66,18 +66,19 @@ def transform(model,mem,policy,obs,router=None,fractions=None):
             before+=a;after+=z;refs+=b
     obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
 
-def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
+def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,knowledge=False):
     # Same native training loop, same MAAT and immutable custody. R6.1 changes
     # only the bounded research policy, not the live checkpoint or gate.
-    need(not (predictive and mixture) and (not acquisition or mixture) and (not hereditary or acquisition),"R62_MODE")
-    DEST=ROOT/("r63-hereditary" if hereditary else "r62b-acquisition" if acquisition else "r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
-    OUT=Path("runtime/r63" if hereditary else "runtime/r62b" if acquisition else "runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
-    SEEDS=(20261223,20261224) if hereditary else (20261221,20261222) if acquisition else (20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
+    need(not (predictive and mixture) and (not acquisition or mixture) and (not hereditary or acquisition) and (not knowledge or (acquisition and not hereditary)),"R62_MODE")
+    DEST=ROOT/("r64-knowledge" if knowledge else "r63-hereditary" if hereditary else "r62b-acquisition" if acquisition else "r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
+    OUT=Path("runtime/r64" if knowledge else "runtime/r63" if hereditary else "runtime/r62b" if acquisition else "runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
+    SEEDS=(20261225,20261226) if knowledge else (20261223,20261224) if hereditary else (20261221,20261222) if acquisition else (20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
     STEPS=8 if mixture else globals()["STEPS"]
     ARMS=({"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"REPLAY_75":(True,LR/2,"mix:0.75"),"MEMORY_ONLY":(True,LR/2,"mix:1")} if mixture else
           {"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"])
     if acquisition: ARMS={k:v for k,v in ARMS.items() if k!="REPLAY_25"}
     if hereditary: ARMS={"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"MEMORY_ONLY":(True,LR/2,"mix:1"),"ADAPTIVE":(True,LR/2,"adaptive-preview")}
+    if knowledge: ARMS={"RANDOM_50":(True,LR/2,"mix:0.5"),"SURPRISE_50":(True,LR/2,"mix:0.5"),"VALUE_50":(True,LR/2,"mix:0.5"),"MEMORY_ONLY":(True,LR/2,"mix:1")}
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","R60_SCOPE")
     c.configure()
     router=None
@@ -135,6 +136,11 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
         need(p.verify(previous) and p.verify(previous_plan) and previous["plan_sha256"]==previous_plan["sha256"] and previous["gradient_updates"]==128 and previous["acquisition"]["eligible_acquisition_across_contexts"]==[],"R63_NEGATIVE_EXPERIENCE")
         need(all(plan[k]==previous_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256","cohorts","acquisition_eval_sha256","acquisition_min_relative_gain")),"R63_MATCHED_INPUTS")
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r63.v1","r62b_result_sha256":previous["sha256"],"r62b_negative_acquisition":True,"adaptive_policy":{"fractions":[0,.25,.5,.75,1],"memory_floor_fraction_of_fixed_replay_descent":.25,"preview_evaluations_per_adaptive_step":21,"max_parameter_displacement_error":2e-7,"source":"actual current AdamW moments, exact train-only gradients; analytic not learned"},"scope":"fresh seeds, same reserved cohort validation, fixed controls and per-layer AdamW lookahead; no production authority"})
+    if knowledge:
+        previous=read(ROOT/"r63-hereditary"/"result.json");previous_plan=read(ROOT/"r63-hereditary"/"plan.json")
+        need(p.verify(previous) and p.verify(previous_plan) and previous["plan_sha256"]==previous_plan["sha256"] and previous["gradient_updates"]==160 and previous["acquisition"]["eligible_acquisition_across_contexts"]==[],"R64_NEGATIVE_PREDECESSOR")
+        need(all(plan[k]==previous_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256","cohorts","acquisition_eval_sha256","acquisition_min_relative_gain")),"R64_PINNED_INPUTS")
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r64.v1","r63_result_sha256":previous["sha256"],"ranking":{"candidates_per_step":4,"registry_sequences_per_batch":8,"shared_keymaster_suffix_sequences":4,"probe_documents":8,"memory_weight":.5,"score":"cosine(candidate_gradient,train_only_probe_gradient)+0.5*cosine(candidate_gradient,historical_memory_gradient)","frozen_parent":True,"max_ranking_backward_evaluations":4*(STEPS*4+2)},"maximum_backward_evaluations":2*len(cohorts)*len(SEEDS)*len(ARMS)*STEPS+4*(STEPS*4+2),"scope":"paired frozen train-only document scoring, matched candidate pools, fixed replay fraction, unchanged reserved validation; no production authority"})
     h.DEST=DEST
     write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
     original_train=args.train;original_manifest=args.corpus_manifest
@@ -151,6 +157,12 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
         args.train=cohort["train"] if cohort else original_train
         args.corpus_manifest=cohort["manifest"] if cohort else original_manifest
         train=n.tokens(args.train)
+        bank=None
+        if knowledge:
+            from tools.native_knowledge_acquisition_r64 import build_bank
+            bank=build_bank(cohort,seed,STEPS,n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)[0],memstream,plan["sha256"])
+            bank_path=DEST/(cohort["receipt"]["cohort"]+"-"+str(seed)+"-bank.json")
+            write(bank_path,bank["receipt"]);files.append(bank_path)
         matched=None
         names=list(ARMS)
         if seed_idx%2:names.reverse()
@@ -169,10 +181,14 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
             identity.update(optimizer_step_offset=offset,gradient_policy=policy,plan_sha256=plan["sha256"],memory_sha256=plan["memory_sha256"],memory_seed=seed+2,arm=name)
             if cohort:identity["cohort"]=cohort["receipt"]["cohort"]
             if acquisition:identity["acquisition_eval_sha256"]=plan["acquisition_eval_sha256"]
+            if bank:identity["candidate_bank_sha256"]=bank["receipt"]["sha256"]
             digest=p.digest(p.canonical(identity));trace=[];measurements=[];pair_hashes=[]
             start=time.monotonic_ns()
             for step in range(1,STEPS+1):
-                x,y=n.batch_from(train,args.batch_size,model.config.context_length,g)
+                if bank:
+                    from tools.native_knowledge_acquisition_r64 import select
+                    x,y,selection=select(bank,step,name)
+                else:x,y=n.batch_from(train,args.batch_size,model.config.context_length,g)
                 mx,my=n.batch_from(memstream,args.batch_size,model.config.context_length,mg)
                 params=list(model.named_parameters())
                 old_weights={key:q.detach().clone() for key,q in params}
@@ -184,6 +200,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
                 mem={key:grad.detach() for (key,_),grad in zip(params,memory_grads)}
                 need(all(bool(torch.isfinite(v).all()) for v in mem.values()),"R60_MEMORY_GRADIENT")
                 obs={"step":step,"memory_loss":float(mloss.detach()),"memory_batch_sha256":c.batch_digest(mx,my)}
+                if bank:obs["document_selection"]=selection
                 new_grads={};preview_delta=None
                 def hook(m):
                     nonlocal preview_delta
@@ -213,8 +230,9 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
                 obs["new_loss"]=value;obs["new_batch_sha256"]=batch
                 pair_hashes.append([batch,obs["memory_batch_sha256"]]);measurements.append(obs)
             wall=time.monotonic_ns()-start
-            if matched is None:matched=pair_hashes
-            need(matched==pair_hashes and len(opt.state)==28 and all(v["step"].item()==offset+STEPS for v in opt.state.values()),"R60_MATCHED_STEPS")
+            comparison=[x[1] for x in pair_hashes] if bank else pair_hashes
+            if matched is None:matched=comparison
+            need(matched==comparison and len(opt.state)==28 and all(v["step"].item()==offset+STEPS for v in opt.state.values()),"R60_MATCHED_STEPS")
             receipt=c.save(d/"continuity",identity,model,opt,g,trace)
             # Extra memory generator state is not part of historical NIMB schema; preserve it separately.
             mg_bytes=bytes(mg.get_state().tolist())
@@ -231,6 +249,8 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
             if hereditary:
                 from tools.native_adaptive_heredity_r63 import summarize
                 row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r63.v1","hereditary_routing":summarize(measurements)})
+            if knowledge:
+                row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r64.v1","candidate_bank_sha256":bank["receipt"]["sha256"],"memory_batch_sequence_sha256":p.digest(p.canonical(comparison)),"selected_documents":[x["document_selection"]["document_sha256"] for x in measurements],"selected_candidate_indices":[x["document_selection"]["index"] for x in measurements],"ranking_backward_evaluations_charged_to_context":bank["receipt"]["ranking_backward_evaluations"],"ranking_wall_ns":bank["receipt"]["wall_ns"]})
             write(d/"receipt.json",row);write(DEST/(label+".json"),row)
             blob=(d/"continuity/latest.json").read_bytes();packed=gzip.compress(blob,compresslevel=6,mtime=0);need(gzip.decompress(packed)==blob,"R60_ARCHIVE")
             c.atomic(DEST/(label+".continuity.json.gz"),packed);c.atomic(DEST/(label+".memory-rng.bin"),mg_bytes)
@@ -244,10 +264,16 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False):
         result=p.seal({**{k:v for k,v in result.items() if k not in ("sha256","eligible_across_both_seeds")},"schema":"janus.causal.gradient.result.r62a.v1","eligible_across_all_contexts":[a for a in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==a)],"context_count":len(contexts),"cohort_count":len(cohorts),"predictive_routing":"HOLD_R61_FAILED; NEW_LABELS_ONLY","scope":"same protected evaluation streams, two disjoint registry training cohorts with shared suffix and shared memory; not unseen lifetime knowledge or independent EGO"})
     if acquisition:
         from tools.native_replay_acquisition_r62b import summarize_acquisition
-        evidence=summarize_acquisition(rows,plan)
+        if knowledge:
+            from tools.native_knowledge_acquisition_r64 import summarize_acquisition as summarize_knowledge
+            evidence=summarize_knowledge(rows,plan)
+        else:evidence=summarize_acquisition(rows,plan)
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r62b.v1","acquisition":evidence,"predictive_routing":"HOLD_NO_INDEPENDENT_PREDICTOR","scope":"new cohort validation reserved before this trial; not lifetime-unseen; protected fixed losses and matched memory-only control; no production authority"})
     if hereditary:
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r63.v1","predictive_routing":"ANALYTIC_ADAMW_LOOKAHEAD_NOT_LEARNED","predictor_training_updates":0,"analytic_preview_evaluations":sum(a["hereditary_routing"]["preview_evaluations"] for a in rows),"scope":"fresh seed matched trials on same reserved cohorts; train-only analytic per-layer routing, first-order proxy and measured heldout acquisition separately; no production authority"})
+    if knowledge:
+        from tools.native_knowledge_acquisition_r64 import summarize_selection
+        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r64.v1","matched_pairs":False,"matched_candidate_pools_and_memory_batches":True,"selection":summarize_selection(rows,plan),"ranking_backward_evaluations":sum(a["ranking_backward_evaluations_charged_to_context"] for a in rows if a["arm"]=="RANDOM_50"),"predictive_routing":"FROZEN_GRADIENT_ALIGNMENT_HEURISTIC_NOT_LEARNED","scope":"fixed train-only probe and candidate gradient ranking; same prior reserved evaluation, no new independent holdout or production authority"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
-    print(("R63_MAIN_READBACK=" if hereditary else "R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
+    print(("R64_MAIN_READBACK=" if knowledge else "R63_MAIN_READBACK=" if hereditary else "R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":main()
