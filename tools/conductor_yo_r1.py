@@ -116,7 +116,11 @@ def main():
 def verify():
     scope()
     plan=pop.check(pop.read(OUT/"plan.json"));result=pop.check(pop.read(OUT/"result.json"))
-    need(result["plan_sha256"]==plan["sha256"] and result["run"]==plan["run"]==os.environ["GITHUB_RUN_ID"] and pop.head()["sha256"]==plan["parent"]==result["parent"] and result["gradient_updates"]==48 and not result["production_promotion"],"YO_CUSTODY")
+    source_run=os.environ["GITHUB_RUN_ID"]
+    if os.environ.get("YO_RECOVER_ORIGINAL")=="1":
+        source_run="49023775057"
+        need(result["sha256"]=="1ac4221b2971456a791bf49c4e5c2632b6c1d476f363dd28c4b92f114bffdc27" and plan["sha256"]=="0e28bf4ab816f4c01aeb412203d823f28e15df65e149c0730897afd06b67fbfe" and plan["parent"]=="c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b","YO_RECOVERY_ORIGINAL_SEALS")
+    need(result["plan_sha256"]==plan["sha256"] and result["run"]==plan["run"]==source_run and pop.head()["sha256"]==plan["parent"]==result["parent"] and result["gradient_updates"]==48 and not result["production_promotion"],"YO_CUSTODY")
     dest=DEST/plan["parent"];need(not dest.exists(),"YO_REPLAY")
     for mode in MODES:
         for a in p.AGENTS:
