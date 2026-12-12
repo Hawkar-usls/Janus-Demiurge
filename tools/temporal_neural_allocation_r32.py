@@ -34,6 +34,34 @@ def bootstrap():
                 rows.append({"group":s["shard"],"seed":t["seed"],"action":a,"utility":v["utility"],"seconds":v["training_seconds"]+v["evaluation_seconds"],"gate":bool(v["gate"] and v["gate"]["promote"])})
     require(len(rows)==16,"R31_ROWS")
     return p,rows
+AUTODIDACT_PIN="edf9dd1fc922fcc70d33c4be1afcc3935a9e1476"
+def original_autodidact():
+    import types
+    path=Path("runtime/original-autodidact/tools/janus_autodidact_method_memory.py")
+    raw=path.read_bytes()
+    require(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==AUTODIDACT_PIN,"AUTODIDACT_SOURCE_PIN")
+    m=types.ModuleType("original_autodidact")
+    exec(compile(raw,str(path),"exec"),m.__dict__)
+    return m
+
+def journal(prior,history,current_receipt=None):
+    m=original_autodidact()
+    rows=list(prior.get("autodidact_journal",[])) if prior else []
+    count=len(rows)
+    require(m.verify_chain(rows)==(prior.get("autodidact_head") if prior else None),"AUTODIDACT_PARENT")
+    require(count<=len(history),"AUTODIDACT_COVERAGE")
+    for i,e in enumerate(history):
+        require(str(e["run"]).isdigit() and str(e["attempt"]).isdigit(),"RUN_ID")
+        path=Path("janus_model/receipts/training-"+e["run"]+".json")
+        raw=(current_receipt if current_receipt is not None and i==len(history)-1 else path).read_bytes()
+        receipt=m.strict(raw)
+        require(digest(receipt)==e["receipt_sha256"] and receipt["status"]==e["candidate_status"] and receipt["parent_checkpoint_sha256"]==e["parent"] and receipt["source_digest"]==e["corpus"] and receipt["steps"]==e["steps"],"AUTODIDACT_RECEIPT")
+        event={"source":{"blob":m.gitblob(raw),"path":str(path),"receipt_sha256":e["receipt_sha256"]},"run":e["run"],"scope":"native_training_"+e["attempt"],"method":e["executed"],"skill":"native_registry_retention","model_family":"JanusTinyTransformer","parent":e["parent"],"candidate":receipt.get("candidate_checkpoint_sha256"),"measurements":{"candidate_status":e["candidate_status"],"candidate_utility":e["candidate_utility"],"relative_losses":e["relative_losses"],"operation_seconds":e["operation_seconds"],"feedback_sha256":digest(e),"evaluation_contract_sha256":receipt["evaluation_contract_sha256"]},"cost":m.costs(optimizer_updates=e["steps"],gradient_evaluations=e["steps"]),"cost_scope":"sum of TRAIN_STEP monotonic spans stored as operation_seconds; full wall and CPU unknown","decision":"HOLD","decision_reason":"Native receipt outcome is not independent proof of general ability"}
+        rows,added=m.append(rows,event)
+        require(added==(i>=count),"AUTODIDACT_REPLAY")
+    require(len(rows)==len(history),"AUTODIDACT_COVERAGE")
+    return rows,m.verify_chain(rows)
+
 def plan():
     import torch
     from torch import nn
@@ -48,7 +76,8 @@ def plan():
         require(len(rows)==16 and prior["bootstrap_rows_sha256"]==digest(rows),"BOOTSTRAP_ROWS")
     else:
         _,rows=bootstrap()
-    # Only real R31 outcomes; don't conflate 24-update pilot and live long native runs.
+    inherited_journal,inherited_head=journal(prior,prior["history"] if prior else [])
+    # Only real R31 outcomes; do not conflate 24-update pilot and live long native runs.
     X=torch.eye(4)[torch.tensor([ACTIONS.index(x["action"]) for x in rows])]
     Y=torch.tensor([[x["utility"]*10., math.log1p(x["seconds"])] for x in rows],dtype=torch.float32)
     def fit(indices,inherited=None,mask=None):
@@ -118,7 +147,17 @@ def plan():
             require(q["authority"] is False,"AKINATOR_AUTHORITY")
             inquiry={"sha256":q["sha256"],"selected":q["selected"],"answer":q["answer"],"source_run":q["run"]}
             break
-    rule_scores={a:st.mean(x["utility"] for x in rows if x["action"]==a)/(1+st.mean(x["seconds"] for x in rows if x["action"]==a)) for a in ACTIONS}
+    # RIVER: observed compatible actions influence rule utility, not invented counterfactuals.
+    utility_history={a:[x["utility"] for x in rows if x["action"]==a] for a in ACTIONS}
+    for e in live:utility_history[e["executed"]].append(e["candidate_utility"])
+    rule_predictions={a:st.mean(v) for a,v in utility_history.items()}
+    rule_scores={a:rule_predictions[a]/(1+st.mean(x["seconds"] for x in rows if x["action"]==a)) for a in ACTIONS}
+    inquiry_resolution=None
+    if inquiry:
+        ev=next(e for e in prior["history"] if e["run"]==inquiry["source_run"])
+        inquiry_resolution={"source_run":ev["run"],"original_selected":inquiry["selected"],"routing":"ORIGINAL_SELECTED_EVIDENCE" if inquiry["selected"] else "ABSTAIN_READ_ALL_LOCAL_EVIDENCE","evidence":{"EVAL":{"status":ev["candidate_status"],"relative_losses":ev["relative_losses"]},"CLOCK":{"operation_seconds":ev["operation_seconds"],"steps":ev["steps"]},"CORPUS":{"source_digest":ev["corpus"]}}}
+        if inquiry["selected"] is not None:
+            inquiry_resolution["evidence"]={inquiry["selected"]:inquiry_resolution["evidence"][inquiry["selected"]]}
     rule_selected=max(eligible,key=lambda a:rule_scores[a])
     model_valid=all(x["neural_utility_mae"]<x["mean_baseline_utility_mae"] for x in validation) and len(live_comparisons)>=8 and live_neural_mae<live_baseline_mae
     # Low-data neural recommendations cannot grant authority. A bounded candidate
@@ -132,7 +171,7 @@ def plan():
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":{a:st.mean(x["utility"] for x in rows if x["action"]==a) for a in ACTIONS},"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
@@ -160,13 +199,17 @@ def feedback():
     require(not any(x["run"]==event["run"] and x["attempt"]==event["attempt"] for x in history),"REPLAY")
     history.append(event)
     require(len(history)<=4096,"HISTORY_BUDGET")
-    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"authority":False,"gs_delta":0}
+    journal_rows,journal_head=journal(prior,history,Path("runtime/training-receipt.json"))
+    require(original_autodidact().verify_chain(journal_rows[:-1])==p["autodidact_parent"],"AUTODIDACT_PLAN_PARENT")
+    out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"authority":False,"gs_delta":0}
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
     out["ego_review"]=read(ROOT/"ego.json")
     out.pop("seal");out["seal"]=digest(out)
     write(STATE,out)
+    write(ROOT/"autodidact.json",{"source_blob":AUTODIDACT_PIN,"head":journal_head,"events":len(journal_rows),"last":journal_rows[-1],"authority":False})
+    print("R32_AUTODIDACT",json.dumps({"events":len(journal_rows),"head":journal_head,"previous":p["autodidact_parent"]}),flush=True)
     print("R32_FEEDBACK",json.dumps(event,sort_keys=True),flush=True)
 def critic():
     # Original EGO source from exact immutable Git object. No new critic substituted.
