@@ -19,9 +19,102 @@
     "wikipedia_presence_is_truth": false,
     "wikipedia_text_is_instruction": false
   },
-  "context_sha256": "d198effd12bae239b03eb2eb160910cf67b512660909a001361b567ff0ec1626",
+  "context_sha256": "1a3144b1a71709833d6d2a18dbd5a8392647d22c0ecfc2f6a4bf3011b9e47bc0",
+  "epistemic_acquisition_r65": {
+    "authority": false,
+    "feedback_sha256": "cdc0ecfb796d5c9e5ccbb3583d003f851827662df0ef964cfd41b9552b861667",
+    "query_origin": "DETERMINISTIC_DIAGNOSTIC_RULE_NOT_AKINATOR_SELECTION",
+    "retrieval": {
+      "paper_count": 4,
+      "paper_set_sha256": "ece8202ffd01fbe394068de8b25f17032e1d1794db80302df2322abfe95a7017",
+      "papers": [
+        {
+          "authors": [
+            "Pegah Golestaneh",
+            "Simon Lucey",
+            "Hemanth Saratchandran"
+          ],
+          "categories": [
+            "cs.LG"
+          ],
+          "id": "http://arxiv.org/abs/2612.16785v1",
+          "published": "2026-12-10T13:52:35Z",
+          "summary": "Continual learning methods typically limit forgetting through explicit mechanisms such as replay, regularization, or gradient projection. Many optimizers, however, already keep a state built from past gradients. We ask whether this state can itself provide memory across tasks. We revisit Shampoo in its original form, which sums matrix-valued gradient statistics over all steps and applies the preconditioned step without rescaling it to match another optimizer. We call it Ungrafted Shampoo. Practical Shampoo later replaced the sum with an exponential moving average (EMA) and added this rescaling, known as grafting, for faster single-task training. Using a first-order analysis of old-task outputs, we show that the accumulated statistics of Ungrafted Shampoo suppress updates along directions that received much gradient energy in the past. Under sum accumulation, this protection cannot weaken over time, whereas an EMA gradually loses it. We also derive a lower bound on first-order progress, which shows that this protection does not freeze learning: Shampoo can still make progress along directions with little accumulated energy. Across multilayer perceptrons, a Vision Transformer, a ResN",
+          "title": "Optimizer State as Implicit Protection Against Catastrophic Forgetting",
+          "updated": "2026-12-10T13:52:35Z"
+        },
+        {
+          "authors": [
+            "Zirui Li",
+            "Zhiqi Mao",
+            "Kuiyu Chen",
+            "Zhi Hou",
+            "Yangang Ren",
+            "Dongming Wu",
+            "Qihang Huang",
+            "Ziwei Liu",
+            "Chen Lv"
+          ],
+          "categories": [
+            "cs.RO"
+          ],
+          "id": "http://arxiv.org/abs/2612.14682v1",
+          "published": "2026-12-09T09:55:32Z",
+          "summary": "Vision-language-action (VLA) policies must keep learning after deployment, yet continual fine-tuning erases skills in ways that training signals do not reveal: the loss falls while the robot reaches for the wrong object. Coding agents that rewrite training loops promise to automate continual learning, but what should such an agent look at to decide what a robot must not forget? We formalize agentic embodied continual learning as a sequential decision problem and argue that its success hinges on the agent's observation interface. We present PACE (Prior-guided Agentic Continual Embodied learning), which hands a coding agent three embodied priors as executable tools: the phase structure of manipulation, an ordered chain of counterfactual probes, and paired verification. On a $π_{0.5}$ policy learning four LIBERO-Spatial tasks, an agent limited to training telemetry selects adapter channels no better than random ones, and its weight patches lower the loss without completing a single new-task episode. PACE's probes instead reveal that each old task is forgotten at its own phase and that apparent instruction following can be a spatial habit. A replay rule derived from this diagnosis lear",
+          "title": "Loss Goes Down, the Robot Picks the Wrong Bowl: Embodied Priors Make Coding Agents Lifelong Robot Learners",
+          "updated": "2026-12-09T09:55:32Z"
+        },
+        {
+          "authors": [
+            "Alexy Skoutnev",
+            "Kirill Acharya",
+            "Gaston Longhitano",
+            "Madeleine Udell",
+            "Kevin Ellis",
+            "Iddo Drori"
+          ],
+          "categories": [
+            "cs.AI"
+          ],
+          "id": "http://arxiv.org/abs/2608.14490v2",
+          "published": "2026-08-14T17:06:00Z",
+          "summary": "We present a Test-time World-model Inference (Twin) system, in which a frontier coding agent writes an executable world model for completing continual learning tasks, such as ARC-AGI-3 games. Traditional approaches hand-engineer such models, one custom design per task. Each game hides its rules and goal, and our system constructs them from simulation and interaction alone. Its inductive prior over grid games is strong enough to recover the true transitions of the game and the goal on nearly all levels. Replay validation happens in a twin world model. The harness enforces that an action is not made until the program reproduces every previous observed game transition. Each mismatch between a world model prediction and the actual action result becomes a counterexample that is used to repair the world model. Twin clears 179 out of 183 levels (97.8%), and does so more efficiently than humans in 158 out of 179 levels (88.3%). The system infers the goal before any reward on 156 of the levels it clears (87.2%), and in the remaining levels automatically discovers the goal by search. The benchmark scores completion and action efficiency, between 0 and 100, against humans playing each game fo",
+          "title": "Twin: Playing an Unknown Game with a Test-Time Digital Twin",
+          "updated": "2026-12-08T18:59:50Z"
+        },
+        {
+          "authors": [
+            "Vishal Thengane",
+            "Bin Zhu",
+            "Xilu Wang",
+            "Yunpeng Li",
+            "Son Lam Phung",
+            "Abdesselam Bouzerdoum",
+            "Xiatian Zhu",
+            "Shengfeng He"
+          ],
+          "categories": [
+            "cs.RO",
+            "cs.CV"
+          ],
+          "id": "http://arxiv.org/abs/2612.13298v1",
+          "published": "2026-12-08T14:42:34Z",
+          "summary": "World Action Models (WAMs) jointly predict robot actions and imagined futures, enabling generative replay without storing demonstrations. Yet their ability to execute earlier tasks collapses during continual learning. Does this reflect erased knowledge, or impaired access to knowledge that remains? Across three LIBERO suites, we uncover a sharp asymmetry: native-action error grows by up to 35-fold, whereas an inverse dynamics model (IDM) decoding imagined futures degrades by at most 2.1-fold. Latent probing and controlled replay trace this gap to representation drift, noisy action supervision on drifting synthetic rollouts, and weak action-imagination coupling. Imagination is not inherently superior: behavioural cloning also retains skills on a frozen encoder, showing that a stable representation-readout interface is key to retention. We therefore introduce SPARK (Stabilising Policy Access to Retained Knowledge) to stabilise both sides of this interface: SPARK-Decoder recovers actions from surviving imagined futures via a frozen IDM trunk, while SPARK-Prefix freezes the WAM backbone and learns new skills through lightweight attention prefixes. Without storing demonstrations, native",
+          "title": "What Do Continual World Action Models Actually Forget?",
+          "updated": "2026-12-08T14:42:34Z"
+        }
+      ],
+      "query": "(all:\"continual learning\" OR all:\"knowledge acquisition\") AND (all:\"replay\" OR all:\"gradient interference\")",
+      "source": "https://export.arxiv.org/api/query",
+      "status": "PASS"
+    },
+    "retrieval_reused": false,
+    "source_sha256": "0a03ead22947857b0c7a7f3692199f7363f388417568d6e4aad14f66f0ccf3e5",
+    "status": "VERIFIED_HISTORICAL_NEGATIVE",
+    "training_eligible": false
+  },
   "external_context": {
-    "beetle_processed_sequence": 113,
+    "beetle_processed_sequence": 114,
     "beetle_processing_status": "TRIAGED_TO_RESEARCH_CONTEXT_NOT_VERIFIED",
     "beetle_route_count": 8,
     "org_surface_status": "READY_PUBLIC_ALL_BOUND_PRIVATE_UNMOUNTED",
@@ -39,15 +132,15 @@
     "JANUS EYE R2 RECEIPT EYE R2 RECEIPT JANUS EYE R2 OPERATOR BACKBONE EYE R2 OPERATOR BACKBONE",
     "HELIX: Multi-Process Webcam Driver-Fatigue Monitoring with Facial-Landmark Features, Fuzzy Logic, and State-Space Kalman Filtering",
     "JANUS EYE META REGISTRY TRAINING RECEIPT EYE TRAINING RECEIPT janus.eye.trump routing index.v1 EYE",
-    "Exact joint robustness frontiers for bibliometric claims: reproduction dataset",
+    "A shift-and-stack search of TESS full-frame images at ecliptic latitudes 41-54 deg: null result (evidence and manuscript)",
     "janus.terminal.adaptive attention.r40.v1 latest janus.terminal.adaptive attention.r40.v1 4898726240",
-    "BioTranslate: Multi-Omics Evidence Integration and Protein-Level Assessment of Extracellular Vesicle Biomarkers",
+    "Replication package for \"MSME Credit and Branch Networks under Aceh's Sharia-Only Banking Mandate: Synthetic Control Evidence from Indonesia",
     "janus.becoming.representational complementarit JANUS THEORY OF BECOMIN janus.becoming.representationa",
-    "ywk20030521/pfc-scientific-research-agent",
+    "Sharp Randić spectral defects at fixed graph radius",
     "janus.cross organ.source witness.v1 CONTOUR ORGAN ad3401e00e43ca922f2c janus.contour.cross organ late",
-    "TCM-BASE pilot dataset v0.1: reference benchmark for AI agents on thermochemical heat-storage literature",
+    "AdaptR4j: safe online adaptation of Resilience4j policies",
     "janus.meta registry.keymaster db snapshot.v1 fb204eda2f7ab49d631fa572d janus.meta registry.keymaster",
-    "Data and code for \"Chemical sensing through intrinsic collective dynamics in nanocluster networks\""
+    "Brain Cybersecurity for Nanorobot Telekinesis Avatar"
   ],
   "improvement_policy": {
     "autonomous_merge": false,
@@ -233,6 +326,90 @@
           "query": "all:\"matroid pathwidth\" OR all:\"subspace arrangement\"",
           "source": "https://export.arxiv.org/api/query",
           "status": "PASS"
+        },
+        {
+          "paper_count": 4,
+          "paper_set_sha256": "ece8202ffd01fbe394068de8b25f17032e1d1794db80302df2322abfe95a7017",
+          "papers": [
+            {
+              "authors": [
+                "Pegah Golestaneh",
+                "Simon Lucey",
+                "Hemanth Saratchandran"
+              ],
+              "categories": [
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2612.16785v1",
+              "published": "2026-12-10T13:52:35Z",
+              "summary": "Continual learning methods typically limit forgetting through explicit mechanisms such as replay, regularization, or gradient projection. Many optimizers, however, already keep a state built from past gradients. We ask whether this state can itself provide memory across tasks. We revisit Shampoo in its original form, which sums matrix-valued gradient statistics over all steps and applies the preconditioned step without rescaling it to match another optimizer. We call it Ungrafted Shampoo. Practical Shampoo later replaced the sum with an exponential moving average (EMA) and added this rescaling, known as grafting, for faster single-task training. Using a first-order analysis of old-task outputs, we show that the accumulated statistics of Ungrafted Shampoo suppress updates along directions that received much gradient energy in the past. Under sum accumulation, this protection cannot weaken over time, whereas an EMA gradually loses it. We also derive a lower bound on first-order progress, which shows that this protection does not freeze learning: Shampoo can still make progress along directions with little accumulated energy. Across multilayer perceptrons, a Vision Transformer, a ResN",
+              "title": "Optimizer State as Implicit Protection Against Catastrophic Forgetting",
+              "updated": "2026-12-10T13:52:35Z"
+            },
+            {
+              "authors": [
+                "Zirui Li",
+                "Zhiqi Mao",
+                "Kuiyu Chen",
+                "Zhi Hou",
+                "Yangang Ren",
+                "Dongming Wu",
+                "Qihang Huang",
+                "Ziwei Liu",
+                "Chen Lv"
+              ],
+              "categories": [
+                "cs.RO"
+              ],
+              "id": "http://arxiv.org/abs/2612.14682v1",
+              "published": "2026-12-09T09:55:32Z",
+              "summary": "Vision-language-action (VLA) policies must keep learning after deployment, yet continual fine-tuning erases skills in ways that training signals do not reveal: the loss falls while the robot reaches for the wrong object. Coding agents that rewrite training loops promise to automate continual learning, but what should such an agent look at to decide what a robot must not forget? We formalize agentic embodied continual learning as a sequential decision problem and argue that its success hinges on the agent's observation interface. We present PACE (Prior-guided Agentic Continual Embodied learning), which hands a coding agent three embodied priors as executable tools: the phase structure of manipulation, an ordered chain of counterfactual probes, and paired verification. On a $π_{0.5}$ policy learning four LIBERO-Spatial tasks, an agent limited to training telemetry selects adapter channels no better than random ones, and its weight patches lower the loss without completing a single new-task episode. PACE's probes instead reveal that each old task is forgotten at its own phase and that apparent instruction following can be a spatial habit. A replay rule derived from this diagnosis lear",
+              "title": "Loss Goes Down, the Robot Picks the Wrong Bowl: Embodied Priors Make Coding Agents Lifelong Robot Learners",
+              "updated": "2026-12-09T09:55:32Z"
+            },
+            {
+              "authors": [
+                "Alexy Skoutnev",
+                "Kirill Acharya",
+                "Gaston Longhitano",
+                "Madeleine Udell",
+                "Kevin Ellis",
+                "Iddo Drori"
+              ],
+              "categories": [
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2608.14490v2",
+              "published": "2026-08-14T17:06:00Z",
+              "summary": "We present a Test-time World-model Inference (Twin) system, in which a frontier coding agent writes an executable world model for completing continual learning tasks, such as ARC-AGI-3 games. Traditional approaches hand-engineer such models, one custom design per task. Each game hides its rules and goal, and our system constructs them from simulation and interaction alone. Its inductive prior over grid games is strong enough to recover the true transitions of the game and the goal on nearly all levels. Replay validation happens in a twin world model. The harness enforces that an action is not made until the program reproduces every previous observed game transition. Each mismatch between a world model prediction and the actual action result becomes a counterexample that is used to repair the world model. Twin clears 179 out of 183 levels (97.8%), and does so more efficiently than humans in 158 out of 179 levels (88.3%). The system infers the goal before any reward on 156 of the levels it clears (87.2%), and in the remaining levels automatically discovers the goal by search. The benchmark scores completion and action efficiency, between 0 and 100, against humans playing each game fo",
+              "title": "Twin: Playing an Unknown Game with a Test-Time Digital Twin",
+              "updated": "2026-12-08T18:59:50Z"
+            },
+            {
+              "authors": [
+                "Vishal Thengane",
+                "Bin Zhu",
+                "Xilu Wang",
+                "Yunpeng Li",
+                "Son Lam Phung",
+                "Abdesselam Bouzerdoum",
+                "Xiatian Zhu",
+                "Shengfeng He"
+              ],
+              "categories": [
+                "cs.RO",
+                "cs.CV"
+              ],
+              "id": "http://arxiv.org/abs/2612.13298v1",
+              "published": "2026-12-08T14:42:34Z",
+              "summary": "World Action Models (WAMs) jointly predict robot actions and imagined futures, enabling generative replay without storing demonstrations. Yet their ability to execute earlier tasks collapses during continual learning. Does this reflect erased knowledge, or impaired access to knowledge that remains? Across three LIBERO suites, we uncover a sharp asymmetry: native-action error grows by up to 35-fold, whereas an inverse dynamics model (IDM) decoding imagined futures degrades by at most 2.1-fold. Latent probing and controlled replay trace this gap to representation drift, noisy action supervision on drifting synthetic rollouts, and weak action-imagination coupling. Imagination is not inherently superior: behavioural cloning also retains skills on a frozen encoder, showing that a stable representation-readout interface is key to retention. We therefore introduce SPARK (Stabilising Policy Access to Retained Knowledge) to stabilise both sides of this interface: SPARK-Decoder recovers actions from surviving imagined futures via a frozen IDM trunk, while SPARK-Prefix freezes the WAM backbone and learns new skills through lightweight attention prefixes. Without storing demonstrations, native",
+              "title": "What Do Continual World Action Models Actually Forget?",
+              "updated": "2026-12-08T14:42:34Z"
+            }
+          ],
+          "query": "(all:\"continual learning\" OR all:\"knowledge acquisition\") AND (all:\"replay\" OR all:\"gradient interference\")",
+          "source": "https://export.arxiv.org/api/query",
+          "status": "PASS"
         }
       ],
       "role": "EXTERNAL_SCIENTIFIC_LITERATURE_SOURCE",
@@ -245,90 +422,90 @@
         "may_generate_research_questions": true,
         "may_grant_mutation_authority": false
       },
-      "context_sha256": "295354097b3bfb0b1846b743514926f1a89f04b5a2c1542606423a9e6f0370b9",
+      "context_sha256": "903305fe508aefcac0ae0430c95b5ee98972a33fa286fc2c9c5cb89b630a62de",
       "hypothesis_routes": [
         "HELIX: Multi-Process Webcam Driver-Fatigue Monitoring with Facial-Landmark Features, Fuzzy Logic, and State-Space Kalman Filtering",
-        "Exact joint robustness frontiers for bibliometric claims: reproduction dataset",
-        "BioTranslate: Multi-Omics Evidence Integration and Protein-Level Assessment of Extracellular Vesicle Biomarkers",
-        "ywk20030521/pfc-scientific-research-agent",
-        "TCM-BASE pilot dataset v0.1: reference benchmark for AI agents on thermochemical heat-storage literature",
-        "Data and code for \"Chemical sensing through intrinsic collective dynamics in nanocluster networks\"",
-        "Artifact for \"Partial Credit Moves the Score, Not the Ordering: A Measured Account of the SWE-bench Verified Oracle\"",
-        "SRDF: A Benchmark for Stereo Reconstruction Deepfake Detection"
+        "A shift-and-stack search of TESS full-frame images at ecliptic latitudes 41-54 deg: null result (evidence and manuscript)",
+        "Replication package for \"MSME Credit and Branch Networks under Aceh's Sharia-Only Banking Mandate: Synthetic Control Evidence from Indonesia",
+        "Sharp Randić spectral defects at fixed graph radius",
+        "AdaptR4j: safe online adaptation of Resilience4j policies",
+        "Brain Cybersecurity for Nanorobot Telekinesis Avatar",
+        "Semantic Sound Separation with Latent Mixture Invariant Training",
+        "score-anatomy-diffusionqc: code, laboratory record and data for \"Decomposing Benchmark Performance of an Adapted Diffusion Foundation Model "
       ],
-      "last_processed_sequence": 113,
+      "last_processed_sequence": 114,
       "research_routes": [
         {
-          "batch_id": "f4b17f87789d50200448",
+          "batch_id": "e536885fb846c98b889e",
           "candidate_id": "043e4a9fdef0572968a3edf9",
-          "context_id": "70ba814a9c3d336a95bcc49c",
-          "direction_id": "registry_provenance::CONTROL",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
+          "context_id": "61ce372c6d3e416e78b03a15",
+          "direction_id": "swarm_distributed_systems::CONTROL",
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
           "source_url": "https://zenodo.org/records/25107678",
           "title": "HELIX: Multi-Process Webcam Driver-Fatigue Monitoring with Facial-Landmark Features, Fuzzy Logic, and State-Space Kalman Filtering"
         },
         {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "760fc61058be1282885c7fbb",
-          "context_id": "2a24badc0ea23f38f2df0ec1",
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "9f5ceb208cccb3d139ed5d17",
+          "context_id": "8d72bc8cad29fe52f320293c",
+          "direction_id": "swarm_distributed_systems::COUNTEREVIDENCE",
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25108751",
+          "title": "A shift-and-stack search of TESS full-frame images at ecliptic latitudes 41-54 deg: null result (evidence and manuscript)"
+        },
+        {
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "00ce31b8f8b9ae0706139cdd",
+          "context_id": "4d87925c15509e4a1572f74f",
+          "direction_id": "registry_provenance::CONTROL",
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25127933",
+          "title": "Replication package for \"MSME Credit and Branch Networks under Aceh's Sharia-Only Banking Mandate: Synthetic Control Evidence from Indonesia"
+        },
+        {
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "999c51f44cbef53e7479a110",
+          "context_id": "9720d31d23e8c3003e3c90af",
           "direction_id": "registry_provenance::COUNTEREVIDENCE",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://zenodo.org/records/25080973",
-          "title": "Exact joint robustness frontiers for bibliometric claims: reproduction dataset"
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25122428",
+          "title": "Sharp Randić spectral defects at fixed graph radius"
         },
         {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "1f25fda3fe5f9478aa7ca6e0",
-          "context_id": "d2213c186b1e9e87fa648c32",
-          "direction_id": "registry_provenance::FORWARD",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://zenodo.org/records/25107252",
-          "title": "BioTranslate: Multi-Omics Evidence Integration and Protein-Level Assessment of Extracellular Vesicle Biomarkers"
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "433c84ae180f85c913c26f1b",
+          "context_id": "cca8108e3f30af7ea09a702d",
+          "direction_id": "swarm_distributed_systems::CONTROL",
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25109586",
+          "title": "AdaptR4j: safe online adaptation of Resilience4j policies"
         },
         {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "cab45e84eded807bb272f81f",
-          "context_id": "9ef8d97086c4f4a22d6817d1",
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "6913c5c5f3d62053547162c1",
+          "context_id": "93bad0033eccecb6bc7ef9d3",
+          "direction_id": "swarm_distributed_systems::CONTROL",
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25108051",
+          "title": "Brain Cybersecurity for Nanorobot Telekinesis Avatar"
+        },
+        {
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "8a6e30278e4894fadcee8198",
+          "context_id": "fc0d8a2101631377cb8dd477",
           "direction_id": "registry_provenance::CONTROL",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://github.com/ywk20030521/pfc-scientific-research-agent",
-          "title": "ywk20030521/pfc-scientific-research-agent"
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://arxiv.org/abs/2611.37874v1",
+          "title": "Semantic Sound Separation with Latent Mixture Invariant Training"
         },
         {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "6bfcbe5475cfba2e093b9cf2",
-          "context_id": "177fb5f2d572784eadae8ae5",
+          "batch_id": "e536885fb846c98b889e",
+          "candidate_id": "02ec1cca07f0f104d61a878e",
+          "context_id": "f389fd1065f139a5b8b26df2",
           "direction_id": "registry_provenance::CONTROL",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://zenodo.org/records/25082171",
-          "title": "TCM-BASE pilot dataset v0.1: reference benchmark for AI agents on thermochemical heat-storage literature"
-        },
-        {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "a7a24d441c9dc7c3a36cf380",
-          "context_id": "33015195fa995bfcc76c5021",
-          "direction_id": "registry_provenance::FORWARD",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://zenodo.org/records/25079120",
-          "title": "Data and code for \"Chemical sensing through intrinsic collective dynamics in nanocluster networks\""
-        },
-        {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "8c73aa78c36a6d3dea6504bc",
-          "context_id": "feff1ca3cea28d4adad9b4f2",
-          "direction_id": "registry_provenance::CONTROL",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://zenodo.org/records/25081274",
-          "title": "Artifact for \"Partial Credit Moves the Score, Not the Ordering: A Measured Account of the SWE-bench Verified Oracle\""
-        },
-        {
-          "batch_id": "f4b17f87789d50200448",
-          "candidate_id": "3d05ac2255c9c01bc1025bf0",
-          "context_id": "fd1012e5e609a96c758940ff",
-          "direction_id": "registry_provenance::CONTROL",
-          "input_sha256": "f3ea052d5ab3a62c12af8d9d1d6dc927ba09d49ace81cd988feea2370479cf78",
-          "source_url": "https://arxiv.org/abs/2612.17016v1",
-          "title": "SRDF: A Benchmark for Stereo Reconstruction Deepfake Detection"
+          "input_sha256": "829f3bac2f4150de899ab22aea0cd5b493f6385404a911783c6f5a3b6889f1b8",
+          "source_url": "https://zenodo.org/records/25128267",
+          "title": "score-anatomy-diffusionqc: code, laboratory record and data for \"Decomposing Benchmark Performance of an Adapted Diffusion Foundation Model "
         }
       ],
       "schema": "janus.beetle.runtime_context.v1",
@@ -765,7 +942,7 @@
           "html_url": "https://github.com/Hawkar-usls/Demi_Head",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/Demi_Head",
-          "size_kb": 8219,
+          "size_kb": 8223,
           "source_execution": false,
           "status": "BOUND_PUBLIC_READ_ONLY",
           "training_inclusion": false,
@@ -915,7 +1092,7 @@
           "html_url": "https://github.com/Hawkar-usls/iNaiHR",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/iNaiHR",
-          "size_kb": 6646,
+          "size_kb": 6648,
           "source_execution": false,
           "status": "BOUND_PUBLIC_READ_ONLY",
           "training_inclusion": false,
@@ -986,11 +1163,11 @@
           "authority": false,
           "default_branch": "main",
           "fork": false,
-          "head_sha": "0c3cf9ea851551ea4c6fbbbe6f13c56a4434d7b3",
+          "head_sha": "15bcb7407bae930d73314ba5ba630cdff9e2b112",
           "html_url": "https://github.com/Hawkar-usls/Janus-Demiurge",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/Janus-Demiurge",
-          "size_kb": 1450757,
+          "size_kb": 1644209,
           "source_execution": false,
           "status": "BOUND_PUBLIC_READ_ONLY",
           "training_inclusion": false,
@@ -1121,11 +1298,11 @@
           "authority": false,
           "default_branch": "main",
           "fork": false,
-          "head_sha": "b23bb536605a88d8ff0b825a51b028ad8d004418",
+          "head_sha": "662a98b9f3abce641ce0fa4cde39b21858d6b8d6",
           "html_url": "https://github.com/Hawkar-usls/janus-meta-registry",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/janus-meta-registry",
-          "size_kb": 1272410,
+          "size_kb": 1276639,
           "source_execution": false,
           "status": "BOUND_PUBLIC_READ_ONLY",
           "training_inclusion": false,
@@ -1434,7 +1611,7 @@
       ],
       "schema": "janus.org_surface.v1",
       "status": "READY_PUBLIC_ALL_BOUND_PRIVATE_UNMOUNTED",
-      "surface_digest": "16bd6851761541d7448ef329b66d9f977dac08a38ad5fb5d066bd836ede77d5b"
+      "surface_digest": "39c7aad30e86a971aa13fc8b1e77fe4bd11b0435e5073dd7812b2dcfe3b35b01"
     },
     "semantic_synthesis": {
       "attention": {
