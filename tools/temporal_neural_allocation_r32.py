@@ -38,7 +38,15 @@ AUTODIDACT_PIN="edf9dd1fc922fcc70d33c4be1afcc3935a9e1476"
 def original_autodidact():
     import types
     path=Path("runtime/original-autodidact/tools/janus_autodidact_method_memory.py")
-    raw=path.read_bytes()
+    if path.exists():
+        raw=path.read_bytes()
+    else:
+        root=Path("runtime/autodidact-pinned-source")
+        root.mkdir(parents=True,exist_ok=True)
+        subprocess.run(["git","init","-q",str(root)],check=True,timeout=30)
+        subprocess.run(["git","-C",str(root),"fetch","--depth=1","https://github.com/Hawkar-usls/-Terminal-for-Janus.git","c6174ee45e6d113aca3b413c661047738ffdfa79"],check=True,timeout=90)
+        raw=subprocess.check_output(["git","-C",str(root),"show","FETCH_HEAD:tools/janus_autodidact_method_memory.py"],timeout=30)
+        path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(raw)
     require(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==AUTODIDACT_PIN,"AUTODIDACT_SOURCE_PIN")
     m=types.ModuleType("original_autodidact")
     exec(compile(raw,str(path),"exec"),m.__dict__)
