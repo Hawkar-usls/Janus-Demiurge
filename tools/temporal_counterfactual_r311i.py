@@ -232,6 +232,20 @@ def freeze():
         except (ValueError,KeyError,TypeError,OSError) as exc:
             result["hereditary_review"]=t.seal({"schema":"janus.hereditary_curiosity.r311l.v1","run":w["run"],"attempt":w["attempt"],"parent":w["parent"],"status":"HOLD_READBACK","error":type(exc).__name__,"reason":str(exc)[:120],"authority":False,"gs_delta":0})
         print("R311L_HEREDITARY",json.dumps({k:v for k,v in result["hereditary_review"].items() if k not in ("verified_dispositions","unresolved_hypotheses")},sort_keys=True),flush=True)
+    # Preserve the pre-training knowledge-use diagnostic even when gradients
+    # were held. A missing diagnostic is not a negative readiness label.
+    result["epistemic_readiness"]={"status":"UNKNOWN_NO_VERIFIED_DIAGNOSTIC","observation":None,"authority":False}
+    if p and (ROOT/"readiness-observation.json").exists():
+        try:
+            o=read(ROOT/"readiness-observation.json");rplan=read(ROOT/"readiness-plan.json")
+            need(t.verified(o) and t.verified(rplan) and run_identity(o) and run_identity(rplan)
+                 and o["parent"]==rplan["parent"]==p["parent"]
+                 and o["plan_sha256"]==rplan["plan_sha256"]==t.digest(p)
+                 and o["readiness_plan_sha256"]==rplan["sha256"] and o["authority"] is False
+                 and rplan["authority"] is False and o["gradient_updates"]==0,"R311N_READINESS_BINDING")
+            result["epistemic_readiness"]={"status":"OBSERVED_NARROW_DIAGNOSTIC","observation":o,"plan":rplan,"authority":False}
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            result["epistemic_readiness"]={"status":"UNKNOWN_INVALID_DIAGNOSTIC","error":type(exc).__name__,"reason":str(exc)[:120],"observation":None,"authority":False}
     out=t.seal(result);write(ROOT/"counterfactual-plan.json",out)
     write(ROOT/"selective-curiosity.json",result["selective_review"])
     print("R311K_SELECTIVE",json.dumps({k:v for k,v in result["selective_review"].items() if k!="key_plan"},sort_keys=True),flush=True)
