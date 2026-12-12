@@ -258,6 +258,19 @@ jobs:
           echo "source_attempt_ordinal=$SOURCE_ATTEMPT_ORDINAL" >> "$GITHUB_OUTPUT"
           echo "max_source_attempts=$MAX_SOURCE_ATTEMPTS" >> "$GITHUB_OUTPUT"
 
+      - name: Restore original AUTODIDACT method-memory implementation
+        id: temporal_autodidact
+        if: steps.decide.outputs.do_train == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/-Terminal-for-Janus
+          ref: c6174ee45e6d113aca3b413c661047738ffdfa79
+          sparse-checkout: tools/janus_autodidact_method_memory.py
+          sparse-checkout-cone-mode: false
+          path: runtime/original-autodidact
+          persist-credentials: false
+
       - name: TACHYON R3.2 neural allocation before actual native training
         id: temporal_allocation
         if: steps.decide.outputs.do_train == 'true' && github.ref == 'refs/heads/main'
@@ -490,6 +503,11 @@ jobs:
           echo "head_sha=$POST_HEAD" >> "$GITHUB_OUTPUT"
           printf '{"status":"TRAINING_LINEAGE_PERSISTED","expected_state_blob":"%s","persisted_state_blob":"%s","persisted_head":"%s","training_lineage_persisted":true}\n' "$EXPECTED" "$POST_STATE_BLOB" "$POST_HEAD" | tee runtime/training-persist-guard.json
           echo "JANUS_NATIVE_TRAINING_PERSIST=PASS:$POST_STATE_BLOB"
+          if [ '${{ steps.temporal_feedback.outcome }}' = success ]; then
+            git fetch origin main
+            git show origin/main:janus_model/state/TEMPORAL_ALLOCATION_R32.json | cmp - janus_model/state/TEMPORAL_ALLOCATION_R32.json
+            echo "R32_HEREDITARY_MAIN_READBACK=PASS"
+          fi
 
       - name: Build bounded repair candidate set
         if: steps.decide.outputs.do_run == 'true' || steps.decide.outputs.do_train == 'true'
@@ -721,6 +739,7 @@ jobs:
           cp runtime/training-receipt.json "$DEST/training.json"
           if [ -f runtime/temporal-allocation-r32/feedback.json ] && [ -f runtime/temporal-allocation-r32/ego.json ]; then
             cp runtime/temporal-allocation-r32/{plan.json,feedback.json,ego.json} "$DEST/"
+            if [ -f runtime/temporal-allocation-r32/autodidact.json ]; then cp runtime/temporal-allocation-r32/autodidact.json "$DEST/"; fi
           fi
           if [ -f runtime/training-persist-guard.json ]; then cp runtime/training-persist-guard.json "$DEST/persist-guard.json"; fi
           # Byte-budgeted retention, no fixed attempt count; never evict history.
