@@ -1,0 +1,63 @@
+name: JANUS R3.11T Structural Understanding
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/structural-understanding-r311t.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-r311t-bounded-pilot
+  cancel-in-progress: false
+jobs:
+  native-pilot:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 244c0ce4dfd33ed52c268ada5d4978fc8ead4b8d
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore exact 27-transition research snapshot in isolated checkout
+        run: |
+          set -euo pipefail
+          for p in janus_model/state/TEMPORAL_ALLOCATION_R32.json janus_model/checkpoints/promoted.pt; do
+            git show "c61e0e2de8164f27ee7f6104b48ce9e5567a3854:$p" > "$p"
+          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore pinned original HRAiN and build protected native corpus
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/hrain
+          git -C runtime/hrain init
+          git -C runtime/hrain fetch --depth=1 https://github.com/Hawkar-usls/Hrain.git d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+          git -C runtime/hrain checkout --detach FETCH_HEAD
+          test "$(git -C runtime/hrain rev-parse HEAD)" = d310c3dba0385d9395c42e7b288aeee37fa2fd5d
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Freeze exact real numerical operands and grouped controls
+        run: |
+          python -m py_compile tools/temporal_structural_understanding_r311t.py
+          python -m tools.temporal_structural_understanding_r311t freeze runtime/hrain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r311t-frozen-plan-${{ github.run_id }}
+          path: runtime/structural-understanding-r311t/plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Train isolated matched pointwise and CNN candidates
+        run: python -m tools.temporal_structural_understanding_r311t execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r311t-outcomes-${{ github.run_id }}
+          path: runtime/structural-understanding-r311t/
+          if-no-files-found: ignore
+          retention-days: 30
