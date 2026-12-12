@@ -26,14 +26,13 @@ jobs:
       - uses: ./.github/actions/key-cpu-runtime
         with:
           save-cache: 'false'
-      - name: Restore exact candidate from completed native run
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: janus-native-model-48990852779
-          path: runtime/r54-download
-          run-id: 48990852779
-          github-token: ${{ github.token }}
-      - name: Replay original anchor and preserve isolated candidate only
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 8f545dc50c8e765a65e1b9702e5b37591443943c
+          path: runtime/r54-registry
+          persist-credentials: false
+      - name: Rebuild original adaptive holdout and independently replay both MAAT gates
         run: |
           python -m py_compile tools/native_research_custody_r54.py
-          python -m tools.native_research_custody_r54
+          python -m tools.native_research_custody_r54 dual-replay
