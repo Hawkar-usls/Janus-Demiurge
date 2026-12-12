@@ -13,6 +13,7 @@ on:
       - 'tools/temporal_becoming_r310.py'
       - 'tools/temporal_potentiality_r311.py'
       - 'tools/temporal_phylogenesis_r311e.py'
+      - 'tools/temporal_counterfactual_r311i.py'
       - 'tools/temporal_allocation_original_akinator_r32.py'
       - '!janus_model/checkpoints/**'
       - '!janus_model/state/**'
@@ -370,6 +371,17 @@ jobs:
           fi
           mkdir -p runtime/temporal-allocation-r32
           printf '{"action":"%s","decision_source":"%s","steps":%s,"learning_rate":%s}\n' "$ACTION" "$DECISION_SOURCE" "$STEPS" "$LR" > runtime/temporal-allocation-r32/execution.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          root=Path("runtime/temporal-allocation-r32")
+          a=json.loads((root/"method-admission.json").read_bytes())
+          e=json.loads((root/"execution.json").read_bytes())
+          assert t.verified(a) and a["allow_training"] is True
+          if not a["forced"] and (a.get("route") or {}).get("status") in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"):
+              assert e["action"]=="REFLECT" and e["steps"]==24 and e["learning_rate"]==a["route"]["lr"], "METHOD_EXECUTION_MISMATCH"
+          PY
           echo "JANUS_NATIVE_ALLOCATION_ACTION=$ACTION:$DECISION_SOURCE"
           echo "JANUS_NATIVE_BOUNDED_TRAINING_PROFILE=ORDINAL_${ORD}:STEPS_${STEPS}:LR_${LR}"
           ARGS=(--train runtime/corpus/train.txt --holdout runtime/corpus/holdout.txt --corpus-manifest runtime/corpus/corpus_manifest.json "${INCUMBENT[@]}" --out runtime/candidate.pt --receipt runtime/training-receipt.json --steps "$STEPS" --batch-size 12 --lr "$LR" --seed 1337 --continuity-dir runtime/native-continuity --continuity-interval 40)
@@ -469,6 +481,43 @@ jobs:
           (root/"anticipatory-execution.json").write_bytes(t.canonical(result)+b"\n")
           print("R311H_ANTICIPATORY_EXECUTION",json.dumps(result,sort_keys=True),flush=True)
           PY
+
+      - name: R3.11I freeze rejected-option challenge
+        id: counterfactual_plan
+        if: always() && steps.method_admission.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python -m py_compile tools/temporal_counterfactual_r311i.py
+          python -m tools.temporal_counterfactual_r311i freeze
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          f=json.loads(Path("runtime/temporal-allocation-r32/counterfactual-plan.json").read_bytes())
+          with open(os.environ["GITHUB_OUTPUT"],"a") as o: print("eligible="+str(f["status"]=="BOUNDED_AUDIT_ELIGIBLE").lower(),file=o)
+          PY
+
+      - name: R3.11I reserve one bounded audit before any gradient
+        id: counterfactual_reserve
+        if: steps.counterfactual_plan.outputs.eligible == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          MARKER=$(python -m tools.temporal_counterfactual_r311i reserve)
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f -- "$MARKER"
+          git commit -m "Reserve isolated counterfactual audit $GITHUB_RUN_ID"
+          git push origin HEAD:main
+          git fetch origin main
+          git show "origin/main:$MARKER" | cmp - "$MARKER"
+          echo "R311I_RESERVATION_READBACK=PASS"
+
+      - name: R3.11I measure bounded rejected option without promotion
+        if: steps.counterfactual_reserve.outcome == 'success'
+        continue-on-error: true
+        run: python -m tools.temporal_counterfactual_r311i execute
 
       - name: Promote or reject candidate and persist lineage state
         if: steps.train.outcome == 'success'
@@ -877,6 +926,56 @@ jobs:
           echo "LIVING_TIMELINE_ARCHIVE=$(git -C timeline-ledger rev-parse HEAD)"
           if [ "$NIMB_RC" = 3 ]; then echo NIMB_ALL_DURABLE_BUDGETS_HOLD; exit 3; fi
 
+      - name: R3.11I persist anticipatory and counterfactual witnesses including HOLD
+        if: always() && github.ref == 'refs/heads/main' && steps.method_admission.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,shutil
+          from pathlib import Path
+          from janus_model.extensions import temporal_address as t
+          root=Path("runtime/temporal-allocation-r32")
+          a=json.loads((root/"method-admission.json").read_bytes())
+          w=json.loads((root/"anticipatory-execution.json").read_bytes())
+          assert t.verified(a) and t.verified(w) and w["admission_sha256"]==a["sha256"]
+          assert w["run"]==os.environ["GITHUB_RUN_ID"] and w["attempt"]==os.environ["GITHUB_RUN_ATTEMPT"]
+          dest=Path("janus_model/state/counterfactual-r311i/observations")/w["run"]/w["attempt"]
+          dest.mkdir(parents=True,exist_ok=True)
+          for name in ("method-admission.json","anticipatory-execution.json","counterfactual-plan.json","counterfactual-observation.json"):
+              src=root/name
+              if src.exists():
+                  v=json.loads(src.read_bytes())
+                  assert t.verified(v) and v["run"]==w["run"] and v["attempt"]==w["attempt"]
+                  if name=="counterfactual-plan.json": assert v["witness_sha256"]==w["sha256"]
+                  if name=="counterfactual-observation.json":
+                      p=json.loads((root/"counterfactual-plan.json").read_bytes())
+                      assert v["witness_sha256"]==w["sha256"] and v["audit_plan_sha256"]==p["sha256"] and v["authority"] is False
+                      receipt=Path("runtime/counterfactual-r311i/receipt.json")
+                      assert t.digest(json.loads(receipt.read_bytes()))==v["candidate"]["receipt_sha256"]
+                      shutil.copyfile(receipt,dest/"audit-training-receipt.json")
+                  target=dest/name
+                  if target.exists(): assert target.read_bytes()==src.read_bytes()
+                  else: shutil.copyfile(src,target)
+          PY
+          DEST="janus_model/state/counterfactual-r311i/observations/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve counterfactual witness $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            PUSHED=false
+            for TRY in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then PUSHED=true; break; fi
+            done
+            test "$PUSHED" = true
+          fi
+          git fetch origin main
+          for FILE in "$DEST"/*.json; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+          echo "R311I_WITNESS_MAIN_READBACK=PASS"
+
       - name: Report measured neural operations without changing native admission
         if: always() && github.ref == 'refs/heads/main'
         continue-on-error: true
@@ -929,6 +1028,8 @@ jobs:
             runtime/neural-activity/
             runtime/temporal-allocation-r32/
             runtime/causal-curiosity-alternative-r35/receipt.json
+            runtime/counterfactual-r311i/receipt.json
+            runtime/counterfactual-r311i/spans/
             runtime/neural-activity-window-start.txt
             runtime/NEURAL_ACTIVITY_R28.json
             runtime/memory-v2/verify.json
