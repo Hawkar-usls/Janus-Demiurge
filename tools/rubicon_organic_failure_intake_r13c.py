@@ -492,6 +492,58 @@ def eternal_immunity_r1(custody, heredity, old, manifest, run_id):
                  "status": "HOLD_RECIPIENT_REVERIFICATION_AND_CAUSAL_EVIDENCE_REQUIRED"})
 
 
+
+def triage_r1(cases, selected, heredity, anticipation, old, manifest, run_id, observed_at):
+    """TRIAGE/DAWN: rank real observed incidents, retain uncertainty and ancestry.
+    This is a diagnostic queue, not autonomous patching or calibrated repair value.
+    No new network requests; no change to existing intake/KEY fairness budget.
+    """
+    import math
+    check(heredity);check(anticipation)
+    req(heredity["manifest_sha"]==anticipation["manifest_sha"]==manifest and heredity["run_id"]==anticipation["run_id"]==run_id,"TRIAGE_SCOPE")
+    previous=(old or {}).get("triage_r1")
+    parent=None;history=[]
+    if previous:
+        check(previous)
+        req(previous["schema"]=="janus.triage.recovery.r1.v1","TRIAGE_PARENT_SCHEMA")
+        if previous["manifest_sha"]==manifest:
+            if previous["run_id"]==run_id:return previous
+            parent=previous["sha256"]
+            history=list(previous["history"])
+    now=oei_time(observed_at)
+    diagnosed={x["id"]:x for x in selected}
+    forecasts={(x["repository"].lower(),x["workflow"]):x for x in anticipation["pending"]}
+    # A follow-up is merely a later workflow observation, not proof of repair.
+    follow={x["prior_failure_id"]:x for x in heredity["followups"]}
+    queue=[]
+    for x in cases:
+        rid=x["id"];d=diagnosed.get(rid);key=(x["repository"].lower(),x["workflow"])
+        t=oei_time(x.get("created_at"))
+        age=(now-t).total_seconds() if now and t and now>=t else None
+        job=(d or {}).get("job_observation",{})
+        exact=(job.get("state")=="OBSERVED" and type(x.get("run_attempt")) is int and x["run_attempt"]>0 and job.get("run_attempt")==x["run_attempt"] and bool(job.get("steps")))
+        rec=(d or {}).get("inherited_route_recurrence")
+        prediction=forecasts.get(key)
+        p=None
+        if prediction and type(prediction.get("p_recent")) in (float,int) and math.isfinite(prediction["p_recent"]) and 0<=prediction["p_recent"]<=1:
+            p={"p_recent":prediction["p_recent"],"forecast_id":prediction["id"],"calibration":"NOT_VALIDATED_FOR_REPAIR_OR_HAZARD","scored_total":anticipation["totals"]["scored"]}
+        # Observed failure is not equivalent to loss of organ capability.
+        # No values for W, P(repair), prevented loss, or repair cost are invented.
+        route="REVIEW_EXACT_DIAGNOSTIC" if exact else "ACQUIRE_OR_REVERIFY_EVIDENCE"
+        queue.append({"id":rid,"repository":x["repository"],"workflow":x["workflow"],"organ":x["organ"],"source_run":x["run_id"],"source_head":x["head"],"source_attempt":x.get("run_attempt"),"age_seconds":age,"age_basis":"RUN_CREATED_AT_TO_OBSERVATION_NOT_DOWNTIME","new_to_intake":x["new_to_ledger"],"recurrence":rec,"diagnostic_status":"EXACT_ATTEMPT_STEPS_OBSERVED" if exact else "UNKNOWN_OR_NOT_SELECTED","diagnostic_sha256":sha(job) if exact else None,"forecast":p,"action_class":route,"functional_damage":None,"criticality":None,"repair_probability":None,"preventable_loss":None,"repair_cost":None,"fish_price":None,"mathematical_priority":None,"repair_authorized":False,"training_admission":False,"followup":follow.get(rid)})
+    # Explicit, provisional ordering: new evidence first, then recurrence,
+    # then age. No uncalibrated forecast enters ranking. Never treats UNKNOWN
+    # as a healthy organ, and does not change the original selection budget.
+    queue.sort(key=lambda x:(not x["new_to_intake"],x["recurrence"] is not True,x["age_seconds"] is None,-(x["age_seconds"] or 0),x["repository"],x["workflow"],x["id"]))
+    req(len({x["id"] for x in queue})==len(queue),"TRIAGE_DUPLICATE")
+    for i,x in enumerate(queue,1):x["diagnostic_rank"]=i
+    observations=[]
+    for x in heredity["followups"]:
+        observations.append({"prior_failure_id":x["prior_failure_id"],"repository":x["repository"],"workflow":x["workflow"],"prior_run":x["prior_run"],"successor_run":x["successor_run"],"successor_head":x["successor_head"],"outcome":x["outcome"],"functional_recovery":None,"causal_prevention":"NOT_ESTABLISHED"})
+    event={"run_id":run_id,"parent_sha256":parent,"source_heredity_sha256":heredity["sha256"],"source_forecast_sha256":anticipation["sha256"],"queue_sha256":sha(queue),"queue_count":len(queue),"first_candidate":queue[0]["id"] if queue else None,"followups":observations}
+    history=(history+[event])[-16:]
+    return seal({"schema":"janus.triage.recovery.r1.v1","run_id":run_id,"manifest_sha":manifest,"parent_sha256":parent,"status":"DIAGNOSTIC_QUEUE_OBSERVED" if queue else "HOLD_NO_OBSERVED_FAILURES_IN_COVERAGE","queue":queue,"source_cases":len(cases),"selected_diagnostics":len(selected),"exact_diagnostics":sum(x["diagnostic_status"]=="EXACT_ATTEMPT_STEPS_OBSERVED" for x in queue),"unknown_diagnostics":sum(x["diagnostic_status"]!="EXACT_ATTEMPT_STEPS_OBSERVED" for x in queue),"mathematical_priority_count":0,"followups":observations,"history":history,"ranking_policy":"NEW_TO_INTAKE_THEN_CONFIRMED_RECURRENCE_THEN_OBSERVED_RUN_AGE","decision_scope":"advisory only; original diagnostic and KEY budget unchanged","native_organs":{"RUBICON":"EXISTING_LIVE_INTAKE","TACHYON":"EXISTING_OEI_FORECAST_READ_ONLY","AGAPE_SIMPTOMAT":"EXISTING_TETHER_EVIDENCE_NOT_NEW_CALL","MonkeyPatcher":"HOLD_TARGET_ADMISSION","FISH":"HOLD_COMPARABLE_REPAIR_COST_NOT_MEASURED","NIMB_ROWAN":"HOLD_INDEPENDENT_CUSTODY_ACK","EGO_MAAT":"HOLD_FUNCTIONAL_EXAM"},"additional_network_reads":0,"provider_calls":0,"autonomous_repairs":0,"new_gradient_updates":0,"repair_authorized":False,"training_admission":False,"production_authority":False,"authority_delta":0,"gs_delta":0})
+
 def main():
     req(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","MAIN_ONLY")
     obs=json.loads(Path(sys.argv[1]).read_bytes())
@@ -560,7 +612,10 @@ def main():
     custody=oei_r14b_custody(old,capacity,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
     immunity=eternal_immunity_r1(custody,heredity,old,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"])
     check(immunity)
-    r=seal({"eternal_immunity_r1":immunity,"oei_r14b":custody,"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
+    triage=triage_r1(cases,selected,heredity,anticipation,old,obs["manifest_sha"],os.environ["GITHUB_RUN_ID"],obs.get("observed_at"))
+    check(triage)
+    print("TRIAGE_R1",json.dumps({k:triage[k] for k in ("status","sha256","queue","exact_diagnostics","unknown_diagnostics","mathematical_priority_count","parent_sha256")},sort_keys=True),flush=True)
+    r=seal({"triage_r1":triage,"eternal_immunity_r1":immunity,"oei_r14b":custody,"oei_r14a":capacity,"oei_r13a":exam,"oei_r13":anticipation,"oei_r12":heredity,"oei_r11":oei,"schema":"janus.rubicon.organic_failure.r13c.v1","status":"REAL_FAILURE_INTAKE_READY","run_id":os.environ["GITHUB_RUN_ID"],"parent_observation":prev,"manifest_sha":obs["manifest_sha"],"observed_repositories":len(covered),"record_count":len(cases),"selected_count":len(selected),"new_failure_count":sum(x["new_to_ledger"] for x in selected),"selected":selected,"seen_failure_ids":ids,"real_repair":repair,"source_attempt_count":len(selected),"provider_calls":0,"production_authority":False,"training_eligible_count":0,"native_weight_training":False,"gs_delta":0,"organs":{"BEETLE":"HOLD_NATIVE_INTAKE_INTERFACE_NOT_BOUND","SIMPTOMAT":"REAL_TETHER_RUN_OBSERVED","TACHYON":"RESTORED_METRIC_TREND_FORECASTER","RUBICON":"ACTUAL_KEY_PROPOSAL_ROUTE","MonkeyPatcher":"HOLD_NEW_TARGET_NOT_ADMITTED","AGAPE":"REAL_TETHER_RUN_OBSERVED","AUTODIDACT":"HOLD_NO_TARGET_LOCAL_NATIVE_TRAINING_ADMISSION"}})
     OUT.parent.mkdir(parents=True,exist_ok=True);tmp=OUT.with_suffix(".tmp");tmp.write_text(json.dumps(r,sort_keys=True)+"\n");tmp.replace(OUT)
     print("RUBICON_R13C",json.dumps({k:v for k,v in r.items() if k not in ("selected","seen_failure_ids")},sort_keys=True))
 if __name__=="__main__":main()
