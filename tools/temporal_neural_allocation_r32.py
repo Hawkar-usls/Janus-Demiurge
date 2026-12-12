@@ -114,7 +114,7 @@ def plan():
     # exclude evaluation, while R31 measured training + evaluation.
     live=[]
     for e in prior["history"] if prior else []:
-        if e.get("executed") in ("ACQUIRE","REFLECT") and e.get("steps")==24 and e.get("parent")==state["checkpoint_sha256"] and e.get("cost_scope")=="NATIVE_TRAIN_STEP_SPANS_ONLY":
+        if e.get("executed") in ("ACQUIRE","REFLECT") and e.get("steps")==24 and e.get("executed_lr",.00003)==.00003 and e.get("parent")==state["checkpoint_sha256"] and e.get("cost_scope")=="NATIVE_TRAIN_STEP_SPANS_ONLY":
             live.append(e)
     live=live[-64:]
     bootstrap_n=len(rows)
@@ -213,6 +213,24 @@ def plan():
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
     output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"live_training_receipts":current_receipts,"live_training_rows":len(live),"neural_weights_updated":updated,"weight_scope":weight_scope,"method_transfer":transfer,"live_prospective_comparisons":len(live_comparisons),"live_neural_utility_mae":live_neural_mae,"live_baseline_utility_mae":live_baseline_mae,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"rule_predictions":rule_predictions,"autodidact_parent":inherited_head,"autodidact_events":len(inherited_journal),"inquiry_resolution":inquiry_resolution,"model_beats_baseline":model_valid,"prospective_distinct_corpora":len(grouped),"prospective_action_coverage":fresh_actions,"prospective_group_neural_mae":group_neural,"prospective_group_rule_mae":group_rule,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"eligible_actions":eligible,"last_native_status":state.get("last_training_status"),"reflection_scope":"conservative method after actual rejection; no claim of identical full corpus","inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
+    # The contextual predictor is advisory. Evidence-qualified routing is
+    # separate; old queued workflows may not yet enforce the new hold flag.
+    output["bounded_lr"]=.00003
+    if prior:
+        try:
+            from tools import temporal_phylogenesis_r311e as phylo
+            shadow=phylo.forecast(output,prior)
+            route=phylo.route(output,prior)
+            output["phylogenesis_route"]=route
+            output["phylogenesis_forecast_sha256"]=shadow["sha256"]
+            if route["status"]=="TARGET_EVIDENCE_BOUNDED_HALF_PROBE":
+                output["bounded_profile"]="REFLECT"
+                output["bounded_lr"]=route["lr"]
+            phylo.write(ROOT/"phylogenesis-forecast.json",shadow)
+            print("R311E_PHYLOGENESIS",json.dumps({k:v for k,v in shadow.items() if k not in ("weights","biographies")},sort_keys=True),flush=True)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+            output["phylogenesis_route"]={"status":"HOLD_PHYLOGENESIS_VALIDATION","hold":not parent_scope,"error":type(exc).__name__,"reason":str(exc)[:160]}
+            print("R311E_HOLD",json.dumps(output["phylogenesis_route"]),flush=True)
     from tools import temporal_causal_curiosity_r35 as curiosity
     output["causal_curiosity"]=curiosity.freeze(output,prior)
     write(ROOT/"plan.json",output)
@@ -254,7 +272,14 @@ def feedback():
     executed=execution["action"]
     if executed in ("ACQUIRE","REFLECT"):
         require(executed==p["bounded_profile"] and len(spans)==24 and receipt["steps"]==24,"EXECUTED_PROFILE")
-    event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":executed,"decision_source":execution.get("decision_source"),"cost_scope":"NATIVE_TRAIN_STEP_SPANS_ONLY","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native candidate; cost scope distinct from R31 training+evaluation; no mixed labels"}
+    event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":executed,"executed_lr":execution.get("learning_rate"),"decision_source":execution.get("decision_source"),"cost_scope":"NATIVE_TRAIN_STEP_SPANS_ONLY","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native candidate; cost scope distinct from R31 training+evaluation; no mixed labels"}
+    ph=ROOT/"phylogenesis-forecast.json"
+    if ph.exists():
+        from janus_model.extensions import temporal_address as t
+        q=read(ph)
+        require(t.verified(q) and q["sha256"]==p.get("phylogenesis_forecast_sha256") and q["run"]==event["run"] and q["attempt"]==event["attempt"] and q["parent"]==event["parent"] and q["prior_state_seal"]==p["prior_state_seal"] and q["authority"] is False,"PHYLOGENESIS_BINDING")
+        event["phylogenesis_forecast"]=t.seal({k:q[k] for k in ("run","attempt","parent","features","forecasts","dataset_sha256","scope","authority")}|{"full_forecast_sha256":q["sha256"]})
+        event["phylogenesis_route"]=p.get("phylogenesis_route")
     if p.get("method_transfer") and executed=="REFLECT":
         event["method_transfer"]=p["method_transfer"]
     if executed in ("ACQUIRE","REFLECT"):
@@ -306,6 +331,8 @@ def feedback():
     journal_rows,journal_head=journal(prior,history,Path("runtime/training-receipt.json"))
     require(original_autodidact().verify_chain(journal_rows[:-1])==p["autodidact_parent"],"AUTODIDACT_PLAN_PARENT")
     out={"schema":"janus.nimb.temporal.allocation.r32.v1","bootstrap_sha256":REPORT_SHA,"bootstrap_rows":p["bootstrap_rows"],"bootstrap_rows_sha256":digest(p["bootstrap_rows"]),"weights":p["weights"],"weights_sha256":p["weights_sha256"],"weight_scope":p.get("weight_scope",p["parent"]),"live_training_receipts":p.get("live_training_receipts",[]),"parent_seal":p["prior_state_seal"],"history":history,"autodidact_journal":journal_rows,"autodidact_head":journal_head,"curiosity_history":curiosity_history,"potentiality_history":potentiality_history,"authority":False,"gs_delta":0}
+    if ph.exists():out["phylogenesis_latest"]=q
+    elif prior and prior.get("phylogenesis_latest"):out["phylogenesis_latest"]=prior["phylogenesis_latest"]
     out["seal"]=digest(out)
     write(ROOT/"feedback.json",event)
     critic()
