@@ -982,39 +982,68 @@ jobs:
                       target.parent.mkdir(parents=True,exist_ok=True)
                       target.write_bytes(t.canonical(marker)+b"\n")
           PY
-          DEST="janus_model/state/counterfactual-r311i/observations/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
-          git config user.name janus-nimb-durability
-          git config user.email janus-nimb-durability@users.noreply.github.com
-          git add -f -- "$DEST"
-          MATURATION="janus_model/state/counterfactual-r311i/maturation"
-          if [ -d "$MATURATION" ]; then git add -f -- "$MATURATION"; fi
-          if ! git diff --cached --quiet; then
-            git commit -m "Preserve counterfactual witness $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
-            PUSHED=false
-            for TRY in 1 2 3; do
-              git fetch origin main
-              git rebase origin/main
-              if git push origin HEAD:main; then PUSHED=true; break; fi
-            done
-            test "$PUSHED" = true
-          fi
-          git fetch origin main
-          for FILE in "$DEST"/*.json; do git show "origin/main:$FILE" | cmp - "$FILE"; done
-          if [ -d "$MATURATION" ]; then
-            python - <<'PY'
-          import json,os,subprocess
+          # A training/inference checkout may contain unrelated uncommitted changes.
+          # Publish only the already validated witness bytes through an isolated index.
+          python - <<'PY'
+          import json,os,re,subprocess,tempfile
           from pathlib import Path
           from janus_model.extensions import temporal_address as t
+          run,attempt=os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_RUN_ATTEMPT"]
+          assert re.fullmatch(r"\d+",run) and re.fullmatch(r"\d+",attempt)
+          root=Path("janus_model/state/counterfactual-r311i")
+          dest=root/"observations"/run/attempt
+          names={"method-admission.json","anticipatory-execution.json","counterfactual-plan.json","selective-curiosity.json","counterfactual-observation.json","audit-training-receipt.json"}
+          files=sorted(dest.glob("*.json"))
+          assert {"method-admission.json","anticipatory-execution.json"}<={p.name for p in files}
+          assert all(p.name in names and p.is_file() and not p.is_symlink() for p in files)
           count=0
-          for path in Path("janus_model/state/counterfactual-r311i/maturation").glob("*/*.json"):
-              marker=json.loads(path.read_bytes())
-              if marker["run"]!=os.environ["GITHUB_RUN_ID"] or marker["attempt"]!=os.environ["GITHUB_RUN_ATTEMPT"]:continue
-              assert t.verified(marker)
-              assert subprocess.check_output(["git","show","origin/main:"+path.as_posix()])==path.read_bytes()
-              count+=1
+          for p in sorted((root/"maturation").glob("*/*.json")):
+              marker=json.loads(p.read_bytes())
+              if marker["run"]!=run or marker["attempt"]!=attempt:continue
+              assert t.verified(marker) and marker["authority"] is False
+              assert p.parent.name==marker["question_id"] and p.stem==marker["context_fingerprint"]
+              assert re.fullmatch(r"[a-f0-9]{64}",p.parent.name) and re.fullmatch(r"[a-f0-9]{64}",p.stem)
+              assert p.is_file() and not p.is_symlink()
+              files.append(p);count+=1
+          data={p.as_posix():p.read_bytes() for p in files}
+          assert 2<=len(data)<=128 and sum(map(len,data.values()))<=8_000_000
+          assert all(0<len(b)<=2_000_000 for b in data.values())
+          def git(*args,env=None,input=None):
+              return subprocess.check_output(["git",*args],env=env,input=input,timeout=90)
+          def verify(base):
+              for p,b in data.items():
+                  assert git("show",base+":"+p)==b,"WITNESS_BYTES_CHANGED"
+          with tempfile.TemporaryDirectory(prefix="janus-witness-index-",dir=os.environ["RUNNER_TEMP"]) as tmp:
+              idx=Path(tmp)/"index"
+              env=dict(os.environ,GIT_INDEX_FILE=str(idx))
+              pushed=False
+              for _ in range(3):
+                  git("fetch","origin","main")
+                  base=git("rev-parse","origin/main").decode().strip()
+                  if idx.exists():idx.unlink()
+                  git("read-tree",base,env=env)
+                  added=[]
+                  for p,b in data.items():
+                      existing=git("ls-tree",base,"--",p)
+                      if existing:
+                          assert existing.startswith(b"100644 blob ") and git("show",base+":"+p)==b,"WITNESS_IMMUTABLE_CONFLICT"
+                          continue
+                      blob=git("hash-object","-w","--stdin",input=b).decode().strip()
+                      git("update-index","--add","--cacheinfo","100644,"+blob+","+p,env=env)
+                      added.append(p)
+                  if not added:
+                      verify(base);pushed=True;break
+                  tree=git("write-tree",env=env).decode().strip()
+                  commit=git("-c","user.name=janus-nimb-durability","-c","user.email=janus-nimb-durability@users.noreply.github.com","commit-tree",tree,"-p",base,"-m",f"Preserve counterfactual witness {run}/{attempt}").decode().strip()
+                  changed=git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines()
+                  assert sorted(changed)==sorted(added),"WITNESS_WRITE_SCOPE"
+                  verify(commit)
+                  if subprocess.run(["git","push","origin",commit+":refs/heads/main"],timeout=90).returncode==0:
+                      git("fetch","origin","main")
+                      verify("origin/main");pushed=True;break
+              assert pushed,"WITNESS_PUSH_HOLD"
           print("R311M_CONTEXT_READBACK",count)
           PY
-          fi
           echo "R311I_WITNESS_MAIN_READBACK=PASS"
 
       - name: Report measured neural operations without changing native admission
