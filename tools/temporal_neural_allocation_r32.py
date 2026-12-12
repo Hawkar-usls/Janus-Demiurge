@@ -1,7 +1,7 @@
 """Native-cycle neural allocation, observed candidate feedback and original critic/inquiry.
 Candidate policy has no promotion authority. R31 bootstrap is not independent validation.
 """
-import argparse,hashlib,json,math,os,statistics as st,sys,time
+import argparse,hashlib,json,math,os,statistics as st,sys,time,subprocess
 from pathlib import Path
 from tools import tachyon_temporal_causal_r3 as r
 from tools import tachyon_clock_blind_r1 as cb
@@ -75,11 +75,37 @@ def plan():
     predictions={a:{"utility":v[0]/10,"seconds":math.expm1(v[1]),"score":v[0]/10/(1+math.expm1(v[1]))} for a,v in zip(ACTIONS,pred)}
     predictions["KEEP"]={"utility":0.,"seconds":0.,"score":0.}
     same=state.get("last_source_digest")==corpus["source_digest"]
-    eligible=["REFLECT","TRAIN","KEEP"] if same else ["ACQUIRE","TRAIN","KEEP"]
+    previous_manifest=Path("janus_model/state/LAST_CORPUS_MANIFEST.json")
+    old_hashes={x["sha256"] for x in read(previous_manifest).get("records",[]) if x.get("split")=="train"} if previous_manifest.exists() else set()
+    current_hashes={x["sha256"] for x in corpus.get("records",[]) if x.get("split")=="train"}
+    novel_count=len(current_hashes-old_hashes) if old_hashes else None
+    eligible=["REFLECT","TRAIN","KEEP"] if same else (["ACQUIRE","TRAIN","KEEP"] if novel_count else ["TRAIN","KEEP"])
+    inquiry=None
+    if prior:
+        from janus_model.extensions import temporal_address as t
+        for e in reversed(prior["history"]):
+            qpath=STATE.parent/"temporal-akinator-r32"/(e["run"]+"-"+e["attempt"]+".json")
+            if not qpath.exists():continue
+            q=read(qpath)
+            require(t.verified(q) and q["run"]==e["run"] and q["attempt"]==e["attempt"] and q["feedback_sha256"]==digest(e) and q["plan_sha256"]==e["plan_sha256"],"AKINATOR_INHERITANCE")
+            require(q["authority"] is False,"AKINATOR_AUTHORITY")
+            inquiry={"sha256":q["sha256"],"selected":q["selected"],"answer":q["answer"],"source_run":q["run"]}
+            break
+    rule_scores={a:st.mean(x["utility"] for x in rows if x["action"]==a)/(1+st.mean(x["seconds"] for x in rows if x["action"]==a)) for a in ACTIONS}
+    rule_selected=max(eligible,key=lambda a:rule_scores[a])
+    model_valid=all(x["neural_utility_mae"]<x["mean_baseline_utility_mae"] for x in validation)
+    # Low-data neural recommendations cannot grant authority. A bounded candidate
+    # may use a prior evidence-supported rule with the original native gate intact.
+    effective=max(eligible,key=lambda a:predictions[a]["score"]) if model_valid else rule_selected
+    supported=effective in ("ACQUIRE","REFLECT") and all(x["gate"] for x in rows if x["action"]==effective)
+    parent_scope=state["checkpoint_sha256"]=="06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662"
+    # If the original inquiry requests more evidence, keep the evidence explicit;
+    # no invented answer or independent authority from a menu selection.
+    profile=effective if supported and parent_scope and (effective!="REFLECT" or state.get("last_training_status")=="REJECTED") else "NATIVE_EXISTING_PROFILE"
     # Live decision only selects among observable corpus availability. Existing native
     # retry budget and admission remain authoritative; no automatic skip on this small dataset.
     selected=max(eligible,key=lambda a:predictions[a]["score"])
-    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":os.environ["GITHUB_SHA"],"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"authority":"ADVISORY_ONLY_SMALL_PAIRED_SAMPLE","gs_delta":0}
+    output={"schema":"janus.temporal.neural.allocation.r32.plan","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"head":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"parent":state["checkpoint_sha256"],"corpus":corpus["source_digest"],"same_source":same,"bootstrap_sha256":REPORT_SHA,"prior_state_seal":prior["seal"] if prior else None,"rows":len(rows),"bootstrap_rows":rows,"validation":validation,"weights":weights,"weights_sha256":digest(weights),"predictions":predictions,"recommended":selected,"rule_selected":rule_selected,"model_beats_baseline":model_valid,"effective_experimental_action":effective,"bounded_profile":profile,"novel_training_hashes":novel_count,"inherited_akinator":inquiry,"authority":"BOUNDED_RULE_OR_VALIDATED_NEURAL_CANDIDATE__NATIVE_GATE_UNCHANGED","gs_delta":0}
     write(ROOT/"plan.json",output)
     print("R32_PLAN",json.dumps({k:v for k,v in output.items() if k not in ("weights","bootstrap_rows")},sort_keys=True),flush=True)
 def feedback():
@@ -93,7 +119,11 @@ def feedback():
     require([x["ordinal"] for x in spans]==list(range(1,len(spans)+1)) and spans,"SPAN_SEQUENCE")
     seconds=sum(x["elapsed_monotonic_ns"] for x in spans)/1e9
     delta=[receipt["candidate_eval_loss"]/receipt["incumbent_eval_loss"]-1,receipt["candidate_anchor_eval_loss"]/receipt["incumbent_anchor_eval_loss"]-1]
-    event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":"NATIVE_EXISTING_PROFILE","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native profile, not matched 24-step action outcome; not used for bootstrap fit"}
+    execution=read(ROOT/"execution.json") if (ROOT/"execution.json").exists() else {"action":"NATIVE_EXISTING_PROFILE"}
+    executed=execution["action"]
+    if executed in ("ACQUIRE","REFLECT"):
+        require(executed==p["bounded_profile"] and len(spans)==24 and receipt["steps"]==24,"EXECUTED_PROFILE")
+    event={"run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"corpus":p["corpus"],"recommendation":p["recommended"],"executed":executed,"decision_source":execution.get("decision_source"),"cost_scope":"NATIVE_TRAIN_STEP_SPANS_ONLY","candidate_status":receipt["status"],"relative_losses":delta,"operation_seconds":seconds,"steps":len(spans),"receipt_sha256":digest(receipt),"plan_sha256":digest(p),"weight_sha256":p["weights_sha256"],"candidate_utility":max(0.,-min(delta)) if receipt["status"]=="PROMOTED" else 0.,"scope":"actual native candidate; cost scope distinct from R31 training+evaluation; no mixed labels"}
     prior=read(STATE) if STATE.exists() else None
     require((prior["seal"] if prior else None)==p["prior_state_seal"],"STALE_INHERITANCE")
     history=list(prior["history"]) if prior else []
@@ -117,7 +147,10 @@ def critic():
     require(blob=="940d3cbae91a11a7d59a01aa8113df81740c8e90","EGO_SOURCE_PIN")
     mod=types.ModuleType("original_ego");exec(compile(raw,"original_ego","exec"),mod.__dict__)
     f=read(ROOT/"feedback.json");p=read(ROOT/"plan.json")
-    review=mod.review(p["head"],{"CONTINUAL_LEARNING":{"verdict":"UNKNOWN","receipt_sha256":digest(f),"change_sha":p["head"]}})
+    prior=read(STATE) if STATE.exists() else None
+    previous=prior.get("ego_review") if prior else None
+    if previous and previous.get("change_sha")==p["head"]:previous=None
+    review=mod.review(p["head"],{"CONTINUAL_LEARNING":{"verdict":"UNKNOWN","receipt_sha256":digest(f),"change_sha":p["head"]}},previous=previous)
     require(not review["independent_verification"] and not review["authority"],"EGO_AUTHORITY")
     write(ROOT/"ego.json",review)
     print("R32_EGO",json.dumps(review,sort_keys=True),flush=True)
