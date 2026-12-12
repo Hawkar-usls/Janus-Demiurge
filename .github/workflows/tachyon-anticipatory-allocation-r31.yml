@@ -1,0 +1,89 @@
+name: TACHYON R3.1 Anticipatory Time Allocation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/tachyon_anticipatory_allocation_r31.py
+      - .github/workflows/tachyon-anticipatory-allocation-r31.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-anticipatory-allocation-r31
+  cancel-in-progress: false
+jobs:
+  freeze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48948940893
+          name: r3-temporal-causal-exam
+          path: runtime/prior
+      - run: |
+          python -m py_compile tools/tachyon_anticipatory_allocation_r31.py
+          python -m tools.tachyon_anticipatory_allocation_r31 freeze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r31-frozen-allocation
+          path: runtime/temporal-allocation-r31/policy.json
+          if-no-files-found: error
+          retention-days: 90
+  probe:
+    needs: freeze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: r31-frozen-allocation
+          path: runtime/temporal-allocation-r31
+      - run: |
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m tools.tachyon_anticipatory_allocation_r31 probe
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r31-four-action-evidence
+          path: |
+            runtime/temporal-allocation-r31/policy.json
+            runtime/temporal-allocation-r31/report.json
+          if-no-files-found: error
+          retention-days: 90
+  examiner:
+    needs: probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r31-four-action-evidence
+          path: runtime/temporal-allocation-r31
+      - run: |
+          python -m tools.tachyon_anticipatory_allocation_r31 examine
+          cat runtime/temporal-allocation-r31/exam.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r31-anticipatory-allocation-exam
+          path: |
+            runtime/temporal-allocation-r31/policy.json
+            runtime/temporal-allocation-r31/report.json
+            runtime/temporal-allocation-r31/exam.json
+          if-no-files-found: error
+          retention-days: 90
