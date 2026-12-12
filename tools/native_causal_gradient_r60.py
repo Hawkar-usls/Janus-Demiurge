@@ -53,6 +53,10 @@ def transform(model,mem,policy,obs,router=None):
                 for (_,q),m in zip(items,b):q.grad.add_(m,alpha=-scale)
             elif chosen=="replay":
                 for (_,q),m in zip(items,b):q.grad.mul_(.5).add_(m,alpha=.5)
+            elif chosen.startswith("mix:"):
+                lam=float(chosen.split(":",1)[1])
+                need(lam in (0.,.25,.5,.75,1.),"R62_MIX_BOUND")
+                for (_,q),m in zip(items,b):q.grad.mul_(1.-lam).add_(m,alpha=lam)
             z=[q.grad.detach().clone() for _,q in items]
             y=geometry(z,b)
             if chosen=="projection":
@@ -62,13 +66,16 @@ def transform(model,mem,policy,obs,router=None):
             before+=a;after+=z;refs+=b
     obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
 
-def main(*,predictive=False):
+def main(*,predictive=False,mixture=False):
     # Same native training loop, same MAAT and immutable custody. R6.1 changes
     # only the bounded research policy, not the live checkpoint or gate.
-    DEST=ROOT/("r61-routing" if predictive else "r60-gradient")
-    OUT=Path("runtime/r61" if predictive else "runtime/r60")
-    SEEDS=(20261217,20261218) if predictive else globals()["SEEDS"]
-    ARMS={"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"]
+    need(not (predictive and mixture),"R62_MODE")
+    DEST=ROOT/("r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
+    OUT=Path("runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
+    SEEDS=(20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
+    STEPS=8 if mixture else globals()["STEPS"]
+    ARMS=({"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"REPLAY_75":(True,LR/2,"mix:0.75"),"MEMORY_ONLY":(True,LR/2,"mix:1")} if mixture else
+          {"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"])
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","R60_SCOPE")
     c.configure()
     router=None
@@ -102,18 +109,31 @@ def main(*,predictive=False):
         source_plan=read(ROOT/"r60-gradient"/"plan.json")
         need(p.verify(source_plan) and all(plan[k]==source_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R61_MATCHED_INPUTS")
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r61.v1","r60_result_sha256":router.evidence["source_result_sha256"],"routing_predictor":router.evidence,"scope":"fresh-seed matched fixed replay versus frozen layer routing; same historical descendant and evaluation streams, no production authority"})
+    cohorts=None
+    if mixture:
+        from tools.native_replay_homeostasis_r62 import build_cohorts
+        prev61=read(ROOT/"r61-routing"/"result.json");plan61=read(ROOT/"r61-routing"/"plan.json")
+        need(p.verify(prev61) and p.verify(plan61) and prev61["plan_sha256"]==plan61["sha256"] and prev61["gradient_updates"]==48 and prev61["routing_enabled"] is False and all(a["gate"]["promote"] for a in prev61["arms"]),"R62_PREDECESSOR")
+        need(all(plan[k]==plan61[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R62_PINNED_INPUTS")
+        cohorts=build_cohorts(CORPUS,OUT,mem_ids,eval_ids,plan["train_sha256"],plan["manifest_sha256"])
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.causal.gradient.plan.r62a.v1","r61_result_sha256":prev61["sha256"],"cohorts":[x["receipt"] for x in cohorts],"maximum_updates":len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(cohorts)*len(SEEDS)*len(ARMS)*STEPS,"scope":"two nonoverlapping complete registry document cohorts crossed with two matched fresh seeds; shared verified KEYMASTER/frontier suffix and same historical train-only memory; fixed mixture ladder before fitting a new predictor; no production authority"})
     h.DEST=DEST
     write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
-    train=n.tokens(args.train);memstream=n.tokens(memory)
+    original_train=args.train;original_manifest=args.corpus_manifest
+    memstream=n.tokens(memory)
     streams={"adaptive":n.tokens(ret),"anchor":n.tokens(args.anchor),"additional":n.tokens(additional)}
     baseline=h.evaluate(n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)[0],streams)
     rows=[];files=[]
-    for seed_idx,seed in enumerate(SEEDS):
+    contexts=[(cohort,seed) for cohort in (cohorts or [None]) for seed in SEEDS]
+    for seed_idx,(cohort,seed) in enumerate(contexts):
+        args.train=cohort["train"] if cohort else original_train
+        args.corpus_manifest=cohort["manifest"] if cohort else original_manifest
+        train=n.tokens(args.train)
         matched=None
         names=list(ARMS)
-        if seed_idx:names.reverse()
+        if seed_idx%2:names.reverse()
         for name in names:
-            inherit,lr,policy=ARMS[name];label=f"{seed}-{name}"
+            inherit,lr,policy=ARMS[name];label=(cohort["receipt"]["cohort"]+"-" if cohort else "")+f"{seed}-{name}"
             model,_=n.load_checkpoint(parent,expected_sha256=h.CANDIDATE)
             opt=torch.optim.AdamW(model.parameters(),lr=LR,weight_decay=.01);g=torch.Generator()
             offset=c.inherit_optimizer(source,ident,seal,model,opt,g,alpha=.5,beta=.5) if inherit else 0
@@ -125,6 +145,7 @@ def main(*,predictive=False):
             d=OUT/"arms"/label;os.environ["JANUS_NEURAL_ACTIVITY_DIR"]=str((d/"spans").resolve())
             identity=c.identity(args,h.CANDIDATE,seed,model.config.to_dict())
             identity.update(optimizer_step_offset=offset,gradient_policy=policy,plan_sha256=plan["sha256"],memory_sha256=plan["memory_sha256"],memory_seed=seed+2,arm=name)
+            if cohort:identity["cohort"]=cohort["receipt"]["cohort"]
             digest=p.digest(p.canonical(identity));trace=[];measurements=[];pair_hashes=[]
             start=time.monotonic_ns()
             for step in range(1,STEPS+1):
@@ -140,7 +161,11 @@ def main(*,predictive=False):
                 mem={key:grad.detach() for (key,_),grad in zip(params,memory_grads)}
                 need(all(bool(torch.isfinite(v).all()) for v in mem.values()),"R60_MEMORY_GRADIENT")
                 obs={"step":step,"memory_loss":float(mloss.detach()),"memory_batch_sha256":c.batch_digest(mx,my)}
-                def hook(m):transform(m,mem,policy,obs,router)
+                new_grads={}
+                def hook(m):
+                    if mixture:
+                        new_grads.update({key:q.grad.detach().clone() for key,q in params})
+                    transform(m,mem,policy,obs,router)
                 with n.observe_neural_activity("TRAIN_STEP",digest,step):
                     logits,loss=model(x,y)
                     if router is not None:obs["new_loss"]=float(loss.detach())
@@ -149,8 +174,10 @@ def main(*,predictive=False):
                 with torch.no_grad():
                     delta={key:q.detach()-old_weights[key] for key,q in params}
                     obs["actual_memory_first_order_delta"]=sum(float((delta[k].double()*mem[k].double()).sum()) for k,_ in params)
+                    if mixture:obs["actual_new_first_order_delta"]=sum(float((delta[k].double()*new_grads[k].double()).sum()) for k,_ in params)
                     for key,items in groups(model).items():
                         obs["layers"][key]["actual_memory_first_order_delta"]=sum(float((delta[k].double()*mem[k].double()).sum()) for k,_ in items)
+                        if mixture:obs["layers"][key]["actual_new_first_order_delta"]=sum(float((delta[k].double()*new_grads[k].double()).sum()) for k,_ in items)
                 batch=c.batch_digest(x,y);trace.append({"step":step,"batch_sha256":batch,"loss_hex":value.hex()})
                 obs["new_loss"]=value;obs["new_batch_sha256"]=batch
                 pair_hashes.append([batch,obs["memory_batch_sha256"]]);measurements.append(obs)
@@ -168,6 +195,8 @@ def main(*,predictive=False):
             row=p.seal({"schema":"janus.causal.gradient.arm.r60.v1","arm":name,"seed":seed,"plan_sha256":plan["sha256"],"lr":lr,"policy":policy,"gradient_updates":STEPS,"memory_gradient_evaluations":STEPS,"missing_gradients":0,"parameters":n.parameter_count(model),"baseline":baseline,"losses":losses,"gate":gate,"additional_improved":losses["additional"]<baseline["additional"],"paired_batch_sha256":p.digest(p.canonical(pair_hashes)),"global_conflict_steps":sum(q["global_before"]["dot"]<0 for q in measurements),"layer_conflict_counts":{k:sum(q["layers"][k]["before"]["dot"]<0 for q in measurements) for k in measurements[0]["layers"]},"measurements":measurements,"train_wall_ns":wall,"continuity":receipt,"memory_rng_sha256":p.digest(mg_bytes),"authority":False,"production_promotion":False})
             if predictive:
                 row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r61.v1","routing_predictor_sha256":router.evidence["sha256"],"routing_summary":router.summarize(measurements)})
+            if mixture:
+                row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r62a.v1","cohort":cohort["receipt"]["cohort"],"cohort_receipt_sha256":cohort["receipt"]["sha256"],"memory_fraction":float(policy.split(":",1)[1]),"positive_memory_proxy_steps":sum(q["actual_memory_first_order_delta"]>0 for q in measurements),"positive_new_proxy_steps":sum(q["actual_new_first_order_delta"]>0 for q in measurements)})
             write(d/"receipt.json",row);write(DEST/(label+".json"),row)
             blob=(d/"continuity/latest.json").read_bytes();packed=gzip.compress(blob,compresslevel=6,mtime=0);need(gzip.decompress(packed)==blob,"R60_ARCHIVE")
             c.atomic(DEST/(label+".continuity.json.gz"),packed);c.atomic(DEST/(label+".memory-rng.bin"),mg_bytes)
@@ -176,6 +205,9 @@ def main(*,predictive=False):
     result=p.seal({"schema":"janus.causal.gradient.result.r60.v1","run":plan["run"],"plan_sha256":plan["sha256"],"gradient_updates":sum(q["gradient_updates"] for q in rows),"memory_gradient_evaluations":sum(q["memory_gradient_evaluations"] for q in rows),"matched_pairs":True,"arms":[{k:v for k,v in q.items() if k!="measurements"} for q in rows],"hold_control":{"losses":baseline,"gradient_updates":0},"eligible_across_both_seeds":[name for name in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==name)],"predictive_routing":"HOLD_NOT_TRAINED","independent_ego_attestation":None,"authority":False,"production_promotion":False,"gs_delta":0})
     if predictive:
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r61.v1","predictive_routing":"FROZEN_ADVISORY_OBSERVED","routing_predictor_sha256":router.evidence["sha256"],"predictor_training_updates":router.evidence["predictor_training_updates"],"routing_enabled":router.evidence["enabled"],"scope":"new seed evaluation, not new corpus or independent EGO; first-order memory proxy is not measured heldout loss"})
+    if mixture:
+        need(len(rows)==len(cohorts)*len(SEEDS)*len(ARMS) and result["gradient_updates"]==plan["maximum_updates"],"R62_COMPLETE")
+        result=p.seal({**{k:v for k,v in result.items() if k not in ("sha256","eligible_across_both_seeds")},"schema":"janus.causal.gradient.result.r62a.v1","eligible_across_all_contexts":[a for a in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==a)],"context_count":len(contexts),"cohort_count":len(cohorts),"predictive_routing":"HOLD_R61_FAILED; NEW_LABELS_ONLY","scope":"same protected evaluation streams, two disjoint registry training cohorts with shared suffix and shared memory; not unseen lifetime knowledge or independent EGO"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
-    print(("R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
+    print(("R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":main()
