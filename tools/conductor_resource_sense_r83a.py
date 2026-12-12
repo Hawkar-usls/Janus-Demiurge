@@ -27,6 +27,34 @@ def point(guardian,deadline):
     load=a["load"]["load_1m"]/quota
     # ARGUS guest RAM classification is not a cgroup admission decision.
     return {"monotonic_ns":time.monotonic_ns(),"lag_ms":max(0.,(start-deadline)*1000),"guest":guest,"argus":a,"load_1m_per_effective_cpu":load,"observer_cpu_seconds":time.thread_time()-cpu,"observer_wall_seconds":time.monotonic()-start}
+class MoonlightClock:
+    """Three-mode observation cadence, not a neural or scheduling authority.
+    Escalate immediately on measured pressure; relax only after quiet evidence.
+    Unknown telemetry requests the fastest permitted observation, not a healthy label.
+    """
+    def __init__(self):
+        self.phase="ALLEGRETTO";self.quiet=0
+    def step(self,row):
+        g=row["guest"];cpu=g.get("cpu_pressure_avg10");mem=g.get("memory_pressure_avg10")
+        pressure=row["argus"]["pressure"]["state"]
+        valid=all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=100 for v in (cpu,mem))
+        old=self.phase
+        if not valid:
+            self.phase="PRESTO";self.quiet=0;reason="UNKNOWN_FAST_REOBSERVATION"
+        elif cpu>=30 or mem>=10 or pressure=="PRESSURE":
+            self.phase="PRESTO";self.quiet=0;reason="OBSERVED_PRESSURE"
+        elif cpu<=15 and mem<=5 and pressure in ("OK","NORMAL","STABLE","HEALTHY"):
+            self.quiet+=1
+            if old=="PRESTO":
+                self.phase="ALLEGRETTO" if self.quiet>=2 else "PRESTO"
+                if self.phase=="ALLEGRETTO":self.quiet=0
+            else:
+                self.phase="ADAGIO" if self.quiet>=3 else "ALLEGRETTO"
+            reason="QUIET_EVIDENCE"
+        else:
+            self.quiet=0;self.phase="ALLEGRETTO";reason="INTERMEDIATE_OR_UNCLASSIFIED"
+        interval={"ADAGIO":30.,"ALLEGRETTO":10.,"PRESTO":5.}[self.phase]
+        return {"previous":old,"phase":self.phase,"reason":reason,"quiet_streak":self.quiet,"next_interval_seconds":interval,"telemetry_known":valid,"authority":False}
 def fish_value():
     """FISH R1: price measured neural improvement from durable YO receipts.
     Read-only, no new runner, no scheduler or promotion authority.
@@ -89,13 +117,19 @@ def main():
     setup_cost=time.thread_time()-setup_cpu
     child=subprocess.Popen(cmd)
     interval=5.;deadline=time.monotonic();capped=False
+    moon=MoonlightClock();moon_cpu=0.;legacy_interval=5.
     try:
         while guardian is not None and child.poll() is None:
             if len(rows)>=MAX_SAMPLES:capped=True;break
             try:
                 row=point(guardian,deadline);rows.append(row)
                 g=row["guest"];cpu_psi=g.get("cpu_pressure_avg10");mem_psi=g.get("memory_pressure_avg10")
-                interval=5. if cpu_psi is None or mem_psi is None or cpu_psi>=30 or mem_psi>=10 or row["argus"]["pressure"]["state"]=="PRESSURE" else min(30.,interval*2)
+                legacy_interval=5. if cpu_psi is None or mem_psi is None or cpu_psi>=30 or mem_psi>=10 or row["argus"]["pressure"]["state"]=="PRESSURE" else min(30.,legacy_interval*2)
+                mc=time.thread_time()
+                decision=moon.step(row)
+                interval=decision["next_interval_seconds"]
+                row["moonlight_r1"]={**decision,"legacy_counterfactual_interval_seconds":legacy_interval}
+                moon_cpu+=time.thread_time()-mc
             except Exception as exc:
                 errors.append({"phase":"sample","type":type(exc).__name__});break
             deadline=time.monotonic()+interval
@@ -115,6 +149,9 @@ def main():
         try:fish=fish_value()
         except Exception as exc:fish={"status":"UNKNOWN","reason":type(exc).__name__,"new_gradient_updates":0}
         body["fish_value_r1"]={**fish,"observer_cpu_seconds":time.thread_time()-fish_cpu,"authority":False,"gs_delta":0}
+        from collections import Counter
+        phase_rows=[v["moonlight_r1"] for v in rows if "moonlight_r1" in v]
+        body["moonlight_r1"]={"schema":"janus.conductor.moonlight.r1.v1","status":"OBSERVED" if phase_rows and len(phase_rows)==len(rows) else "PARTIAL" if phase_rows else "UNKNOWN","sample_count":len(phase_rows),"phase_counts":dict(Counter(z["phase"] for z in phase_rows)),"transition_count":sum(z["previous"]!=z["phase"] for z in phase_rows),"unknown_fast_observations":sum(z["reason"]=="UNKNOWN_FAST_REOBSERVATION" for z in phase_rows),"observer_policy_cpu_seconds":moon_cpu,"actual_sampling_policy":"MOONLIGHT_HYSTERESIS_V1","legacy_comparator":"counterfactual decisions on same sampled rows only; not a matched intervention or measured savings","sampling_capped":capped,"training_updates":0,"authority":False,"gs_delta":0}
         result=seal(body)
         path=Path("demiurge/conductor/state/R83_RESOURCE_SENSE")/(run+"-"+attempt+".json")
         path.parent.mkdir(parents=True,exist_ok=True)
