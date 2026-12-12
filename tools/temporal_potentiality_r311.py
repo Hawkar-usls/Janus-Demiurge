@@ -55,6 +55,52 @@ def score(model,tasks):
                 predictions.append(pred);margins.append((a-b)*(1 if expected=="A" else -1))
         rows.append({"id":v["id"],"family":v["family"],"exact_both_orders":predictions==v["answers"],"predictions":predictions,"correct_logit_margins":margins,"inference_ns":time.monotonic_ns()-start})
     return rows
+def readiness(p,f):
+    """R3.11N: diagnostic use of knowledge, not a skill-admission exam.
+    Freeze all arms before inference; no candidate training or authority.
+    """
+    import torch,hashlib,copy,itertools
+    from janus_model.train_registry import load_checkpoint
+    from janus_model.extensions import native_continuity as continuity
+    from janus_model.model import ByteTokenizer
+    need(t.verified(f) and f["plan_sha256"]==t.digest(p) and f["run"]==p["run"] and f["attempt"]==p["attempt"] and f["parent"]==p["parent"],"READINESS_PLAN")
+    need(f["suite_sha256"]==t.digest({"sources":f["sources"],"tasks":f["tasks"]}),"READINESS_SUITE")
+    need(continuity.filehash(PARENT)==p["parent"],"READINESS_PARENT")
+    # Existing MAAT inequality, not an answer label. The replay seed is
+    # real native workflow metadata but irrelevant to numeric comparison.
+    prefixes={"WITHOUT_KNOWLEDGE":"","WITH_RULE":"Rule: loss <= maximum.\n","SHAM":"Replay seed is 1337.  \n"}
+    arms={}
+    train=Path("runtime/corpus/train.txt").read_bytes()
+    for arm,prefix in prefixes.items():
+        rows=copy.deepcopy(f["tasks"])
+        for task in rows:
+            task["prompts"]=[prefix+x for x in task["prompts"]]
+            need(all(len(ByteTokenizer.encode(x,bos=True))<=128 and x.encode() not in train for x in task["prompts"]),"READINESS_PROMPT_SCOPE")
+        arms[arm]=rows
+    source_files={name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in ("janus_model/train_registry.py",".github/workflows/janus-native-model.yml")}
+    exam=t.seal({"schema":"janus.epistemic_readiness.r311n.plan.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":t.digest(p),"potentiality_plan_sha256":f["sha256"],"suite_sha256":f["suite_sha256"],"source_files_sha256":source_files,"sources":f["sources"],"prefixes":prefixes,"arms":arms,"order_policy":"rotate all six permutations across source tasks; two answer orders per arm","scope":"public fixed native receipt diagnostic; relevant original MAAT rule vs no added knowledge and unrelated real replay metadata; prior exposure unknown; not independent generalization","authority":False})
+    write(ROOT/"readiness-plan.json",exam)
+    print("R311N_READINESS_FROZEN",exam["sha256"],flush=True)
+    old_threads=torch.get_num_threads()
+    start=time.monotonic_ns()
+    try:
+        torch.set_num_threads(1)
+        model,_=load_checkpoint(PARENT,expected_sha256=p["parent"])
+        results={arm:[] for arm in arms}
+        orders=list(itertools.permutations(arms))
+        for i in range(len(f["tasks"])):
+            for arm in orders[i%len(orders)]:
+                results[arm].extend(score(model,[arms[arm][i]]))
+    finally:
+        torch.set_num_threads(old_threads)
+    need(continuity.filehash(PARENT)==p["parent"],"READINESS_PARENT_CHANGED")
+    correct={arm:{row["id"] for row in rows if row["exact_both_orders"]} for arm,rows in results.items()}
+    base=correct["WITHOUT_KNOWLEDGE"];with_rule=correct["WITH_RULE"];sham=correct["SHAM"]
+    result=t.seal({"schema":"janus.epistemic_readiness.r311n.observation.v1","run":p["run"],"attempt":p["attempt"],"parent":p["parent"],"plan_sha256":t.digest(p),"readiness_plan_sha256":exam["sha256"],"suite_sha256":f["suite_sha256"],"source_receipt_groups":len(f["sources"]),"task_count":len(f["tasks"]),"forward_passes":len(f["tasks"])*len(arms)*2,"correct_counts":{arm:len(ids) for arm,ids in correct.items()},"rule_vs_without_delta":len(with_rule)-len(base),"rule_vs_sham_delta":len(with_rule)-len(sham),"rule_vs_without_gains":sorted(with_rule-base),"rule_vs_without_losses":sorted(base-with_rule),"rule_vs_sham_gains":sorted(with_rule-sham),"rule_vs_sham_losses":sorted(sham-with_rule),"rows":results,"elapsed_ns":time.monotonic_ns()-start,"gradient_updates":0,"confirmed_capability":None,"calibrated_readiness":None,"knowledge_causal_generalization":None,"gs_delta":0,"authority":False,"scope":"same frozen parent and actual receipt tasks; prompt-context effect only, no independent causal transfer or capability admission"})
+    write(ROOT/"readiness-observation.json",result)
+    print("R311N_READINESS_OBSERVATION",json.dumps({k:v for k,v in result.items() if k!="rows"},sort_keys=True),flush=True)
+    return result
+
 def run():
     import torch
     from janus_model.train_registry import load_checkpoint
