@@ -53,11 +53,35 @@ def topa_review(challenge,attacks,w,audit):
                    "expected_information_value":None,"calibrated_risk":None,"opportunity_rank":None,
                    "scope":"original TOPA claim validation; alternatives are hypotheses, not observations; no scoring or authority",
                    "authority":False})
+def selective_review(f,w,a):
+    """Choose operational disposition, not truth or estimated optimal utility."""
+    from tools.key_resource_immunity import request_plan
+    from tools.beacon_external_receiver import check
+    key=request_plan("member:orchestrator","reasoning","selective-"+w["run"]+"-"+w["attempt"])
+    check(key)
+    need(key["status"]=="PLAN_ONLY" and key["paid_budget"]==0 and key["execution_authority"] is False and all(x["execution_authority"] is False for x in key["routes"]),"KEY_SELECTIVE")
+    review=f["topa_review"];need(t.verified(review),"TOPA_SEAL")
+    audit=f["audit"]
+    # REALIZE is the already authorized native action, never a promotion
+    # decision. Its authorization predates this observation. RESEARCH is
+    # frozen before reserving any additional gradients. DEFER retains unknown.
+    if a["allow_training"]:
+        selected="REALIZE";reason="EXISTING_NATIVE_ADMISSION"
+    elif w["status"]=="HOLD_ENFORCED" and f["status"]=="BOUNDED_AUDIT_ELIGIBLE" and audit and review["all_admissible"] is True and review["research_status"]=="BOUNDED_TEST_CANDIDATE":
+        need(audit["steps"]==audit["max_updates"]==24 and audit["promotion_authority"] is False,"RESEARCH_BUDGET")
+        selected="RESEARCH";reason="FALSIFIABLE_BOUNDED_TARGET_EVIDENCE"
+    else:
+        selected="DEFER";reason=f["reason"]
+    return t.seal({"schema":"janus.selective_curiosity.r311k.v1","run":w["run"],"attempt":w["attempt"],"parent":w["parent"],"admission_sha256":a["sha256"],"witness_sha256":w["sha256"],"topa_sha256":review["sha256"],"key_plan":key,"selected":selected,"reason":reason,"options":{"REALIZE":{"eligible":a["allow_training"],"scope":"existing native admission, no added authority","expected_net_value":None},"RESEARCH":{"eligible":selected=="RESEARCH","additional_gradient_limit":24 if selected=="RESEARCH" else 0,"audit_sha256":t.digest(audit) if audit else None,"expected_information_value":None},"DEFER":{"eligible":True,"additional_gradient_limit":0,"opportunity_cost":None}},"selection_kind":"EVIDENCE_RULE_NOT_NEURAL_OR_ECONOMIC_OPTIMUM","full_cost_estimate":None,"calibrated_outcome_distribution":None,"external_execution":False,"paid_budget":0,"authority":False,"gs_delta":0})
+def require_selective(f,w,a):
+    q=f["selective_review"]
+    need(t.verified(q) and q==selective_review(f,w,a) and q["selected"]=="RESEARCH","SELECTIVE_RESEARCH_GATE")
 def require_topa(f,w,a):
     review=f["topa_review"]
     need(t.verified(review) and review==topa_review(f["challenge"],f["hypotheses"],w,a,f["audit"])
          and review["all_admissible"] is True and review["research_status"]=="BOUNDED_TEST_CANDIDATE",
          "TOPA_RESEARCH_GATE")
+    require_selective(f,w,a)
 def freeze():
     w=read(ROOT/"anticipatory-execution.json");a=read(ROOT/"method-admission.json")
     need(t.verified(w) and t.verified(a) and run_identity(w) and run_identity(a) and w["admission_sha256"]==a["sha256"] and w["parent"]==a["parent"] and w["authority"] is False,"WITNESS")
@@ -91,7 +115,10 @@ def freeze():
     if not result["topa_review"]["all_admissible"]:
         result.update(status="HOLD_UNMEASURED",reason="TOPA_HYPOTHESIS_REJECTED",audit=None)
         result["topa_review"]=topa_review(challenge,attacks,w,a,None)
+    result["selective_review"]=selective_review(result,w,a)
     out=t.seal(result);write(ROOT/"counterfactual-plan.json",out)
+    write(ROOT/"selective-curiosity.json",result["selective_review"])
+    print("R311K_SELECTIVE",json.dumps({k:v for k,v in result["selective_review"].items() if k!="key_plan"},sort_keys=True),flush=True)
     print("R311I_COUNTERFACTUAL_PLAN",json.dumps({k:v for k,v in out.items() if k not in ("challenge","hypotheses")},sort_keys=True),flush=True)
 def reserve():
     f=read(ROOT/"counterfactual-plan.json")
@@ -102,7 +129,7 @@ def reserve():
     require_topa(f,w,a)
     marker=DURABLE/"reservations"/(t.sha(f["parent"])+".json")
     need(not marker.exists(),"ALREADY_RESERVED")
-    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"max_updates":24,"authority":False}))
+    write(marker,t.seal({"schema":"janus.counterfactual.r311i.reservation","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"selective_sha256":f["selective_review"]["sha256"],"max_updates":24,"authority":False}))
     print(marker)
 def execute():
     f=read(ROOT/"counterfactual-plan.json");w=read(ROOT/"anticipatory-execution.json")
@@ -112,7 +139,7 @@ def execute():
     require_topa(f,w,admission)
     a=f["audit"];marker=DURABLE/"reservations"/(t.sha(f["parent"])+".json")
     m=read(marker)
-    need(t.verified(m) and run_identity(m) and m["audit_plan_sha256"]==f["sha256"] and m["max_updates"]==a["steps"]==24 and a["lr"]==.000015,"RESERVATION")
+    need(t.verified(m) and run_identity(m) and m["audit_plan_sha256"]==f["sha256"] and m["selective_sha256"]==f["selective_review"]["sha256"] and m["max_updates"]==a["steps"]==24 and a["lr"]==.000015,"RESERVATION")
     remote=subprocess.check_output(["git","show","origin/main:"+marker.as_posix()])
     need(remote==marker.read_bytes(),"RESERVATION_NOT_DURABLE")
     need(filehash(PARENT)==f["parent"] and filehash("runtime/corpus/train.txt")==a["train_sha256"] and filehash("runtime/corpus/holdout.txt")==a["holdout_sha256"] and filehash("runtime/corpus/corpus_manifest.json")==a["manifest_sha256"],"AUDIT_INPUT")
@@ -126,7 +153,7 @@ def execute():
     r=read(AUDIT/"receipt.json")
     need(r["parent_checkpoint_sha256"]==f["parent"] and r["source_digest"]==a["corpus"] and r["steps"]==24 and filehash(PARENT)==f["parent"],"OUTCOME")
     o=native.measure(r,native.trace(AUDIT/"continuity",r,AUDIT/"spans"))
-    out=t.seal({"schema":"janus.counterfactual.r311i.observation.v1","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"reservation_sha256":m["sha256"],"witness_sha256":w["sha256"],"candidate":o,"actual_audit_updates":24,"audit_wall_ns":time.monotonic_ns()-start,"keep_control":"same parent, zero parameter updates, no separate training","opportunity_proxy":o["utility"],"status":"OBSERVED_BOUNDED_REJECTED_OPTION","counterfactual_saved_compute":None,"policy_effect":None,"scope":"real isolated 24-step candidate vs unchanged parent on same evaluation; not the blocked long profile; no reactive recovery cost or independent capability proof","authority":False,"gs_delta":0})
+    out=t.seal({"schema":"janus.counterfactual.r311i.observation.v1","run":f["run"],"attempt":f["attempt"],"parent":f["parent"],"audit_plan_sha256":f["sha256"],"reservation_sha256":m["sha256"],"selective_sha256":f["selective_review"]["sha256"],"witness_sha256":w["sha256"],"candidate":o,"actual_audit_updates":24,"audit_wall_ns":time.monotonic_ns()-start,"keep_control":"same parent, zero parameter updates, no separate training","opportunity_proxy":o["utility"],"status":"OBSERVED_BOUNDED_REJECTED_OPTION","counterfactual_saved_compute":None,"policy_effect":None,"scope":"real isolated 24-step candidate vs unchanged parent on same evaluation; not the blocked long profile; no reactive recovery cost or independent capability proof","authority":False,"gs_delta":0})
     write(ROOT/"counterfactual-observation.json",out)
     print("R311I_COUNTERFACTUAL_OBSERVATION",json.dumps(out,sort_keys=True),flush=True)
 if __name__=="__main__":
