@@ -1066,7 +1066,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      observed: ${{ steps.train.outputs.observed }}
+      observed: ${{ steps.train.outputs.observed == 'true' || steps.parent.outputs.recover == 'true' }}
+      recover: ${{ steps.parent.outputs.recover }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1080,7 +1081,10 @@ jobs:
           from pathlib import Path
           h=json.loads(Path("janus_model/state/population-r7/head.json").read_text())
           assert re.fullmatch("[a-f0-9]{64}",h["sha256"])
-          print("needed="+str(h["cycle"]==3 and not (Path("janus_model/state/population-yo-r1")/h["sha256"]/"result.json").is_file()).lower())
+          needed=h["cycle"]==3 and not (Path("janus_model/state/population-yo-r1")/h["sha256"]/"result.json").is_file()
+          recover=needed and h["sha256"]=="c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b"
+          print("needed="+str(needed and not recover).lower())
+          print("recover="+str(recover).lower())
           PY
       - uses: actions/checkout@v4
         if: steps.parent.outputs.needed == 'true'
@@ -1133,6 +1137,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1143,10 +1148,20 @@ jobs:
           python-version: '3.11'
       - uses: ./.github/actions/key-cpu-runtime
       - uses: actions/download-artifact@v4
+        if: needs.yo-neural-continuity.outputs.recover != 'true'
         with:
           name: conductor-yo-r1-${{ github.run_id }}
           path: runtime/yo-r1
+      - uses: actions/download-artifact@v4
+        if: needs.yo-neural-continuity.outputs.recover == 'true'
+        with:
+          name: conductor-yo-r1-49023775057
+          run-id: 49023775057
+          github-token: ${{ github.token }}
+          path: runtime/yo-r1
       - name: NIMB independent-runner cold restore and durable receipt
+        env:
+          YO_RECOVER_ORIGINAL: ${{ needs.yo-neural-continuity.outputs.recover == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
           ROOT=janus_model/state/population-yo-r1
@@ -1154,7 +1169,9 @@ jobs:
           python -m tools.conductor_yo_r1 verify
           test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
           git add -f -- "$ROOT"
-          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB YO R1: cold restore phase-guided agents $GITHUB_RUN_ID"
+          git config user.name janus-nimb-durability
+          git config user.email janus-nimb-durability@users.noreply.github.com
+          git commit -m "NIMB YO R1: cold restore phase-guided agents $GITHUB_RUN_ID"
           git fetch origin main
           test "$PARENT" = "$(git rev-parse origin/main:janus_model/state/population-r7/head.json)"
           git pull --rebase origin main
