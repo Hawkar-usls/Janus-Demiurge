@@ -148,10 +148,25 @@ def native_feedback(champion):
             and result["complete_cycles_credited"] == 0, "FEEDBACK_SCHEMA")
     if result["champion"] != champion:
         return None
-    return {key: result[key] for key in (
+    out = {key: result[key] for key in (
         "sha256", "league_result", "blocked_transfer_recipients",
         "transfer_status", "prospective_groups", "prospective_status", "feedback_scope", "next_action",
     )}
+    # Separate candidate stream. The existing method-admission receipt carries
+    # its identity, not labels, and never grants training or promotion.
+    try:
+        live = published(STATE / "LIVE_EXPERIENCE_INTAKE_R1" / "latest.json")
+        from tools.beacon_external_receiver import check
+        check(live)
+        require(live["schema"] == "janus.live_experience.intake.r1"
+                and live["authority"] is False and live["training_admitted"] is False
+                and live["independent_exam"] is False
+                and live["candidate_groups"] == len(live["roots"]) <= 256
+                and live["candidate_tasks"] == sum(x["tasks"] for x in live["roots"]), "LIVE_INTAKE")
+        out["live_experience_candidates"] = {k: live[k] for k in ("sha256", "candidate_groups", "candidate_tasks", "status", "training_admitted")}
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError):
+        pass
+    return out
 
 
 def main():
