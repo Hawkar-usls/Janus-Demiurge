@@ -128,3 +128,12 @@ class MonkeyPatcher(_Reviewed):
         """Accept source-bound ANTI-STUB diagnostics; never auto-apply a patch."""
         from restored.anti_stub import inspect_source
         return inspect_source(path=path, source_bytes=source_bytes)
+
+    def prepare_anti_stub_candidate(self, *, finding, path, source_sha256, diagnostic_sha256):
+        """Delegate diagnosis to the restored original INDUS; not patch admission."""
+        from restored.indus_repair_candidate import build
+        return build(module_key="anti_stub", source_sha256=source_sha256,
+                     failure_receipt_sha256=diagnostic_sha256,
+                     reason="Static suspect " + finding["kind"] + " " + finding["symbol"] +
+                     "; establish reachability and reproduce a behavioral defect before repair.",
+                     target_path=path)
