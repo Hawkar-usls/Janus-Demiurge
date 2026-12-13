@@ -47,5 +47,32 @@ class AntiStubMonkeyPatcherTests(unittest.TestCase):
         self.assertEqual(report["findings"][0]["symbol"], "x")
         self.assertEqual(report["scope"], "UNRESOLVED_REACHABILITY")
 
+    def test_actual_source_queue_and_replay(self):
+        from tools.conductor_anti_stub_queue import advance
+        from tools.beacon_external_receiver import seal, check
+        path = "janus_genesis/module_integrator.py"
+        raw = (ROOT / path).read_bytes()
+        diagnostic = inspect_source(path=path, source_bytes=raw)
+        def receipt(run):
+            return seal({"schema":"janus.conductor.anti_stub.r1.v1",
+                         "run_id":run,"source_commit":"contract-test",
+                         "production_authority":False,"reports":[diagnostic]})
+        first = advance(receipt("contract-1"))
+        check(first)
+        self.assertEqual(len(first["selected"]),2)
+        self.assertEqual(first["provider_calls"],0)
+        self.assertEqual(first["verified_repairs"],0)
+        for x in first["selected"]:
+            self.assertFalse(any(x["indus"]["authority"].values()))
+            self.assertFalse(x["key_request"]["execution_authority"])
+            self.assertTrue(x["key_plan"]["catalog_member"])
+            self.assertEqual(x["brief"]["historical_lookup_status"],"AUDIT_MATCH_ONLY")
+        self.assertEqual(advance(receipt("contract-1"), first),first)
+        second = advance(receipt("contract-2"),first)
+        self.assertEqual(second["parent_sha256"],first["sha256"])
+        self.assertEqual(second["provider_calls"],0)
+        self.assertEqual(second["verified_repairs"],0)
+        self.assertTrue(set(x["id"] for x in first["queue"]) <= set(x["id"] for x in second["queue"]))
+
 if __name__ == "__main__":
     unittest.main()
