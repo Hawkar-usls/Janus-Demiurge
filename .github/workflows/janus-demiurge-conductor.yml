@@ -84,6 +84,8 @@ on:
       - 'tools/conductor_candidate_continuity_r12.py'
       - 'tools/conductor_closed_learning.py'
       - 'tools/conductor_live_experience_intake_r1.py'
+      - 'tools/conductor_live_experience_train_r1.py'
+      - 'tools/conductor_live_experience_exam_r1.py'
       - 'tests/test_conductor_closed_learning.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -149,6 +151,8 @@ on:
       - 'tools/conductor_candidate_continuity_r12.py'
       - 'tools/conductor_closed_learning.py'
       - 'tools/conductor_live_experience_intake_r1.py'
+      - 'tools/conductor_live_experience_train_r1.py'
+      - 'tools/conductor_live_experience_exam_r1.py'
       - 'tests/test_conductor_closed_learning.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
@@ -1330,6 +1334,27 @@ jobs:
           python -m py_compile tools/conductor_live_experience_intake_r1.py
           python -m tools.conductor_live_experience_intake_r1
 
+      - name: Train inherited champion on published live experience with matched own-only control
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.run_attempt == 1 }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py
+          python -m tools.conductor_live_experience_train_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
+      - name: Examine frozen live experience candidate against strictly future real events
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.run_attempt == 1 }}
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.conductor_live_experience_exam_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Intake prospective real MAAT learning sources (no training)
         if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         continue-on-error: true
@@ -1395,6 +1420,7 @@ jobs:
             demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json
             demiurge/conductor/state/CLOSED_LEARNING_FEEDBACK_R1/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1/${{ github.run_id }}-${{ github.run_attempt }}.json
+            demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1/*.json
             runtime/janus-conductor-summary.json
             demiurge/conductor/state/R83_RESOURCE_SENSE/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/R84B_CORE_INVENTORY/result.json
