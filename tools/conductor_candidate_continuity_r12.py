@@ -1,5 +1,5 @@
 """Bounded continuation of AGAPE R3 research candidates, never champion replacement."""
-import copy,gzip,json,os,subprocess
+import copy,gzip,json,os,random,subprocess
 from pathlib import Path
 import torch
 from tools import demiurge_population_r7 as pop,demiurge_agent_r52a as p,demiurge_agent_r53 as r
@@ -65,31 +65,38 @@ def main():
             need(att["agents"][a]["tensor"]==tensor and att["agents"][a]["archive"]==arc["sha256"],"R12_ATTEST_ARCHIVE")
         work=OUT/(a+"-parent");model,m,s,offset=restore(folder,arc,a,tensor,work,parent,plan)
         parents[a]=(model,m,s,offset,work,tensor);lineage[a]={"parent_tensor":tensor,"archive":arc["sha256"],"optimizer_steps":offset,"source_generation":last["generation"] if last else 0}
-        g=torch.Generator().manual_seed(62400+gen)
+        g=torch.Generator();g.set_state(s["batch_rng"])
         batches[a]=[n.batch_from(datasets[a][0][0],12,model.config.context_length,g) for _ in range(STEPS)]
     plan=seal({"schema":"janus.organic.candidate.r12.plan.v1","law":oc.law(),"run":os.environ["GITHUB_RUN_ID"],"source":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"r3":r3["sha256"],"attestation":att["sha256"],"population":h["sha256"],"generation":gen,"previous":prev[-1]["sha256"] if prev else None,"lineage":lineage,"corpora":{a:datasets[a][1] for a in p.AGENTS},"batches":{a:[pop.c.batch_digest(*xy) for xy in v] for a,v in batches.items()},"steps":STEPS,"lr":LR,"authority":False})
     pop.write(OUT/"plan.json",plan);rows={}
     for a in p.AGENTS:
         parent,m,s,offset,work,tensor=parents[a];before=r.evaluate(parent,datasets,anchor)
-        n.seed_everything(62500+gen);child=copy.deepcopy(parent).train();g=torch.Generator().manual_seed(62600+gen)
+        child=copy.deepcopy(parent).train();g=torch.Generator()
         opt=torch.optim.AdamW(child.parameters(),lr=s["optimizer"]["param_groups"][0]["lr"],weight_decay=.01)
-        need(pop.c.inherit_optimizer(work,m["identity"],m["sha256"],child,opt,g,alpha=1.,beta=1.)==offset,"R12_MOMENTS")
+        restored_trace=pop.c.restore(work,m["identity"],m["sha256"],child,opt,g)
+        need(restored_trace==s["trace"] and random.getstate()==s["python_rng"] and torch.equal(torch.get_rng_state(),s["torch_rng"]) and torch.equal(g.get_state(),s["batch_rng"]),"R12_EXACT_RNG_RESTORE")
+        need(all(v["step"].item()==offset for v in opt.state.values()),"R12_MOMENTS")
         opt.param_groups[0]["lr"]=LR;trace=[]
-        for i,(x,y) in enumerate(batches[a],1):
+        for i,expected in enumerate(batches[a],1):
+            x,y=n.batch_from(datasets[a][0][0],12,child.config.context_length,g)
+            need(pop.c.batch_digest(x,y)==pop.c.batch_digest(*expected),"R12_RNG_BATCH_REPLAY")
             logits,loss=child(x,y);v=n.maat_guarded_step(child,opt,logits,loss,i)
             trace.append({"step":i,"batch_sha256":pop.c.batch_digest(x,y),"loss_hex":v.hex()})
+        # Preserve exact post-training RNG rather than evaluation-side effects.
+        py_rng=random.getstate();torch_rng=torch.get_rng_state().clone();batch_rng=g.get_state().clone()
         child.eval();after=r.evaluate(child,datasets,anchor);new=r.tensors(child)
+        random.setstate(py_rng);torch.set_rng_state(torch_rng);g.set_state(batch_rng)
         need(new!=tensor and all(x["step"].item()==offset+STEPS for x in opt.state.values()),"R12_UPDATES")
         local=all(after[k]<=before[k]*1.0005 and after[k]<=references[a][k]*1.0005 for k in before)
         improved=after[a]<before[a]*.9995
         eligible=local and improved
-        ident={"agent":a,"parent":tensor,"plan":plan["sha256"],"steps":STEPS,"batch_size":12,"lr":LR,"seed":62500+gen,"config":child.config.to_dict(),"runtime":pop.c.fingerprint(),"optimizer_step_offset":offset,"research_generation":gen}
+        ident={"agent":a,"parent":tensor,"plan":plan["sha256"],"steps":STEPS,"batch_size":12,"lr":LR,"rng_origin":"RESTORED_ARCHIVE_NO_RESEED","config":child.config.to_dict(),"runtime":pop.c.fingerprint(),"optimizer_step_offset":offset,"research_generation":gen}
         w=OUT/(a+"-child");cr=pop.c.save(w,ident,child,opt,g,trace)
         arc=OUT/(a+".json.gz");arc.write_bytes(gzip.compress((w/"latest.json").read_bytes(),compresslevel=6,mtime=0));need(arc.stat().st_size<=8*1024*1024,"R12_BUDGET")
         entry={"name":arc.name,"sha256":pop.c.filehash(arc),"manifest":cr["manifest_sha256"]}
         _,_,restored,newsteps=restore(OUT,entry,a,new,OUT/(a+"-cold"),tensor,plan["sha256"])
-        need(newsteps==offset+STEPS and restored["trace"]==trace,"R12_READBACK")
-        rows[a]={"parent_tensor":tensor,"tensor":new,"before":before,"after":after,"original_reference":references[a],"retention_screen":local,"own_improvement":improved,"research_continuation_eligible":eligible,"archive":entry,"inherited_steps":offset,"optimizer_steps":newsteps,"gradient_updates":len(trace),"trace":trace}
+        need(newsteps==offset+STEPS and restored["trace"]==trace and restored["python_rng"]==py_rng and torch.equal(restored["torch_rng"],torch_rng) and torch.equal(restored["batch_rng"],batch_rng),"R12_READBACK")
+        rows[a]={"parent_tensor":tensor,"tensor":new,"before":before,"after":after,"original_reference":references[a],"retention_screen":local,"own_improvement":improved,"research_continuation_eligible":eligible,"exact_rng_restore":True,"rng_batch_replay":STEPS,"archive":entry,"inherited_steps":offset,"optimizer_steps":newsteps,"gradient_updates":len(trace),"trace":trace}
     need(pop.head()["sha256"]==h["sha256"],"R12_POPULATION_MUTATION")
     result=seal({"schema":"janus.organic.candidate.r12.result.v1","run":plan["run"],"generation":gen,"population":h["sha256"],"r3":r3["sha256"],"previous":plan["previous"],"plan":plan["sha256"],"agents":rows,"gradient_updates":sum(v["gradient_updates"] for v in rows.values()),"authority":False,"production_promotion":False,"gs_delta":0,"scope":"research continuation only; local nonregression not independent skill attestation"})
     target.mkdir(parents=True);pop.write(target/"plan.json",plan)
