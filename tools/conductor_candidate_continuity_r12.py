@@ -95,4 +95,17 @@ def main():
     target.mkdir(parents=True);pop.write(target/"plan.json",plan)
     for a in p.AGENTS:(target/rows[a]["archive"]["name"]).write_bytes((OUT/rows[a]["archive"]["name"]).read_bytes())
     pop.write(target/"result.json",result);print("ORGANIC_R12",result["sha256"],json.dumps({a:{"steps":v["optimizer_steps"],"eligible":v["research_continuation_eligible"]} for a,v in rows.items()}),flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        if os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main":
+            h=pop.head()
+            if h:
+                f=Path("demiurge/conductor/state/AGAPE_ADAPTIVE_R3")/h["sha256"]/"result.json"
+                if f.exists():
+                    rr=pop.check(pop.read(f))
+                    dest=ROOT/h["sha256"]/rr["sha256"]/"attempts"/(os.environ["GITHUB_RUN_ID"]+".json")
+                    if not dest.exists():
+                        pop.write(dest,seal({"schema":"janus.organic.r12.failure.v1","run":os.environ["GITHUB_RUN_ID"],"parent":h["sha256"],"r3":rr["sha256"],"status":"FAILED_NO_TRAINING_ATTESTATION","error":type(exc).__name__,"detail":str(exc)[:200],"gradient_updates":None,"authority":False,"gs_delta":0}))
+        raise
