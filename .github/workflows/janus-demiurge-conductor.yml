@@ -82,6 +82,8 @@ on:
       - 'tools/conductor_anti_dominance_r3c.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tools/conductor_candidate_continuity_r12.py'
+      - 'tools/conductor_closed_learning.py'
+      - 'tests/test_conductor_closed_learning.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
       - 'tests/test_key_copilot_admission_r12a.py'
@@ -144,6 +146,8 @@ on:
       - 'tools/conductor_anti_dominance_r3c.py'
       - 'tools/conductor_ego_dormammu.py'
       - 'tools/conductor_candidate_continuity_r12.py'
+      - 'tools/conductor_closed_learning.py'
+      - 'tests/test_conductor_closed_learning.py'
       - 'tests/test_conductor_ego_dormammu.py'
       - 'tools/key_copilot_admission_r12a.py'
       - 'tests/test_key_copilot_admission_r12a.py'
@@ -181,6 +185,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Verify the native learning feedback contract
+        run: python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
       - name: Reconstruct actual EGO history, validate HOLD and return receipt to critic
         shell: bash
         run: |
@@ -1320,6 +1326,12 @@ jobs:
           python -m py_compile tools/conductor_epistemic_intake_r2.py
           python -m tools.conductor_epistemic_intake_r2
 
+      - name: Return matched agent feedback to the native learning lane
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m tools.conductor_closed_learning
+
       - name: NIMB SWARM peer exchange R1 (verified pieces, no token)
         if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         continue-on-error: true
@@ -1369,6 +1381,7 @@ jobs:
           path: |
             demiurge/conductor/runs/*.json
             demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json
+            demiurge/conductor/state/CLOSED_LEARNING_FEEDBACK_R1/${{ github.run_id }}-${{ github.run_attempt }}.json
             runtime/janus-conductor-summary.json
             demiurge/conductor/state/R83_RESOURCE_SENSE/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/R84B_CORE_INVENTORY/result.json

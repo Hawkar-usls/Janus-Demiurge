@@ -1,0 +1,89 @@
+import copy
+import unittest
+from unittest.mock import patch
+
+from tools import conductor_closed_learning as lane
+
+
+def fixture():
+    prior_rows, parents, archives, batches, workers, feedback = {}, {}, {}, {}, {}, {}
+    for i, agent in enumerate(lane.AGENTS, 1):
+        parents[agent] = lane.digest(["parent", i])
+        archives[agent] = lane.digest(["archive", i])
+        prior_rows[agent] = {"SELECTIVE_DONOR": {
+            "tensor": parents[agent], "archive": {"sha256": archives[agent]}, "optimizer_steps": 4,
+        }}
+        batches[agent] = [{"batch": lane.digest(["batch", i])}]
+    champion = lane.digest("champion")
+    prior = lane.sealed({
+        "schema": "janus.champion_league.bidirectional.r1.result",
+        "champion": champion, "production_promotion": False, "rows": prior_rows, "authority": False,
+    })
+    plan = lane.sealed({
+        "schema": "janus.champion_league.async.r2.plan", "source": prior["sha256"],
+        "champion": champion, "parents": parents, "archives": archives, "batches": batches,
+        "steps": 1, "arms": list(lane.ARMS), "authority": False,
+    })
+    for agent in lane.AGENTS:
+        rows = {}
+        for arm in lane.ARMS:
+            target = 2.0 if arm == "OWN" else (1.9 if agent == "CHAMPION" else 2.1)
+            rows[arm] = {
+                "operation": lane.digest({"plan": plan["sha256"], "recipient": agent,
+                                         "arm": arm, "parent": parents[agent]}),
+                "updates": 1, "optimizer_steps": 5, "tensor": lane.digest([agent, arm]),
+                "trace": [{"batch_sha256": batches[agent][0]["batch"]}],
+                "target_loss": target, "retention": True, "donor_steps": int(arm != "OWN"),
+            }
+        workers[agent] = lane.sealed({"agent": agent, "plan": plan["sha256"], "rows": rows,
+                                      "authority": False})
+        feedback[agent] = {"relative_gain_vs_own": (2 - rows["SELECTIVE_DONOR"]["target_loss"]) / 2,
+                           "retention": True, "donor_steps": 1}
+    result = lane.sealed({
+        "source": prior["sha256"], "plan": plan["sha256"], "production_promotion": False,
+        "status": "MATCHED_ASYNC_TRAINING_COMPLETE__INDEPENDENT_SKILL_HOLD",
+        "exact_serial_parallel": True, "unique_research_updates": 6, "benchmark_replay_updates": 6,
+        "physical_updates": 12, "feedback": feedback, "authority": False,
+        "modes": {mode: {"workers": copy.deepcopy(workers)} for mode in ("parallel", "serial")},
+    })
+    intake = lane.sealed({"schema": "janus.epistemic.assimilation.r2.intake.v1", "groups": [],
+                          "status": "HOLD_INCOMPLETE_TRAIN_COHORT", "authority": False})
+    return prior, plan, result, intake
+
+
+class ClosedLearningTests(unittest.TestCase):
+    def replay(self, prior, plan, result, intake):
+        with patch.object(lane, "R2", lane.R2.parent / prior["sha256"]):
+            return lane.matched_feedback(prior, plan, result, intake)
+
+    def test_measured_negative_feedback_keeps_cycle_open(self):
+        report = self.replay(*fixture())
+        self.assertEqual(report["blocked_transfer_recipients"], list(lane.AGENTS[1:]))
+        self.assertEqual(report["transfer_status"], "HOLD_MATCHED_AGENT_RESULT")
+        self.assertEqual(report["complete_cycles_credited"], 0)
+        self.assertEqual(report["next_action"], "REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS")
+        self.assertFalse(report["independent_exam"])
+        self.assertFalse(report["production_promotion"])
+
+    def test_resealed_incorrect_improvement_is_rejected(self):
+        prior, plan, result, intake = fixture()
+        result["feedback"]["SCOUT_GENESIS_17"]["relative_gain_vs_own"] = 0.5
+        result.pop("sha256")
+        with self.assertRaisesRegex(ValueError, "RECORDED_FEEDBACK_MISMATCH"):
+            self.replay(prior, plan, lane.sealed(result), intake)
+
+    def test_unmatched_replay_and_candidate_authority_are_rejected(self):
+        prior, plan, result, intake = fixture()
+        result["independent_exam"] = True
+        with self.assertRaisesRegex(ValueError, "RECEIPT_SEAL"):
+            self.replay(prior, plan, result, intake)
+        result.pop("sha256")
+        result["production_promotion"] = True
+        with self.assertRaisesRegex(ValueError, "LEAGUE_LINEAGE"):
+            self.replay(prior, plan, lane.sealed(result), intake)
+
+    def test_receiver_ignores_other_champion(self):
+        report = self.replay(*fixture())
+        with patch.object(lane, "published", return_value=report):
+            self.assertIsNone(lane.native_feedback(lane.digest("different champion")))
+            self.assertEqual(lane.native_feedback(report["champion"])["sha256"], report["sha256"])
