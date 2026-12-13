@@ -130,6 +130,14 @@ Machine-readable state: [`PROJECT_STATUS.json`](PROJECT_STATUS.json)
 **Iteration:** `LIVE_SPIRAL_ITERATION`  
 **Scout count:** `17`
 
+## Evolution readiness gates
+
+- `tools/scout_evolution_gate.py` chains every Scout lifecycle decision into a hash-bound receipt.
+- Promotion requires an independent external holdout, positive measured gain, retained lineage and `authority_delta: 0`.
+- A global kill switch and bounded consecutive-failure quarantine are enforced before any promotion candidate is admitted.
+- Automatic mutation, automatic merge and automatic promotion remain disabled.
+- Missing evidence, replayed runs and failed model synthesis are preserved as lessons; they are never converted into truth or authority.
+
 ## License
 
 MIT.

@@ -20,8 +20,11 @@ on:
       - 'janus_genesis/demiurge.py'
       - 'protocol/DEMIURGE_SPIRAL_EVOLUTION-v1.json'
       - 'scout_swarm/SCOUT_SWARM_MANIFEST-v1.json'
+      - 'scout_swarm/state/JANUS_EVOLUTION_POLICY-v1.json'
+      - 'tools/scout_evolution_gate.py'
       - 'tests/test_spiral_evolution.py'
       - 'tests/test_scout_observation_health.py'
+      - 'tests/test_scout_evolution_gate.py'
   workflow_dispatch:
     inputs:
       synthesis_rollout:
@@ -112,6 +115,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_spiral_evolution.py'
       - name: Test Scout observation health planes
         run: python -m unittest tests/test_scout_observation_health.py
+      - name: Test fail-closed evolution gate
+        run: python -m unittest -v tests/test_scout_evolution_gate.py
       - name: Self-test Scout evidence and spiral boundary
         run: python tools/demiurge_scout_swarm.py --self-test
       - name: Self-test snapshot/model health separation
@@ -213,6 +218,10 @@ jobs:
       - name: Normalize repository-snapshot and model-synthesis health planes
         run: |
           python tools/scout_observation_health.py \
+            --run-id '${{ github.run_id }}'
+      - name: Apply fail-closed evolution and quarantine gate
+        run: |
+          python tools/scout_evolution_gate.py \
             --run-id '${{ github.run_id }}'
       - name: Persist Demiurge spiral lineage
         shell: bash
