@@ -1,0 +1,2037 @@
+{
+  "authority": false,
+  "calibration_agent_updates": 576,
+  "exam_agent_updates": 192,
+  "gamma": 0.9,
+  "gs_delta": 0,
+  "independent_ego": false,
+  "limits": [
+    "two-stage open-loop choice, not online multicycle control",
+    "two historical lineages, four calibration and three exam seeds",
+    "actual disjoint training slices create curriculum shift, not unseen corpora",
+    "equal gradient budget; CPU only gradient loop, no overall savings claim",
+    "myopic first action is learned with best calibration tail; no prediction of phase2 outcomes on exam",
+    "same-job frozen plans, no independent timestamp or EGO",
+    "no candidate weight archive or incumbent promotion"
+  ],
+  "metrics": {
+    "EQUAL": {
+      "final_utility": 0.0015348639218443869,
+      "first_utility": 0.0007776580108753856,
+      "future_value": 0.0014591433307474867,
+      "local_pass": 6,
+      "minimum_final_gain": 0.0014721517530291897,
+      "train_cpu_seconds": 6.278076118000087
+    },
+    "FIXED_FUTURE": {
+      "final_utility": 0.0013453162281642434,
+      "first_utility": 0.0005935182376976873,
+      "future_value": 0.0012701364291175879,
+      "local_pass": 6,
+      "minimum_final_gain": 0.0010701700932167248,
+      "train_cpu_seconds": 6.232014079000066
+    },
+    "LEARNED_FUTURE": {
+      "final_utility": 0.0013453162281642434,
+      "first_utility": 0.0005935182376976873,
+      "future_value": 0.0012701364291175879,
+      "local_pass": 6,
+      "minimum_final_gain": 0.0010701700932167248,
+      "train_cpu_seconds": 6.318078643999911
+    },
+    "MYOPIC": {
+      "final_utility": 0.0013804136468165973,
+      "first_utility": 0.0007776580108753856,
+      "future_value": 0.0013201380832224762,
+      "local_pass": 6,
+      "minimum_final_gain": 0.0011598271328318549,
+      "train_cpu_seconds": 6.343030001999949
+    }
+  },
+  "policy": "528ae67ca84164fe92336498acf8e84834f65eabe690dc2759341c79b0520643",
+  "policy_updates": 240,
+  "production_promotion": false,
+  "r3b": "cca52649f7b1e7621fd9b4a20883b98cc0c9a9f80e36175f3d95f3e282ed8e84",
+  "r3b_screen": "FAIL",
+  "results": {
+    "91701": {
+      "EQUAL": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8768143753210704,
+              "SCOUT_HRAIN_02": 1.9875114013751347,
+              "anchor": 1.6954431335131328
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.875324587027232,
+              "SCOUT_HRAIN_02": 1.9867934832970302,
+              "anchor": 1.693429281314214
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "0635e52022736e890fc95972bc4c147a9f088e05aec498f63101ca64cea920cd",
+            "trace": [
+              {
+                "batch_sha256": "745c487fb67d97f360333e592c42a879a1369e19e90dfde84dd027bacd890ee8",
+                "loss_hex": "0x1.e8e85a0000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "7d538035cf5b76e6770765f5ed9239c3024d8c0cf88e3f0e804eb07118e53e03",
+                "loss_hex": "0x1.ff28f00000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "46da53f807f065750b805fe25265de563352585083e2aa70651b387a0305121c",
+                "loss_hex": "0x1.e534460000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "c6c50d1c56806a6be0c9d5e7cb07b6dd6f750bbc205d871b7ecff6932510de21",
+                "loss_hex": "0x1.f69ed80000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "cd7d78eeec620b9018d121d44c8f76f5f25d26aceb068e1c235e7306c32fc2d9",
+                "loss_hex": "0x1.03435e0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "a678f3785f2ce38bfcba487baf4c753914e4fdaba902fcac9fb5a112afa69cff",
+                "loss_hex": "0x1.f8f06e0000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "57dba45c955660a6bb016a61ad617bbdfdbe67885612d92497519829a5da7270",
+                "loss_hex": "0x1.ed859e0000000p+0",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "3a93105d722139016cc91d978a697dfec16657ba5c1a2d05e278037733d4e46d",
+                "loss_hex": "0x1.ff9af20000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.0626325190000045,
+            "updates": 8
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9172295182943344,
+              "SCOUT_HRAIN_02": 1.9342330892880757,
+              "anchor": 1.6872288584709167
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9164193918307622,
+              "SCOUT_HRAIN_02": 1.9327774345874786,
+              "anchor": 1.6862627019484837
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "2096e51b15918e93d1834592d7b53ee865847eb81de6fbf8caac5444fb8959c2",
+            "trace": [
+              {
+                "batch_sha256": "6c1ced2d7f2183de4b3002cc96a6ed4457d0a5f2ac2887f6d1a600a79401925a",
+                "loss_hex": "0x1.04e06c0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dc62ef5d384d064f9e2a9eb5c98ba62dab48df38a803d257778d2241aaff8727",
+                "loss_hex": "0x1.f070c80000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "2e496a681ef607db28668cdf8e9287bdf7f174b3000220b9888602433386fc49",
+                "loss_hex": "0x1.078f7a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "f25e68134f6be0a28a56703800b0ecb9fd9e7276666959ce9d3cf1c5efe99b3c",
+                "loss_hex": "0x1.f770960000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "f7ae5935431b91622450b1059e65bdc583533fbea21ce1aacbefa2e46ab61469",
+                "loss_hex": "0x1.1b3d480000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "5d8241aca0526d77a25925e5970065b74f2f400e14632286a5684b530d5f657c",
+                "loss_hex": "0x1.eca6e60000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "6a55d0017bc3b452d1c548ddf13cbe41eb173b088baebd39514aa3fbacd20e21",
+                "loss_hex": "0x1.0d51fe0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "12c94f21193cbc31868a34c2bcd47831a01fa4ed8c449ec9dcb32784299d3cc4",
+                "loss_hex": "0x1.14a57a0000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.042282451000034,
+            "updates": 8
+          }
+        },
+        "collective_final": 0.0015158499322606924,
+        "first": 0.000722446202179352,
+        "last": 0.001505363699189356,
+        "local_pass": 2,
+        "min_final": 0.0014948774661180195,
+        "plan": "8a11a4e52989e891964ad575614bb5605f69b5f05dfd1f189aa4aad988adb687",
+        "train_cpu_seconds": 2.1049149700000385,
+        "value": 0.0014270719494883556
+      },
+      "FIXED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.876137802998225,
+              "SCOUT_HRAIN_02": 1.9871000349521637,
+              "anchor": 1.6945328762133915
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8745980312426884,
+              "SCOUT_HRAIN_02": 1.986364096403122,
+              "anchor": 1.6929066727558773
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "2cc2827797a6506033223acfc04def01a6613d9b067fd39b16b611ebf599cef3",
+            "trace": [
+              {
+                "batch_sha256": "745c487fb67d97f360333e592c42a879a1369e19e90dfde84dd027bacd890ee8",
+                "loss_hex": "0x1.e8e85a0000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "7d538035cf5b76e6770765f5ed9239c3024d8c0cf88e3f0e804eb07118e53e03",
+                "loss_hex": "0x1.ff28f00000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "46da53f807f065750b805fe25265de563352585083e2aa70651b387a0305121c",
+                "loss_hex": "0x1.e534460000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "c6c50d1c56806a6be0c9d5e7cb07b6dd6f750bbc205d871b7ecff6932510de21",
+                "loss_hex": "0x1.f69ed80000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "d356a4c6702f4daf674f09fb9ecf05748770cc48a7474ce1bdd567710dd190ba",
+                "loss_hex": "0x1.00c45a0000000p+1",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "d8332376d19de935ae1a48c83301d2f4081d38b4e0f2234b93447dd83ff6847e",
+                "loss_hex": "0x1.fd2ede0000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "cd7d78eeec620b9018d121d44c8f76f5f25d26aceb068e1c235e7306c32fc2d9",
+                "loss_hex": "0x1.032a860000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "a678f3785f2ce38bfcba487baf4c753914e4fdaba902fcac9fb5a112afa69cff",
+                "loss_hex": "0x1.f8c4900000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "57dba45c955660a6bb016a61ad617bbdfdbe67885612d92497519829a5da7270",
+                "loss_hex": "0x1.ed30800000000p+0",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "3a93105d722139016cc91d978a697dfec16657ba5c1a2d05e278037733d4e46d",
+                "loss_hex": "0x1.ff4aae0000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.2961924780000231,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176086882750194,
+              "SCOUT_HRAIN_02": 1.9349614679813385,
+              "anchor": 1.687882199883461
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9166268408298492,
+              "SCOUT_HRAIN_02": 1.933419053753217,
+              "anchor": 1.687083661556244
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "fb7103aa269cdbe597563823eaa015d32457ba51c5e0501e3d23e27a8e98e4a3",
+            "trace": [
+              {
+                "batch_sha256": "6c1ced2d7f2183de4b3002cc96a6ed4457d0a5f2ac2887f6d1a600a79401925a",
+                "loss_hex": "0x1.04e06c0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dc62ef5d384d064f9e2a9eb5c98ba62dab48df38a803d257778d2241aaff8727",
+                "loss_hex": "0x1.f070c80000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "f7ae5935431b91622450b1059e65bdc583533fbea21ce1aacbefa2e46ab61469",
+                "loss_hex": "0x1.1b66500000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "5d8241aca0526d77a25925e5970065b74f2f400e14632286a5684b530d5f657c",
+                "loss_hex": "0x1.ecd5020000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "6a55d0017bc3b452d1c548ddf13cbe41eb173b088baebd39514aa3fbacd20e21",
+                "loss_hex": "0x1.0d74160000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "12c94f21193cbc31868a34c2bcd47831a01fa4ed8c449ec9dcb32784299d3cc4",
+                "loss_hex": "0x1.14ba800000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.7854669500000284,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.001543546397646452,
+        "first": 0.0005718926318605917,
+        "last": 0.0013744557684452873,
+        "local_pass": 2,
+        "min_final": 0.0012053651392441227,
+        "plan": "f437d91ba98f9a3cbfcceae4a3c2cae2bc597ff5ae07f956b327b2c75a2cac62",
+        "train_cpu_seconds": 2.0816594280000515,
+        "value": 0.0012941994547868178
+      },
+      "LEARNED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.876137802998225,
+              "SCOUT_HRAIN_02": 1.9871000349521637,
+              "anchor": 1.6945328762133915
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8745980312426884,
+              "SCOUT_HRAIN_02": 1.986364096403122,
+              "anchor": 1.6929066727558773
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "2cc2827797a6506033223acfc04def01a6613d9b067fd39b16b611ebf599cef3",
+            "trace": [
+              {
+                "batch_sha256": "745c487fb67d97f360333e592c42a879a1369e19e90dfde84dd027bacd890ee8",
+                "loss_hex": "0x1.e8e85a0000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "7d538035cf5b76e6770765f5ed9239c3024d8c0cf88e3f0e804eb07118e53e03",
+                "loss_hex": "0x1.ff28f00000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "46da53f807f065750b805fe25265de563352585083e2aa70651b387a0305121c",
+                "loss_hex": "0x1.e534460000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "c6c50d1c56806a6be0c9d5e7cb07b6dd6f750bbc205d871b7ecff6932510de21",
+                "loss_hex": "0x1.f69ed80000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "d356a4c6702f4daf674f09fb9ecf05748770cc48a7474ce1bdd567710dd190ba",
+                "loss_hex": "0x1.00c45a0000000p+1",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "d8332376d19de935ae1a48c83301d2f4081d38b4e0f2234b93447dd83ff6847e",
+                "loss_hex": "0x1.fd2ede0000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "cd7d78eeec620b9018d121d44c8f76f5f25d26aceb068e1c235e7306c32fc2d9",
+                "loss_hex": "0x1.032a860000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "a678f3785f2ce38bfcba487baf4c753914e4fdaba902fcac9fb5a112afa69cff",
+                "loss_hex": "0x1.f8c4900000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "57dba45c955660a6bb016a61ad617bbdfdbe67885612d92497519829a5da7270",
+                "loss_hex": "0x1.ed30800000000p+0",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "3a93105d722139016cc91d978a697dfec16657ba5c1a2d05e278037733d4e46d",
+                "loss_hex": "0x1.ff4aae0000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.2891162810000196,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176086882750194,
+              "SCOUT_HRAIN_02": 1.9349614679813385,
+              "anchor": 1.687882199883461
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9166268408298492,
+              "SCOUT_HRAIN_02": 1.933419053753217,
+              "anchor": 1.687083661556244
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "fb7103aa269cdbe597563823eaa015d32457ba51c5e0501e3d23e27a8e98e4a3",
+            "trace": [
+              {
+                "batch_sha256": "6c1ced2d7f2183de4b3002cc96a6ed4457d0a5f2ac2887f6d1a600a79401925a",
+                "loss_hex": "0x1.04e06c0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dc62ef5d384d064f9e2a9eb5c98ba62dab48df38a803d257778d2241aaff8727",
+                "loss_hex": "0x1.f070c80000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "f7ae5935431b91622450b1059e65bdc583533fbea21ce1aacbefa2e46ab61469",
+                "loss_hex": "0x1.1b66500000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "5d8241aca0526d77a25925e5970065b74f2f400e14632286a5684b530d5f657c",
+                "loss_hex": "0x1.ecd5020000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "6a55d0017bc3b452d1c548ddf13cbe41eb173b088baebd39514aa3fbacd20e21",
+                "loss_hex": "0x1.0d74160000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "12c94f21193cbc31868a34c2bcd47831a01fa4ed8c449ec9dcb32784299d3cc4",
+                "loss_hex": "0x1.14ba800000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.8141351199999747,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.001543546397646452,
+        "first": 0.0005718926318605917,
+        "last": 0.0013744557684452873,
+        "local_pass": 2,
+        "min_final": 0.0012053651392441227,
+        "plan": "4fc4c23bd66f9008e3babe480f68976740564c3640066dba59ba964742920bd1",
+        "train_cpu_seconds": 2.1032514009999943,
+        "value": 0.0012941994547868178
+      },
+      "MYOPIC": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8768143753210704,
+              "SCOUT_HRAIN_02": 1.9875114013751347,
+              "anchor": 1.6954431335131328
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.874534547328949,
+              "SCOUT_HRAIN_02": 1.986457958817482,
+              "anchor": 1.692479744553566
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              6
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "89b15de8178c0fd6a84fa88f25150770b20b872bad0374de8dc8ea82487ea8f5",
+            "trace": [
+              {
+                "batch_sha256": "745c487fb67d97f360333e592c42a879a1369e19e90dfde84dd027bacd890ee8",
+                "loss_hex": "0x1.e8e85a0000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "7d538035cf5b76e6770765f5ed9239c3024d8c0cf88e3f0e804eb07118e53e03",
+                "loss_hex": "0x1.ff28f00000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "46da53f807f065750b805fe25265de563352585083e2aa70651b387a0305121c",
+                "loss_hex": "0x1.e534460000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "c6c50d1c56806a6be0c9d5e7cb07b6dd6f750bbc205d871b7ecff6932510de21",
+                "loss_hex": "0x1.f69ed80000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "cd7d78eeec620b9018d121d44c8f76f5f25d26aceb068e1c235e7306c32fc2d9",
+                "loss_hex": "0x1.03435e0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "a678f3785f2ce38bfcba487baf4c753914e4fdaba902fcac9fb5a112afa69cff",
+                "loss_hex": "0x1.f8f06e0000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "57dba45c955660a6bb016a61ad617bbdfdbe67885612d92497519829a5da7270",
+                "loss_hex": "0x1.ed859e0000000p+0",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "3a93105d722139016cc91d978a697dfec16657ba5c1a2d05e278037733d4e46d",
+                "loss_hex": "0x1.ff9af20000000p+0",
+                "phase": 2,
+                "step": 4
+              },
+              {
+                "batch_sha256": "2a8f1b35c2148fb03ac1e49fb062a4dcad01d3d256a4f81876f3a0f37089bc6f",
+                "loss_hex": "0x1.03613a0000000p+1",
+                "phase": 2,
+                "step": 5
+              },
+              {
+                "batch_sha256": "bdaa0715fe9a92b8953eb0d48c78cee3768e247dc457b92d9e0170f80053a6f0",
+                "loss_hex": "0x1.f365a00000000p+0",
+                "phase": 2,
+                "step": 6
+              }
+            ],
+            "train_cpu_seconds": 1.2860817769999926,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9172295182943344,
+              "SCOUT_HRAIN_02": 1.9342330892880757,
+              "anchor": 1.6872288584709167
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9168622295061748,
+              "SCOUT_HRAIN_02": 1.9335072040557861,
+              "anchor": 1.6867114901542664
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              2
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "0be2831b80c2e6184003167f0c26eb4f8b2ece5a00a70da9960e9378097fec1b",
+            "trace": [
+              {
+                "batch_sha256": "6c1ced2d7f2183de4b3002cc96a6ed4457d0a5f2ac2887f6d1a600a79401925a",
+                "loss_hex": "0x1.04e06c0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dc62ef5d384d064f9e2a9eb5c98ba62dab48df38a803d257778d2241aaff8727",
+                "loss_hex": "0x1.f070c80000000p+0",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "2e496a681ef607db28668cdf8e9287bdf7f174b3000220b9888602433386fc49",
+                "loss_hex": "0x1.078f7a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "f25e68134f6be0a28a56703800b0ecb9fd9e7276666959ce9d3cf1c5efe99b3c",
+                "loss_hex": "0x1.f770960000000p+0",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "f7ae5935431b91622450b1059e65bdc583533fbea21ce1aacbefa2e46ab61469",
+                "loss_hex": "0x1.1b3d480000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "5d8241aca0526d77a25925e5970065b74f2f400e14632286a5684b530d5f657c",
+                "loss_hex": "0x1.eca6e60000000p+0",
+                "phase": 2,
+                "step": 2
+              }
+            ],
+            "train_cpu_seconds": 0.7923206229999948,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.0015376782055067965,
+        "first": 0.000722446202179352,
+        "last": 0.0013487526691693258,
+        "local_pass": 2,
+        "min_final": 0.0011598271328318549,
+        "plan": "66e8fc945d7b54e214d0547d2cc2ea698db91881dc808d302db0b23c08efcfed",
+        "train_cpu_seconds": 2.0784023999999874,
+        "value": 0.0012861220224703283
+      }
+    },
+    "91702": {
+      "EQUAL": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8767255047957103,
+              "SCOUT_HRAIN_02": 1.9874422798554103,
+              "anchor": 1.6949767470359802
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8753672689199448,
+              "SCOUT_HRAIN_02": 1.9864578147729237,
+              "anchor": 1.693221057454745
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "7d051bcea6f888d9b9501ae0817fc6075154550c0b42075515c46540a11503f1",
+            "trace": [
+              {
+                "batch_sha256": "3965048f89057a864a79d16fa4975a905b76419f5fef996e5c67b73e2426fef1",
+                "loss_hex": "0x1.055cc60000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "4e966f0e9b41fb65df5fb21bd9949646442e780ea21b4f6cb91c8e6823c0c543",
+                "loss_hex": "0x1.0430200000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "e4e7c0db8ae15db7594a965559811d9141cc04ca710a48220c7e69dc4ef94abe",
+                "loss_hex": "0x1.0108d60000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "0d9dde6a387755a1ba5ac4cb94c3f650ff4f20aece617e560c51e908063abf69",
+                "loss_hex": "0x1.0d50420000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "4d2e95794db18af3c9f667f67c02245662d1a3b99a14e6533a6b91455ca47f84",
+                "loss_hex": "0x1.060abc0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "43a4726d1967d5949a0fdacfbebc100a3af817ac40751893c12dd6fa021500e7",
+                "loss_hex": "0x1.16c4ee0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "44da539308cbf764a6fc7d60ec7dae97c6ba6837880bdbfb91f29792d8058748",
+                "loss_hex": "0x1.0155f60000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "99bf646b74ba4e30246fc06cfa6673c7c0c37dc561200faf3af555e15459f812",
+                "loss_hex": "0x1.fcb0960000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.0425221380000096,
+            "updates": 8
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9173690726359685,
+              "SCOUT_HRAIN_02": 1.934147482117017,
+              "anchor": 1.6872114936510723
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9169062872727711,
+              "SCOUT_HRAIN_02": 1.932722344994545,
+              "anchor": 1.6862536122401555
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "2831c6c76a36974bbd2f4356ce7a43eb14bc1f4e041587740bd7f2295bbd7bf9",
+            "trace": [
+              {
+                "batch_sha256": "d55ca79b9bff08c29650d25b6ff4f14645d9697a35514283f80853f14bc5b4f5",
+                "loss_hex": "0x1.f03f300000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "ada0f2bd6de882ff1cc5ab9a83aeac65f8ab2a1bb22ad9eead34cc380eba5a52",
+                "loss_hex": "0x1.122bde0000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "8510f54f6c422047dadfcc3c457dab09a3ffbd6594fb978815b8d5ddb595feaf",
+                "loss_hex": "0x1.1d801a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "5c60aa9b7628bc4e7d598ce911da051e11b97d1492320fc605a853ea577d4523",
+                "loss_hex": "0x1.0c39ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "cad1700d50cf1c2b2dadc6d4b702e1a496f66b9555eb57d0d57b5e86af1c1380",
+                "loss_hex": "0x1.f351de0000000p+0",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dd0b74c388ac6bfb0044448de8e1431180b48aa9cf2a1da158791a73ae634429",
+                "loss_hex": "0x1.ee9a220000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cdcb5f1bd60dee7d6e59bac3e555dfa226993fb310b9385e6fe018bb9845ee3",
+                "loss_hex": "0x1.277bfa0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "4a06ead8dbeeada901bb8c6f519c552c5187779b5a092fe4e5722ac9a24e48a8",
+                "loss_hex": "0x1.1863bc0000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.0361754650000137,
+            "updates": 8
+          }
+        },
+        "collective_final": 0.0015187165801147122,
+        "first": 0.0007689911878489286,
+        "last": 0.001495434166571951,
+        "local_pass": 2,
+        "min_final": 0.0014721517530291897,
+        "plan": "7871be8b40931a8c93a2faa9d471d064468c2aca82977baac68516353bc0f9b0",
+        "train_cpu_seconds": 2.0786976030000233,
+        "value": 0.001422789868699649
+      },
+      "FIXED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.87602366010348,
+              "SCOUT_HRAIN_02": 1.9868918458620708,
+              "anchor": 1.6938494145870209
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8746356417735417,
+              "SCOUT_HRAIN_02": 1.9858992248773575,
+              "anchor": 1.6922712326049805
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "ca8c12bf93e944a407bb89bafb3369b60a0002d2f2b8462aecdeb484a7271d2c",
+            "trace": [
+              {
+                "batch_sha256": "3965048f89057a864a79d16fa4975a905b76419f5fef996e5c67b73e2426fef1",
+                "loss_hex": "0x1.055cc60000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "4e966f0e9b41fb65df5fb21bd9949646442e780ea21b4f6cb91c8e6823c0c543",
+                "loss_hex": "0x1.0430200000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "e4e7c0db8ae15db7594a965559811d9141cc04ca710a48220c7e69dc4ef94abe",
+                "loss_hex": "0x1.0108d60000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "0d9dde6a387755a1ba5ac4cb94c3f650ff4f20aece617e560c51e908063abf69",
+                "loss_hex": "0x1.0d50420000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "e26a331c6e1839783e87c43b35dea572846a9b356a9c368a09b6738eb8e4ca12",
+                "loss_hex": "0x1.f4bc680000000p+0",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "d82300fa36c4725e8676c8f815b5d617c7d2d9dc2389328fa27b855fb7049ae1",
+                "loss_hex": "0x1.f318ae0000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "4d2e95794db18af3c9f667f67c02245662d1a3b99a14e6533a6b91455ca47f84",
+                "loss_hex": "0x1.05ebd00000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "43a4726d1967d5949a0fdacfbebc100a3af817ac40751893c12dd6fa021500e7",
+                "loss_hex": "0x1.16adb20000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "44da539308cbf764a6fc7d60ec7dae97c6ba6837880bdbfb91f29792d8058748",
+                "loss_hex": "0x1.013eca0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "99bf646b74ba4e30246fc06cfa6673c7c0c37dc561200faf3af555e15459f812",
+                "loss_hex": "0x1.fc95900000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.2968643239999835,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176248212655385,
+              "SCOUT_HRAIN_02": 1.9349604000647862,
+              "anchor": 1.687856485446294
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9168982456127803,
+              "SCOUT_HRAIN_02": 1.9335471987724304,
+              "anchor": 1.6870818932851155
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "4afff362deda4a545c1cb1acd4370adde7c3fa78ccc7a0d4290fa232130ee964",
+            "trace": [
+              {
+                "batch_sha256": "d55ca79b9bff08c29650d25b6ff4f14645d9697a35514283f80853f14bc5b4f5",
+                "loss_hex": "0x1.f03f300000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "ada0f2bd6de882ff1cc5ab9a83aeac65f8ab2a1bb22ad9eead34cc380eba5a52",
+                "loss_hex": "0x1.122bde0000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "cad1700d50cf1c2b2dadc6d4b702e1a496f66b9555eb57d0d57b5e86af1c1380",
+                "loss_hex": "0x1.f39be20000000p+0",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dd0b74c388ac6bfb0044448de8e1431180b48aa9cf2a1da158791a73ae634429",
+                "loss_hex": "0x1.eeceea0000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cdcb5f1bd60dee7d6e59bac3e555dfa226993fb310b9385e6fe018bb9845ee3",
+                "loss_hex": "0x1.279ca60000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "4a06ead8dbeeada901bb8c6f519c552c5187779b5a092fe4e5722ac9a24e48a8",
+                "loss_hex": "0x1.18777a0000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.7996922229999939,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.001500434110203168,
+        "first": 0.0005875000639223513,
+        "last": 0.0013198000860007685,
+        "local_pass": 2,
+        "min_final": 0.001139166061798369,
+        "plan": "b08710c9a4ab7af40d489878e799e493a9fd9aa707c3afea69968acc9d7671f7",
+        "train_cpu_seconds": 2.0965565469999774,
+        "value": 0.0012465700837929268
+      },
+      "LEARNED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.87602366010348,
+              "SCOUT_HRAIN_02": 1.9868918458620708,
+              "anchor": 1.6938494145870209
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8746356417735417,
+              "SCOUT_HRAIN_02": 1.9858992248773575,
+              "anchor": 1.6922712326049805
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "ca8c12bf93e944a407bb89bafb3369b60a0002d2f2b8462aecdeb484a7271d2c",
+            "trace": [
+              {
+                "batch_sha256": "3965048f89057a864a79d16fa4975a905b76419f5fef996e5c67b73e2426fef1",
+                "loss_hex": "0x1.055cc60000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "4e966f0e9b41fb65df5fb21bd9949646442e780ea21b4f6cb91c8e6823c0c543",
+                "loss_hex": "0x1.0430200000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "e4e7c0db8ae15db7594a965559811d9141cc04ca710a48220c7e69dc4ef94abe",
+                "loss_hex": "0x1.0108d60000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "0d9dde6a387755a1ba5ac4cb94c3f650ff4f20aece617e560c51e908063abf69",
+                "loss_hex": "0x1.0d50420000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "e26a331c6e1839783e87c43b35dea572846a9b356a9c368a09b6738eb8e4ca12",
+                "loss_hex": "0x1.f4bc680000000p+0",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "d82300fa36c4725e8676c8f815b5d617c7d2d9dc2389328fa27b855fb7049ae1",
+                "loss_hex": "0x1.f318ae0000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "4d2e95794db18af3c9f667f67c02245662d1a3b99a14e6533a6b91455ca47f84",
+                "loss_hex": "0x1.05ebd00000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "43a4726d1967d5949a0fdacfbebc100a3af817ac40751893c12dd6fa021500e7",
+                "loss_hex": "0x1.16adb20000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "44da539308cbf764a6fc7d60ec7dae97c6ba6837880bdbfb91f29792d8058748",
+                "loss_hex": "0x1.013eca0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "99bf646b74ba4e30246fc06cfa6673c7c0c37dc561200faf3af555e15459f812",
+                "loss_hex": "0x1.fc95900000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.35931867299999,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176248212655385,
+              "SCOUT_HRAIN_02": 1.9349604000647862,
+              "anchor": 1.687856485446294
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9168982456127803,
+              "SCOUT_HRAIN_02": 1.9335471987724304,
+              "anchor": 1.6870818932851155
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "4afff362deda4a545c1cb1acd4370adde7c3fa78ccc7a0d4290fa232130ee964",
+            "trace": [
+              {
+                "batch_sha256": "d55ca79b9bff08c29650d25b6ff4f14645d9697a35514283f80853f14bc5b4f5",
+                "loss_hex": "0x1.f03f300000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "ada0f2bd6de882ff1cc5ab9a83aeac65f8ab2a1bb22ad9eead34cc380eba5a52",
+                "loss_hex": "0x1.122bde0000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "cad1700d50cf1c2b2dadc6d4b702e1a496f66b9555eb57d0d57b5e86af1c1380",
+                "loss_hex": "0x1.f39be20000000p+0",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dd0b74c388ac6bfb0044448de8e1431180b48aa9cf2a1da158791a73ae634429",
+                "loss_hex": "0x1.eeceea0000000p+0",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cdcb5f1bd60dee7d6e59bac3e555dfa226993fb310b9385e6fe018bb9845ee3",
+                "loss_hex": "0x1.279ca60000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "4a06ead8dbeeada901bb8c6f519c552c5187779b5a092fe4e5722ac9a24e48a8",
+                "loss_hex": "0x1.18777a0000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.792548437999983,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.001500434110203168,
+        "first": 0.0005875000639223513,
+        "last": 0.0013198000860007685,
+        "local_pass": 2,
+        "min_final": 0.001139166061798369,
+        "plan": "8bbba1a9e08eb7ea1b2d939a98d23243e6145745bf5d65cbb105aab79cc32188",
+        "train_cpu_seconds": 2.151867110999973,
+        "value": 0.0012465700837929268
+      },
+      "MYOPIC": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8767255047957103,
+              "SCOUT_HRAIN_02": 1.9874422798554103,
+              "anchor": 1.6949767470359802
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8747303783893585,
+              "SCOUT_HRAIN_02": 1.9861657321453094,
+              "anchor": 1.6925574441750844
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              6
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "bff0b3e0aee0f9aec5473f0824e5b5b53b905c995a0f7ee0509200948c5a43de",
+            "trace": [
+              {
+                "batch_sha256": "3965048f89057a864a79d16fa4975a905b76419f5fef996e5c67b73e2426fef1",
+                "loss_hex": "0x1.055cc60000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "4e966f0e9b41fb65df5fb21bd9949646442e780ea21b4f6cb91c8e6823c0c543",
+                "loss_hex": "0x1.0430200000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "e4e7c0db8ae15db7594a965559811d9141cc04ca710a48220c7e69dc4ef94abe",
+                "loss_hex": "0x1.0108d60000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "0d9dde6a387755a1ba5ac4cb94c3f650ff4f20aece617e560c51e908063abf69",
+                "loss_hex": "0x1.0d50420000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "4d2e95794db18af3c9f667f67c02245662d1a3b99a14e6533a6b91455ca47f84",
+                "loss_hex": "0x1.060abc0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "43a4726d1967d5949a0fdacfbebc100a3af817ac40751893c12dd6fa021500e7",
+                "loss_hex": "0x1.16c4ee0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "44da539308cbf764a6fc7d60ec7dae97c6ba6837880bdbfb91f29792d8058748",
+                "loss_hex": "0x1.0155f60000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "99bf646b74ba4e30246fc06cfa6673c7c0c37dc561200faf3af555e15459f812",
+                "loss_hex": "0x1.fcb0960000000p+0",
+                "phase": 2,
+                "step": 4
+              },
+              {
+                "batch_sha256": "cb34652b5ca239f9c31c1636d4607d8c7f79314c4e70bf54b6f1e437f251a837",
+                "loss_hex": "0x1.fba9c80000000p+0",
+                "phase": 2,
+                "step": 5
+              },
+              {
+                "batch_sha256": "817236252289994bc7bd82801869cbfedfba73c9d0d7186bd6a69949fb94df85",
+                "loss_hex": "0x1.ea17f00000000p+0",
+                "phase": 2,
+                "step": 6
+              }
+            ],
+            "train_cpu_seconds": 1.3264458289999936,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9173690726359685,
+              "SCOUT_HRAIN_02": 1.934147482117017,
+              "anchor": 1.6872114936510723
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9171442240476608,
+              "SCOUT_HRAIN_02": 1.9334237923224766,
+              "anchor": 1.6866688827673595
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              2
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "2762bd2ab306cd23e77cd4551877b4eb6ed6317d225c258f9e669c353f558181",
+            "trace": [
+              {
+                "batch_sha256": "d55ca79b9bff08c29650d25b6ff4f14645d9697a35514283f80853f14bc5b4f5",
+                "loss_hex": "0x1.f03f300000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "ada0f2bd6de882ff1cc5ab9a83aeac65f8ab2a1bb22ad9eead34cc380eba5a52",
+                "loss_hex": "0x1.122bde0000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "8510f54f6c422047dadfcc3c457dab09a3ffbd6594fb978815b8d5ddb595feaf",
+                "loss_hex": "0x1.1d801a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "5c60aa9b7628bc4e7d598ce911da051e11b97d1492320fc605a853ea577d4523",
+                "loss_hex": "0x1.0c39ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "cad1700d50cf1c2b2dadc6d4b702e1a496f66b9555eb57d0d57b5e86af1c1380",
+                "loss_hex": "0x1.f351de0000000p+0",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "dd0b74c388ac6bfb0044448de8e1431180b48aa9cf2a1da158791a73ae634429",
+                "loss_hex": "0x1.ee9a220000000p+0",
+                "phase": 2,
+                "step": 2
+              }
+            ],
+            "train_cpu_seconds": 0.845891800000004,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.0015070887220729554,
+        "first": 0.0007689911878489286,
+        "last": 0.0013550029700421739,
+        "local_pass": 2,
+        "min_final": 0.0012029172180113923,
+        "plan": "5360140b59bb41fef5d18200d08f3660e381d4806b5863b50cc2eaf56594677f",
+        "train_cpu_seconds": 2.1723376289999976,
+        "value": 0.0012964017918228495
+      }
+    },
+    "91703": {
+      "EQUAL": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8765270213286083,
+              "SCOUT_HRAIN_02": 1.9876371423403423,
+              "anchor": 1.6953054467837017
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.874865139524142,
+              "SCOUT_HRAIN_02": 1.9865493228038151,
+              "anchor": 1.6933930764595668
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "530a0406728206c320bec61468570b23972e74bf3f5081f35a8fae917e1eab53",
+            "trace": [
+              {
+                "batch_sha256": "b33a74d05e59369ab63e5b1d0083cb15824c5884825c811c1552f0a02682cfe7",
+                "loss_hex": "0x1.eb9a720000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "18b165419a78f391da49c0ab9452ec9732facae93c48789585258b6b3ee5b937",
+                "loss_hex": "0x1.0826320000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "b1196be6427c66ce92fea32d790a4c9b8ffcb6dcebba64b46699564f78be7232",
+                "loss_hex": "0x1.eae1500000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "fd97fc208f946175c4141989f910f942bd04800de815f3ea6185731fc27997f5",
+                "loss_hex": "0x1.0445ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "f74a1f56fe37a7e134377ee4958f77cbbf47d55546f040efe7f46fd7c851a3d4",
+                "loss_hex": "0x1.0c57660000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "1b5923217ff81b51c904c41c71c90ad3c52375902fb149ce4db2c46a577e6a5e",
+                "loss_hex": "0x1.05a4320000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cec02072a5a9f9a06d58c98b69de02978b20e2c51c44c05e576598d364e4064",
+                "loss_hex": "0x1.0b4ebc0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "aceaee6c6622300b6691c90352c300b35bbec162802a7cd4d939a723be7f40eb",
+                "loss_hex": "0x1.14aa1a0000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.047076274000034,
+            "updates": 8
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.917367309331894,
+              "SCOUT_HRAIN_02": 1.9341317961613338,
+              "anchor": 1.6874861766894658
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9167591333389282,
+              "SCOUT_HRAIN_02": 1.9327353636423747,
+              "anchor": 1.6865921169519424
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "e02fea7d79588facd3b505d767193ef622abec005e771f2d3b8d1ec797dbe7e8",
+            "trace": [
+              {
+                "batch_sha256": "855739e7da66e93cdefb422ae98ef05fa01deef101a2bd2d46ea2b1650b3ad81",
+                "loss_hex": "0x1.09177e0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "3ed7db6fe8b83b6737bc02c075ef89d0058010764942700dc9bda897769f80db",
+                "loss_hex": "0x1.0632c60000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "9d612e6bb538394a2d2a12fa077b7bd5a0d61e761fc4c080413d98226b344639",
+                "loss_hex": "0x1.165e8a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "e6aca97991def0281a2eb45e01e11b820cd49c31ce4a00919212e11aab8ee413",
+                "loss_hex": "0x1.0e38b20000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "64f5b88c5279a088d2fc6017544493cbf9ae9180e1b8af77579ae9b149f934d5",
+                "loss_hex": "0x1.0d88bc0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "63751327d7d6fea3bc5b490ca63a73ad5403a9455d954a854cfd3935acd389de",
+                "loss_hex": "0x1.215f960000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "f20c2a42c1e618e098c6538dee326d862490988a1c07d20ff7e1cdc07fba6701",
+                "loss_hex": "0x1.1b77440000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "17c745b632f410238e7d4cdee44fcb0b9b5622eab4392008f2f57785ad6f9a96",
+                "loss_hex": "0x1.ff23520000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.047387270999991,
+            "updates": 8
+          }
+        },
+        "collective_final": 0.0016490317608455927,
+        "first": 0.0008415366425978763,
+        "last": 0.0016037938997718534,
+        "local_pass": 2,
+        "min_final": 0.0015585560386981142,
+        "plan": "e9b1a2c588bcb793617302f5fffe5951d36542c367ee1b876a813af90817a902",
+        "train_cpu_seconds": 2.094463545000025,
+        "value": 0.0015275681740544557
+      },
+      "FIXED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8757065385580063,
+              "SCOUT_HRAIN_02": 1.9872452815373738,
+              "anchor": 1.6943630427122116
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.874082421263059,
+              "SCOUT_HRAIN_02": 1.9862274875243504,
+              "anchor": 1.6925141910711925
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "3c50c08c66712e9c215475490a9099eadb5aaf7895b4722fc5f598d7b84b019f",
+            "trace": [
+              {
+                "batch_sha256": "b33a74d05e59369ab63e5b1d0083cb15824c5884825c811c1552f0a02682cfe7",
+                "loss_hex": "0x1.eb9a720000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "18b165419a78f391da49c0ab9452ec9732facae93c48789585258b6b3ee5b937",
+                "loss_hex": "0x1.0826320000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "b1196be6427c66ce92fea32d790a4c9b8ffcb6dcebba64b46699564f78be7232",
+                "loss_hex": "0x1.eae1500000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "fd97fc208f946175c4141989f910f942bd04800de815f3ea6185731fc27997f5",
+                "loss_hex": "0x1.0445ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "08518b0d680dd3169bd9a11389dd7380b4bbd98734cd5e0801b738ba5ce689da",
+                "loss_hex": "0x1.dda5380000000p+0",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "4a8bd8ae1d1839f4c3d610864b39cf073542de2d93388730e456d0921551a055",
+                "loss_hex": "0x1.e714a00000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "f74a1f56fe37a7e134377ee4958f77cbbf47d55546f040efe7f46fd7c851a3d4",
+                "loss_hex": "0x1.0c39ae0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "1b5923217ff81b51c904c41c71c90ad3c52375902fb149ce4db2c46a577e6a5e",
+                "loss_hex": "0x1.05879e0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cec02072a5a9f9a06d58c98b69de02978b20e2c51c44c05e576598d364e4064",
+                "loss_hex": "0x1.0b44080000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "aceaee6c6622300b6691c90352c300b35bbec162802a7cd4d939a723be7f40eb",
+                "loss_hex": "0x1.149bd20000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.2810207029999958,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176234404246013,
+              "SCOUT_HRAIN_02": 1.9349824686845143,
+              "anchor": 1.6879872381687164
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9167444904645283,
+              "SCOUT_HRAIN_02": 1.9336807578802109,
+              "anchor": 1.687093178431193
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "2f0c173320b5e1c5aa5d73f76287f9f554325d7b4cd78cdabcdaace0d1dcb102",
+            "trace": [
+              {
+                "batch_sha256": "855739e7da66e93cdefb422ae98ef05fa01deef101a2bd2d46ea2b1650b3ad81",
+                "loss_hex": "0x1.09177e0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "3ed7db6fe8b83b6737bc02c075ef89d0058010764942700dc9bda897769f80db",
+                "loss_hex": "0x1.0632c60000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "64f5b88c5279a088d2fc6017544493cbf9ae9180e1b8af77579ae9b149f934d5",
+                "loss_hex": "0x1.0da75a0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "63751327d7d6fea3bc5b490ca63a73ad5403a9455d954a854cfd3935acd389de",
+                "loss_hex": "0x1.216f7c0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "f20c2a42c1e618e098c6538dee326d862490988a1c07d20ff7e1cdc07fba6701",
+                "loss_hex": "0x1.1b90100000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "17c745b632f410238e7d4cdee44fcb0b9b5622eab4392008f2f57785ad6f9a96",
+                "loss_hex": "0x1.ff53220000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.7727774010000417,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.0016132155668766239,
+        "first": 0.0006211620173101188,
+        "last": 0.0013416928300466744,
+        "local_pass": 2,
+        "min_final": 0.0010701700932167248,
+        "plan": "e2a6ea83ce59b2dd2a7277562bc18aac61403b9606bf2617568c24fdeac4ea97",
+        "train_cpu_seconds": 2.0537981040000375,
+        "value": 0.0012696397487730188
+      },
+      "LEARNED_FUTURE": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8757065385580063,
+              "SCOUT_HRAIN_02": 1.9872452815373738,
+              "anchor": 1.6943630427122116
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.874082421263059,
+              "SCOUT_HRAIN_02": 1.9862274875243504,
+              "anchor": 1.6925141910711925
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              6,
+              4
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "3c50c08c66712e9c215475490a9099eadb5aaf7895b4722fc5f598d7b84b019f",
+            "trace": [
+              {
+                "batch_sha256": "b33a74d05e59369ab63e5b1d0083cb15824c5884825c811c1552f0a02682cfe7",
+                "loss_hex": "0x1.eb9a720000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "18b165419a78f391da49c0ab9452ec9732facae93c48789585258b6b3ee5b937",
+                "loss_hex": "0x1.0826320000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "b1196be6427c66ce92fea32d790a4c9b8ffcb6dcebba64b46699564f78be7232",
+                "loss_hex": "0x1.eae1500000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "fd97fc208f946175c4141989f910f942bd04800de815f3ea6185731fc27997f5",
+                "loss_hex": "0x1.0445ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "08518b0d680dd3169bd9a11389dd7380b4bbd98734cd5e0801b738ba5ce689da",
+                "loss_hex": "0x1.dda5380000000p+0",
+                "phase": 1,
+                "step": 5
+              },
+              {
+                "batch_sha256": "4a8bd8ae1d1839f4c3d610864b39cf073542de2d93388730e456d0921551a055",
+                "loss_hex": "0x1.e714a00000000p+0",
+                "phase": 1,
+                "step": 6
+              },
+              {
+                "batch_sha256": "f74a1f56fe37a7e134377ee4958f77cbbf47d55546f040efe7f46fd7c851a3d4",
+                "loss_hex": "0x1.0c39ae0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "1b5923217ff81b51c904c41c71c90ad3c52375902fb149ce4db2c46a577e6a5e",
+                "loss_hex": "0x1.05879e0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cec02072a5a9f9a06d58c98b69de02978b20e2c51c44c05e576598d364e4064",
+                "loss_hex": "0x1.0b44080000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "aceaee6c6622300b6691c90352c300b35bbec162802a7cd4d939a723be7f40eb",
+                "loss_hex": "0x1.149bd20000000p+1",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 1.2869595449999451,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.9176234404246013,
+              "SCOUT_HRAIN_02": 1.9349824686845143,
+              "anchor": 1.6879872381687164
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9167444904645283,
+              "SCOUT_HRAIN_02": 1.9336807578802109,
+              "anchor": 1.687093178431193
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              2,
+              4
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "2f0c173320b5e1c5aa5d73f76287f9f554325d7b4cd78cdabcdaace0d1dcb102",
+            "trace": [
+              {
+                "batch_sha256": "855739e7da66e93cdefb422ae98ef05fa01deef101a2bd2d46ea2b1650b3ad81",
+                "loss_hex": "0x1.09177e0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "3ed7db6fe8b83b6737bc02c075ef89d0058010764942700dc9bda897769f80db",
+                "loss_hex": "0x1.0632c60000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "64f5b88c5279a088d2fc6017544493cbf9ae9180e1b8af77579ae9b149f934d5",
+                "loss_hex": "0x1.0da75a0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "63751327d7d6fea3bc5b490ca63a73ad5403a9455d954a854cfd3935acd389de",
+                "loss_hex": "0x1.216f7c0000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "f20c2a42c1e618e098c6538dee326d862490988a1c07d20ff7e1cdc07fba6701",
+                "loss_hex": "0x1.1b90100000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "17c745b632f410238e7d4cdee44fcb0b9b5622eab4392008f2f57785ad6f9a96",
+                "loss_hex": "0x1.ff53220000000p+0",
+                "phase": 2,
+                "step": 4
+              }
+            ],
+            "train_cpu_seconds": 0.7760005869999986,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.0016132155668766239,
+        "first": 0.0006211620173101188,
+        "last": 0.0013416928300466744,
+        "local_pass": 2,
+        "min_final": 0.0010701700932167248,
+        "plan": "c231580b32b0f0f8b2187d8ba4b861c2f6e0ea1d14ce0ca11c2af6ee5eb26c58",
+        "train_cpu_seconds": 2.0629601319999438,
+        "value": 0.0012696397487730188
+      },
+      "MYOPIC": {
+        "agents": {
+          "SCOUT_GENESIS_17": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.8765270213286083,
+              "SCOUT_HRAIN_02": 1.9876371423403423,
+              "anchor": 1.6953054467837017
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.8741467992464702,
+              "SCOUT_HRAIN_02": 1.9860101242860158,
+              "anchor": 1.6926826983690262
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.878132164478302,
+              "SCOUT_HRAIN_02": 1.9883940915266674,
+              "anchor": 1.6974099924166997
+            },
+            "counts": [
+              4,
+              6
+            ],
+            "local_gate": true,
+            "parent": "143e117663c7f8970a04eedae00dad111254143ca69c51bfc19d1373a7f3d714",
+            "tensor": "5b0ed94cef963cc9b2fe4715cd6f5d487a9225c4dcfe59aaee537648c302f372",
+            "trace": [
+              {
+                "batch_sha256": "b33a74d05e59369ab63e5b1d0083cb15824c5884825c811c1552f0a02682cfe7",
+                "loss_hex": "0x1.eb9a720000000p+0",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "18b165419a78f391da49c0ab9452ec9732facae93c48789585258b6b3ee5b937",
+                "loss_hex": "0x1.0826320000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "b1196be6427c66ce92fea32d790a4c9b8ffcb6dcebba64b46699564f78be7232",
+                "loss_hex": "0x1.eae1500000000p+0",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "fd97fc208f946175c4141989f910f942bd04800de815f3ea6185731fc27997f5",
+                "loss_hex": "0x1.0445ea0000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "f74a1f56fe37a7e134377ee4958f77cbbf47d55546f040efe7f46fd7c851a3d4",
+                "loss_hex": "0x1.0c57660000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "1b5923217ff81b51c904c41c71c90ad3c52375902fb149ce4db2c46a577e6a5e",
+                "loss_hex": "0x1.05a4320000000p+1",
+                "phase": 2,
+                "step": 2
+              },
+              {
+                "batch_sha256": "0cec02072a5a9f9a06d58c98b69de02978b20e2c51c44c05e576598d364e4064",
+                "loss_hex": "0x1.0b4ebc0000000p+1",
+                "phase": 2,
+                "step": 3
+              },
+              {
+                "batch_sha256": "aceaee6c6622300b6691c90352c300b35bbec162802a7cd4d939a723be7f40eb",
+                "loss_hex": "0x1.14aa1a0000000p+1",
+                "phase": 2,
+                "step": 4
+              },
+              {
+                "batch_sha256": "3f5cb8068606657f73c015c868ed475f50433c77eae8d14fdd1fed452fd8c38f",
+                "loss_hex": "0x1.14c1de0000000p+1",
+                "phase": 2,
+                "step": 5
+              },
+              {
+                "batch_sha256": "d100acd7ad179dcdf53e15423c3d6f2894f9d4ed0987aa18dc073678785da548",
+                "loss_hex": "0x1.f0fd4a0000000p+0",
+                "phase": 2,
+                "step": 6
+              }
+            ],
+            "train_cpu_seconds": 1.2979420769999592,
+            "updates": 10
+          },
+          "SCOUT_HRAIN_02": {
+            "after_phase1": {
+              "SCOUT_GENESIS_17": 1.917367309331894,
+              "SCOUT_HRAIN_02": 1.9341317961613338,
+              "anchor": 1.6874861766894658
+            },
+            "after_phase2": {
+              "SCOUT_GENESIS_17": 1.9171145111322403,
+              "SCOUT_HRAIN_02": 1.9334113995234172,
+              "anchor": 1.6870362510283787
+            },
+            "before": {
+              "SCOUT_GENESIS_17": 1.9180701275666554,
+              "SCOUT_HRAIN_02": 1.9357523421446483,
+              "anchor": 1.688399503628413
+            },
+            "counts": [
+              4,
+              2
+            ],
+            "local_gate": true,
+            "parent": "7092b7eaab55c3fe25d4ecdecacb5067a0beca240d2ae91861bb8dca4491db36",
+            "tensor": "54833414e80799fcc52447423f46548ce803ddeb76f190dd3e06897d0ca185ff",
+            "trace": [
+              {
+                "batch_sha256": "855739e7da66e93cdefb422ae98ef05fa01deef101a2bd2d46ea2b1650b3ad81",
+                "loss_hex": "0x1.09177e0000000p+1",
+                "phase": 1,
+                "step": 1
+              },
+              {
+                "batch_sha256": "3ed7db6fe8b83b6737bc02c075ef89d0058010764942700dc9bda897769f80db",
+                "loss_hex": "0x1.0632c60000000p+1",
+                "phase": 1,
+                "step": 2
+              },
+              {
+                "batch_sha256": "9d612e6bb538394a2d2a12fa077b7bd5a0d61e761fc4c080413d98226b344639",
+                "loss_hex": "0x1.165e8a0000000p+1",
+                "phase": 1,
+                "step": 3
+              },
+              {
+                "batch_sha256": "e6aca97991def0281a2eb45e01e11b820cd49c31ce4a00919212e11aab8ee413",
+                "loss_hex": "0x1.0e38b20000000p+1",
+                "phase": 1,
+                "step": 4
+              },
+              {
+                "batch_sha256": "64f5b88c5279a088d2fc6017544493cbf9ae9180e1b8af77579ae9b149f934d5",
+                "loss_hex": "0x1.0d88bc0000000p+1",
+                "phase": 2,
+                "step": 1
+              },
+              {
+                "batch_sha256": "63751327d7d6fea3bc5b490ca63a73ad5403a9455d954a854cfd3935acd389de",
+                "loss_hex": "0x1.215f960000000p+1",
+                "phase": 2,
+                "step": 2
+              }
+            ],
+            "train_cpu_seconds": 0.794347896000005,
+            "updates": 6
+          }
+        },
+        "collective_final": 0.0016656513263146795,
+        "first": 0.0008415366425978763,
+        "last": 0.0014374853012382924,
+        "local_pass": 2,
+        "min_final": 0.0012093192761619053,
+        "plan": "76dc205e83f6314baec2232a786e4851fe96321d2a14128895dc6e6c22570cba",
+        "train_cpu_seconds": 2.092289972999964,
+        "value": 0.0013778904353742509
+      }
+    }
+  },
+  "run": "49079122902",
+  "schema": "janus.adh.r3c.result.v1",
+  "screen": "FAIL",
+  "sha256": "ddb7ce4826db6050481e6508932a3a1217aeb53f721800fffe2179c927c93c7e",
+  "source_commit": "08cdb6bc02691c57f0c25066582b33c2af65084b"
+}
