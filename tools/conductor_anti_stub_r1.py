@@ -55,6 +55,8 @@ def main():
                     "production_authority": False, "gs_delta": 0})
     out = Path(sys.argv[1]); out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(receipt, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    from tools.conductor_anti_stub_queue import persist
+    persist(receipt)
     print(json.dumps({"status":receipt["status"], "source_count":len(rows),
                       "suspects":sum(len(r["findings"]) for r in rows),
                       "teacher_status":key["status"], "sha256":receipt["sha256"]}))
