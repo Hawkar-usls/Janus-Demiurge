@@ -67,6 +67,9 @@ on:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/conductor_anti_stub_r1.py'
       - 'tools/conductor_anti_stub_queue.py'
+      - 'tools/conductor_anti_stub_federation.py'
+      - 'tools/conductor_anti_stub_historical.py'
+      - 'restored/anti_stub_scoped_recovery.py'
       - 'restored/indus_repair_candidate.py'
       - 'ancestry/anti_stub/**'
       - 'tests/test_anti_stub_monkeypatcher.py'
@@ -126,6 +129,9 @@ on:
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/conductor_anti_stub_r1.py'
       - 'tools/conductor_anti_stub_queue.py'
+      - 'tools/conductor_anti_stub_federation.py'
+      - 'tools/conductor_anti_stub_historical.py'
+      - 'restored/anti_stub_scoped_recovery.py'
       - 'restored/indus_repair_candidate.py'
       - 'ancestry/anti_stub/**'
       - 'tests/test_anti_stub_monkeypatcher.py'
@@ -717,6 +723,7 @@ jobs:
         continue-on-error: true
         env:
           JANUS_ANTI_STUB_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
