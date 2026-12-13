@@ -31,7 +31,7 @@ def propose(p,parent):
     # Anti-dominance informs the research priority only; scout outcomes are not
     # labels for the native model and never grant permission to promote.
     r3=checked(R3);need(r3["sha256"]==R3_SEAL and r3["new_agent_updates"]==192 and r3["screen"]=="FAIL" and r3["authority"] is False,"R65D_R3")
-    pairs=[]
+    pairs=[];positive=[]
     for f in sorted(Path("janus_model/state/r65c-protected-exploration").glob("*/result.json")):
         v=checked(f)
         if v["parent"]!=parent:continue
@@ -40,16 +40,32 @@ def propose(p,parent):
         need(v["learning_rates"]=={"REFERENCE":.00003,"FEEDBACK":.000015},"R65D_DOSES")
         a,b=v["arms"]["REFERENCE"],v["arms"]["FEEDBACK"]
         need(a["batch_sha256"]==b["batch_sha256"] and all(math.isfinite(x) for row in (a,b) for x in row["relative_losses"]),"R65D_MEASURED")
-        if a["gate_pass"] or b["gate_pass"] or not b["relative_losses"][1]<a["relative_losses"][1]:return None
+        if a["gate_pass"] or not b["relative_losses"][1]<a["relative_losses"][1]:return None
+        if b["gate_pass"]:
+            positive.append((v,plan))
         for label,row in v["arms"].items():
             rec=read(f.parent/(label+".training.json"))
-            need(t.digest(rec)==row["receipt_sha256"] and rec["parent_checkpoint_sha256"]==parent and rec["steps"]==24 and rec["promotion_gate"]["promote"] is False,"R65D_NATIVE_RECEIPT")
+            need(t.digest(rec)==row["receipt_sha256"] and rec["parent_checkpoint_sha256"]==parent and rec["steps"]==24 and rec["promotion_gate"]["promote"] is row["gate_pass"],"R65D_NATIVE_RECEIPT")
+            need(rec["source_digest"]==plan["corpus"] and rec["evaluation_contract_sha256"]==corpus["evaluation_contract_sha256"],"R65D_SOURCE_CONTRACT")
+            delta=[rec["candidate_eval_loss"]/rec["incumbent_eval_loss"]-1,rec["candidate_anchor_eval_loss"]/rec["incumbent_anchor_eval_loss"]-1]
+            need(delta==row["relative_losses"],"R65D_RELATIVE_LOSSES")
+            if row["gate_pass"]:
+                gate=rec["promotion_gate"];cr=rec["continuity"]["receipt"]
+                need(label=="FEEDBACK" and gate["adaptive_nonregression"] is True and gate["anchor_nonregression"] is True and gate["meaningful_improvement"] is True and rec["status"]=="PROMOTED" and rec["continuity"]["resumed_from_step"]==12 and cr["step"]==cr["target"]==24,"R65F_POSITIVE_RESUMED_WITNESS")
         pairs.append(v)
     if len(pairs)!=3:return None
     pairs.sort(key=lambda x:int(x["run"]))
     need([v["previous_result_sha256"] for v in pairs]==[None,pairs[0]["sha256"],pairs[1]["sha256"]],"R65D_CHAIN")
     root=ROOT/parent;previous=None;reason="LOWER_DOSE_AFTER_MEASURED_ANCHOR_REGRESSION";neutral=None
-    if (root/"slot-1/reservation.json").exists():
+    # R65F: a single verified positive research arm warrants one conservative
+    # native dose on a different corpus, not promotion of research tensors.
+    if positive:
+        if len(positive)!=1 or positive[0][0]["sha256"]!=pairs[-1]["sha256"]:return None
+        witness,plan=positive[0]
+        if plan["corpus"]==p["corpus"] or (root/"slot-1/reservation.json").exists() or (root/"slot-2/reservation.json").exists():return None
+        reason="R65F_POSITIVE_RESUMED_RESEARCH_FRESH_CORPUS"
+        slot=1;steps=12
+    elif (root/"slot-1/reservation.json").exists():
         res=checked(root/"slot-1/reservation.json");out=root/"slot-1/outcome.json"
         if not out.exists() or (root/"slot-2/reservation.json").exists():return None
         previous=checked(out)
@@ -72,7 +88,7 @@ def propose(p,parent):
         else:return None
         slot=2
     else:slot=1;steps=12
-    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v1","run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":reason,"neutral_zone":neutral,"authority":False,"promotion_authority":False})
+    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v1","run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":reason,"neutral_zone":neutral,"positive_research_witness":positive[0][0]["sha256"] if positive else None,"authority":False,"promotion_authority":False})
 def reserve():
     a=checked(RUN/"method-admission.json");v=a["homeostasis"]
     need(scope() and t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and a["allow_training"] is True and a["forced"] is False and a["plan_sha256"]==v["native_plan_sha256"],"R65D_ADMISSION")
