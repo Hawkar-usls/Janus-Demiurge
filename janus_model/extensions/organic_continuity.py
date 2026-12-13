@@ -91,12 +91,34 @@ def review_native():
         checks["HEREDITY"]=exam("HOLD","LOCAL_CANDIDATE_STATE_VERIFIED_PARENT_OPTIMIZER_INHERITANCE_NOT_ESTABLISHED",local_steps=m["step"],local_resume=receipt["continuity"]["resumed_from_step"],manifest=rec["manifest_sha256"])
     except Exception as e:
         checks["HEREDITY"]=exam("FAIL","CONTINUITY_CUSTODY_INVALID",error=type(e).__name__)
+    # CHAMPION never changes here. Keep a bounded, recoverable CANDIDATE
+    # namespace distinct from EXPERIENCE (the immutable admission receipts).
+    custody={"status":"HOLD_NO_VALID_STATE","archive":None}
+    if checks["HEREDITY"]["status"]!="FAIL" and observed_parent:
+        import gzip
+        candidate_root=Path("janus_model/state/organic-continuity/candidates")
+        records=list(candidate_root.glob("*/*/custody.json"))
+        siblings=list((candidate_root/observed_parent).glob("*/custody.json"))
+        if len(records)<4 and len(siblings)<2:
+            dest=candidate_root/observed_parent/(os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+            need(not dest.exists(),"CANDIDATE_REPLAY")
+            raw=(root/"latest.json").read_bytes()
+            packed=gzip.compress(raw,compresslevel=6,mtime=0)
+            if len(packed)<=8*1024*1024:
+                dest.mkdir(parents=True)
+                archive=dest/"continuity.json.gz";archive.write_bytes(packed)
+                need(gzip.decompress(archive.read_bytes())==raw,"CANDIDATE_ARCHIVE_ROUNDTRIP")
+                custody={"schema":"janus.organic_continuity.candidate.v1","status":"RESEARCH_CUSTODY_ONLY","parent":observed_parent,"run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"archive":str(archive),"archive_sha256":c.filehash(archive),"manifest_sha256":rec["manifest_sha256"],"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_status":local,"steps":receipt["steps"],"production_authority":False,"gs_delta":0}
+                custody["sha256"]=sha(custody)
+                write(dest/"custody.json",custody)
+            else: custody={"status":"HOLD_ARCHIVE_SIZE_BUDGET","archive":None}
+        else: custody={"status":"HOLD_ARCHIVE_COUNT_BUDGET","archive":None}
     checks["INDIVIDUALITY"]=exam("HOLD","SINGLE_MODEL_NO_POPULATION_IDENTITY_EXAM",parent_sha256=observed_parent)
     checks["SYMBIOSIS"]=exam("HOLD","NO_PAIRED_AGENT_COUNTERFACTUAL")
     checks["AUTONOMY"]=exam("HOLD","NO_AGENT_REFUSAL_EXAM")
     checks["INDEPENDENCE"]=exam("HOLD","LOCAL_TRAINING_IS_NOT_INDEPENDENT_ABILITY_EXAM",external_teacher_used=receipt["claim_ceiling"]["external_llm_used_for_training_or_inference"])
     checks["CONTINUITY"]=exam("HOLD","NO_CANDIDATE_BOUND_INDEPENDENT_RUNNER_RESTORE")
-    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"working_checkpoint_preserved":True})
+    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"candidate_custody":custody,"working_checkpoint_preserved":True})
     write(OUT/"native-admission.json",result)
     dest=Path("janus_model/state/organic-continuity")/(str(os.environ["GITHUB_RUN_ID"])+"-"+str(os.environ["GITHUB_RUN_ATTEMPT"])+".json")
     need(not dest.exists(),"ORGANIC_REPLAY")
