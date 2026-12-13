@@ -8,17 +8,27 @@
       "workflow": "janus-research-spine.yml"
     },
     {
-      "conclusion": "unknown",
+      "conclusion": "success",
       "phase": "THINK",
       "workflow": "janus-native-model.yml"
+    },
+    {
+      "conclusion": "success",
+      "phase": "VERIFY",
+      "workflow": "janus-rex-lifecycle.yml"
+    },
+    {
+      "conclusion": "success",
+      "phase": "REMEMBER",
+      "workflow": "janus-outcome-learning.yml"
     }
   ],
-  "last_cycle_id": "demiurge-20261213T075505Z-f217fc00",
-  "last_dispatch_count": 2,
-  "last_final_phase": "THINK",
-  "last_receipt_sha256": "6e06f60f64e4578ca292e7a350f18fc44798367d953ee19eca686e8bef49ad47",
-  "last_source_sha": "f217fc007a1a397ec727b78e6ea8b3722946c362",
-  "last_terminal_reason": "CHILD_RESULT_UNRESOLVED__STOP_FAIL_CLOSED",
+  "last_cycle_id": "demiurge-20261213T080541Z-2cdf91bc",
+  "last_dispatch_count": 4,
+  "last_final_phase": "COMPLETE",
+  "last_receipt_sha256": "30fa93b7aae632f9d31a470c439e961a9202a5f7f10e8083ed9907ffe27548a4",
+  "last_source_sha": "2cdf91bcdee84bac58b82509ee42bafd8ef325a1",
+  "last_terminal_reason": "JANUS_SELECTED_COMPLETE",
   "module_boot_order": [
     "janus-research-spine.yml",
     "janus-native-model.yml",
@@ -28,21 +38,39 @@
   "module_events": [
     {
       "conclusion": "success",
-      "observation_ms": 442353,
+      "observation_ms": 680954,
       "phase": "SENSE",
-      "run_id": 49084288603,
+      "run_id": 49085223528,
       "status": "CHILD_TERMINAL",
       "terminal": true,
       "workflow": "janus-research-spine.yml"
     },
     {
-      "conclusion": "unknown",
-      "observation_ms": 1375,
+      "conclusion": "success",
+      "observation_ms": 898181,
       "phase": "THINK",
-      "run_id": null,
-      "status": "CAUSAL_HANDOFF_HOLD",
-      "terminal": false,
+      "run_id": 49086188974,
+      "status": "CAUSAL_HANDOFF_VERIFIED",
+      "terminal": true,
       "workflow": "janus-native-model.yml"
+    },
+    {
+      "conclusion": "success",
+      "observation_ms": 68352,
+      "phase": "VERIFY",
+      "run_id": 49087579668,
+      "status": "CHILD_TERMINAL",
+      "terminal": true,
+      "workflow": "janus-rex-lifecycle.yml"
+    },
+    {
+      "conclusion": "success",
+      "observation_ms": 68880,
+      "phase": "REMEMBER",
+      "run_id": 49087685232,
+      "status": "CHILD_TERMINAL",
+      "terminal": true,
+      "workflow": "janus-outcome-learning.yml"
     }
   ],
   "schema": "janus.demiurge.conductor_state.v1",
