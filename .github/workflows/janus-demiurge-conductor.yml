@@ -1169,6 +1169,14 @@ jobs:
           print("LEARNING_CIRCULATION_R1", obj["status"], json.dumps(obj["stages"], sort_keys=True))
           PY
 
+      - name: Intake prospective real MAAT learning sources (no training)
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python -m py_compile tools/conductor_epistemic_intake_r2.py
+          python -m tools.conductor_epistemic_intake_r2
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
