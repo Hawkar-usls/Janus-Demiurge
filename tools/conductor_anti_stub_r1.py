@@ -36,6 +36,8 @@ def main():
         check(previous)
     federation, remote_reports = scan(patcher, previous)
     rows.extend(remote_reports)
+    from tools.conductor_anti_stub_historical import replay
+    federation["historical_repair_replay"] = replay(federation)
     # The queue consumes all reported suspects, not a fixed defect that might
     # already be repaired. A clean scan must not crash the next cycle.
     receipt = seal({"schema": "janus.conductor.anti_stub.r1.v1", "run_id": os.environ["GITHUB_RUN_ID"],
