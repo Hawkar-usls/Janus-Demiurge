@@ -1312,6 +1312,25 @@ jobs:
           python -m py_compile tools/conductor_inaihr_source_witness_r2.py
           python -m tools.conductor_inaihr_source_witness_r2
 
+      - name: Ingest fresh HOME event and bind AGAPE/NIMB
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/conductor_home_agape_nimb_r1.py
+          python -m tools.conductor_home_agape_nimb_r1
+
+      - name: SCOUT GENESIS 17 own attempt on fresh HOME task
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python -m py_compile tools/conductor_home_agent_attempt_r1.py
+          python -m tools.conductor_home_agent_attempt_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Intake prospective real MAAT learning sources (no training)
         if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         continue-on-error: true
