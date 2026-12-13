@@ -6,11 +6,15 @@ on:
     paths:
       - 'restored/**'
       - 'tests/test_*.py'
+      - 'tools/conductor_live_experience_*.py'
+      - 'tools/conductor_closed_learning.py'
       - '.github/workflows/restoration-probation-ci.yml'
   pull_request:
     paths:
       - 'restored/**'
       - 'tests/test_*.py'
+      - 'tools/conductor_live_experience_*.py'
+      - 'tools/conductor_closed_learning.py'
       - '.github/workflows/restoration-probation-ci.yml'
 
 permissions:
@@ -63,6 +67,37 @@ jobs:
             tests/test_modules_live_evidence_classifier.py \
             tests/test_monkey_patcher_legacy_custody.py \
             tests/test_memory_graph_query.py
+
+      - name: Verify live experience kernel and real committed queue
+        if: matrix.python-version == '3.11'
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py
+          python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
+          python - <<'PY'
+          from pathlib import Path
+          from tools import conductor_closed_learning as lane
+          from tools import conductor_live_experience_intake_r1 as intake
+          from tools.beacon_external_receiver import check, sha
+          queue = intake.ROOT / "latest.json"
+          if not queue.is_file():
+              raise RuntimeError("REAL_PUBLISHED_QUEUE_MISSING")
+          report = lane.published(queue)
+          check(report)
+          feedback = lane.live_training_feedback()
+          assert feedback is not None
+          assert feedback["candidate_groups"] == len(report["roots"])
+          assert feedback["candidate_tasks"] == sum(feedback["observed_class_counts"].values())
+          assert feedback["candidate_groups"] == sum(feedback["observed_run_counts"].values())
+          assert feedback["training_admitted"] is False
+          assert feedback["independent_exam"] is False
+          assert feedback["gradient_updates_new"] == 0
+          for ref in report["roots"]:
+              obj = lane.published(intake.ROOT / "candidates" / (ref["root"] + ".json"))
+              intake.validate_candidate(obj, ref["root"])
+              assert obj["sha256"] == ref["receipt_sha256"]
+          print("REAL_QUEUE_CONTRACT_PASS", feedback["candidate_groups"], feedback["candidate_tasks"])
+          PY
 
 
   ghost-rider-r1:
