@@ -269,9 +269,19 @@ class HomeAgapeNimbBindingTests(unittest.TestCase):
             "schema": "janus.home.agape.nimb.binding.r1",
             "run": "49200000000",
             "attempt": "1",
+            "status": "HOLD_AGENT_OWN_ATTEMPT_REQUIRED",
+            "eye_r3": {"receipt_sha256": "f" * 64},
+            "agape": {
+                "policy": {"sha256": binding.AGAPE_POLICY_SHA256},
+                "fresh_target_task": {
+                    "status": "READY_FOR_AGENT_OWN_ATTEMPT",
+                    "source_event_id": "event-1",
+                },
+            },
             "home": {
                 "source_kind": "ACTIONS_ARTIFACT_FAILURE",
                 "run_id": run_id,
+                "event_id": "event-1",
             },
         })
 
@@ -304,6 +314,110 @@ class HomeAgapeNimbBindingTests(unittest.TestCase):
                 receipt_root=Path(directory),
             )
         self.assertIsNone(result)
+
+    def test_partial_hold_remains_retryable_with_bounded_attempts(self):
+        run_id = 49146796667
+        receipt = seal({
+            "schema": "janus.home.agape.nimb.binding.r1",
+            "status": "HOLD_HOME_ACTIONS_ARTIFACT_MISSING_OR_AMBIGUOUS",
+            "home": {"source_kind": "ACTIONS_ARTIFACT_FAILURE", "run_id": run_id},
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "1.json").write_text(json.dumps(receipt))
+            seen, holds = binding.known_resident_runs(root)
+            self.assertNotIn(run_id, seen)
+            self.assertEqual(holds[run_id], 1)
+
+            for name in ("2.json", "3.json"):
+                (root / name).write_text(json.dumps(receipt))
+
+            def read(endpoint):
+                if endpoint.endswith("/actions/workflows/335583792"):
+                    return {"id": binding.HOME_RESIDENT_WORKFLOW_ID,
+                            "path": binding.HOME_RESIDENT_WORKFLOW_PATH}
+                if endpoint.endswith("/runs?branch=main&status=completed&per_page=100"):
+                    return {"total_count": 1, "workflow_runs": [{
+                        "id": run_id, "workflow_id": binding.HOME_RESIDENT_WORKFLOW_ID,
+                        "head_branch": "main", "event": "schedule",
+                        "status": "completed", "conclusion": "failure",
+                        "head_sha": "a" * 40,
+                        "head_repository": {"full_name": binding.HOME_RESIDENT_REPOSITORY},
+                    }]}
+                raise AssertionError("exhausted intake must not fetch artifacts")
+
+            with self.assertRaisesRegex(binding.HomeEvidenceError, "HOLD_HOME_INTAKE_RETRY_BUDGET"):
+                binding.observe_resident_failure(read, receipt_root=root)
+
+            def read_newer(endpoint):
+                if endpoint.endswith("/actions/workflows/335583792"):
+                    return {"id": binding.HOME_RESIDENT_WORKFLOW_ID,
+                            "path": binding.HOME_RESIDENT_WORKFLOW_PATH}
+                if endpoint.endswith("/runs?branch=main&status=completed&per_page=100"):
+                    return {"total_count": 2, "workflow_runs": [{
+                        "id": candidate, "workflow_id": binding.HOME_RESIDENT_WORKFLOW_ID,
+                        "head_branch": "main", "event": "schedule",
+                        "status": "completed", "conclusion": "failure",
+                        "head_sha": "a" * 40,
+                        "head_repository": {"full_name": binding.HOME_RESIDENT_REPOSITORY},
+                    } for candidate in (run_id + 1, run_id)]}
+                if endpoint.endswith(f"/actions/runs/{run_id + 1}/artifacts"):
+                    return {"artifacts": []}
+                raise AssertionError(endpoint)
+
+            with self.assertRaises(binding.HomeEvidenceError) as error:
+                binding.observe_resident_failure(read_newer, receipt_root=root)
+            self.assertEqual(error.exception.status, "HOLD_HOME_ACTIONS_ARTIFACT_MISSING_OR_AMBIGUOUS")
+            self.assertEqual(error.exception.home["run_id"], run_id + 1)
+
+    def test_run_scan_includes_older_pages_before_watermark(self):
+        selected = binding.HOME_RESIDENT_RUN_WATERMARK + 1
+        first_page = [{"id": selected + 101 - i} for i in range(100)]
+        older = {
+            "id": selected, "workflow_id": binding.HOME_RESIDENT_WORKFLOW_ID,
+            "head_branch": "main", "event": "schedule", "status": "completed",
+            "conclusion": "failure", "head_sha": "a" * 40,
+            "head_repository": {"full_name": binding.HOME_RESIDENT_REPOSITORY},
+        }
+
+        def read(endpoint):
+            if endpoint.endswith("/actions/workflows/335583792"):
+                return {"id": binding.HOME_RESIDENT_WORKFLOW_ID,
+                        "path": binding.HOME_RESIDENT_WORKFLOW_PATH}
+            if endpoint.endswith("per_page=100"):
+                return {"total_count": 101, "workflow_runs": first_page}
+            if endpoint.endswith("per_page=100&page=2"):
+                return {"total_count": 101, "workflow_runs": [older]}
+            if endpoint.endswith(f"/actions/runs/{selected}/artifacts"):
+                return {"artifacts": []}
+            raise AssertionError(endpoint)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(binding.HomeEvidenceError) as error:
+                binding.observe_resident_failure(read, receipt_root=Path(directory))
+        self.assertEqual(error.exception.status, "HOLD_HOME_ACTIONS_ARTIFACT_MISSING_OR_AMBIGUOUS")
+        self.assertEqual(error.exception.home["run_id"], selected)
+
+    def test_target_task_preserves_actual_provider_status(self):
+        source = {
+            "event_id": "event",
+            "run_id": 1,
+            "source_commit": "a" * 40,
+            "artifact_id": 2,
+            "artifact_sha256": "b" * 64,
+            "artifact_members": {},
+            "source_files": {},
+            "failure": {
+                "failure_code": "CapabilityOutcomeUndetermined",
+                "provider_failure_code": "RESIDENT_OLLAMA_HTTP_429",
+                "capability_outcome_underlying_exception_type": "ResidentProviderError",
+                "model_provider_call_may_have_been_entered": True,
+                "resident_choice_external_effect_executed": False,
+            },
+        }
+        task = binding.target_task(source)
+        self.assertIn("RESIDENT_OLLAMA_HTTP_429", task["known_facts"][0])
+        self.assertNotIn("500", task["known_facts"][0])
 
 
 if __name__ == "__main__":

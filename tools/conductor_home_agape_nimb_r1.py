@@ -37,6 +37,8 @@ MAX_ARTIFACT_UNPACKED_BYTES = 4 * 1024 * 1024
 MAX_ARTIFACT_FILES = 128
 MAX_ARTIFACT_MEMBER_BYTES = 256 * 1024
 MAX_SOURCE_FILE_BYTES = 256 * 1024
+MAX_RESIDENT_RUN_PAGES = 20
+MAX_RESIDENT_INTAKE_HOLDS = 3
 EYE_R3_ROOT = Path("demiurge/conductor/state/INAIHR_SOURCE_WITNESS_R2/eye-r3")
 INAIHR_CONTEXT = Path("janus_model/state/JANUS_SEMANTIC_SYNTHESIS_CONTEXT.json")
 AGAPE_RULE_SOURCE = "tools/conductor_agape_swarm_closed_loop_r1.py"
@@ -268,13 +270,14 @@ def verify_git_source_file(read, commit: str, path: str) -> dict:
     }
 
 
-def known_resident_runs(receipt_root: Path) -> set[int]:
+def known_resident_runs(receipt_root: Path) -> tuple[set[int], dict[int, int]]:
     if not receipt_root.exists():
-        return set()
+        return set(), {}
     files = sorted(receipt_root.glob("*.json"))
     if len(files) > 10_000:
         raise HomeEvidenceError("HOLD_HOME_PRIOR_RECEIPT_BOUND")
     seen = set()
+    holds = {}
     for path in files:
         try:
             receipt = strict_json(path.read_bytes())
@@ -287,8 +290,20 @@ def known_resident_runs(receipt_root: Path) -> set[int]:
             run_id = home.get("run_id")
             if type(run_id) is not int or run_id <= HOME_RESIDENT_RUN_WATERMARK:
                 raise HomeEvidenceError("HOLD_HOME_PRIOR_RECEIPT_INVALID")
-            seen.add(run_id)
-    return seen
+            agape = receipt.get("agape")
+            task = agape.get("fresh_target_task") if isinstance(agape, dict) else None
+            if (receipt.get("status") == "HOLD_AGENT_OWN_ATTEMPT_REQUIRED"
+                    and isinstance(receipt.get("eye_r3"), dict)
+                    and isinstance(agape, dict)
+                    and isinstance(agape.get("policy"), dict)
+                    and agape["policy"].get("sha256") == AGAPE_POLICY_SHA256
+                    and isinstance(task, dict)
+                    and task.get("status") == "READY_FOR_AGENT_OWN_ATTEMPT"
+                    and task.get("source_event_id") == home.get("event_id")):
+                seen.add(run_id)
+            else:
+                holds[run_id] = holds.get(run_id, 0) + 1
+    return seen, holds
 
 
 def target_task(source: dict) -> dict:
@@ -306,7 +321,7 @@ def target_task(source: dict) -> dict:
             "external_effect_executed": facts["resident_choice_external_effect_executed"],
         },
         "known_facts": [
-            "The pinned HOME resident workflow recorded one provider HTTP 500.",
+            f"The pinned HOME resident workflow recorded {facts['provider_failure_code']}.",
             "The failure receipt contains no raw exception message or model output.",
             "The failed cycle was not promoted and automatic retry was not permitted.",
         ],
@@ -355,36 +370,60 @@ def observe_resident_failure(read=gh_read, *, receipt_root: Path = RECEIPT_ROOT,
             or workflow.get("path") != HOME_RESIDENT_WORKFLOW_PATH):
         raise HomeEvidenceError("HOLD_HOME_ACTIONS_WORKFLOW_UNAVAILABLE")
 
-    known = known_resident_runs(receipt_root)
+    known, holds = known_resident_runs(receipt_root)
     endpoint = (
         f"repos/{HOME_RESIDENT_REPOSITORY}/actions/workflows/{HOME_RESIDENT_WORKFLOW_ID}"
         "/runs?branch=main&status=completed&per_page=100"
     )
-    run_list = read(endpoint)
-    runs = run_list.get("workflow_runs") if isinstance(run_list, dict) else None
-    if (not isinstance(runs, list) or type(run_list.get("total_count")) is not int
-            or run_list["total_count"] < len(runs) or len(runs) > 100):
-        raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_LIST_UNAVAILABLE")
-
     candidates = []
-    for run in runs:
-        if not isinstance(run, dict):
-            raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_LIST_INVALID")
-        run_id = run.get("id")
-        if type(run_id) is not int or run_id <= HOME_RESIDENT_RUN_WATERMARK or run_id in known:
-            continue
-        if (run.get("workflow_id") != HOME_RESIDENT_WORKFLOW_ID
-                or run.get("head_branch") != "main"
-                or run.get("event") != "schedule"
-                or run.get("status") != "completed"
-                or run.get("conclusion") != "failure"
-                or not isinstance(run.get("head_sha"), str)
-                or not HEX40.fullmatch(run["head_sha"])):
-            continue
-        repo = run.get("head_repository")
-        if not isinstance(repo, dict) or repo.get("full_name") != HOME_RESIDENT_REPOSITORY:
-            continue
-        candidates.append(run)
+    previous_run_id = None
+    for page in range(1, MAX_RESIDENT_RUN_PAGES + 1):
+        run_list = read(endpoint if page == 1 else endpoint + f"&page={page}")
+        runs = run_list.get("workflow_runs") if isinstance(run_list, dict) else None
+        if (not isinstance(runs, list) or type(run_list.get("total_count")) is not int
+                or run_list["total_count"] < len(runs) or len(runs) > 100):
+            raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_LIST_UNAVAILABLE")
+        for run in runs:
+            if not isinstance(run, dict) or type(run.get("id")) is not int:
+                raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_LIST_INVALID")
+            run_id = run["id"]
+            if previous_run_id is not None and run_id >= previous_run_id:
+                raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_LIST_ORDER")
+            previous_run_id = run_id
+            if run_id <= HOME_RESIDENT_RUN_WATERMARK or run_id in known:
+                continue
+            if (run.get("workflow_id") != HOME_RESIDENT_WORKFLOW_ID
+                    or run.get("head_branch") != "main"
+                    or run.get("event") != "schedule"
+                    or run.get("status") != "completed"
+                    or run.get("conclusion") != "failure"
+                    or not isinstance(run.get("head_sha"), str)
+                    or not HEX40.fullmatch(run["head_sha"])):
+                continue
+            repo = run.get("head_repository")
+            if not isinstance(repo, dict) or repo.get("full_name") != HOME_RESIDENT_REPOSITORY:
+                continue
+            candidates.append(run)
+        if len(runs) < 100 or any(run["id"] <= HOME_RESIDENT_RUN_WATERMARK for run in runs):
+            break
+    else:
+        raise HomeEvidenceError("HOLD_HOME_ACTIONS_RUN_PAGE_BOUND")
+    exhausted = [run for run in candidates
+                 if holds.get(run["id"], 0) >= MAX_RESIDENT_INTAKE_HOLDS]
+    candidates = [run for run in candidates
+                  if holds.get(run["id"], 0) < MAX_RESIDENT_INTAKE_HOLDS]
+    if not candidates and exhausted:
+        run = min(exhausted, key=lambda row: row["id"])
+        raise HomeEvidenceError("HOLD_HOME_INTAKE_RETRY_BUDGET", {
+            "source_kind": "ACTIONS_ARTIFACT_FAILURE",
+            "repository": HOME_RESIDENT_REPOSITORY,
+            "workflow_id": HOME_RESIDENT_WORKFLOW_ID,
+            "workflow_path": HOME_RESIDENT_WORKFLOW_PATH,
+            "run_id": run["id"],
+            "source_commit": run["head_sha"],
+            "event": run["event"],
+            "created_at": run.get("created_at"),
+        })
     if not candidates:
         return None
 
@@ -424,7 +463,10 @@ def observe_resident_failure(read=gh_read, *, receipt_root: Path = RECEIPT_ROOT,
         archive = downloader(artifact_id)
     except (OSError, TimeoutError, HomeEvidenceError) as exc:
         raise HomeEvidenceError("HOLD_HOME_ACTIONS_ARTIFACT_DOWNLOAD", partial) from exc
-    members = verified_artifact_members(archive, metadata)
+    try:
+        members = verified_artifact_members(archive, metadata)
+    except HomeEvidenceError as exc:
+        raise HomeEvidenceError(exc.status, partial) from exc
 
     try:
         failure_raw = members["resident-live-run.json"]
@@ -468,7 +510,10 @@ def observe_resident_failure(read=gh_read, *, receipt_root: Path = RECEIPT_ROOT,
     )
     source_files = {}
     for path in source_paths:
-        source_files[path] = verify_git_source_file(read, commit, path)
+        try:
+            source_files[path] = verify_git_source_file(read, commit, path)
+        except HomeEvidenceError as exc:
+            raise HomeEvidenceError(exc.status, partial) from exc
 
     artifact_sha256 = metadata["digest"][7:]
     event_id = (
