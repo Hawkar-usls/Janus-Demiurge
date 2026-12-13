@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from itertools import islice
 import json
 import math
 from pathlib import Path
@@ -31,6 +32,10 @@ CELL_ROLES = ("sensing", "memory", "planning", "verification", "recovery", "codi
 CONFIG = JanusModelConfig(vocab_size=256, context_length=16,
                           d_model=32, n_heads=4, n_layers=1,
                           ff_mult=2, dropout=0.0)
+# Separate archive inventory from candidate JSON reads. The registry has
+# 6,144 JSON paths, of which 2,649 have a dated filename (2026-12-13).
+# Preserve the original 4,200 candidate / 100 KB per-file read budget.
+MAX_ARCHIVE_PATHS = 8192
 MAX_FILES = 4200
 MAX_FILE_BYTES = 100_000
 MIN_EXAMPLES = 130
@@ -69,9 +74,11 @@ def tokenize_keys(keys):
 
 def source_paths(root):
     root = Path(root).resolve(strict=True)
-    paths = sorted(root.rglob("*.json"))
-    if len(paths) > MAX_FILES:
+    paths = sorted(islice(root.rglob("*.json"), MAX_ARCHIVE_PATHS + 1))
+    if len(paths) > MAX_ARCHIVE_PATHS:
         raise ValueError("UNBOUNDED_ARCHIVE")
+    if sum(bool(DATE.search(path.name)) for path in paths) > MAX_FILES:
+        raise ValueError("UNBOUNDED_DATED_ARCHIVE")
     return root, paths
 
 

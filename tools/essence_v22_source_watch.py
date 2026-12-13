@@ -12,6 +12,7 @@ import argparse
 from collections import Counter
 import datetime as dt
 import hashlib
+from itertools import islice
 import json
 import math
 import os
@@ -27,6 +28,10 @@ LABELS = ("LINEAR", "TRUMP", "OSIRIS", "ECHO", "CONNECTION",
 DATE = re.compile(r"2026[-_]([01]\d)[-_]([0-3]\d)")
 HEX40 = re.compile(r"[0-9a-f]{40}\Z")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+# Separate archive inventory from candidate JSON reads. The registry has
+# 6,144 JSON paths, of which 2,649 have a dated filename (2026-12-13).
+# Preserve the original 4,200 candidate / 100 KB per-file read budget.
+MAX_ARCHIVE_PATHS = 8192
 MAX_FILES = 4200
 MAX_FILE_BYTES = 100_000
 MAX_HISTORY_PAGES = 20
@@ -62,9 +67,11 @@ def tokenize_keys(keys):
 
 def collect(root):
     root = Path(root).resolve(strict=True)
-    paths = sorted(root.rglob("*.json"))
-    if len(paths) > MAX_FILES:
+    paths = sorted(islice(root.rglob("*.json"), MAX_ARCHIVE_PATHS + 1))
+    if len(paths) > MAX_ARCHIVE_PATHS:
         raise ValueError("UNBOUNDED_ARCHIVE")
+    if sum(bool(DATE.search(path.name)) for path in paths) > MAX_FILES:
+        raise ValueError("UNBOUNDED_DATED_ARCHIVE")
     rows = []
     seen = set()
     skipped = {"undated": 0, "invalid_json": 0, "oversize": 0,

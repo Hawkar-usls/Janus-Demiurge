@@ -80,6 +80,22 @@ class SourceWatch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNPINNED_META_REGISTRY_COMMIT"):
             watch.audit(self.root, "main")
 
+    def test_undated_inventory_does_not_consume_candidate_read_budget(self):
+        from unittest.mock import patch
+        before = watch.audit(self.root, self.source)["dataset_sha256"]
+        for i in range(30):
+            (self.root / f"undated-{i}.json").write_text("{}")
+        with patch.object(watch, "MAX_FILES", 220), patch.object(watch, "MAX_ARCHIVE_PATHS", 250):
+            result = watch.audit(self.root, self.source)
+            self.assertEqual(result["dataset_sha256"], before)
+            self.assertEqual(result["skipped"]["undated"], 30)
+        with patch.object(watch, "MAX_FILES", 219):
+            with self.assertRaisesRegex(ValueError, "UNBOUNDED_DATED_ARCHIVE"):
+                watch.collect(self.root)
+        with patch.object(watch, "MAX_ARCHIVE_PATHS", 249):
+            with self.assertRaisesRegex(ValueError, "UNBOUNDED_ARCHIVE"):
+                watch.collect(self.root)
+
     def test_duplicate_versions_not_counted_as_new_data(self):
         before = watch.audit(self.root, self.source)["dataset_sha256"]
         original = next(self.root.glob("JANUS-LINEAR-2026-07-01*.json"))
