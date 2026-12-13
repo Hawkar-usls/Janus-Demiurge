@@ -1,0 +1,51 @@
+"""Contract checks and actual tracked-source checks; not a learning exam."""
+import hashlib
+import json
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from restored.anti_stub import inspect_source
+from janus_genesis.monkey_patcher import MonkeyPatcher
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class AntiStubMonkeyPatcherTests(unittest.TestCase):
+    def test_actual_module_integrator(self):
+        path = "janus_genesis/module_integrator.py"
+        raw = (ROOT / path).read_bytes()
+        report = MonkeyPatcher(SimpleNamespace()).inspect_anti_stub(path=path, source_bytes=raw)
+        self.assertEqual(report["source_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertFalse(report["patch_authority"])
+        self.assertFalse(report["execution_authority"])
+        self.assertIn(("BaseModule.load_state", "EMPTY_BODY"),
+                      {(r["symbol"], r["kind"]) for r in report["findings"]})
+        body = {k:v for k,v in report.items() if k != "sha256"}
+        self.assertEqual(report["sha256"], hashlib.sha256(json.dumps(body, sort_keys=True,
+            separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()).hexdigest())
+
+    def test_actual_reviewed_patcher_fails_closed(self):
+        path = "restored/monkey_patcher_r2_reviewed.py"
+        report = inspect_source(path=path, source_bytes=(ROOT / path).read_bytes())
+        row = next(r for r in report["findings"] if r["symbol"] == "BasePatch.apply")
+        self.assertEqual(row["kind"], "CONSTANT_RETURN")
+        self.assertNotEqual(row["kind"], "CONSTANT_SUCCESS_SUSPECT")
+
+    def test_false_success_control(self):
+        raw = b"def patch():\n    return True\n"
+        report = inspect_source(path="control.py", source_bytes=raw)
+        self.assertEqual(report["findings"][0]["kind"], "CONSTANT_SUCCESS_SUSPECT")
+        self.assertFalse(report["patch_authority"])
+
+    def test_traversal_rejected(self):
+        with self.assertRaises(ValueError):
+            inspect_source(path="../escape.py", source_bytes=b"pass")
+
+    def test_no_import_or_execution(self):
+        raw = b"raise RuntimeError('must not execute')\ndef x():\n    pass\n"
+        report = inspect_source(path="control.py", source_bytes=raw)
+        self.assertEqual(report["findings"][0]["symbol"], "x")
+        self.assertEqual(report["scope"], "UNRESOLVED_REACHABILITY")
+
+if __name__ == "__main__":
+    unittest.main()
