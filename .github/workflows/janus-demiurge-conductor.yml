@@ -58,6 +58,9 @@ on:
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
       - 'tools/conductor_module_inventory_r84b.py'
+      - 'tools/conductor_paradox_research_memory_r4.py'
+      - 'restored/paradox/**'
+      - 'ancestry/paradox/**'
       - 'restored/module_auditor.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
@@ -106,6 +109,9 @@ on:
       - 'tools/demiurge_conductor.py'
       - 'tools/conductor_resource_sense_r83a.py'
       - 'tools/conductor_module_inventory_r84b.py'
+      - 'tools/conductor_paradox_research_memory_r4.py'
+      - 'restored/paradox/**'
+      - 'ancestry/paradox/**'
       - 'restored/module_auditor.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
@@ -800,6 +806,14 @@ jobs:
           print('JANUS_CONDUCTOR_RECEIPT_AUTHORITY=PASS')
           PY
 
+      - name: PARADOX R4 hereditary research memory
+        if: always() && github.ref == 'refs/heads/main' && steps.conduct.outputs.rc != ''
+        continue-on-error: true
+        env:
+          CYCLE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          python -m tools.conductor_paradox_research_memory_r4
+
       - name: R8.4B role-aware CORE inventory without legacy execution
         if: always() && steps.conduct.outputs.rc != ''
         continue-on-error: true
@@ -1126,6 +1140,7 @@ jobs:
             runtime/janus-conductor-summary.json
             demiurge/conductor/state/R83_RESOURCE_SENSE/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/R84B_CORE_INVENTORY/result.json
+            demiurge/conductor/state/PARADOX_R4/*/result.json
             demiurge/conductor/state/R1_ANTI_DOMINANCE/${{ github.run_id }}-${{ github.run_attempt }}.json
             demiurge/conductor/state/R2_ANTI_DOMINANCE/*/result.json
             demiurge/conductor/state/R2B_ANTI_DOMINANCE/*/*.json
