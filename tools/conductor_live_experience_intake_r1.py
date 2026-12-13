@@ -1,5 +1,5 @@
 """RUBICON live outcome candidate intake. No training, mutation, or exam admission."""
-import json,os,re
+import json,os,re,subprocess
 from pathlib import Path
 from tools.beacon_external_receiver import seal,check,sha
 from tools.conductor_organism_observation import gh_read
@@ -12,6 +12,7 @@ HEX=re.compile(r"[0-9a-f]{64}")
 LIMIT=256
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
+HISTORY_LIMIT=8
 
 def need(ok,why):
     if not ok:raise ValueError(why)
@@ -95,29 +96,70 @@ def success_rows(row,read_api=gh_read):
         identity(candidate)
         yield candidate
 
+def ledger_rows(ledger):
+    check(ledger)
+    need(ledger["schema"]=="janus.rubicon.organic_failure.r13c.v1"
+         and ledger["production_authority"] is False
+         and ledger["training_eligible_count"]==0,"LEDGER")
+    rows=ledger["selected"]
+    need(isinstance(rows,list) and len(rows)<=16,"SELECTED_BOUND")
+    return rows
+
+def source_pool(current):
+    """Recover rotating RUBICON observations from bounded committed history.
+
+    A historical receipt is only a discovery source. capture() still re-reads
+    the exact main-branch run and attempt jobs before creating any candidate.
+    """
+    pool=[];seen=set()
+    def add(ledger):
+        for row in ledger_rows(ledger):
+            root=sha(identity(row))
+            if root not in seen:
+                seen.add(root);pool.append((row,ledger))
+    add(current)
+    commits=subprocess.check_output(
+        ["git","log","--first-parent","-n",str(HISTORY_LIMIT),"--format=%H",
+         "HEAD","--",SOURCE.as_posix()],timeout=15,text=True).splitlines()
+    for commit in commits:
+        need(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",commit),"LEDGER_COMMIT")
+        raw=subprocess.check_output(["git","show",commit+":"+SOURCE.as_posix()],timeout=15)
+        need(0<len(raw)<=2_000_000,"HISTORICAL_LEDGER_BOUND")
+        add(json.loads(raw))
+    return pool
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
-    ledger=read(SOURCE);need(ledger["schema"]=="janus.rubicon.organic_failure.r13c.v1" and ledger["production_authority"] is False and ledger["training_eligible_count"]==0,"LEDGER")
-    rows=ledger["selected"];need(isinstance(rows,list) and len(rows)<=16,"SELECTED_BOUND")
+    ledger=read(SOURCE)
+    rows=source_pool(ledger)
     existing=list((ROOT/"candidates").glob("*.json"));need(len(existing)<=LIMIT,"CANDIDATE_BOUND")
     seen={}
     for p in sorted(existing):
         need(HEX.fullmatch(p.stem),"FILENAME")
         obj=read(p);validate_candidate(obj,p.stem);seen[p.stem]=obj
     new=[];holds=[];reads=0
-    for row in rows:
+    for row,source_ledger in rows:
         try:
             root=sha(identity(row))
             if root in seen:continue
             if len(seen)>=LIMIT or reads+2>READ_LIMIT:break
             reads+=2
-            obj=capture(row,ledger);validate_candidate(obj,root)
+            obj=capture(row,source_ledger);validate_candidate(obj,root)
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id") if isinstance(row,dict) else None,"reason":type(exc).__name__+":"+str(exc)[:100]})
     # Reserve a separate budget so failures cannot starve successful controls.
     success_reads=0;success_new=[];workflows=set()
-    for row in rows:
+    # Prefer workflows still lacking successful controls, then least sampled.
+    counts={}
+    for obj in seen.values():
+        if obj["run_metadata"]["conclusion"]!="success":continue
+        i=obj["identity"];key=(i["repository"],i["workflow"])
+        counts[key]=counts.get(key,0)+1
+    def priority(entry):
+        i=identity(entry[0]);key=(i["repository"],i["workflow"])
+        return counts.get(key,0),key
+    for row,source_ledger in sorted(rows,key=priority):
         try:
             ident=identity(row);key=(ident["repository"],ident["workflow"])
             if key in workflows:continue
@@ -128,14 +170,14 @@ def main():
                 root=sha(identity(candidate))
                 if root in seen:continue
                 success_reads+=2
-                obj=capture(candidate,ledger);validate_candidate(obj,root)
+                obj=capture(candidate,source_ledger);validate_candidate(obj,root)
                 put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj
                 new.append(root);success_new.append(root)
                 break
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id"),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
     refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
-    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads,"success_read_budget_used":success_reads,"success_new_roots":success_new,"success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads,"success_read_budget_used":success_reads,"success_new_roots":success_new,"success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
