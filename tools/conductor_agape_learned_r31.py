@@ -25,7 +25,7 @@ def main():
     h=pop.head();root,prior,att=custody.source(h)
     dest=ROOT/h["sha256"]/prior["sha256"]
     if (dest/"result.json").exists():print("R31_ALREADY_MEASURED");return
-    need(not dest.exists(),"R31_PARTIAL_HOLD")
+    need(not dest.exists() or all(x.name=="attempts" for x in dest.iterdir()),"R31_PARTIAL_HOLD")
     pop.c.configure();OUT.mkdir(parents=True,exist_ok=False);p.OUT=OUT
     oldplan=pop.check(pop.read(root/"plan.json"));need(oldplan["sha256"]==prior["plan"],"R31_PLAN")
     pairs=oldplan["pairs"];groups=sorted((a,b) for a,b in pairs.items() if a<b);need(len(groups)==3,"R31_GROUPS")
@@ -154,7 +154,7 @@ def main():
     gains={a:statistics.mean(v["benefit"] for v in policies if v["agent"]==a) for a in p.AGENTS}
     screen=mae<bmae and all(v>=0 for v in gains.values()) and sum(gains.values())>0 and all(v["risk"]<=.0005 for v in policies) and statistics.mean(v["benefit"]-v["cosine_rule_benefit"] for v in policies)>0
     result=seal({"schema":"janus.agape.learned.r31.result.v1","run":plan["run"],"plan":plan["sha256"],"r3":prior["sha256"],"population":h["sha256"],"frozen_predictions":frozen["sha256"],"train_rows":len(train),"exam_rows":len(exam),"train_group_count":2,"exam_group_count":1,"agent_gradient_updates":count,"predictor_gradient_updates":len(trace),"predictor_parameters":sum(v.numel() for v in net.parameters()),"predictor_archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":ck["manifest_sha256"]},"benefit_mae":mae,"cosine_ridge_mae":bmae,"agent_benefits":gains,"policies":policies,"local_screen":"PASS" if screen else "FAIL","admission":"HOLD","authority":False,"gs_delta":0,"limitations":["two known agents, one held association pair, two seeds; no statistical superiority claim","same-runner prediction freeze, no independent examiner","both arms receive identical mixed context; target is additional peer distillation effect, not document retrieval benefit","frozen donor never updated; dose zero is no distillation, not proof of autonomous consent"]})
-    dest.mkdir(parents=True);pop.write(dest/"plan.json",plan);pop.write(dest/"training.json",train);pop.write(dest/"frozen-predictions.json",frozen);pop.write(dest/"exam.json",exam);(dest/archive.name).write_bytes(archive.read_bytes());pop.write(dest/"result.json",result)
+    dest.mkdir(parents=True,exist_ok=True);pop.write(dest/"plan.json",plan);pop.write(dest/"training.json",train);pop.write(dest/"frozen-predictions.json",frozen);pop.write(dest/"exam.json",exam);(dest/archive.name).write_bytes(archive.read_bytes());pop.write(dest/"result.json",result)
     print("AGAPE_R31",result["sha256"],result["local_screen"],mae,bmae,flush=True)
 if __name__=="__main__":
     try:
