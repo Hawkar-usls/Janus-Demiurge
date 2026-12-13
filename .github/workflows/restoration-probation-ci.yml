@@ -74,6 +74,7 @@ jobs:
           set -euo pipefail
           python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py
           python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
+          python -m unittest discover -s tests -p test_arcus_elastic_context.py -v
           python - <<'PY'
           from pathlib import Path
           from tools import conductor_closed_learning as lane

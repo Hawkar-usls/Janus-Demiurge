@@ -18,6 +18,7 @@ import torch
 from janus_model import train_registry as n, corpus
 from janus_model.extensions.native_continuity import batch_digest
 from tools import conductor_closed_learning as lane
+from tools.arcus_elastic_context import plan_context
 from tools import conductor_live_experience_intake_r1 as intake
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
@@ -32,7 +33,8 @@ MIN_GROUPS=8
 MIN_FAILURE_FEATURES=6
 MIN_MATCHED_WORKFLOWS=2
 MAX_GROUPS=12
-ELASTIC_LIMIT=256
+ELASTIC_ATTENTION_PAIRS=512**2  # conservative CPU research budget, not a terminal growth tier
+ELASTIC_CHECKPOINT_LIMIT=8192  # existing checked_config bound; changes require separate review
 ELASTIC_SEED=651402
 LABEL={"success":ord("S"),"failure":ord("F")}
 HEX=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -50,31 +52,31 @@ def write(path,value):
         json.dump(seal(value),f,sort_keys=True,allow_nan=False);f.write("\n")
 def read(path):
     x=json.loads(path.read_bytes());check(x);return x
-def feature(workflow,job,step,context):
+def feature(workflow,job,step,context=None):
     parts=[workflow.rsplit("/",1)[-1],job,step]
     if any(not isinstance(x,str) or not x or LEAK.search(x) or corpus.scrub(x)!=x for x in parts):
         return None
     prompt="Workflow: "+parts[0]+"\nJob: "+parts[1]+"\nStep: "+parts[2]+"\nOutcome S/F:"
     ids=n.ByteTokenizer.encode(prompt,bos=True)
-    if len(ids)>context:return None
+    if context is not None and len(ids)>context:return None
     return ids
 @torch.no_grad()
-def elastic_parent(parent, probe):
+def elastic_parent(parent, probe, target):
     """Research-only positional extension; no canonical checkpoint write."""
     old=parent.config.context_length
-    need(old in (128, ELASTIC_LIMIT),"ELASTIC_PARENT_CONTEXT")
+    need(old<=target<=ELASTIC_CHECKPOINT_LIMIT and target**2<=ELASTIC_ATTENTION_PAIRS,"ELASTIC_PARENT_CONTEXT")
     need(probe.ndim==2 and 0<probe.shape[1]<=old,"ELASTIC_REAL_PROBE_BOUND")
     parent.eval()
-    if old==ELASTIC_LIMIT:
+    if old==target:
         return parent,{"parent_context":old,"candidate_context":old,"migration":False,
                        "prefix_max_abs_delta":0.0,"inherited_positions":old}
     original=parent.pos.weight.detach()
     g=torch.Generator(device="cpu").manual_seed(ELASTIC_SEED)
-    new=torch.randn((ELASTIC_LIMIT-old,original.shape[1]),generator=g,dtype=original.dtype)
+    new=torch.randn((target-old,original.shape[1]),generator=g,dtype=original.dtype)
     new=(new*original.std().clamp_min(1e-6)+original.mean()).to(original.device)
     child=copy.deepcopy(parent)
     child.pos=torch.nn.Embedding.from_pretrained(torch.cat((original,new),dim=0),freeze=False)
-    child.config=replace(parent.config,context_length=ELASTIC_LIMIT)
+    child.config=replace(parent.config,context_length=target)
     before=parent.state_dict();after=child.state_dict()
     need(set(before)==set(after),"ELASTIC_STATE_KEYS")
     for name,value in before.items():
@@ -86,9 +88,9 @@ def elastic_parent(parent, probe):
     need(bool(torch.isfinite(a).all() and torch.isfinite(b).all()),"ELASTIC_FINITE")
     delta=float((a-b).abs().max().item())
     need(torch.allclose(a,b,rtol=1e-6,atol=1e-6),"ELASTIC_PREFIX_REGRESSION")
-    return child,{"parent_context":old,"candidate_context":ELASTIC_LIMIT,"migration":True,
+    return child,{"parent_context":old,"candidate_context":target,"migration":True,
                   "prefix_max_abs_delta":delta,"inherited_positions":old,
-                  "new_positions":ELASTIC_LIMIT-old,"initialization":"DETERMINISTIC_UNTRAINED_ROWS",
+                  "new_positions":target-old,"initialization":"DETERMINISTIC_UNTRAINED_ROWS",
                   "probe_tokens":int(probe.numel()),"probe_sha256":sha(probe.tolist())}
 
 @torch.no_grad()
@@ -130,7 +132,7 @@ def own_streams(work):
     for i,raw in enumerate(data):
         p=work/f"own-{i}.txt";p.write_bytes(raw);streams.append(n.tokens(p));p.unlink()
     return streams,records
-def cohort(context):
+def cohort(parent_context):
     # Reuse existing full source/task validation. Read only published roots.
     feedback=lane.live_training_feedback()
     if feedback is None or feedback["candidate_groups"]<MIN_GROUPS:return None
@@ -161,6 +163,17 @@ def cohort(context):
             if len(candidates)>=MAX_GROUPS:break
         if len(candidates)>=MAX_GROUPS:break
     if len(candidates)<MIN_GROUPS:return None
+    # Decide capacity from the source-bound selected cohort, not future exam labels.
+    lengths=[]
+    for obj in candidates:
+        for task in obj["tasks"]:
+            q=task["input"]
+            ids=feature(obj["identity"]["workflow"],q["job"],q["step"])
+            if ids is not None:lengths.append(len(ids))
+    decision=plan_context(parent_context,lengths,attention_pairs=ELASTIC_ATTENTION_PAIRS,
+                          checkpoint_limit=ELASTIC_CHECKPOINT_LIMIT)
+    context=decision["chosen"]
+    print("LIVE_ELASTIC_DEMAND",json.dumps(decision,sort_keys=True),flush=True)
     rows=[];groups=[];seen=set()
     for obj in candidates:
         i=obj["identity"];v=version(i);before=len(rows)
@@ -185,7 +198,7 @@ def cohort(context):
           "extended_failure_rows":sum(len(r["feature"])>128 and r["target"]=="failure" for r in rows)},sort_keys=True),flush=True)
     if (len(groups)<MIN_GROUPS or counts["failure"]<MIN_FAILURE_FEATURES or counts["success"]<MIN_FAILURE_FEATURES
         or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
-    return queue["sha256"],groups,rows
+    return queue["sha256"],groups,rows,decision
 def train():
     if (ROOT/"result.json").exists():
         print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay");return
@@ -197,12 +210,14 @@ def train():
     anchor=n.tokens(n.DEFAULT_ANCHOR)
     need(anchor.numel()>=protected_context,"ELASTIC_REAL_ANCHOR_BOUND")
     torch.set_num_threads(2)
-    model,migration=elastic_parent(model,anchor[:protected_context].reshape(1,-1))
-    print("LIVE_ELASTIC_INHERITANCE",json.dumps(migration,sort_keys=True),flush=True)
     data=cohort(model.config.context_length)
     if data is None:
         print("LIVE_NATIVE_TRAIN HOLD_INCOMPLETE_PUBLISHED_MATCHED_COHORT");return
-    queue,groups,rows=data
+    queue,groups,rows,decision=data
+    # Test exact positional inheritance before the first update.
+    probe_context=min(model.config.context_length,int(anchor.numel()))
+    model,migration=elastic_parent(model,anchor[:probe_context].reshape(1,-1),decision["chosen"])
+    print("LIVE_ELASTIC_INHERITANCE",json.dumps(migration,sort_keys=True),flush=True)
     work=Path("runtime/live-experience-train-r1")
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
@@ -215,7 +230,8 @@ def train():
           "own_documents":documents,"train_feature_frequencies":{k:dict(v) for k,v in frequency.items()},"steps_per_arm":STEPS,"experience_steps":STEPS//2,
           "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
           "elastic_context":{**migration,"protected_context":protected_context,
-                             "policy":"FULL_ACTUAL_LENGTH_UP_TO_256__NO_PADDING_OR_TRUNCATION_IN_EXPERIENCE",
+                             "policy":"FULL_ACTUAL_LENGTH_UP_TO_DEMAND_TIER__NO_PADDING_OR_TRUNCATION_IN_EXPERIENCE",
+                             "demand_decision":decision,
                              "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
                              "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
@@ -230,7 +246,8 @@ def train():
           "anchor":fixed_eval(model,anchor,protected_context,SEED+3)}
     g=torch.Generator().manual_seed(SEED+1)
     batches=[n.batch_from(streams[0],4,protected_context,g) for _ in range(STEPS)]
-    pools={c:[r for r in rows if r["target"]==c] for c in LABEL}
+    pools={c:sorted((r for r in rows if r["target"]==c),
+                    key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
     traces={};arms={}
     for arm in ("OWN","EXPERIENCE"):
         child=copy.deepcopy(model).train()

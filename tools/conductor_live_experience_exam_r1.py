@@ -72,8 +72,12 @@ def main():
     ctx=models["FROZEN"].config.context_length
     if elastic is not None:
         ctx=elastic["candidate_context"]
-        t.need(ctx==t.ELASTIC_LIMIT and all(models[a].config.context_length==ctx for a in ("OWN","EXPERIENCE")),
+        t.need(type(ctx) is int and 128<=ctx<=t.ELASTIC_CHECKPOINT_LIMIT and all(models[a].config.context_length==ctx for a in ("OWN","EXPERIENCE")),
                "ELASTIC_EXAM_CONTEXT_BIND")
+        if "demand_decision" in elastic:
+            decision=elastic["demand_decision"]
+            t.need(decision["chosen"]==ctx and ctx<=decision["execution_cap"] and ctx**2<=decision["attention_pairs_budget"],
+                   "ELASTIC_EXAM_DEMAND_BIND")
         t.need(elastic["parent_context"]==models["FROZEN"].config.context_length,"ELASTIC_EXAM_PARENT_BIND")
     train_versions={g["workflow_blob"] for g in plan["groups"]}
     train_roots={g["root"] for g in plan["groups"]}
