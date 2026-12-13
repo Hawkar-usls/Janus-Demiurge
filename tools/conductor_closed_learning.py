@@ -136,36 +136,105 @@ def published(path):
     return json.loads(raw)
 
 
+def live_training_feedback():
+    """Project durable real experience onto the native admission lane.
+
+    Source identities remain in provenance, never in the learner features.
+    This is a staging contract, not a cohort admission or a gradient update.
+    """
+    from tools.beacon_external_receiver import check, sha
+    from tools.conductor_live_experience_intake_r1 import validate_candidate, identity
+    root_dir = STATE / "LIVE_EXPERIENCE_INTAKE_R1"
+    try:
+        live = published(root_dir / "latest.json")
+    except subprocess.CalledProcessError:
+        return None
+    check(live)
+    require(live["schema"] == "janus.live_experience.intake.r1"
+            and live["authority"] is False and live["training_admitted"] is False
+            and live["independent_exam"] is False
+            and 0 <= live["candidate_groups"] == len(live["roots"]) <= 256
+            and live["candidate_tasks"] == sum(x["tasks"] for x in live["roots"]), "LIVE_INTAKE")
+    roots, seen, features = set(), set(), {}
+    counts = {"success": 0, "failure": 0}
+    for ref in live["roots"]:
+        root = ref["root"]
+        require(isinstance(root, str) and HEX.fullmatch(root) and root not in roots, "LIVE_ROOT")
+        roots.add(root)
+        obj = published(root_dir / "candidates" / (root + ".json"))
+        validate_candidate(obj, root)
+        ident = obj["identity"]
+        require(obj["sha256"] == ref["receipt_sha256"] and ident["repository"] == ref["repository"]
+                and ident["run"] == ref["run"] and len(obj["tasks"]) == ref["tasks"]
+                and 0 < len(obj["tasks"]) <= 256, "LIVE_ROOT_BIND")
+        require(sha(identity({"repository": ident["repository"], "run_id": ident["run"],
+                              "run_attempt": ident["attempt"], "head": ident["head"],
+                              "workflow": ident["workflow"]})) == root, "LIVE_IDENTITY")
+        # Derive labels from the reverified observed jobs; do not trust a task
+        # merely because the enclosing candidate was sealed.
+        observed = {}
+        for job in obj["observed_jobs"]:
+            for step in job["steps"]:
+                key = sha([root, job["id"], step["number"]])
+                require(key not in observed, "LIVE_OBSERVATION_DUPLICATE")
+                observed[key] = (job["name"], step["name"], step["number"], step["outcome"])
+        require(len(observed) == len(obj["tasks"]), "LIVE_OBSERVATION_COUNT")
+        for task in obj["tasks"]:
+            key, query, target = task["task_id"], task["input"], task["observed_target"]
+            require(key in observed and key not in seen and target in counts
+                    and task["target_kind"] == "EXACT_RECORDED_STEP_OUTCOME", "LIVE_TASK")
+            seen.add(key)
+            require((query["job"], query["step"], query["step_number"], target) == observed[key]
+                    and query["repository"] == ident["repository"]
+                    and query["workflow"] == ident["workflow"]
+                    and query["run"] == ident["run"] and query["attempt"] == ident["attempt"], "LIVE_TASK_BIND")
+            # No repository, run, attempt, head, final status or future steps.
+            model_input = {k: query[k] for k in ("workflow", "job", "step")}
+            require(all(isinstance(v, str) and 0 < len(v) <= 240 for v in model_input.values()), "LIVE_FEATURE")
+            feature = digest(model_input)
+            features.setdefault(feature, set()).add(target)
+            counts[target] += 1
+    return {
+        **{k: live[k] for k in ("sha256", "candidate_groups", "candidate_tasks", "status", "training_admitted")},
+        "feature_contract": "WORKFLOW_JOB_STEP_ONLY__NO_RUN_ID_OR_FUTURE_OUTCOME",
+        "distinct_feature_count": len(features),
+        "conflicting_feature_count": sum(len(labels) > 1 for labels in features.values()),
+        "observed_class_counts": counts,
+        "source_selection": "FAILED_RUN_INTAKE_ONLY",
+        "trainer_stage": "HOLD_SUCCESS_RUN_COHORT_AND_PROSPECTIVE_EVALUATOR",
+        "independent_exam": False,
+        "gradient_updates_new": 0,
+        "complete_cycles_credited": 0,
+    }
+
+
 def native_feedback(champion):
-    """Read the last durable decision for this exact incumbent, if available."""
+    """Bind historical transfer to its parent; route live intake independently."""
+    out = None
     try:
         result = published(FEEDBACK / "latest.json")
     except subprocess.CalledProcessError:
-        return None
-    verify(result)
-    require(result["schema"] == "janus.champion_league.training_feedback.r1"
-            and result["production_promotion"] is False
-            and result["complete_cycles_credited"] == 0, "FEEDBACK_SCHEMA")
-    if result["champion"] != champion:
-        return None
-    out = {key: result[key] for key in (
-        "sha256", "league_result", "blocked_transfer_recipients",
-        "transfer_status", "prospective_groups", "prospective_status", "feedback_scope", "next_action",
-    )}
-    # Separate candidate stream. The existing method-admission receipt carries
-    # its identity, not labels, and never grants training or promotion.
+        result = None
+    if result is not None:
+        verify(result)
+        require(result["schema"] == "janus.champion_league.training_feedback.r1"
+                and result["production_promotion"] is False
+                and result["complete_cycles_credited"] == 0, "FEEDBACK_SCHEMA")
+        if result["champion"] == champion:
+            out = {key: result[key] for key in (
+                "sha256", "league_result", "blocked_transfer_recipients",
+                "transfer_status", "prospective_groups", "prospective_status", "feedback_scope", "next_action",
+            )}
     try:
-        live = published(STATE / "LIVE_EXPERIENCE_INTAKE_R1" / "latest.json")
-        from tools.beacon_external_receiver import check
-        check(live)
-        require(live["schema"] == "janus.live_experience.intake.r1"
-                and live["authority"] is False and live["training_admitted"] is False
-                and live["independent_exam"] is False
-                and live["candidate_groups"] == len(live["roots"]) <= 256
-                and live["candidate_tasks"] == sum(x["tasks"] for x in live["roots"]), "LIVE_INTAKE")
-        out["live_experience_candidates"] = {k: live[k] for k in ("sha256", "candidate_groups", "candidate_tasks", "status", "training_admitted")}
-    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError):
-        pass
+        live = live_training_feedback()
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
+        print("LIVE_EXPERIENCE_FEEDBACK_HOLD", type(exc).__name__, str(exc)[:120])
+        live = None
+    if live is not None:
+        if out is None:
+            out = {"feedback_scope": "LIVE_EXPERIENCE_ONLY__NO_HISTORICAL_TRANSFER_AUTHORITY",
+                   "next_action": "REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS"}
+        out["live_experience_candidates"] = live
     return out
 
 
