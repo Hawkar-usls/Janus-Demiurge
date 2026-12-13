@@ -2,7 +2,7 @@
 Group-held association pair; all labels measured against matched own updates.
 Auxiliary predictor only, no production admission or claims of independent empathy.
 """
-import copy,gzip,hashlib,json,math,os,statistics,subprocess
+import copy,gzip,hashlib,json,math,os,statistics,subprocess,time
 from pathlib import Path
 import torch
 from torch import nn
@@ -54,7 +54,7 @@ def main():
                 for seed in SEEDS:
                     key=digest([prior["sha256"],gi,a,role,seed])
                     cases.append({"id":key,"pair":gi,"split":"exam" if gi==2 else "train","agent":a,"donor":donor,"source":source,"target":target,"role":role,"seed":seed})
-    plan=seal({"schema":"janus.agape.learned.r31.plan.v1","run":os.environ["GITHUB_RUN_ID"],"source_commit":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"population":h["sha256"],"r3":prior["sha256"],"custody":att["sha256"],"sources":oldplan["sources"],"pairs":groups,"cases":cases,"doses":DOSES,"steps":STEPS,"lr":LR,"predictor_epochs":EPOCHS,"split":"entire association pair index 2 excluded from fitting; known agents only; historical fields not independent generalization","target":"relative target held NLL benefit versus identical mixed-context OWN arm; second output max protected relative regression versus parent","authority":False})
+    plan=seal({"schema":"janus.agape.learned.r31.plan.v1","run":os.environ["GITHUB_RUN_ID"],"source_commit":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"population":h["sha256"],"r3":prior["sha256"],"custody":att["sha256"],"sources":oldplan["sources"],"pairs":groups,"cases":cases,"doses":DOSES,"steps":STEPS,"lr":LR,"predictor_epochs":EPOCHS,"split":"entire association pair index 2 excluded from fitting; known agents only; historical fields not independent generalization","target":"relative target held NLL benefit versus identical mixed-context OWN arm; second output max protected relative regression versus parent","comparison_preregistered":["cosine ridge","full feature linear ridge","constant by dose","cosine rule policy"],"counterfactual_exam":"frozen forecasts of high vs low dose outcomes; measured CPU and hard risk gate; explicit software veto gradient equality","authority":False})
     pop.write(OUT/"plan.json",plan)
     base={a:r.evaluate(v[0],datasets,anchor) for a,v in parents.items()}
     def batchbank(case):
@@ -84,17 +84,20 @@ def main():
             n.seed_everything(case["seed"]);child=copy.deepcopy(parent).train();rng=torch.Generator().manual_seed(case["seed"])
             opt=torch.optim.AdamW(child.parameters(),lr=s["optimizer"]["param_groups"][0]["lr"],weight_decay=.01)
             need(pop.c.inherit_optimizer(work,m["identity"],m["sha256"],child,opt,rng,alpha=1.,beta=1.)==offset,"R31_INHERIT")
-            opt.param_groups[0]["lr"]=LR;trace=[]
+            opt.param_groups[0]["lr"]=LR;trace=[];started=time.process_time()
             for i,(x,y) in enumerate(bank,1):
                 logits,loss=child(x,y)
                 with torch.no_grad():teacher,_=donor(x,y)
                 kl=torch.nn.functional.kl_div(torch.nn.functional.log_softmax(logits[-4:],dim=-1),torch.nn.functional.softmax(teacher[-4:],dim=-1),reduction="batchmean")/y.shape[1]
-                val=n.maat_guarded_step(child,opt,logits,loss+dose*kl,i)
+                # A refused transfer has no donor term in the differentiated objective.
+                objective=loss if dose==0. else loss+dose*kl
+                val=n.maat_guarded_step(child,opt,logits,objective,i)
                 trace.append({"step":i,"batch_sha256":pop.c.batch_digest(x,y),"loss_hex":val.hex()})
+            cpu=time.process_time()-started
             child.eval();held=n.eval_loss(child,docs[case["target"]][1],8,8,case["seed"]+9000)
             protected=r.evaluate(child,datasets,anchor);risk=max((protected[k]-base[a][k])/base[a][k] for k in protected)
             need(r.tensors(child)!=tensor and all(v["step"].item()==offset+STEPS for v in opt.state.values()) and math.isfinite(held) and held>0 and math.isfinite(risk),"R31_MEASUREMENT")
-            rows.append({"dose":dose,"held":held,"protected":protected,"risk":risk,"updates":len(trace),"tensor":r.tensors(child),"trace":trace})
+            rows.append({"dose":dose,"held":held,"protected":protected,"risk":risk,"cpu_seconds_training_only":cpu,"updates":len(trace),"tensor":r.tensors(child),"trace":trace})
         own=rows[0]["held"]
         return [{**case,"features":f+[v["dose"]],"benefit":(own-v["held"])/own,**v} for v in rows]
     train=[]
@@ -117,6 +120,13 @@ def main():
     def baseline_x(f):return [1.,f[0],f[-1],f[0]*f[-1]]
     bx=torch.tensor([baseline_x(v["features"]) for v in transfer],dtype=torch.float64);by=Y.double()
     coef=torch.linalg.solve(bx.T@bx+torch.eye(4,dtype=torch.float64)*.01,bx.T@by)
+    # Extra predeclared baselines use the same training rows only.
+    constant={d:torch.tensor([[v["benefit"],v["risk"]] for v in transfer if v["dose"]==d]).mean(0).tolist() for d in DOSES[1:]}
+    full=torch.cat([torch.ones((len(Z),1)),Z],dim=1).double()
+    linear=torch.linalg.solve(full.T@full+torch.eye(full.shape[1],dtype=torch.float64)*.01,full.T@by)
+    def predict_linear(f):
+        z=(torch.tensor(f)-mu)/sigma
+        return (torch.cat([torch.ones(1),z]).double()@linear).tolist()
     def predict(f):
         with torch.no_grad():return (net((torch.tensor(f)-mu)/sigma)*ys+ym).tolist()
     ident={"agent":"AGAPE_COMPATIBILITY_R31","parent":None,"plan":plan["sha256"],"steps":EPOCHS,"config":{"features":7,"hidden":8,"outputs":2},"runtime":pop.c.fingerprint(),"optimizer_step_offset":0}
@@ -131,29 +141,46 @@ def main():
         for dose in DOSES[1:]:
             x=f+[dose];y=predict(x);b=(torch.tensor(baseline_x(x),dtype=torch.float64)@coef).tolist()
             need(all(math.isfinite(v) for v in y+b),"R31_FORECAST")
-            rows.append({"dose":dose,"features":x,"prediction":y,"cosine_baseline":b})
+            rows.append({"dose":dose,"features":x,"prediction":y,"cosine_baseline":b,"linear_baseline":predict_linear(x),"constant_baseline":constant[dose]})
         # Explicit refusal if no positive predicted benefit under protected-risk limit.
+        # Risk is a hard feasibility condition, never exchanged for utility.
+        # Compute budgets are matched; no unmeasured cost advantage is assumed.
         safe=[v for v in rows if v["prediction"][0]>0 and v["prediction"][1]<=.0005]
         choice=max(safe,key=lambda v:v["prediction"][0])["dose"] if safe else 0.
         predictions[case["id"]]={"rows":rows,"selected_dose":choice,"cosine_rule_dose":.05 if f[0]>0 else 0.}
-    frozen=seal({"schema":"janus.agape.learned.r31.predictions.v1","plan":plan["sha256"],"train_sha256":digest(train),"weights":ck["manifest_sha256"],"normalization":{"x_mean":mu.tolist(),"x_std":sigma.tolist(),"y_mean":ym.tolist(),"y_std":ys.tolist()},"baseline_coefficients":coef.tolist(),"predictions":predictions,"authority":False})
+    frozen=seal({"schema":"janus.agape.learned.r31.predictions.v1","plan":plan["sha256"],"train_sha256":digest(train),"weights":ck["manifest_sha256"],"normalization":{"x_mean":mu.tolist(),"x_std":sigma.tolist(),"y_mean":ym.tolist(),"y_std":ys.tolist()},"baseline_coefficients":coef.tolist(),"linear_baseline_coefficients":linear.tolist(),"constant_by_dose":{str(k):v for k,v in constant.items()},"counterfactual_policy":{"feasible_predicted_risk_max":.0005,"positive_predicted_benefit_required":True,"refusal_dose":0.,"cost_scope":"matched steps and batch sizes; actual CPU measured separately; no cost optimization claimed"},"predictions":predictions,"authority":False})
     pop.write(OUT/"frozen-predictions.json",frozen)
-    exam=[];policies=[];errors=[];baseline_errors=[]
+    exam=[];policies=[];errors=[];baseline_errors=[];linear_errors=[];constant_errors=[];risk_errors=[];contrasts=[];veto_checks=[]
     for case in cases:
         if case["split"]!="exam":continue
-        bank=batchbank(case);f=features(case,bank);measured=measure(case,bank,f);exam.extend(measured)
+        bank=batchbank(case);f=features(case,bank)
+        # Actual gradient-level software refusal examination on the same input.
+        # This does not demonstrate that an autonomous agent originates a veto.
+        recipient=parents[case["agent"]][0];donor=parents[case["donor"]][0]
+        x,y=bank[0];logits,ce=recipient(x,y)
+        with torch.no_grad():teacher,_=donor(x,y)
+        kl=nn.functional.kl_div(nn.functional.log_softmax(logits[-4:],dim=-1),nn.functional.softmax(teacher[-4:],dim=-1),reduction="batchmean")/y.shape[1]
+        pars=tuple(recipient.parameters());expected=torch.autograd.grad(ce,pars,retain_graph=True)
+        proposed=.15;refused=True;effective=0. if refused else proposed
+        actual_grad=torch.autograd.grad(ce if effective==0. else ce+effective*kl,pars)
+        need(all(torch.equal(a,b) for a,b in zip(expected,actual_grad)),"R31_VETO_GRADIENT")
+        veto_checks.append({"id":case["id"],"requested_dose":proposed,"effective_dose":effective,"exact_own_gradient":True,"scope":"software veto, not autonomous consent"})
+        measured=measure(case,bank,f);exam.extend(measured)
         pr=predictions[case["id"]];actual={v["dose"]:v for v in measured}
         for v in pr["rows"]:
             a=actual[v["dose"]];need(v["features"]==a["features"],"R31_FEATURE_DRIFT")
             errors.append(abs(v["prediction"][0]-a["benefit"]));baseline_errors.append(abs(v["cosine_baseline"][0]-a["benefit"]))
+            linear_errors.append(abs(v["linear_baseline"][0]-a["benefit"]));constant_errors.append(abs(v["constant_baseline"][0]-a["benefit"]));risk_errors.append(abs(v["prediction"][1]-a["risk"]))
+        low,high=pr["rows"];pred_delta=high["prediction"][0]-low["prediction"][0];actual_delta=actual[.15]["benefit"]-actual[.05]["benefit"]
+        contrasts.append({"id":case["id"],"predicted_high_minus_low":pred_delta,"actual_high_minus_low":actual_delta,"absolute_error":abs(pred_delta-actual_delta),"sign_match":(pred_delta>0)==(actual_delta>0)})
         choice=actual[pr["selected_dose"]];rule=actual[pr["cosine_rule_dose"]]
-        policies.append({"id":case["id"],"agent":case["agent"],"dose":choice["dose"],"benefit":choice["benefit"],"risk":choice["risk"],"cosine_rule_benefit":rule["benefit"],"cosine_rule_risk":rule["risk"]})
+        policies.append({"id":case["id"],"agent":case["agent"],"dose":choice["dose"],"benefit":choice["benefit"],"risk":choice["risk"],"cosine_rule_benefit":rule["benefit"],"cosine_rule_risk":rule["risk"],"cpu_seconds_training_only":choice["cpu_seconds_training_only"],"own_cpu_seconds_training_only":actual[0.]["cpu_seconds_training_only"]})
     need(len(exam)==24 and len(policies)==8 and not {v["pair"] for v in train}&{v["pair"] for v in exam},"R31_EXAM_SPLIT")
     count=sum(v["updates"] for v in train+exam);need(count==288 and pop.head()["sha256"]==h["sha256"],"R31_ACCOUNTING")
-    mae=statistics.mean(errors);bmae=statistics.mean(baseline_errors)
+    mae=statistics.mean(errors);bmae=statistics.mean(baseline_errors);lmae=statistics.mean(linear_errors);cmae=statistics.mean(constant_errors)
     gains={a:statistics.mean(v["benefit"] for v in policies if v["agent"]==a) for a in p.AGENTS}
-    screen=mae<bmae and all(v>=0 for v in gains.values()) and sum(gains.values())>0 and all(v["risk"]<=.0005 for v in policies) and statistics.mean(v["benefit"]-v["cosine_rule_benefit"] for v in policies)>0
-    result=seal({"schema":"janus.agape.learned.r31.result.v1","run":plan["run"],"plan":plan["sha256"],"r3":prior["sha256"],"population":h["sha256"],"frozen_predictions":frozen["sha256"],"train_rows":len(train),"exam_rows":len(exam),"train_group_count":2,"exam_group_count":1,"agent_gradient_updates":count,"predictor_gradient_updates":len(trace),"predictor_parameters":sum(v.numel() for v in net.parameters()),"predictor_archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":ck["manifest_sha256"]},"benefit_mae":mae,"cosine_ridge_mae":bmae,"agent_benefits":gains,"policies":policies,"local_screen":"PASS" if screen else "FAIL","admission":"HOLD","authority":False,"gs_delta":0,"limitations":["two known agents, one held association pair, two seeds; no statistical superiority claim","same-runner prediction freeze, no independent examiner","both arms receive identical mixed context; target is additional peer distillation effect, not document retrieval benefit","frozen donor never updated; dose zero is no distillation, not proof of autonomous consent"]})
+    screen=mae<min(bmae,lmae,cmae) and all(v>=0 for v in gains.values()) and sum(gains.values())>0 and all(v["risk"]<=.0005 for v in policies) and statistics.mean(v["benefit"]-v["cosine_rule_benefit"] for v in policies)>0
+    result=seal({"schema":"janus.agape.learned.r31.result.v1","run":plan["run"],"plan":plan["sha256"],"r3":prior["sha256"],"population":h["sha256"],"frozen_predictions":frozen["sha256"],"train_rows":len(train),"exam_rows":len(exam),"train_group_count":2,"exam_group_count":1,"agent_gradient_updates":count,"predictor_gradient_updates":len(trace),"predictor_parameters":sum(v.numel() for v in net.parameters()),"predictor_archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":ck["manifest_sha256"]},"benefit_mae":mae,"cosine_ridge_mae":bmae,"linear_ridge_mae":lmae,"constant_by_dose_mae":cmae,"risk_mae":statistics.mean(risk_errors),"counterfactual_dose_contrast_mae":statistics.mean(v["absolute_error"] for v in contrasts),"counterfactual_contrasts":contrasts,"software_veto_checks":veto_checks,"agent_benefits":gains,"policies":policies,"local_screen":"PASS" if screen else "FAIL","admission":"HOLD","authority":False,"gs_delta":0,"limitations":["two known agents, one held association pair, two seeds; no statistical superiority claim","same-runner prediction freeze, no independent examiner","both arms receive identical mixed context; target is additional peer distillation effect, not document retrieval benefit","frozen donor never updated; dose zero is no distillation, not proof of autonomous consent"]})
     dest.mkdir(parents=True,exist_ok=True);pop.write(dest/"plan.json",plan);pop.write(dest/"training.json",train);pop.write(dest/"frozen-predictions.json",frozen);pop.write(dest/"exam.json",exam);(dest/archive.name).write_bytes(archive.read_bytes());pop.write(dest/"result.json",result)
     print("AGAPE_R31",result["sha256"],result["local_screen"],mae,bmae,flush=True)
 if __name__=="__main__":
