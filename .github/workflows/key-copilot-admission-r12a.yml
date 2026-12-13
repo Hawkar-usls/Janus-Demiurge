@@ -51,11 +51,43 @@ jobs:
           Path("voice-feature-advice.json").write_text(json.dumps(proof,sort_keys=True)+"\n")
           print("VOICE_FEATURE_ADVICE="+json.dumps(proof,sort_keys=True))
           PY
+      - name: Prepare bounded owner-authorized recovery advice through existing KEY
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from tools.key_external_ai_egress import prepare_engineering_advice, require_scope
+          from tools.beacon_external_receiver import seal, check
+          require_scope(os.environ)
+          gate = json.loads(Path("copilot-r12a-admission.json").read_bytes())
+          check(gate)
+          payload = {
+              "scope": "Public JANUS recovery engineering review only; no tools, execution or promotion",
+              "source_commit": "c456b872596cf6483fbbdb6dca877b5827c78b78",
+              "evidence_runs": [49158631558, 49158516553, 49158516867, 49146796667],
+              "questions": [
+                  "Check archive CAS single-winner semantics and fail-closed retry on independent workers.",
+                  "Check GENESIS lazy public ABI and historical MonkeyPatcher custody without world initialization.",
+                  "Design a real source-bound AGAPE demand and held-out acquisition exam without replaying HOME's uncertain call."
+              ],
+              "owner_permission": "Copilot engineering assistance authorized 2026-12-13; additional paid budget remains zero",
+              "no_retry": True
+          }
+          request = prepare_engineering_advice("MONKEYPATCHER", "recovery-review-20261213", payload)
+          assert request["provider_calls"] == 0 and request["execution_authority"] is False
+          proof = seal({"schema": "janus.key.recovery.advice.preflight.v1",
+                        "run": os.environ["GITHUB_RUN_ID"], "gate_sha256": gate["sha256"],
+                        "request": request, "payload": payload, "provider_calls": 0,
+                        "production_authority": False})
+          Path("recovery-advice.json").write_text(json.dumps(proof, sort_keys=True) + "\n")
+          print("RECOVERY_ADVICE=" + json.dumps(proof, sort_keys=True))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: copilot-r12a-admission
           path: |
             copilot-r12a-admission.json
             voice-feature-advice.json
+            recovery-advice.json
           if-no-files-found: error
           retention-days: 30
