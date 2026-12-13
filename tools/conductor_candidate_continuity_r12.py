@@ -64,19 +64,24 @@ def main():
             old=r3["agents"][a]["arms"]["ADAPTIVE"];arc=old["archive"];folder=root;tensor=old["tensor"];parent=orig["tensor_sha256"];plan=r3["plan"]
             need(att["agents"][a]["tensor"]==tensor and att["agents"][a]["archive"]==arc["sha256"],"R12_ATTEST_ARCHIVE")
         work=OUT/(a+"-parent");model,m,s,offset=restore(folder,arc,a,tensor,work,parent,plan)
-        parents[a]=(model,m,s,offset,work,tensor);lineage[a]={"parent_tensor":tensor,"archive":arc["sha256"],"optimizer_steps":offset,"source_generation":last["generation"] if last else 0}
+        # On a rejected preceding trial, retry the same inherited stream at a
+        # smaller predeclared dose rather than repeat identical failed updates.
+        lr=LR/2 if prev and not prev[-1]["agents"][a]["research_continuation_eligible"] else LR
+        parents[a]=(model,m,s,offset,work,tensor);lineage[a]={"parent_tensor":tensor,"archive":arc["sha256"],"optimizer_steps":offset,"source_generation":last["generation"] if last else 0,"learning_rate":lr}
         g=torch.Generator();g.set_state(s["batch_rng"])
         batches[a]=[n.batch_from(datasets[a][0][0],12,model.config.context_length,g) for _ in range(STEPS)]
-    plan=seal({"schema":"janus.organic.candidate.r12.plan.v1","law":oc.law(),"run":os.environ["GITHUB_RUN_ID"],"source":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"r3":r3["sha256"],"attestation":att["sha256"],"population":h["sha256"],"generation":gen,"previous":prev[-1]["sha256"] if prev else None,"lineage":lineage,"corpora":{a:datasets[a][1] for a in p.AGENTS},"batches":{a:[pop.c.batch_digest(*xy) for xy in v] for a,v in batches.items()},"steps":STEPS,"lr":LR,"authority":False})
+    plan=seal({"schema":"janus.organic.candidate.r12.plan.v1","law":oc.law(),"run":os.environ["GITHUB_RUN_ID"],"source":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"r3":r3["sha256"],"attestation":att["sha256"],"population":h["sha256"],"generation":gen,"previous":prev[-1]["sha256"] if prev else None,"lineage":lineage,"corpora":{a:datasets[a][1] for a in p.AGENTS},"batches":{a:[pop.c.batch_digest(*xy) for xy in v] for a,v in batches.items()},"steps":STEPS,"lr":LR,"retry_lr":LR/2,"authority":False})
     pop.write(OUT/"plan.json",plan);rows={}
     for a in p.AGENTS:
         parent,m,s,offset,work,tensor=parents[a];before=r.evaluate(parent,datasets,anchor)
         child=copy.deepcopy(parent).train();g=torch.Generator()
         opt=torch.optim.AdamW(child.parameters(),lr=s["optimizer"]["param_groups"][0]["lr"],weight_decay=.01)
+        runtime=m["identity"]["runtime"];now=pop.c.fingerprint()
+        need(all(runtime[k]==now[k] for k in ("torch","python","machine","threads","interop_threads","deterministic","mkldnn")),"R12_RUNTIME_COMPATIBILITY")
         restored_trace=pop.c.restore(work,m["identity"],m["sha256"],child,opt,g)
         need(restored_trace==s["trace"] and random.getstate()==s["python_rng"] and torch.equal(torch.get_rng_state(),s["torch_rng"]) and torch.equal(g.get_state(),s["batch_rng"]),"R12_EXACT_RNG_RESTORE")
         need(all(v["step"].item()==offset for v in opt.state.values()),"R12_MOMENTS")
-        opt.param_groups[0]["lr"]=LR;trace=[]
+        lr=lineage[a]["learning_rate"];opt.param_groups[0]["lr"]=lr;trace=[]
         for i,expected in enumerate(batches[a],1):
             x,y=n.batch_from(datasets[a][0][0],12,child.config.context_length,g)
             need(pop.c.batch_digest(x,y)==pop.c.batch_digest(*expected),"R12_RNG_BATCH_REPLAY")
@@ -90,7 +95,7 @@ def main():
         local=all(after[k]<=before[k]*1.0005 and after[k]<=references[a][k]*1.0005 for k in before)
         improved=after[a]<before[a]*.9995
         eligible=local and improved
-        ident={"agent":a,"parent":tensor,"plan":plan["sha256"],"steps":STEPS,"batch_size":12,"lr":LR,"rng_origin":"RESTORED_ARCHIVE_NO_RESEED","config":child.config.to_dict(),"runtime":pop.c.fingerprint(),"optimizer_step_offset":offset,"research_generation":gen}
+        ident={"agent":a,"parent":tensor,"plan":plan["sha256"],"steps":STEPS,"batch_size":12,"lr":lr,"rng_origin":"RESTORED_ARCHIVE_NO_RESEED","config":child.config.to_dict(),"runtime":pop.c.fingerprint(),"optimizer_step_offset":offset,"research_generation":gen}
         w=OUT/(a+"-child");cr=pop.c.save(w,ident,child,opt,g,trace)
         arc=OUT/(a+".json.gz");arc.write_bytes(gzip.compress((w/"latest.json").read_bytes(),compresslevel=6,mtime=0));need(arc.stat().st_size<=8*1024*1024,"R12_BUDGET")
         entry={"name":arc.name,"sha256":pop.c.filehash(arc),"manifest":cr["manifest_sha256"]}
