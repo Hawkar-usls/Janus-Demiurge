@@ -63,6 +63,10 @@ on:
       - 'restored/paradox/**'
       - 'ancestry/paradox/**'
       - 'restored/module_auditor.py'
+      - 'restored/anti_stub.py'
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/conductor_anti_stub_r1.py'
+      - 'tests/test_anti_stub_monkeypatcher.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
       - 'tools/conductor_anti_dominance_r2.py'
@@ -115,6 +119,10 @@ on:
       - 'restored/paradox/**'
       - 'ancestry/paradox/**'
       - 'restored/module_auditor.py'
+      - 'restored/anti_stub.py'
+      - 'janus_genesis/monkey_patcher.py'
+      - 'tools/conductor_anti_stub_r1.py'
+      - 'tests/test_anti_stub_monkeypatcher.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
       - 'tools/conductor_anti_dominance_r2.py'
@@ -697,6 +705,23 @@ jobs:
           assert p['max_steps_per_cycle'] <= 6
           print('JANUS_CONDUCTOR_AUTHORITY_MEMBRANE=PASS')
           PY
+
+      - name: ANTI-STUB R1 — source-bound MonkeyPatcher exam and KEY teacher plan
+        id: anti_stub_r1
+        continue-on-error: true
+        env:
+          JANUS_ANTI_STUB_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          python -m unittest discover -s tests -p test_anti_stub_monkeypatcher.py -v
+          python -m tools.conductor_anti_stub_r1 runtime/ANTI_STUB_R1.json
+
+      - uses: actions/upload-artifact@v4
+        if: steps.anti_stub_r1.outcome == 'success'
+        with:
+          name: anti-stub-r1-${{ github.run_id }}
+          path: runtime/ANTI_STUB_R1.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: RUBICON live Meta Registry audit using current real records
         env:
