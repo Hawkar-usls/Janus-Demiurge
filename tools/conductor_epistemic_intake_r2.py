@@ -1,0 +1,131 @@
+"""Prospective source intake only. Never train, promote, or open exam labels."""
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from janus_model.extensions.temporal_address import seal, verified
+from janus_model.train_registry import promotion_gate
+
+CUTOFF = "e960161ec6c88c49344b425dcd91b2a15c564588"
+RULE_BLOB = "a74185391e508c88d7212c69721a52134cc8c388"
+CONTROL = "janus_model/receipts/training-49085229122.json"
+PARENT = "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+PROTOCOL = "https://github.com/Hawkar-usls/janus-meta-registry/blob/bd724cf05c36eaa2d4920c55dcb6ed255c100751/data/JANUS-EPISTEMIC-ASSIMILATION-R2-PROSPECTIVE-PROTOCOL-2026-12-13.json"
+DIR = Path("demiurge/conductor/state/EPISTEMIC_ASSIMILATION_R2")
+PATHS = "janus_model/receipts"
+PAT = re.compile(r"janus_model/receipts/training-([0-9]+)\.json")
+HEX = re.compile(r"[0-9a-f]{64}")
+
+def git(*args):
+    return subprocess.check_output(["git", *args], timeout=20)
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def text(*args):
+    return git(*args).decode("utf-8").strip()
+
+def receipt(commit, path):
+    raw = git("show", f"{commit}:{path}")
+    need(0 < len(raw) <= 1_000_000, "RECEIPT_SIZE")
+    obj = json.loads(raw)
+    need(obj.get("schema") == "janus.model.training_receipt.v2", "SCHEMA")
+    need(type(obj.get("steps")) is int and obj["steps"] > 0, "STEPS")
+    for key in ("source_digest", "registry_source_digest", "parent_checkpoint_sha256",
+                "candidate_checkpoint_sha256", "evaluation_contract_sha256"):
+        need(isinstance(obj.get(key), str) and HEX.fullmatch(obj[key]), "IDENTITY")
+    keys = ("candidate_eval_loss", "incumbent_eval_loss",
+            "candidate_anchor_eval_loss", "incumbent_anchor_eval_loss")
+    vals = [obj[k] for k in keys]
+    need(all(type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in vals), "LOSS")
+    gate = promotion_gate(candidate_loss=vals[0], incumbent_loss=vals[1],
+                          candidate_anchor_loss=vals[2], incumbent_anchor_loss=vals[3])
+    need(gate == obj["promotion_gate"], "GATE_REPLAY")
+    for family in ("adaptive", "anchor"):
+        need(type(gate[family+"_nonregression"]) is bool, "LABEL_TYPE")
+    return obj, gate, hashlib.sha256(raw).hexdigest()
+
+def main():
+    need(os.environ.get("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
+         and os.environ.get("GITHUB_REF") == "refs/heads/main", "SCOPE")
+    ready = DIR / "train-ready.json"
+    if ready.exists():
+        saved = json.loads(ready.read_bytes())
+        need(verified(saved) and saved.get("protocol") == PROTOCOL
+             and saved.get("authority") is False and len(saved["groups"]) == 12, "READY_BIND")
+        print("EPISTEMIC_INTAKE frozen training cohort", saved["sha256"])
+        return
+    head = text("rev-parse", "HEAD")
+    out = {"schema":"janus.epistemic.assimilation.r2.intake.v1", "protocol":PROTOCOL,
+           "cutoff":CUTOFF, "snapshot":head, "learner_parent":PARENT, "groups":[],
+           "excluded":[], "authority":False, "gradient_updates_new":0, "gs_delta":0,
+           "independent_exam":False, "training_admitted":False}
+    try:
+        need(text("rev-parse", "HEAD:janus_model/train_registry.py") == RULE_BLOB, "RULE_CHANGED")
+        need(text("rev-parse", CUTOFF+":janus_model/train_registry.py") == RULE_BLOB, "CUTOFF_RULE")
+        # Existing native rule and already-opened real receipt serve as a diagnostic only.
+        _, _, control_hash = receipt(CUTOFF, CONTROL)
+        out["historical_control"] = {"path":CONTROL,"sha256":control_hash,"status":"REPLAY_PASS_NOT_TRAINING"}
+        git("merge-base", "--is-ancestor", CUTOFF, head)
+        commits = text("log","--first-parent","--full-history","--reverse","--format=%H",
+                       CUTOFF+".."+head,"--",PATHS).splitlines()
+        need(len(commits) <= 256, "COMMIT_BOUND")
+        # Exclude earlier corpus identities as well as duplicate new groups. This
+        # does not attest actual document-level disjointness, which remains HOLD.
+        seen_roots, seen_sources = set(), set()
+        paths = text("ls-tree","-r","--name-only",CUTOFF,"--",PATHS).splitlines()
+        need(len(paths) <= 5000, "HISTORY_BOUND")
+        # Avoid expensive per-receipt Git scans: prior source identity remains a
+        # separate S10 gate. New groups are distinct only within this collection.
+        out["prior_receipt_count"] = sum(bool(PAT.fullmatch(p)) for p in paths)
+        additions = 0
+        stop = False
+        for commit in commits:
+            if stop:
+                break
+            changes = text("diff","--name-only","--diff-filter=A",commit+"^1",commit,"--",PATHS).splitlines()
+            for path in sorted(changes):
+                if not PAT.fullmatch(path):
+                    continue
+                additions += 1
+                need(additions <= 512, "ADDITION_BOUND")
+                try:
+                    need(text("rev-parse",commit+":janus_model/train_registry.py") == RULE_BLOB, "PUBLICATION_RULE")
+                    need(text("rev-parse",commit+":"+path) == text("rev-parse",head+":"+path), "RECEIPT_CHANGED")
+                    r,g,sha = receipt(commit,path)
+                    root,source = r["registry_source_digest"],r["source_digest"]
+                    need(root not in seen_roots and source not in seen_sources,"DUPLICATE_CORPUS")
+                    seen_roots.add(root);seen_sources.add(source)
+                    out["groups"].append({"publication":commit,"path":path,"receipt_sha256":sha,
+                        "git_blob":text("rev-parse",commit+":"+path),"registry_source_digest":root,
+                        "source_digest":source,"source_commit":r["source_commit"],
+                        "evaluation_contract":r["evaluation_contract_sha256"],
+                        "adaptive_within":g["adaptive_nonregression"],"anchor_within":g["anchor_nonregression"]})
+                except (ValueError, KeyError, TypeError, ArithmeticError, subprocess.CalledProcessError) as exc:
+                    out["excluded"].append({"path":path,"publication":commit,"reason":str(exc)[:100]})
+                if len(out["groups"]) == 12:
+                    stop = True
+                    break
+        out["scanned_additions"] = additions
+        labels = [g[k] for g in out["groups"] for k in ("adaptive_within","anchor_within")]
+        out["both_classes"] = set(labels) == {True,False}
+        out["status"] = ("TRAIN_GROUPS_FROZEN__INDEPENDENT_ADMISSION_HOLD" if stop
+                         else "HOLD_INCOMPLETE_TRAIN_COHORT")
+    except (ValueError, KeyError, TypeError, OSError, ArithmeticError, subprocess.SubprocessError) as exc:
+        out["status"] = "HOLD_SOURCE_INTAKE"
+        out["error"] = type(exc).__name__+":"+str(exc)[:100]
+    out["scope"] = "New publication ancestry, exact receipt bytes and deterministic native gate replay only; source corpus bytes, prior exposure and independent examiner still require S10 verification. Not an external BEETLE knowledge transfer."
+    DIR.mkdir(parents=True,exist_ok=True)
+    dest = ready if out["status"] == "TRAIN_GROUPS_FROZEN__INDEPENDENT_ADMISSION_HOLD" else DIR/(os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+".json")
+    with dest.open("x",encoding="utf-8") as f:
+        json.dump(seal(out),f,sort_keys=True,allow_nan=False)
+        f.write("\n")
+    print("EPISTEMIC_INTAKE",out["status"],len(out["groups"]),"/12")
+
+if __name__ == "__main__":
+    main()
