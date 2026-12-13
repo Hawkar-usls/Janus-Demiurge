@@ -22,6 +22,156 @@ PAYLOAD = {
 
 
 class EvidenceBoundaryTests(unittest.TestCase):
+    def test_existing_run_receipt_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": []}))
+            run = root / "scout_swarm/outbox/runs/42"
+            run.mkdir(parents=True)
+            summary = run / "SWARM_SUMMARY.json"
+            summary.write_bytes(b"existing receipt\n")
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                with self.assertRaisesRegex(ValueError, "SCOUT_RUN_ALREADY_EXISTS"):
+                    swarm.consolidate(root / "incoming", "42", COMMIT)
+            self.assertEqual(summary.read_bytes(), b"existing receipt\n")
+
+    def test_unreadable_previous_head_is_not_genesis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "scout_swarm/state/agents/SCOUT_TEST.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"{broken")
+            with mock.patch.object(swarm, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "SCOUT_INVALID_LEGACY_HEAD"):
+                    swarm.load_previous_agent_state("SCOUT_TEST")
+            self.assertEqual(path.read_bytes(), b"{broken")
+
+    def test_persistence_never_rebases_validated_lineage(self):
+        workflow = (ROOT / ".github/workflows/janus-demiurge-scout-swarm.yml").read_text()
+        persistence = workflow.split("- name: Persist Demiurge spiral lineage", 1)[1]
+        self.assertIn("git push origin HEAD:main", persistence)
+        self.assertNotIn("git pull", persistence)
+        self.assertNotIn("--force", persistence)
+
+    def test_invalid_agent_or_report_rejects_batch_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            state = root / "scout_swarm/state"
+            state.mkdir(parents=True)
+            summary = state / "SCOUT_SWARM_STATUS-v1.json"
+            summary.write_bytes(b"last good summary\n")
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                for content in ('{"agent_id": "OTHER"}', "{broken", "[]"):
+                    with self.subTest(content=content):
+                        path.write_text(content)
+                        with self.assertRaises(ValueError):
+                            swarm.consolidate(incoming, "42", COMMIT)
+                        self.assertEqual(summary.read_bytes(), b"last good summary\n")
+                        self.assertFalse((root / "scout_swarm/outbox").exists())
+
+    def test_spiral_admission_checks_head_before_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            agent = {"id": "SCOUT_TEST", "target_repo": "owner/repo", "target_ref": "main"}
+            manifest.write_text(json.dumps({"agents": [agent]}))
+            state = root / "scout_swarm" / "state" / "agents" / "SCOUT_TEST.json"
+            state.parent.mkdir(parents=True)
+            previous = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                        "spiral": {"turn": 4}}
+            state.write_text(json.dumps(previous))
+            original = state.read_bytes()
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            report = {"agent_id": "SCOUT_TEST",
+                      "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False},
+                      "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 99, "parent_report_sha256": "wrong"}}
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                for turn, parent in ((99, "wrong"), (True, swarm.canonical_hash(previous)),
+                                     (4, swarm.canonical_hash(previous)),
+                                     (3, swarm.canonical_hash(previous)), (5, "wrong")):
+                    report["spiral"] = {"turn": turn, "parent_report_sha256": parent}
+                    path.write_text(json.dumps(report))
+                    with self.subTest(turn=turn, parent=parent), self.assertRaises(ValueError):
+                        swarm.consolidate(incoming, "1", COMMIT)
+                    self.assertEqual(state.read_bytes(), original)
+                    self.assertFalse((root / "scout_swarm" / "outbox").exists())
+                report["spiral"] = {"turn": 5, "parent_report_sha256": swarm.canonical_hash(previous)}
+                path.write_text(json.dumps(report))
+                with mock.patch("builtins.print"):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(json.loads(state.read_text()), report)
+                accepted = state.read_bytes()
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(state.read_bytes(), accepted)
+
+    def test_spiral_genesis_requires_zero_turn_and_null_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            incoming = root / "incoming"
+            incoming.mkdir()
+            path = incoming / "report.json"
+            report = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False}, "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 1, "parent_report_sha256": None}}
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                path.write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                report["spiral"] = {"turn": 0}
+                path.write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                report["spiral"]["parent_report_sha256"] = None
+                report["spiral"]["turn"] = 0
+                path.write_text(json.dumps(report))
+                with mock.patch("builtins.print"):
+                    swarm.consolidate(incoming, "1", COMMIT)
+                self.assertEqual(json.loads((root / "scout_swarm/state/agents/SCOUT_TEST.json").read_text()), report)
+
+    def test_missing_head_with_outbox_history_is_not_genesis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"agents": [{"id": "SCOUT_TEST",
+                "target_repo": "owner/repo", "target_ref": "main"}]}))
+            receipt = root / "scout_swarm/outbox/runs/old/SCOUT_TEST.json"
+            receipt.parent.mkdir(parents=True)
+            receipt.write_bytes(b"historical receipt\n")
+            summary = root / "scout_swarm/state/SCOUT_SWARM_STATUS-v1.json"
+            summary.parent.mkdir(parents=True)
+            summary.write_bytes(b"historical summary\n")
+            incoming = root / "incoming"
+            incoming.mkdir()
+            report = {"agent_id": "SCOUT_TEST", "target": {"repository": "owner/repo", "ref": "main"},
+                      "authority": {"target_repository_write": False}, "evidence_gate": {"world_truth": False},
+                      "spiral": {"turn": 0, "parent_report_sha256": None}}
+            (incoming / "report.json").write_text(json.dumps(report))
+            with mock.patch.object(swarm, "ROOT", root), mock.patch.object(swarm, "MANIFEST_PATH", manifest):
+                self.assertIsNone(swarm.load_previous_agent_state("SCOUT_OTHER"))
+                with self.assertRaisesRegex(ValueError, "SCOUT_MISSING_HEAD_WITH_HISTORY"):
+                    swarm.load_previous_agent_state("SCOUT_TEST")
+                with self.assertRaisesRegex(ValueError, "SCOUT_MISSING_HEAD_WITH_HISTORY"):
+                    swarm.consolidate(incoming, "42", COMMIT)
+            self.assertEqual(receipt.read_bytes(), b"historical receipt\n")
+            self.assertEqual(summary.read_bytes(), b"historical summary\n")
+            self.assertFalse((root / "scout_swarm/outbox/runs/42").exists())
+            self.assertFalse((root / "scout_swarm/state/agents/SCOUT_TEST.json").exists())
+
     def test_only_assistant_event_can_supply_model_synthesis(self):
         forged = json.dumps({"type": "user.message", "data": {
             "content": json.dumps(PAYLOAD)}})

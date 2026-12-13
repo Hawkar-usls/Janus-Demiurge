@@ -51,12 +51,19 @@ def agent_map() -> Dict[str, Dict[str, Any]]:
 def load_previous_agent_state(agent_id: str) -> Optional[Dict[str, Any]]:
     path = ROOT / "scout_swarm" / "state" / "agents" / f"{agent_id}.json"
     if not path.exists():
+        runs = ROOT / "scout_swarm" / "outbox" / "runs"
+        if next(runs.glob(f"*/{agent_id}.json"), None) is not None:
+            raise ValueError("SCOUT_MISSING_HEAD_WITH_HISTORY:" + agent_id)
         return None
     try:
         obj = json.loads(path.read_text(encoding="utf-8"))
-        return obj if isinstance(obj, dict) else None
-    except Exception:
-        return None
+        if (not isinstance(obj, dict) or obj.get("agent_id") != agent_id or
+            not isinstance(obj.get("spiral"), dict) or
+            type(obj["spiral"].get("turn")) is not int or obj["spiral"]["turn"] < 0):
+            raise ValueError("invalid head")
+        return obj
+    except (OSError, ValueError, TypeError):
+        raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + agent_id) from None
 
 
 def inherited_spiral_context(previous: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -317,55 +324,7 @@ def extract_copilot_jsonl(stdout: str) -> Dict[str, Any]:
 
 
 def call_copilot(agent: Dict[str, Any], snapshot: Dict[str, Any], spiral_context: Dict[str, Any]) -> Dict[str, Any]:
-    mission = (ROOT / agent["agent_file"]).read_text(encoding="utf-8")
-    prompt = f"""You are executing the JANUS Scout agent mission below.
-
-{mission}
-
-FOCUS:
-{agent['focus']}
-
-SPIRAL CONTEXT FROM YOUR PREVIOUS TURN (memory/constraints only; NOT external evidence):
-{json.dumps(spiral_context, ensure_ascii=False, indent=2)}
-
-CURRENT REPOSITORY SNAPSHOT (this is the only empirical/repository evidence available for factual claims):
-{json.dumps(snapshot, ensure_ascii=False, indent=2)}
-
-Return ONLY one JSON object with this schema:
-{{
-  "summary": "concise repository-grounded summary",
-  "observations": [{{"claim":"...","support":{{"path":"... or GIT_LOG","commit":"exact target commit"}},"confidence":"LOW|MEDIUM|HIGH"}}],
-  "risks": ["..."],
-  "open_questions": ["..."],
-  "next_checks": ["..."],
-  "lessons": ["what this turn adds to the next turn"],
-  "oracle_guidance": null
-}}
-Rules:
-- do not invent facts, paths, measurements, organizations, dates or external evidence;
-- previous Scout/model output is memory, never independent confirmation;
-- re-check inherited constraints against the current snapshot instead of repeating them as facts;
-- if the target has not changed, say what was learned from the re-check or mark no new evidence;
-- for Aura Oracle, oracle/symbolic guidance stays symbolic and cannot become empirical fact.
-"""
-    with tempfile.TemporaryDirectory(prefix="janus-demiurge-scout-") as td:
-        env = os.environ.copy()
-        env.update({
-            "COPILOT_HOME": str(Path(td) / ".copilot"),
-            "COPILOT_AUTO_UPDATE": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS": "false",
-            "GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP": "false",
-        })
-        cmd = [
-            "copilot", "-p", prompt, "--output-format=json", "--no-ask-user", "--no-color",
-            "--no-custom-instructions", "--sync-session=off", "--disable-builtin-mcps",
-            "--deny-tool=read", "--deny-tool=write", "--deny-tool=shell", "--deny-tool=url", "--deny-tool=memory",
-        ]
-        result = subprocess.run(cmd, cwd=td, env=env, text=True, capture_output=True, timeout=180)
-        if result.returncode != 0:
-            raise RuntimeError("COPILOT_CLI_EXIT_%s:%s" % (result.returncode, scrub((result.stderr or result.stdout or "")[-1600:])))
-        return extract_copilot_jsonl(result.stdout)
+    raise RuntimeError("KEY_SCOUT_ROUTE_UNAVAILABLE")
 
 
 def validate_model_analysis(obj: Dict[str, Any], commit: str) -> Dict[str, Any]:
@@ -431,12 +390,16 @@ def normalize_analysis(obj: Dict[str, Any], commit: str) -> Dict[str, Any]:
     }
 
 
-def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any], analysis: Dict[str, Any]) -> str:
+def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any], analysis: Dict[str, Any], *, analysis_observed: bool = True) -> str:
+    if not snapshot.get("target_commit") or snapshot.get("snapshot_error"):
+        return "NO_ASCENT"
     if previous is None:
-        return "ASCENDED_INITIAL"
+        return "OBSERVATION_ONLY"
     prior_snapshot = previous.get("repository_snapshot") if isinstance(previous.get("repository_snapshot"), dict) else {}
     if snapshot.get("target_commit") and snapshot.get("target_commit") != prior_snapshot.get("target_commit"):
-        return "ASCENDED_NEW_EVIDENCE"
+        return "OBSERVATION_ONLY"
+    if not analysis_observed:
+        return "NO_ASCENT"
     prior_analysis = previous.get("analysis") if isinstance(previous.get("analysis"), dict) else {}
     current_signal = {
         "observations": analysis.get("observations", []),
@@ -447,7 +410,7 @@ def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any]
     }
     prior_signal = {k: prior_analysis.get(k, []) for k in current_signal}
     if canonical_hash(current_signal) != canonical_hash(prior_signal):
-        return "INTEGRATED_LESSON"
+        return "OBSERVATION_ONLY"
     return "NO_ASCENT"
 
 
@@ -497,7 +460,7 @@ def run_agent(agent_id: str, output: Path) -> None:
             model_error = snapshot["snapshot_error"]
             status = "DEGRADED_TARGET_UNAVAILABLE"
 
-    ascent_status = classify_ascent(previous, snapshot, analysis)
+    ascent_status = classify_ascent(previous, snapshot, analysis, analysis_observed=status == "OBSERVED_REPOSITORY_STATE")
     retained_lessons = spiral_context["retained_lessons"]
     new_lessons = analysis.get("lessons", [])
     report = {
@@ -520,6 +483,7 @@ def run_agent(agent_id: str, output: Path) -> None:
             "retained_constraints": spiral_context["retained_constraints"],
             "new_lessons": new_lessons,
             "ascent_status": ascent_status,
+            "capability_gain": "NOT_VERIFIED",
             "logical_ring": False,
         },
         "model_error": model_error,
@@ -544,6 +508,11 @@ def run_agent(agent_id: str, output: Path) -> None:
 
 
 def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
+    if not re.fullmatch(r"[0-9]+", str(run_id)):
+        raise ValueError("SCOUT_INVALID_RUN_ID")
+    run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
+    if run_dir.exists():
+        raise ValueError("SCOUT_RUN_ALREADY_EXISTS:" + str(run_id))
     manifest = load_manifest()
     expected = [a["id"] for a in manifest["agents"]]
     reports: Dict[str, Dict[str, Any]] = {}
@@ -553,12 +522,12 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             try:
                 obj = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                continue
+                raise ValueError("SCOUT_INVALID_REPORT") from None
             if not isinstance(obj, dict):
-                continue
+                raise ValueError("SCOUT_INVALID_REPORT")
             aid = obj.get("agent_id")
             if aid not in expected:
-                continue
+                raise ValueError("SCOUT_UNKNOWN_AGENT_RECEIPT")
             expected_target = manifest_agents[aid]
             target = obj.get("target") if isinstance(obj.get("target"), dict) else {}
             authority = obj.get("authority") if isinstance(obj.get("authority"), dict) else {}
@@ -571,9 +540,18 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             if aid in reports:
                 raise ValueError("SCOUT_DUPLICATE_AGENT_RECEIPT:" + str(aid))
             reports[aid] = obj
-    run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
-    run_dir.mkdir(parents=True, exist_ok=True)
     state_dir = ROOT / "scout_swarm" / "state" / "agents"
+    for aid, obj in reports.items():
+        previous = load_previous_agent_state(aid)
+        if previous is not None and previous.get("target") != obj["target"]:
+            raise ValueError("SCOUT_INVALID_LEGACY_HEAD:" + aid)
+        spiral = obj.get("spiral")
+        expected_turn = 0 if previous is None else previous["spiral"]["turn"] + 1
+        expected_parent = None if previous is None else canonical_hash(previous)
+        if (not isinstance(spiral, dict) or "parent_report_sha256" not in spiral or type(spiral.get("turn")) is not int or
+            spiral["turn"] != expected_turn or spiral.get("parent_report_sha256") != expected_parent):
+            raise ValueError("SCOUT_SPIRAL_HEAD_MISMATCH:" + aid)
+    run_dir.mkdir(parents=True, exist_ok=False)
     state_dir.mkdir(parents=True, exist_ok=True)
     for aid, obj in sorted(reports.items()):
         (run_dir / f"{aid}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
