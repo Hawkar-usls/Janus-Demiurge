@@ -156,4 +156,17 @@ def main():
     result=seal({"schema":"janus.agape.learned.r31.result.v1","run":plan["run"],"plan":plan["sha256"],"r3":prior["sha256"],"population":h["sha256"],"frozen_predictions":frozen["sha256"],"train_rows":len(train),"exam_rows":len(exam),"train_group_count":2,"exam_group_count":1,"agent_gradient_updates":count,"predictor_gradient_updates":len(trace),"predictor_parameters":sum(v.numel() for v in net.parameters()),"predictor_archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":ck["manifest_sha256"]},"benefit_mae":mae,"cosine_ridge_mae":bmae,"agent_benefits":gains,"policies":policies,"local_screen":"PASS" if screen else "FAIL","admission":"HOLD","authority":False,"gs_delta":0,"limitations":["two known agents, one held association pair, two seeds; no statistical superiority claim","same-runner prediction freeze, no independent examiner","both arms receive identical mixed context; target is additional peer distillation effect, not document retrieval benefit","frozen donor never updated; dose zero is no distillation, not proof of autonomous consent"]})
     dest.mkdir(parents=True);pop.write(dest/"plan.json",plan);pop.write(dest/"training.json",train);pop.write(dest/"frozen-predictions.json",frozen);pop.write(dest/"exam.json",exam);(dest/archive.name).write_bytes(archive.read_bytes());pop.write(dest/"result.json",result)
     print("AGAPE_R31",result["sha256"],result["local_screen"],mae,bmae,flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        if os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main":
+            h=pop.head()
+            if h:
+                f=Path("demiurge/conductor/state/AGAPE_ADAPTIVE_R3")/h["sha256"]/"result.json"
+                if f.exists():
+                    rr=pop.check(pop.read(f))
+                    dest=ROOT/h["sha256"]/rr["sha256"]/"attempts"/(os.environ["GITHUB_RUN_ID"]+".json")
+                    if not dest.exists():
+                        pop.write(dest,seal({"schema":"janus.organic.r31.failure.v1","run":os.environ["GITHUB_RUN_ID"],"parent":h["sha256"],"r3":rr["sha256"],"status":"FAILED_NO_TRAINING_ATTESTATION","error":type(exc).__name__,"detail":str(exc)[:200],"gradient_updates":None,"authority":False,"gs_delta":0}))
+        raise
