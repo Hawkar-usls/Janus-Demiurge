@@ -123,3 +123,8 @@ class MonkeyPatcher(_Reviewed):
             raise
         if self.legacy_evidence:
             self.legacy_history_status = "QUARANTINED_NOT_ADMITTED"
+
+    def inspect_anti_stub(self, *, path, source_bytes):
+        """Accept source-bound ANTI-STUB diagnostics; never auto-apply a patch."""
+        from restored.anti_stub import inspect_source
+        return inspect_source(path=path, source_bytes=source_bytes)
