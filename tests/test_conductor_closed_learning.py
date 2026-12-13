@@ -87,3 +87,23 @@ class ClosedLearningTests(unittest.TestCase):
         with patch.object(lane, "published", return_value=report):
             self.assertIsNone(lane.native_feedback(lane.digest("different champion")))
             self.assertEqual(lane.native_feedback(report["champion"])["sha256"], report["sha256"])
+
+    def test_live_intake_is_independent_of_historical_champion(self):
+        # Unit-test doubles only; no learning evidence or promotion credit.
+        report = self.replay(*fixture())
+        live = {"trainer_stage": "HOLD_SUCCESS_RUN_COHORT_AND_PROSPECTIVE_EVALUATOR",
+                "training_admitted": False, "gradient_updates_new": 0}
+        with patch.object(lane, "published", return_value=report), \
+                patch.object(lane, "live_training_feedback", return_value=live):
+            result = lane.native_feedback(lane.digest("different champion"))
+        self.assertEqual(result["live_experience_candidates"], live)
+        self.assertNotIn("league_result", result)
+
+    def test_live_intake_without_historical_receipt(self):
+        import subprocess
+        live = {"training_admitted": False, "gradient_updates_new": 0}
+        with patch.object(lane, "published", side_effect=subprocess.CalledProcessError(1, "git")), \
+                patch.object(lane, "live_training_feedback", return_value=live):
+            result = lane.native_feedback(lane.digest("champion"))
+        self.assertEqual(result["live_experience_candidates"], live)
+        self.assertNotIn("league_result", result)
