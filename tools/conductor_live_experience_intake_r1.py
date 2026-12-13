@@ -11,6 +11,7 @@ HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
 LIMIT=256
 READ_LIMIT=8
+SUCCESS_READ_LIMIT=12
 
 def need(ok,why):
     if not ok:raise ValueError(why)
@@ -31,14 +32,18 @@ def identity(row):
 
 def capture(row,ledger,read_api=gh_read):
     ident=identity(row);repo,run,attempt=ident["repository"],ident["run"],ident["attempt"]
+    expected=row.get("source_conclusion","failure")
+    need(expected in ("success","failure"),"SOURCE_CONCLUSION")
     m=read_api(f"repos/{repo}/actions/runs/{run}")
-    need(isinstance(m,dict) and m.get("id")==run and m.get("run_attempt")==attempt and (m.get("head_repository") or {}).get("full_name")==repo and (m.get("repository") or {}).get("full_name")==repo and m.get("head_sha")==ident["head"] and m.get("path")==ident["workflow"] and m.get("head_branch")=="main" and m.get("status")=="completed" and m.get("conclusion")=="failure" and m.get("created_at")==row["created_at"],"RUN_BIND")
+    need(isinstance(m,dict) and m.get("id")==run and m.get("run_attempt")==attempt and (m.get("head_repository") or {}).get("full_name")==repo and (m.get("repository") or {}).get("full_name")==repo and m.get("head_sha")==ident["head"] and m.get("path")==ident["workflow"] and m.get("head_branch")=="main" and m.get("status")=="completed" and m.get("conclusion")==expected and m.get("created_at")==row["created_at"],"RUN_BIND")
     j=read_api(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=50")
     need(isinstance(j,dict) and isinstance(j.get("jobs"),list) and type(j.get("total_count")) is int and j["total_count"]==len(j["jobs"]) and 0<len(j["jobs"])<=50,"JOB_BOUND")
-    observed=row["job_observation"];need(observed["state"]=="OBSERVED" and observed["run_attempt"]==attempt and 0<len(observed["steps"])<=12,"LEDGER_STEPS")
+    observed=row.get("job_observation")
+    if expected=="failure":
+        need(observed["state"]=="OBSERVED" and observed["run_attempt"]==attempt and 0<len(observed["steps"])<=12,"LEDGER_STEPS")
     failures=[];tasks=[];jobs=[]
     for job in j["jobs"]:
-        if job.get("conclusion")!="failure":continue
+        if job.get("conclusion")!=expected:continue
         jid=job["id"];name=short(job["name"])
         need(type(jid) is int and jid>0 and job.get("run_id")==run and job.get("status")=="completed","JOB_BIND")
         steps=job["steps"];need(isinstance(steps,list) and 0<len(steps)<=100,"STEP_BOUND")
@@ -51,7 +56,10 @@ def capture(row,ledger,read_api=gh_read):
             if outcome=="failure":failures.append({"job_id":jid,"job":name,"step":sname})
             labels.append({"number":num,"name":sname,"outcome":outcome})
         jobs.append({"id":jid,"name":name,"steps":labels})
-    need(failures and failures[:12]==observed["steps"],"FAILED_STEPS_MISMATCH")
+    if expected=="failure":
+        need(failures and failures[:12]==observed["steps"],"FAILED_STEPS_MISMATCH")
+    else:
+        need(not failures,"SUCCESS_STEP_CONTRADICTION")
     root=sha(ident)
     for job in jobs:
         for step in job["steps"]:
@@ -59,8 +67,8 @@ def capture(row,ledger,read_api=gh_read):
             # causal diagnosis; the entire run attempt is a single source group.
             query={"repository":repo,"workflow":ident["workflow"],"run":run,"attempt":attempt,"job":job["name"],"step":step["name"],"step_number":step["number"]}
             tasks.append({"task_id":sha([root,job["id"],step["number"]]),"input":query,"observed_target":step["outcome"],"target_kind":"EXACT_RECORDED_STEP_OUTCOME"})
-    need(0<len(tasks)<=256 and {x["observed_target"] for x in tasks}=={"success","failure"},"LABEL_COVERAGE")
-    return seal({"schema":"janus.live_experience.candidate.r1","root":root,"identity":ident,"rubicon_receipt":ledger["sha256"],"rubicon_failure_id":row["id"],"run_metadata":{"created_at":m["created_at"],"updated_at":m["updated_at"],"conclusion":m["conclusion"]},"observed_jobs":jobs,"tasks":tasks,"status":"SOURCE_REVERIFIED__TASK_CANDIDATES_PENDING_ADMISSION","source_scope":"GitHub run and exact attempt job metadata, not cause or external scientific truth","novelty_verified":False,"independent_exam":False,"training_admitted":False,"authority":False,"gs_delta":0})
+    need(0<len(tasks)<=256 and {x["observed_target"] for x in tasks}==({"success","failure"} if expected=="failure" else {"success"}),"LABEL_COVERAGE")
+    return seal({"schema":"janus.live_experience.candidate.r1","root":root,"identity":ident,"rubicon_receipt":ledger["sha256"],"rubicon_failure_id":row.get("id"),"run_metadata":{"created_at":m["created_at"],"updated_at":m["updated_at"],"conclusion":m["conclusion"]},"observed_jobs":jobs,"tasks":tasks,"status":"SOURCE_REVERIFIED__TASK_CANDIDATES_PENDING_ADMISSION","source_scope":"GitHub run and exact attempt job metadata, not cause or external scientific truth","novelty_verified":False,"independent_exam":False,"training_admitted":False,"authority":False,"gs_delta":0})
 
 def validate_candidate(obj,root):
     check(obj)
@@ -69,6 +77,23 @@ def validate_candidate(obj,root):
 def put(path,obj):
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open("x",encoding="utf-8") as f:json.dump(obj,f,sort_keys=True,ensure_ascii=False,allow_nan=False);f.write("\n")
+
+def success_rows(row,read_api=gh_read):
+    """Discover comparable main-branch successes, never infer a success label."""
+    ident=identity(row);repo=ident["repository"];workflow=ident["workflow"]
+    result=read_api(f"repos/{repo}/actions/runs?branch=main&status=success&per_page=30")
+    need(isinstance(result,dict) and isinstance(result.get("workflow_runs"),list)
+         and len(result["workflow_runs"])<=30,"SUCCESS_LIST")
+    for m in result["workflow_runs"]:
+        if (m.get("path")!=workflow or m.get("head_branch")!="main"
+            or m.get("status")!="completed" or m.get("conclusion")!="success"
+            or (m.get("repository") or {}).get("full_name")!=repo
+            or (m.get("head_repository") or {}).get("full_name")!=repo):continue
+        candidate={"repository":repo,"run_id":m["id"],"run_attempt":m["run_attempt"],
+                   "head":m["head_sha"],"workflow":workflow,"created_at":m["created_at"],
+                   "source_conclusion":"success"}
+        identity(candidate)
+        yield candidate
 
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
@@ -90,8 +115,27 @@ def main():
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id") if isinstance(row,dict) else None,"reason":type(exc).__name__+":"+str(exc)[:100]})
+    # Reserve a separate budget so failures cannot starve successful controls.
+    success_reads=0;success_new=[];workflows=set()
+    for row in rows:
+        try:
+            ident=identity(row);key=(ident["repository"],ident["workflow"])
+            if key in workflows:continue
+            workflows.add(key)
+            if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
+            success_reads+=1
+            for candidate in success_rows(row):
+                root=sha(identity(candidate))
+                if root in seen:continue
+                success_reads+=2
+                obj=capture(candidate,ledger);validate_candidate(obj,root)
+                put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj
+                new.append(root);success_new.append(root)
+                break
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
+            holds.append({"source_id":row.get("id"),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
     refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
-    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads,"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads,"success_read_budget_used":success_reads,"success_new_roots":success_new,"success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
