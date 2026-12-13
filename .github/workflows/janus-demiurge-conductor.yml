@@ -903,8 +903,18 @@ jobs:
               ready=verified(row) and row["source_seal"]==source and row["authority"] is False and row["retrospective_screen"] in ("PASS","FAIL")
           print("needed="+str(ready).lower())
           PY
+      - name: Check owner-authorized AGAPE LOVE R1 bounded research
+        id: care
+        if: steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.event_name == 'push' && contains(github.event.head_commit.message, 'AGAPE LOVE R1: connect live')
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          from tools.demiurge_population_r7 import head
+          h=head()
+          print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_LOVE_R1")/h["sha256"]).exists()).lower())
+          PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -913,7 +923,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -985,6 +995,15 @@ jobs:
           python -m tools.conductor_anti_dominance_r3c
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
+      - name: AGAPE LOVE R1 inherited agent recipient-benefit and donor-cost assay
+        if: steps.care.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          python -m py_compile tools/conductor_agape_love_r1.py
+          python -m tools.conductor_agape_love_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -1025,6 +1044,7 @@ jobs:
             demiurge/conductor/state/R3C_ANTI_DOMINANCE/*/*.json
             runtime/adh-r3c/policy.json
             runtime/adh-r3c/plan-*.json
+            demiurge/conductor/state/AGAPE_LOVE_R1/*/*.json
           if-no-files-found: warn
           retention-days: 30
 
