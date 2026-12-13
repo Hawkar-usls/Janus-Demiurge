@@ -1012,8 +1012,20 @@ jobs:
           h=head()
           print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_LOVE_R1")/h["sha256"]).exists()).lower())
           PY
+      - name: Check AGAPE SWARM bounded witness input readiness
+        id: agape_swarm_inputs
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          root = Path("demiurge/conductor/state/AGAPE_SWARM_CLOSED_LOOP_R1")
+          transport = Path("demiurge/conductor/state/NIMB_SWARM_PEER_EXCHANGE_R1/pilot.json")
+          attempts = len(list((root/"attempts").glob("*")))
+          needed = transport.is_file() and not (root/"pilot.json").exists() and attempts < 3
+          print("needed="+str(needed).lower())
+          PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -1022,7 +1034,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -1186,13 +1198,21 @@ jobs:
           python -m tools.conductor_nimb_swarm_peer_exchange_r1
 
       - name: AGAPE SWARM inherited demand and feedback witness
-        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.agape_swarm_inputs.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
         run: |
           python -m py_compile tools/conductor_agape_swarm_closed_loop_r1.py
           python -m tools.conductor_agape_swarm_closed_loop_r1
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
+      - name: AGAPE First Valid Seeder R1 verified quorum
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python -m py_compile tools/conductor_agape_first_valid_seeder_r1.py
+          python -m tools.conductor_agape_first_valid_seeder_r1
 
       - name: Persist global conductor state and cycle receipt
         if: always()
