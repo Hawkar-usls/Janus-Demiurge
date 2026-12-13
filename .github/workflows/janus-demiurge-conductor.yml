@@ -905,7 +905,9 @@ jobs:
           PY
       - name: Check owner-authorized AGAPE LOVE R1 bounded research
         id: care
-        if: steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.event_name == 'push' && contains(github.event.head_commit.message, 'AGAPE LOVE R1: connect live')
+        if: >-
+          steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.event_name == 'push' &&
+          contains(github.event.head_commit.message, 'AGAPE LOVE R1: connect live')
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           from pathlib import Path
