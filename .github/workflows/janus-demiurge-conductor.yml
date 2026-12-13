@@ -977,7 +977,23 @@ jobs:
                       root=Path("demiurge/conductor/state/ORGANIC_CANDIDATE_R12")/key/r["sha256"]
                       done=[i for i in (1,2) if (root/str(i)/"result.json").exists()]
                       next_gen=root/str(len(done)+1)
-                      resume=ready and len(done)<2 and not next_gen.exists() and len(list((root/"attempts").glob("*.json")))<2
+                      attempts=sorted((root/"attempts").glob("*.json"))
+                      # R12 G2: both spent attempts executed the old combined
+                      # OrderedDict/dict check. Permit exactly one corrected-code
+                      # attempt for this exact lineage; never erase failure receipts.
+                      repaired=False
+                      if done==[1] and key=="c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b" and r["sha256"]=="6b8d02589f51b23901722a67de899619734f3bea15eeeae14073435300b53644" and len(attempts)==2:
+                          import subprocess
+                          prior={ "49092770989.json":"2339f3908f9e1c2466123e0705b6d6c3646de4fdd9b703e33c6b48dc90d17056",
+                                  "49093804634.json":"bb22b90b1eff8ad135d6246713a90665ae191e9b7506a7324d75185ae390485a" }
+                          g1=check(read(root/"1"/"result.json"))
+                          fixed=subprocess.check_output(["git","hash-object","tools/conductor_candidate_continuity_r12.py"],text=True).strip()
+                          repaired=(g1["sha256"]=="a9bb04a7a61c8fc66ffc6b259856b32ab271a36fa232fb9e64a9cdf67cb6ebf3"
+                              and fixed=="3e7cdcd1d0c5b11053318e889e977bfc9285b9b9"
+                              and {p.name for p in attempts}==set(prior)
+                              and all(check(read(p))["sha256"]==prior[p.name] and read(p)["detail"]=="R12_EXACT_ADAMW_AND_WEIGHTS" for p in attempts))
+                      resume=ready and len(done)<2 and not next_gen.exists() and (len(attempts)<2 or repaired)
+                      print("R12 corrected revision one-shot eligible="+str(repaired),file=__import__("sys").stderr)
                       lr=Path("demiurge/conductor/state/AGAPE_LEARNED_R31")/key/r["sha256"]
                       learn=ready and not (lr/"result.json").exists() and len(list((lr/"attempts").glob("*.json")))<2
           print("resume="+str(resume).lower())
