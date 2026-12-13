@@ -102,6 +102,41 @@ class HomeAgentAttemptTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PRIOR_ATTEMPT_INVALID"):
                 attempt.prior_attempt(Path(directory), task_id)
 
+    def test_approval_retry_requires_completed_zero_job_predecessor(self):
+        run_id = "49150991475"
+        sha = "a" * 40
+        prefix = f"repos/Hawkar-usls/Janus-Demiurge/actions/runs/{run_id}/attempts/1"
+        previous = {
+            "id": int(run_id), "run_attempt": 1, "head_sha": sha,
+            "status": "completed", "conclusion": "action_required",
+        }
+
+        def reader(endpoint):
+            return {
+                prefix: previous,
+                prefix + "/jobs?per_page=100": {"total_count": 0, "jobs": []},
+            }.get(endpoint)
+
+        self.assertEqual(attempt.approval_only_predecessors(run_id, "1", sha, reader), [])
+        self.assertEqual(
+            attempt.approval_only_predecessors(run_id, "2", sha, reader),
+            [{"attempt": 1, "conclusion": "action_required", "jobs": 0}],
+        )
+        previous["conclusion"] = "failure"
+        with self.assertRaisesRegex(ValueError, "PRIOR_ATTEMPT_MAY_HAVE_RUN"):
+            attempt.approval_only_predecessors(run_id, "2", sha, reader)
+        previous["conclusion"] = "action_required"
+        with self.assertRaisesRegex(ValueError, "PRIOR_ATTEMPT_MAY_HAVE_RUN"):
+            attempt.approval_only_predecessors(run_id, "2", sha, lambda _: None)
+
+        def jobs_existed(endpoint):
+            if endpoint == prefix:
+                return previous
+            return {"total_count": 1, "jobs": [{"id": 123}]}
+
+        with self.assertRaisesRegex(ValueError, "PRIOR_ATTEMPT_MAY_HAVE_RUN"):
+            attempt.approval_only_predecessors(run_id, "2", sha, jobs_existed)
+
 
 if __name__ == "__main__":
     unittest.main()

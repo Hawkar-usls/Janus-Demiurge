@@ -149,6 +149,33 @@ def assess_demand(task_loss: float, policy: dict) -> dict:
     }
 
 
+def approval_only_predecessors(run_id: str, run_attempt: str, source_sha: str,
+                               read=home_binding.gh_read) -> list[dict]:
+    need(run_id.isdigit() and run_attempt.isdigit() and home_binding.HEX40.fullmatch(source_sha),
+         "ATTEMPT_PROVENANCE")
+    number = int(run_attempt)
+    need(1 <= number <= 5, "ATTEMPT_BOUND")
+    predecessors = []
+    for ordinal in range(1, number):
+        prefix = f"repos/Hawkar-usls/Janus-Demiurge/actions/runs/{run_id}/attempts/{ordinal}"
+        previous = read(prefix)
+        jobs = read(prefix + "/jobs?per_page=100")
+        need(
+            isinstance(previous, dict)
+            and previous.get("id") == int(run_id)
+            and previous.get("run_attempt") == ordinal
+            and previous.get("head_sha") == source_sha
+            and previous.get("status") == "completed"
+            and previous.get("conclusion") == "action_required"
+            and isinstance(jobs, dict)
+            and jobs.get("total_count") == 0
+            and jobs.get("jobs") == [],
+            "PRIOR_ATTEMPT_MAY_HAVE_RUN",
+        )
+        predecessors.append({"attempt": ordinal, "conclusion": "action_required", "jobs": 0})
+    return predecessors
+
+
 def prior_attempt(root: Path, task_id: str) -> dict | None:
     if not root.exists():
         return None
@@ -186,7 +213,7 @@ def prior_attempt(root: Path, task_id: str) -> dict | None:
 
 def attempt(home: dict, task: dict, head: dict, policy: dict, *,
             run_id: str, run_attempt: str,
-            binding_receipt_sha256: str) -> dict:
+            binding_receipt_sha256: str, approval_predecessors: list[dict]) -> dict:
     import torch
     import torch.nn.functional as F
 
@@ -307,6 +334,7 @@ def attempt(home: dict, task: dict, head: dict, policy: dict, *,
         "schema": "janus.home.agent_attempt.r1",
         "run": run_id,
         "attempt": run_attempt,
+        "approval_only_predecessors": approval_predecessors,
         "binding_receipt_sha256": binding_receipt_sha256,
         "source_event_id": home["event_id"],
         "home_run_id": home["run_id"],
@@ -374,12 +402,14 @@ def main() -> None:
     if (
         os.environ.get("GITHUB_REPOSITORY") != "Hawkar-usls/Janus-Demiurge"
         or os.environ.get("GITHUB_REF") != "refs/heads/main"
-        or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
     ):
         raise ValueError("SCOPE_OR_REPLAY")
 
     run_id = os.environ["GITHUB_RUN_ID"]
     attempt_id = os.environ["GITHUB_RUN_ATTEMPT"]
+    predecessors = approval_only_predecessors(
+        run_id, attempt_id, os.environ["GITHUB_SHA"]
+    )
     binding_path = Path(args.binding) if args.binding else OUT / f"{run_id}-{attempt_id}.json"
     if not binding_path.is_file():
         print("HOME_AGENT_ATTEMPT SKIPPED_NO_HOME_BINDING_RECEIPT", flush=True)
@@ -399,6 +429,7 @@ def main() -> None:
         run_id=run_id,
         run_attempt=attempt_id,
         binding_receipt_sha256=binding_receipt_sha256,
+        approval_predecessors=predecessors,
     )
     destination = OUT / f"{run_id}-{attempt_id}-agent.json"
     if destination.exists():

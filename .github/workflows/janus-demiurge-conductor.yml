@@ -1322,6 +1322,7 @@ jobs:
           python -m tools.conductor_inaihr_source_witness_r2
 
       - name: Ingest fresh HOME event and bind AGAPE/NIMB
+        id: home_agape_intake
         if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         continue-on-error: true
         timeout-minutes: 3
@@ -1329,12 +1330,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -m py_compile tools/conductor_home_agape_nimb_r1.py
+          python -c 'import os; from tools.conductor_home_agent_attempt_r1 import approval_only_predecessors; approval_only_predecessors(os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"], os.environ["GITHUB_SHA"])'
           python -m tools.conductor_home_agape_nimb_r1
 
       - name: SCOUT GENESIS 17 own attempt on fresh HOME task
-        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.home_agape_intake.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python -m py_compile tools/conductor_home_agent_attempt_r1.py
           python -m tools.conductor_home_agent_attempt_r1
