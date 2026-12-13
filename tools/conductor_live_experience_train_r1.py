@@ -153,17 +153,43 @@ def cohort(parent_context):
         if c in LABEL:by[(i["repository"],i["workflow"])][c].append(obj)
     matched=[k for k,v in sorted(by.items()) if all(v[c] for c in LABEL)]
     if len(matched)<MIN_MATCHED_WORKFLOWS:return None
-    candidates=[];used=set()
-    for index in range(MAX_GROUPS):
-        for k in matched:
-            for c in LABEL:
-                for obj in sorted(by[k][c],key=lambda z:z["run_metadata"]["created_at"],reverse=True):
-                    i=obj["identity"];key=(i["repository"],i["workflow"],i["head"])
-                    if key in used:continue
-                    used.add(key);candidates.append(obj);break
-                if len(candidates)>=MAX_GROUPS:break
-            if len(candidates)>=MAX_GROUPS:break
-        if len(candidates)>=MAX_GROUPS:break
+    # Preserve matched workflow controls, but spend remaining group slots on
+    # distinct negative features instead of repeated instances of one failure.
+    candidates=[];used=set();covered=set()
+    from math import isqrt
+    planning_cap=min(isqrt(ELASTIC_ATTENTION_PAIRS),ELASTIC_CHECKPOINT_LIMIT)
+    def features(obj):
+        out=set()
+        for task in obj["tasks"]:
+            q=task["input"]
+            ids=feature(obj["identity"]["workflow"],q["job"],q["step"],planning_cap)
+            if ids is not None:out.add((sha(ids),task["observed_target"]))
+        return out
+    cached={obj["root"]:features(obj) for obj in objects}
+    def head_key(obj):
+        i=obj["identity"];return i["repository"],i["workflow"],i["head"]
+    def rank(obj):
+        novel=cached[obj["root"]]-covered
+        return (sum(c=="failure" for _,c in novel),len(novel),obj["run_metadata"]["created_at"],obj["root"])
+    def add(obj):
+        used.add(head_key(obj));candidates.append(obj);covered.update(cached[obj["root"]])
+    # Only workflows with distinct-head success/failure pairs are eligible.
+    eligible=[]
+    for k in matched:
+        pairs=[(a,b) for a in by[k]["success"] for b in by[k]["failure"]
+               if head_key(a)!=head_key(b) and cached[a["root"]]
+               and any(c=="failure" for _,c in cached[b["root"]])]
+        if pairs:eligible.append((k,pairs))
+    eligible.sort(key=lambda entry:max(rank(b) for a,b in entry[1]),reverse=True)
+    eligible=eligible[:min(6,MAX_GROUPS//2)]
+    for k,pairs in eligible:
+        a,b=max(pairs,key=lambda pair:(rank(pair[1]),rank(pair[0])))
+        add(a);add(b)
+    pool=[obj for k,_ in eligible for c in LABEL for obj in by[k][c]]
+    while len(candidates)<MAX_GROUPS:
+        remaining=[obj for obj in pool if head_key(obj) not in used and cached[obj["root"]]-covered]
+        if not remaining:break
+        add(max(remaining,key=rank))
     if len(candidates)<MIN_GROUPS:return None
     # Decide capacity from the source-bound selected cohort, not future exam labels.
     lengths=[]
