@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -200,6 +201,8 @@ def train():
         arms[arm]={"checkpoint":h,"tensor":tensor,"updates":STEPS,"losses":after,"protected_gate":gate}
         traces[arm]=trace
     need(filehash(PARENT)==parent,"PARENT_MUTATION")
+    shutil.copyfile(PARENT,work/"frozen-parent.pt")
+    need(filehash(work/"frozen-parent.pt")==parent,"FROZEN_PARENT_CUSTODY")
     write(work/"result.json",{"schema":"janus.live_experience.native_matched.result.v1","plan":plan["sha256"],
           "producer_run":os.environ["GITHUB_RUN_ID"],"parent":parent,"base":base,"arms":arms,"traces":traces,
           "gradient_updates_new":2*STEPS,"status":"MATCHED_TRAINING_COMPLETE__PROSPECTIVE_EXAM_HOLD",
