@@ -129,6 +129,9 @@ jobs:
           print('JANUS_NATIVE_EXTERNAL_MODEL_FIREWALL=PASS')
           PY
 
+      - name: Organic continuity audit of original population custody
+        run: python -m janus_model.extensions.organic_continuity audit
+
       - name: Fetch world memory
         run: |
           rm -rf runtime/meta-registry
@@ -584,10 +587,14 @@ jobs:
         shell: bash
         run: |
           mkdir -p janus_model/checkpoints janus_model/receipts janus_model/state
-          STATUS='${{ steps.train.outputs.status }}'
-          if [ "$STATUS" = PROMOTED ]; then
-            mv runtime/candidate.pt janus_model/checkpoints/promoted.pt
-          fi
+          python -m janus_model.extensions.organic_continuity native
+          # Local MAAT receipt remains intact for causal research; production admission is separate.
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('runtime/organic-continuity/native-admission.json').read_text())
+          assert x['production_admission'] is False and x['gs_delta']==0
+          PY
           cp runtime/training-receipt.json "janus_model/receipts/training-${GITHUB_RUN_ID}.json"
           cp runtime/corpus/corpus_manifest.json janus_model/state/LAST_CORPUS_MANIFEST.json
           python - <<'PY'
@@ -602,7 +609,12 @@ jobs:
           checkpoint=Path('janus_model/checkpoints/promoted.pt')
           sha=None
           if checkpoint.exists(): sha=hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-          status=receipt['status']
+          admission=json.loads(Path('runtime/organic-continuity/native-admission.json').read_text())
+          status='REJECTED'
+          assert admission['production_admission'] is False and admission['observations']['parent']==sha
+          old['last_local_training_status']=receipt['status']
+          old['last_organic_admission_status']=admission['status']
+          old['last_organic_admission_sha256']=admission['sha256']
           same_source=old.get('last_source_digest') == corpus['source_digest']
           source_attempt_count=(int(old.get('source_attempt_count',0))+1) if same_source else 1
           old['attempt_count']=int(old.get('attempt_count',0))+1
@@ -616,12 +628,13 @@ jobs:
           old['source_attempt_budget']=3
           old['last_training_status']=status
           old['last_training_receipt']=f"janus_model/receipts/training-{os.environ['GITHUB_RUN_ID']}.json"
-          old['last_promotion_reason']=receipt.get('promotion_reason')
+          old['last_promotion_reason']='ORGANIC_CONTINUITY_'+admission['status']
           old['config']=receipt['config'] if status=='PROMOTED' or 'config' not in old else old['config']
           old['history']=[*old.get('history',[]),{
               'run_id':os.environ['GITHUB_RUN_ID'],'event':os.environ['GITHUB_EVENT_NAME'],'source_commit':corpus['source_commit'],
               'source_digest':corpus['source_digest'],'source_attempt_ordinal':source_attempt_count,
-              'status':status,'promotion_reason':receipt.get('promotion_reason'),
+              'status':status,'promotion_reason':old['last_promotion_reason'],
+              'local_training_status':receipt['status'],'organic_admission_sha256':admission['sha256'],
               'candidate_eval_loss':receipt['candidate_eval_loss'],'incumbent_eval_loss':receipt['incumbent_eval_loss'],
               'candidate_anchor_eval_loss':receipt.get('candidate_anchor_eval_loss'),
               'incumbent_anchor_eval_loss':receipt.get('incumbent_anchor_eval_loss'),
@@ -678,6 +691,7 @@ jobs:
             janus_model/state/JANUS_MODEL_STATE.json \
             janus_model/state/LAST_CORPUS_MANIFEST.json \
             "janus_model/receipts/training-${GITHUB_RUN_ID}.json"
+          git add -f janus_model/state/organic-continuity
           if [ '${{ steps.method_admission.outputs.homeostasis }}' = true ]; then
             git add -f janus_model/state/r65d-native-homeostasis
           fi
@@ -1194,6 +1208,8 @@ jobs:
             runtime/memory-v2/inference-binding.json
             runtime/corpus/corpus_manifest.json
             runtime/training-receipt.json
+            runtime/organic-continuity/*.json
+            runtime/candidate.pt
             runtime/native-continuity/
             runtime/temporal-first/
             runtime/living-timeline/
