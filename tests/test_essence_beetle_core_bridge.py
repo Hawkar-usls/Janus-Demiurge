@@ -141,8 +141,43 @@ class CoreBeetleResearchBridge(unittest.TestCase):
         self.assertEqual(doc["claim_ceiling"],
                          "SEARCH_STEERING_ONLY__ZERO_EVIDENCE_AUTHORITY")
         self.assertIs(doc["core_bridge_scientific_authority"],False)
-        self.assertTrue(all(q["source"]=="ESSENCE_CORE_BRIDGE"
-            for q in doc["ad_hoc_directions"]))
+        # The live Director explicitly gives owner desires first place in
+        # its two bounded slots. The catalog is not the selected queue.
+        directives=director.load(str(ROOT/"beetle/DEMIURGE_BEETLE_DIRECTIVES.json"))
+        allowed=set(directives["allowed_target_repositories"])
+        desires=director.load(str(ROOT/"beetle/JANUS_DESIRES.json"))
+        expected_desires=director.clean_adhoc(desires.get("ad_hoc",[]),allowed,"JANUS_DESIRES")
+        expected_core=director.clean_adhoc(list(core.QUESTIONS),allowed,"ESSENCE_CORE_BRIDGE")
+        self.assertEqual(doc["essence_core_bridge_ad_hoc_directions"],expected_core)
+        self.assertEqual(doc["ad_hoc_directions"],(expected_desires+expected_core)[:2])
+        self.assertLessEqual(len(doc["ad_hoc_directions"]),2)
+        for q in doc["ad_hoc_directions"]:
+            self.assertTrue(set(q["target_repositories"]).issubset(allowed))
+            if q["source"]=="ESSENCE_CORE_BRIDGE":
+                self.assertIn(q,expected_core)
+            else:
+                self.assertIn(q,expected_desires)
+        self.assertIn("AD_HOC_QUERY_NE_GRAZER_APPROVAL",doc["firewall"])
+        self.assertIn("COUNTEREVIDENCE_AND_CONTROL_MAY_NOT_BE_DISABLED_GLOBALLY",doc["firewall"])
+
+    def test_core_only_cli_retains_both_exact_frozen_questions(self):
+        out=self.folder/"core-only.json"
+        subprocess.run(
+            [sys.executable,str(ROOT/"tools/demiurge_beetle_director.py"),
+             "--directives",str(ROOT/"beetle/DEMIURGE_BEETLE_DIRECTIVES.json"),
+             "--status",str(ROOT/"scout_swarm/state/SCOUT_SWARM_STATUS-v1.json"),
+             "--core-bridge",str(self.path),"--out",str(out)],
+            cwd=ROOT,check=True,capture_output=True,text=True,timeout=15)
+        doc=json.loads(out.read_text())
+        directives=director.load(str(ROOT/"beetle/DEMIURGE_BEETLE_DIRECTIVES.json"))
+        expected=director.clean_adhoc(list(core.QUESTIONS),
+            set(directives["allowed_target_repositories"]),"ESSENCE_CORE_BRIDGE")
+        self.assertEqual(len(expected),2)
+        self.assertEqual(doc["ad_hoc_directions"],expected)
+        self.assertEqual(doc["essence_core_bridge_ad_hoc_directions"],expected)
+        self.assertEqual(doc["essence_core_bridge_receipt_sha256"],self.receipt["receipt_sha256"])
+        self.assertIs(doc["core_bridge_scientific_authority"],False)
+        self.assertEqual(doc["claim_ceiling"],"SEARCH_STEERING_ONLY__ZERO_EVIDENCE_AUTHORITY")
 
 
 if __name__=="__main__":
