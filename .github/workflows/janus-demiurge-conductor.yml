@@ -1185,6 +1185,15 @@ jobs:
           python -m py_compile tools/conductor_nimb_swarm_peer_exchange_r1.py
           python -m tools.conductor_nimb_swarm_peer_exchange_r1
 
+      - name: AGAPE SWARM inherited demand and feedback witness
+        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python -m py_compile tools/conductor_agape_swarm_closed_loop_r1.py
+          python -m tools.conductor_agape_swarm_closed_loop_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
