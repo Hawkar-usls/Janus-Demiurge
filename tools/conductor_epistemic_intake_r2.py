@@ -37,7 +37,7 @@ def receipt(commit, path):
     need(obj.get("schema") == "janus.model.training_receipt.v2", "SCHEMA")
     need(type(obj.get("steps")) is int and obj["steps"] > 0, "STEPS")
     for key in ("source_digest", "registry_source_digest", "parent_checkpoint_sha256",
-                "candidate_checkpoint_sha256", "evaluation_contract_sha256"):
+                "evaluation_contract_sha256"):
         need(isinstance(obj.get(key), str) and HEX.fullmatch(obj[key]), "IDENTITY")
     keys = ("candidate_eval_loss", "incumbent_eval_loss",
             "candidate_anchor_eval_loss", "incumbent_anchor_eval_loss")
@@ -46,6 +46,13 @@ def receipt(commit, path):
     gate = promotion_gate(candidate_loss=vals[0], incumbent_loss=vals[1],
                           candidate_anchor_loss=vals[2], incumbent_anchor_loss=vals[3])
     need(gate == obj["promotion_gate"], "GATE_REPLAY")
+    # Native rejected trials deliberately have no published candidate checkpoint.
+    # Preserve negative experience; never turn absence of candidate weights into a missing label.
+    status = obj.get("status")
+    candidate = obj.get("candidate_checkpoint_sha256")
+    need(status in ("PROMOTED", "REJECTED") and gate["promote"] is (status == "PROMOTED"), "STATUS_GATE_BIND")
+    need("candidate_checkpoint_sha256" in obj and ((status == "REJECTED" and candidate is None) or
+         (status == "PROMOTED" and isinstance(candidate, str) and HEX.fullmatch(candidate))), "CANDIDATE_IDENTITY")
     for family in ("adaptive", "anchor"):
         need(type(gate[family+"_nonregression"]) is bool, "LABEL_TYPE")
     return obj, gate, hashlib.sha256(raw).hexdigest()
@@ -71,6 +78,10 @@ def main():
         # Existing native rule and already-opened real receipt serve as a diagnostic only.
         _, _, control_hash = receipt(CUTOFF, CONTROL)
         out["historical_control"] = {"path":CONTROL,"sha256":control_hash,"status":"REPLAY_PASS_NOT_TRAINING"}
+        # A second real, already published rejection has a distinct gate reason.
+        rejected_path = "janus_model/receipts/training-49078977940.json"
+        _, _, rejected_hash = receipt(CUTOFF, rejected_path)
+        out["historical_negative_control"] = {"path":rejected_path,"sha256":rejected_hash,"status":"REPLAY_PASS_NOT_TRAINING"}
         git("merge-base", "--is-ancestor", CUTOFF, head)
         commits = text("log","--first-parent","--full-history","--reverse","--format=%H",
                        CUTOFF+".."+head,"--",PATHS).splitlines()
@@ -104,7 +115,8 @@ def main():
                     out["groups"].append({"publication":commit,"path":path,"receipt_sha256":sha,
                         "git_blob":text("rev-parse",commit+":"+path),"registry_source_digest":root,
                         "source_digest":source,"source_commit":r["source_commit"],
-                        "evaluation_contract":r["evaluation_contract_sha256"],
+                        "evaluation_contract":r["evaluation_contract_sha256"],"native_status":r["status"],
+                        "candidate_checkpoint_sha256":r["candidate_checkpoint_sha256"],
                         "adaptive_within":g["adaptive_nonregression"],"anchor_within":g["anchor_nonregression"]})
                 except (ValueError, KeyError, TypeError, ArithmeticError, subprocess.CalledProcessError) as exc:
                     out["excluded"].append({"path":path,"publication":commit,"reason":str(exc)[:100]})
