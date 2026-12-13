@@ -1,10 +1,19 @@
 """Regression controls for historical custody; not real historical evidence."""
 import base64
 import hashlib
+import importlib.util
 import json
+from pathlib import Path
+
 import pytest
-from janus_genesis import monkey_patcher as legacy
 from restored import monkey_patcher_r2_reviewed as reviewed
+
+# Exercise the actual legacy facade in the lightweight probation environment.
+# Importing the Genesis package root initializes the unrelated numerical runtime.
+facade = Path(__file__).resolve().parents[1] / "janus_genesis" / "monkey_patcher.py"
+spec = importlib.util.spec_from_file_location("janus_genesis.monkey_patcher", facade)
+legacy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(legacy)
 
 def test_original_abi_history_is_loaded_but_not_ranked(tmp_path, monkeypatch):
     path=tmp_path/"patch_history.json"
