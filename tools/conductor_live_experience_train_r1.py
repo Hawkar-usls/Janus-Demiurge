@@ -147,11 +147,13 @@ def train():
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
     anchor=n.tokens(n.DEFAULT_ANCHOR)
+    frequency=defaultdict(Counter)
+    for row in rows:frequency[sha(row["feature"])][row["target"]]+=1
     plan={"schema":"janus.live_experience.native_matched.plan.v1","source":queue,
           "parent":parent,"source_head":git("rev-parse","HEAD").decode().strip(),
           "producer_run":os.environ["GITHUB_RUN_ID"],"groups":groups,
           "rows_sha256":sha(rows),"row_counts":dict(Counter(x["target"] for x in rows)),
-          "own_documents":documents,"steps_per_arm":STEPS,"experience_steps":STEPS//2,
+          "own_documents":documents,"train_feature_frequencies":{k:dict(v) for k,v in frequency.items()},"steps_per_arm":STEPS,"experience_steps":STEPS//2,
           "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
