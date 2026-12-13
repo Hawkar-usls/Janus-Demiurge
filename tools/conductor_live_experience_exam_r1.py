@@ -13,6 +13,7 @@ from tools.demiurge_agent_r53 import tensors
 
 MAX_WORKFLOWS=6
 MAX_RUNS=12
+MAX_SOURCE_READS=36
 MIN_RUNS=6
 MIN_PER_CLASS=6
 
@@ -49,7 +50,7 @@ def main():
     t.need(isinstance(meta,dict) and meta.get("sha")==publication,"PUBLICATION_API")
     cutoff=t.utc(meta["commit"]["committer"]["date"])
     # Guard both the frozen plan and weights against post-publication changes.
-    for path in (t.ROOT/"plan.json",result_path,t.ROOT/"OWN.pt",t.ROOT/"EXPERIENCE.pt"):
+    for path in (t.ROOT/"plan.json",result_path,t.ROOT/"OWN.pt",t.ROOT/"EXPERIENCE.pt",t.ROOT/"frozen-parent.pt"):
         t.need(t.git("rev-parse",f"{publication}:{path}")==t.git("rev-parse",f"HEAD:{path}"),"FROZEN_BLOB_CHANGED")
     models={}
     torch.set_num_threads(2)
@@ -72,15 +73,17 @@ def main():
     train_roots={g["root"] for g in plan["groups"]}
     workflows=sorted({(g["identity"]["repository"],g["identity"]["workflow"]) for g in plan["groups"]})
     t.need(len(workflows)<=MAX_WORKFLOWS,"WORKFLOW_BUDGET")
-    runs=[];seen=set();rows=[];excluded=[]
+    runs=[];seen=set();rows=[];excluded=[];reads=1
     # Collect all completed outcomes from fixed workflows, not failure-selected lists.
     # Only score newly observed workflow definitions, disjoint from training.
     for repo,workflow in workflows:
+        if reads>=MAX_SOURCE_READS:break
+        reads+=1
         obj=gh_read(f"repos/{repo}/actions/runs?branch=main&status=completed&per_page=50")
         if not isinstance(obj,dict) or not isinstance(obj.get("workflow_runs"),list):
             excluded.append({"repository":repo,"reason":"RUN_LIST_UNAVAILABLE"});continue
         for m in sorted(obj["workflow_runs"],key=lambda x:(x["created_at"],x["id"])):
-            if len(runs)>=MAX_RUNS:break
+            if len(runs)>=MAX_RUNS or reads+2>MAX_SOURCE_READS:break
             if (m.get("path")!=workflow or m.get("status")!="completed"
                 or m.get("conclusion") not in t.LABEL or m.get("head_branch")!="main"
                 or (m.get("repository") or {}).get("full_name")!=repo
@@ -91,9 +94,11 @@ def main():
             root=sha(ident)
             if root in train_roots or root in seen:continue
             seen.add(root)
+            reads+=1
             try:v=t.version(ident)
             except ValueError:continue
             if v in train_versions:continue
+            reads+=1
             jobs=gh_read(f"repos/{repo}/actions/runs/{ident['run']}/attempts/{ident['attempt']}/jobs?per_page=50")
             if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:continue
             local=[];keys=set()
@@ -126,7 +131,7 @@ def main():
     t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
         "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
         "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
-        "source_runs":runs,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
+        "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
         "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",
         "independent_exam":False,"production_promotion":False,"authority":False,
         "complete_cycles_credited":0,"gradient_updates_new":0,"gs_delta":0})
