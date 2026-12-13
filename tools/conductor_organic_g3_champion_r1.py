@@ -2,7 +2,7 @@
 Original R12 trainer remains unchanged, including all retention checks.
 Champion benchmark uses exposed historical development data only.
 """
-import json,os,subprocess
+import json,os,subprocess,sys
 from pathlib import Path
 
 from tools import conductor_candidate_continuity_r12 as c
@@ -77,8 +77,10 @@ def main():
              "protocol":PROTOCOL,"g2":G2,"run":run,"champion":CHAMPION,
              "base_blob":BASE_BLOB,"authority":False,"max_updates":24})
         need(c.MAX_GENERATIONS==2 and c.STEPS==12,"BASE_BUDGET")
-        c.MAX_GENERATIONS=3
-        c.main()
+        # PyTorch interop thread count can be configured only once per process.
+        # R12 configures its own runtime; keep the benchmark and trainer in separate processes.
+        subprocess.run([sys.executable, '-c',
+            'from tools import conductor_candidate_continuity_r12 as c; c.MAX_GENERATIONS=3; c.main()'], check=True)
         g3=read(ROOT/"3/result.json")
         need(g3["previous"]==G2 and g3["generation"]==3 and g3["run"]==run
              and g3["gradient_updates"]==24
