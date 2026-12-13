@@ -101,7 +101,10 @@ def main():
         need(all(runtime[k]==now[k] for k in ("torch","python","machine","threads","interop_threads","deterministic","mkldnn")),"R12_RUNTIME_COMPATIBILITY")
         restored_trace=pop.c.restore(work,m["identity"],m["sha256"],child,opt,g)
         need(restored_trace==s["trace"] and random.getstate()==s["python_rng"] and torch.equal(torch.get_rng_state(),s["torch_rng"]) and torch.equal(g.get_state(),s["batch_rng"]),"R12_EXACT_RNG_RESTORE")
-        need(exact_state(opt.state_dict(),s["optimizer"]) and exact_state(child.state_dict(),s["model"]),"R12_EXACT_ADAMW_AND_WEIGHTS")
+        # native_continuity.save serializes dict(model.state_dict()); PyTorch returns OrderedDict.
+        # Compare the same canonical container, without weakening tensor checks.
+        need(exact_state(opt.state_dict(),s["optimizer"]),"R12_EXACT_ADAMW")
+        need(exact_state(dict(child.state_dict()),s["model"]),"R12_EXACT_WEIGHTS")
         need(all(v["step"].item()==offset for v in opt.state.values()),"R12_MOMENTS")
         lr=lineage[a]["learning_rate"];opt.param_groups[0]["lr"]=lr;trace=[]
         for i,expected in enumerate(batches[a],1):
@@ -123,7 +126,8 @@ def main():
         entry={"name":arc.name,"sha256":pop.c.filehash(arc),"manifest":cr["manifest_sha256"]}
         _,_,restored,newsteps=restore(OUT,entry,a,new,OUT/(a+"-cold"),tensor,plan["sha256"])
         need(newsteps==offset+STEPS and restored["trace"]==trace and restored["python_rng"]==py_rng and torch.equal(restored["torch_rng"],torch_rng) and torch.equal(restored["batch_rng"],batch_rng),"R12_READBACK")
-        need(exact_state(restored["optimizer"],opt.state_dict()) and exact_state(restored["model"],child.state_dict()),"R12_EXACT_POSTTRAIN_READBACK")
+        need(exact_state(restored["optimizer"],opt.state_dict()),"R12_EXACT_POSTTRAIN_ADAMW")
+        need(exact_state(restored["model"],dict(child.state_dict())),"R12_EXACT_POSTTRAIN_WEIGHTS")
         rows[a]={"learning_transition_id":operations[a],"exact_adamw_restore":True,"exact_weight_restore":True,"exact_posttrain_state_readback":True,"parent_tensor":tensor,"tensor":new,"before":before,"after":after,"original_reference":references[a],"retention_screen":local,"own_improvement":improved,"research_continuation_eligible":eligible,"exact_rng_restore":True,"rng_batch_replay":STEPS,"archive":entry,"inherited_steps":offset,"optimizer_steps":newsteps,"gradient_updates":len(trace),"trace":trace}
     need(len({v["tensor"] for v in rows.values()})==len(p.AGENTS),"R12_CHILD_INDIVIDUALITY")
     need(pop.head()["sha256"]==h["sha256"],"R12_POPULATION_MUTATION")
