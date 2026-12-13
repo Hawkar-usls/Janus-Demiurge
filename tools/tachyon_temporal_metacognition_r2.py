@@ -1,5 +1,6 @@
 """Frozen R1 research heads, new native runs only. No training or promotion."""
 import io, json, math, os, statistics as st, sys, urllib.parse, zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tachyon_clock_blind_r1 as r
 
@@ -17,6 +18,62 @@ def archive(pair):
     raw=r.api(BASE+"/actions/artifacts/"+str(ident)+"/zip",60_000_000)
     r.require(r.sha(raw)==digest,"PINNED_ARCHIVE_DIGEST")
     return zipfile.ZipFile(io.BytesIO(raw))
+def cohort_runs(census, upper_utc=None):
+    """Yield the oldest complete UTC windows first, independent of API ordering.
+
+    GitHub's created range is inclusive at both ends and has second precision.
+    Split dense ranges before using any of their rows. Never use a truncated
+    page or skip a failed window to fill the cohort from newer runs.
+    """
+    def stamp(t):
+        return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    start = datetime.strptime(CUTOFF, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    stop = (datetime.strptime(upper_utc, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if upper_utc else datetime.now(timezone.utc).replace(microsecond=0))
+    second = timedelta(seconds=1)
+    census.update(upper_utc=stamp(stop), windows=[], requests=0)
+    seen = set()
+
+    def read(lo, hi):
+        window = stamp(lo) + ".." + stamp(hi)
+        query = urllib.parse.urlencode(dict(branch="main", status="completed",
+                                            created=window, per_page=100))
+        census["requests"] += 1
+        page = r.obj(BASE + "/actions/workflows/janus-native-model.yml/runs?" + query)
+        total = page["total_count"]
+        r.require(type(total) is int and total >= 0, "COHORT_COUNT")
+        if total > 100:
+            r.require(lo < hi, "COHORT_SECOND_OVERFLOW")
+            mid = lo + ((hi - lo) // second // 2) * second
+            yield from read(lo, mid)
+            yield from read(mid + second, hi)
+            return
+
+        rows = page["workflow_runs"]
+        r.require(len(rows) == total, "COHORT_INCOMPLETE")
+        rows = sorted(rows, key=lambda x: (x["created_at"], x["id"]))
+        ids = []
+        for row in rows:
+            r.require(stamp(lo) <= row["created_at"] <= stamp(hi)
+                      and row["head_branch"] == "main" and row["status"] == "completed"
+                      and row["path"] == ".github/workflows/janus-native-model.yml",
+                      "COHORT_SCOPE")
+            rid = row["id"]
+            r.require(type(rid) is int and rid > 0 and rid not in seen, "COHORT_DUPLICATE")
+            seen.add(rid)
+            ids.append([rid, row["run_attempt"], row["created_at"], row["conclusion"]])
+        census["windows"].append(dict(created=window, count=total,
+                                      ordered_runs_sha256=r.sha(r.canon(ids))))
+        yield from rows
+
+    # Fetch only as far as the fixed cohort needs. Later runs cannot displace it.
+    lo = start + second
+    while lo <= stop:
+        hi = min(stop, lo + timedelta(hours=6) - second)
+        yield from read(lo, hi)
+        lo = hi + second
+
 def prepare():
     with archive(EXAM) as z:
         old=r.zip_json(z,"provenance.json",100_000)
@@ -30,14 +87,10 @@ def prepare():
     previous={a["run_id"] for a in old["admitted"]}
     excluded={a["corpus"] for a in old["admitted"]}
     old_traces={a["trace_sha256"] for a in old["admitted"]}
-    q=urllib.parse.urlencode({"branch":"main","status":"completed","created":">="+CUTOFF,"per_page":100})
-    page=r.obj(BASE+"/actions/workflows/janus-native-model.yml/runs?"+q)
-    # Fail closed if first-cohort chronology cannot be reconstructed.
-    r.require(page["total_count"]<=100,"COHORT_PAGE_OVERFLOW")
-    runs=sorted(page["workflow_runs"],key=lambda x:(x["created_at"],x["id"]))
+    census={}
+    runs=cohort_runs(census)
     selected=[]; rejected=[]; f=[]; labels=[]
     for run in runs:
-        if len(selected)>=N: break
         rid=run["id"]
         if run["created_at"]<=CUTOFF or rid in previous or run["head_branch"]!="main" or run["run_attempt"]!=1 or run["conclusion"]!="success": continue
         try:
@@ -60,11 +113,24 @@ def prepare():
                 key=str(group)+":"+str(i)
                 f.append({"key":key,"pro":row["pro"],"retro":row["retro"]})
                 labels.append({"key":key,"label":row["label"],"loss_change":row["loss_change"]})
-        except (ValueError,KeyError,TypeError,OSError,zipfile.BadZipFile) as e:
+            if len(selected)>=N: break
+        except (ValueError,KeyError,TypeError,zipfile.BadZipFile) as e:
             rejected.append({"run_id":rid,"reason":str(e)[:160]})
+    # Re-read the same prefix after artifact downloads. A run may have
+    # completed or been re-run while the original pages were being read.
+    if census["windows"]:
+        check={}
+        for row in cohort_runs(check, census["upper_utc"]):
+            if len(selected)==N and row["id"]==selected[-1]["run_id"]:
+                break
+        r.require(check["windows"]==census["windows"],"COHORT_CHANGED_DURING_COLLECTION")
+        census["requests"]+=check["requests"]
+    census["selected_run_ids"]=[a["run_id"] for a in selected]
+    census["selected_sha256"]=r.sha(r.canon(census["selected_run_ids"]))
+    print("R2_COHORT",json.dumps(census,sort_keys=True),flush=True)
     r.save("frozen.json",{"weights":weights,"train":train,"prior_run":PRIOR,"exam_sha256":EXAM[1],"train_sha256":TRAIN[1]})
     r.save("features.json",{"rows":f})
-    r.save("witness.json",{"cutoff":CUTOFF,"selected":selected,"rejected":rejected,"labels":labels,"target_groups":N,"prior_run":PRIOR})
+    r.save("witness.json",{"cutoff":CUTOFF,"cohort":census,"selected":selected,"rejected":rejected,"labels":labels,"target_groups":N,"prior_run":PRIOR})
     print("R2_WITNESS",json.dumps({"fresh_groups":len(selected),"blocks":len(labels),"rejected":rejected,"target":N}),flush=True)
 def infer():
     r.require(not (ROOT/"witness.json").exists(),"CLOCK_LABEL_LEAK")
@@ -106,7 +172,7 @@ def examine():
             comparisons[k][b]={"wins":wins,"groups":len(d),"relative_error_reduction":rel,"one_sided_sign_p":pval,"pass":len(d)==N and rel is not None and rel>=.05 and pval<=.0125}
     passed=len(groups)==N and all(c["pass"] for head in comparisons.values() for c in head.values())
     status="HOLD_FRESH_COHORT_INCOMPLETE" if len(groups)<N else ("FRESH_FIXED_MODEL_ADVANTAGE" if passed else "FRESH_FIXED_MODEL_GATE_NOT_MET")
-    result={"schema":"janus.tachyon.temporal_metacognition.r2","status":status,"cutoff":CUTOFF,"prior_run":PRIOR,"fresh_groups":len(groups),"fresh_blocks":len(by),"target_groups":N,"metrics_mean_group_absolute_log_error":metrics,"comparisons":comparisons,"answers":answers,"source_receipts":w["selected"],"rejected":w["rejected"],"predictions_sha256":r.sha(r.canon(p)),"witness_sha256":r.sha(r.canon(w)),"synthetic_rows":0,"external_ai_calls":0,"production_authority":False,"gs_delta":0,"claim_ceiling":"fixed models on future native runs; retrospective prefix replay after completion, not online anticipation; sign test descriptive under possible common-run dependence; no admitted growth or consciousness claim"}
+    result={"schema":"janus.tachyon.temporal_metacognition.r2","status":status,"cutoff":CUTOFF,"prior_run":PRIOR,"fresh_groups":len(groups),"cohort":w["cohort"],"fresh_blocks":len(by),"target_groups":N,"metrics_mean_group_absolute_log_error":metrics,"comparisons":comparisons,"answers":answers,"source_receipts":w["selected"],"rejected":w["rejected"],"predictions_sha256":r.sha(r.canon(p)),"witness_sha256":r.sha(r.canon(w)),"synthetic_rows":0,"external_ai_calls":0,"production_authority":False,"gs_delta":0,"claim_ceiling":"fixed models on future native runs; retrospective prefix replay after completion, not online anticipation; sign test descriptive under possible common-run dependence; no admitted growth or consciousness claim"}
     r.save("result.json",result)
     print("R2_RESULT",json.dumps({k:v for k,v in result.items() if k not in ("answers","source_receipts")},sort_keys=True),flush=True)
 if __name__=="__main__":
