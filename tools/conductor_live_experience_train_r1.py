@@ -10,6 +10,8 @@ import os
 import re
 import shutil
 import subprocess
+import resource
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from dataclasses import replace
@@ -18,7 +20,7 @@ import torch
 from janus_model import train_registry as n, corpus
 from janus_model.extensions.native_continuity import batch_digest
 from tools import conductor_closed_learning as lane
-from tools.arcus_elastic_context import plan_context
+from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 from tools import conductor_live_experience_intake_r1 as intake
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
@@ -33,7 +35,7 @@ MIN_GROUPS=8
 MIN_FAILURE_FEATURES=6
 MIN_MATCHED_WORKFLOWS=2
 MAX_GROUPS=12
-ELASTIC_ATTENTION_PAIRS=512**2  # conservative CPU research budget, not a terminal growth tier
+ELASTIC_ATTENTION_PAIRS=BOOTSTRAP_CAP**2  # first experiment; no unreviewed budget increase
 ELASTIC_CHECKPOINT_LIMIT=8192  # existing checked_config bound; changes require separate review
 ELASTIC_SEED=651402
 LABEL={"success":ord("S"),"failure":ord("F")}
@@ -250,6 +252,7 @@ def train():
                     key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
     traces={};arms={}
     for arm in ("OWN","EXPERIENCE"):
+        wall_start=time.perf_counter_ns();cpu_start=time.process_time_ns()
         child=copy.deepcopy(model).train()
         opt=torch.optim.AdamW(child.parameters(),lr=LR,weight_decay=.01)
         trace=[]
@@ -281,7 +284,11 @@ def train():
         need(tensor!=tensors(model) and tensors(restored)==tensor and dest.stat().st_size<=8*1024*1024,"CHECKPOINT_CUSTODY")
         arms[arm]={"checkpoint":h,"tensor":tensor,"updates":STEPS,"losses":after,"protected_gate":gate,
                    "tokens_processed":sum(r["batch_size"]*r["sequence_tokens"] for r in trace),
-                   "attention_pair_proxy":sum(r["batch_size"]*r["sequence_tokens"]**2 for r in trace)}
+                   "attention_pair_proxy":sum(r["batch_size"]*r["sequence_tokens"]**2 for r in trace),
+                   "arm_wall_ns":time.perf_counter_ns()-wall_start,
+                   "arm_cpu_ns":time.process_time_ns()-cpu_start,
+                   "process_peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                   "resource_scope":"LINUX_PROCESS_HIGH_WATER_NOT_ARM_ISOLATED"}
         traces[arm]=trace
     need(filehash(PARENT)==parent,"PARENT_MUTATION")
     shutil.copyfile(PARENT,work/"frozen-parent.pt")

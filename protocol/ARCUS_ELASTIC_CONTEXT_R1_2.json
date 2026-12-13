@@ -1,0 +1,33 @@
+{
+  "schema": "janus.arcus.elastic_context.r1.2",
+  "scope": "existing matched trainer and prospective evaluator; research only",
+  "bootstrap_cap": 512,
+  "review_cap": 1024,
+  "policy": {
+    "minimum_unique_rows_per_class": 6,
+    "minimum_source_roots": 3,
+    "minimum_balanced_accuracy_gain": 0.05,
+    "maximum_paired_cpu_ratio": 2,
+    "maximum_process_peak_rss_kib": 1048576,
+    "minimum_inherited_floor": true,
+    "requires_observed_over_budget_demand": true
+  },
+  "metrology": {
+    "training": [
+      "wall_ns",
+      "cpu_ns",
+      "process_peak_rss_kib",
+      "tokens_processed",
+      "attention_pair_proxy"
+    ],
+    "exam": "paired full vs inherited-context suffix on future real events; alternate timing order; warm first real example; deduplicate feature/outcome for recommendation",
+    "limitations": [
+      "RSS process high-water, not isolated per arm",
+      "same-model inference ablation, not equal-compute training ablation",
+      "thresholds conservative initial policy, not empirically calibrated"
+    ]
+  },
+  "feedback": "advisory only in frozen exam.json; independent MAAT and generation rollover required before a new budget is applied; no change to canonical checkpoint, no new trainer",
+  "authority": false,
+  "gs_delta": 0
+}

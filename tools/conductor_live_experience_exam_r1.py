@@ -3,6 +3,8 @@ Separate run, subsequent events only, no optimizer and no automatic promotion.
 """
 import json
 import os
+import resource
+import time
 from collections import Counter, defaultdict
 import torch
 from janus_model import train_registry as n
@@ -10,6 +12,7 @@ from tools import conductor_live_experience_train_r1 as t
 from tools.conductor_organism_observation import gh_read
 from tools.beacon_external_receiver import sha,check
 from tools.demiurge_agent_r53 import tensors
+from tools.arcus_elastic_context import recommend_budget
 
 MAX_WORKFLOWS=6
 MAX_RUNS=12
@@ -28,6 +31,11 @@ def predict(model,ids):
     pair=logits[0,-1,[t.LABEL["success"],t.LABEL["failure"]]]
     t.need(bool(torch.isfinite(pair).all()),"NONFINITE_PREDICTION")
     return ("success","failure")[int(pair.argmax())]
+def timed_predict(model,ids):
+    start_cpu=time.process_time_ns();start_wall=time.perf_counter_ns()
+    output=predict(model,ids)
+    return output,max(1,time.process_time_ns()-start_cpu),max(1,time.perf_counter_ns()-start_wall)
+
 def main():
     t.need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
@@ -84,6 +92,8 @@ def main():
     workflows=sorted({(g["identity"]["repository"],g["identity"]["workflow"]) for g in plan["groups"]})
     t.need(len(workflows)<=MAX_WORKFLOWS,"WORKFLOW_BUDGET")
     runs=[];seen=set();rows=[];excluded=[];reads=1
+    observed_over_cap=set()
+    budget_cap=(elastic.get('demand_decision',{}).get('execution_cap',ctx) if elastic else ctx)
     # Collect all completed outcomes from fixed workflows, not failure-selected lists.
     # Only score newly observed workflow definitions, disjoint from training.
     for repo,workflow in workflows:
@@ -117,8 +127,10 @@ def main():
                 for step in job.get("steps") or []:
                     target=step.get("conclusion")
                     if target not in t.LABEL or step.get("status")!="completed":continue
-                    ids=t.feature(workflow,job["name"],step["name"],ctx)
+                    ids=t.feature(workflow,job["name"],step["name"])
                     if ids is None:continue
+                    if len(ids)>budget_cap:observed_over_cap.add(sha(ids))
+                    if len(ids)>ctx:continue
                     key=sha([ids,target])
                     if key in keys:continue
                     keys.add(key)
@@ -131,14 +143,30 @@ def main():
     if len(runs)<MIN_RUNS or any(counts[c]<MIN_PER_CLASS for c in t.LABEL):
         print("LIVE_EXAM HOLD_FUTURE_COHORT",len(runs),dict(counts));return
     majority=max(t.LABEL,key=lambda c:plan["row_counts"][c])
-    for r in rows:
+    paired=[]
+    parent_ctx=models["FROZEN"].config.context_length
+    for index,r in enumerate(rows):
         freq=plan["train_feature_frequencies"].get(sha(r["feature"]),{})
         r["MAJORITY"]=majority
         r["FREQUENCY"]=max(t.LABEL,key=lambda c:freq.get(c,0)) if freq else majority
         for name,model in models.items():
+            if name=="EXPERIENCE" and elastic is not None and len(r["feature"])>parent_ctx:continue
             r[name]=predict(model,r["feature"][-model.config.context_length:])
         if elastic is not None:
-            r["EXPERIENCE_FIXED_WINDOW"]=predict(models["EXPERIENCE"],r["feature"][-elastic["protected_context"]:])
+            model=models["EXPERIENCE"]
+            if len(r["feature"])>parent_ctx:
+                full=r["feature"];fixed=full[-parent_ctx:]
+                # Alternate timing order; warm both paths on first real row.
+                if not paired:predict(model,full);predict(model,fixed)
+                values={}
+                for name,ids in ((("full",full),("fixed",fixed)) if index%2==0 else (("fixed",fixed),("full",full))):
+                    values[name]=timed_predict(model,ids)
+                r["EXPERIENCE"]=values["full"][0]
+                paired.append({"root":r["root"],"feature_key":sha(full),"tokens":len(full),
+                               "target":r["target"],"full":values["full"][0],"fixed":values["fixed"][0],
+                               "full_cpu_ns":values["full"][1],"fixed_cpu_ns":values["fixed"][1],
+                               "full_wall_ns":values["full"][2],"fixed_wall_ns":values["fixed"][2]})
+            r["EXPERIENCE_FIXED_WINDOW"]=predict(model,r["feature"][-elastic["protected_context"]:])
     keys=["OWN","EXPERIENCE","FROZEN","MAJORITY","FREQUENCY"]
     if elastic is not None:keys.append("EXPERIENCE_FIXED_WINDOW")
     metrics={key:metric(rows,key) for key in keys}
@@ -147,12 +175,19 @@ def main():
     context_exam={"enabled":elastic is not None,"extended_rows":len(long_rows),"extended_class_counts":dict(long_counts),
                   "extended_metrics":{key:metric(long_rows,key) for key in keys} if all(long_counts[c]>0 for c in t.LABEL) else None,
                   "comparison":"SAME_TRAINED_EXPERIENCE_MODEL_FULL_VS_SUFFIX__NOT_FIXED_TRAINING_ABLATION"}
+    budget=None
+    if elastic is not None:
+        budget=recommend_budget(previous_cap=budget_cap,inherited_context=parent_ctx,rows=paired,
+                                peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                                observed_over_cap=len(observed_over_cap))
+        budget["measurement_scope"]="PAIRED_REAL_PROSPECTIVE_CPU_AND_WALL__PROCESS_RSS_HIGH_WATER"
+        print("LIVE_ARCUS_BUDGET_RECOMMENDATION",json.dumps(budget,sort_keys=True),flush=True)
     # This is a prospective measurement, not independent MAAT attestation.
     t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
         "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
         "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
         "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
-        "context_exam":context_exam,
+        "context_exam":context_exam,"budget_recommendation":budget,"budget_paired_rows":paired,
         "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",
         "independent_exam":False,"production_promotion":False,"authority":False,
         "complete_cycles_credited":0,"gradient_updates_new":0,"gs_delta":0})

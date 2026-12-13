@@ -20,3 +20,32 @@ class ElasticContextPolicyTests(unittest.TestCase):
     def test_budget_holds(self):
         with self.assertRaises(ValueError):self.plan(256,[100],128)
         with self.assertRaises(ValueError):self.plan(128,[0])
+
+
+from tools.arcus_elastic_context import recommend_budget
+
+class ElasticBudgetPolicyTests(unittest.TestCase):
+    # Policy fixtures only, never entered into JANUS learning or scoring.
+    def rows(self,good=True,ratio=1):
+        return [{"root":str(i%3),"feature_key":str(i),"tokens":200,
+                 "target":c,"full":c if good else other,
+                 "fixed":other if good else c,"full_cpu_ns":100*ratio,"fixed_cpu_ns":100}
+                for i in range(6) for c,other in (("success","failure"),("failure","success"))]
+    def decide(self,rows,over=1,rss=1000):
+        return recommend_budget(previous_cap=512,inherited_context=128,rows=rows,
+                                peak_rss_kib=rss,observed_over_cap=over)
+    def test_no_evidence_no_growth(self):
+        self.assertEqual(self.decide([])["recommended_cap"],512)
+    def test_gain_and_demand_propose_growth_only(self):
+        r=self.decide(self.rows())
+        self.assertEqual(r["recommended_cap"],1024)
+        self.assertFalse(r["authority"])
+        self.assertTrue(r["requires_independent_maat"])
+    def test_gain_without_demand_no_growth(self):
+        self.assertEqual(self.decide(self.rows(),over=0)["recommended_cap"],512)
+    def test_regression_or_cost_reduces(self):
+        self.assertEqual(self.decide(self.rows(False))["recommended_cap"],256)
+        self.assertEqual(self.decide(self.rows(ratio=3))["recommended_cap"],256)
+        self.assertEqual(self.decide(self.rows(),rss=2**21)["recommended_cap"],256)
+    def test_duplicates_do_not_satisfy_evidence(self):
+        self.assertEqual(self.decide(self.rows()[:2]*20)["status"],"HOLD_INSUFFICIENT_PAIRED_EVIDENCE")
