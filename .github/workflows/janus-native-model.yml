@@ -144,11 +144,38 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          git add -f janus_model/state/organic-continuity/attestations
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com commit -m "Organic R1.1: independent custody receipt $GITHUB_RUN_ID"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # Publish only the new custody receipts from an isolated worktree.
+          # A failed rebase must not corrupt the active brain checkout.
+          BASE=janus_model/state/organic-continuity/attestations
+          mapfile -t FILES < <(git ls-files --others --exclude-standard "$BASE"; git ls-files --others --ignored --exclude-standard "$BASE")
+          if [ "${#FILES[@]}" -eq 0 ]; then exit 0; fi
+          git fetch origin main
+          W=$(mktemp -d "$RUNNER_TEMP/organic-custody.XXXXXX")
+          rmdir "$W"
+          git worktree add --detach "$W" origin/main
+          trap 'git worktree remove --force "$W" || true' EXIT
+          for F in "${FILES[@]}"; do
+            case "$F" in "$BASE"/*.json) ;; *) exit 2 ;; esac
+            if [ -e "$W/$F" ]; then cmp "$F" "$W/$F"; else
+              mkdir -p "$W/$(dirname "$F")"
+              cp "$F" "$W/$F"
+            fi
+            git -C "$W" add -f "$F"
+          done
+          if ! git -C "$W" diff --cached --quiet; then
+            git -C "$W" -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com commit -m "Organic R1.1: independent custody receipt $GITHUB_RUN_ID"
+            PUSHED=false
+            for TRY in 1 2 3; do
+              git -C "$W" fetch origin main
+              git -C "$W" -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com rebase origin/main
+              if git -C "$W" push origin HEAD:main; then PUSHED=true; break; fi
+              sleep "$TRY"
+            done
+            test "$PUSHED" = true
+          fi
+          git fetch origin main
+          for F in "${FILES[@]}"; do git show "origin/main:$F" | cmp - "$F"; done
+          echo ORGANIC_ATTESTATION_MAIN_READBACK=PASS
 
       - name: Fetch world memory
         run: |
@@ -1227,6 +1254,7 @@ jobs:
             runtime/corpus/corpus_manifest.json
             runtime/training-receipt.json
             runtime/organic-continuity/*.json
+            janus_model/state/organic-continuity/attestations/*/*.json
             runtime/candidate.pt
             runtime/native-continuity/
             runtime/temporal-first/
