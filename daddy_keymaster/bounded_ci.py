@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 import re
+import random
+import time
 import subprocess
 import sys
 
@@ -29,7 +31,7 @@ SUITES = {
     "pure_module_eval": "test_daddy_keymaster_dynamic_pool.py",
 }
 ARCH_TASK = {"X64": "contract_test", "ARM64": "pure_module_eval"}
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 5
 
 
 def context(env=None):
@@ -81,6 +83,9 @@ def _advance(store, operation, *, max_attempts=MAX_ATTEMPTS):
         except Conflict:
             if attempt + 1 == max_attempts:
                 raise
+            # Allow the competing worker's bounded journal writes to settle.
+            # Never replay an event: the next iteration reads fresh state.
+            time.sleep(min(4.0, 0.5 * (2 ** attempt)) + random.uniform(0, 0.25))
     raise Conflict("DADDY_RETRY_BUDGET_EXHAUSTED")
 
 

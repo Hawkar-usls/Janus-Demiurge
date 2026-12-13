@@ -387,5 +387,12 @@ class GitCAS:
         attempt = _git(self.repo, "push", "--porcelain", "origin",
                        "HEAD:refs/heads/" + self.branch, check=False)
         if attempt.returncode:
-            raise Conflict("CAS_REMOTE_REF_MOVED_OR_PUSH_REFUSED")
+            # Resolve an ambiguous acknowledgement using the actual remote ref.
+            # No force push, raw remote output, or credential disclosure.
+            live_head, live_state = self.read()
+            if live_head == candidate_head and live_state == new_state:
+                return candidate_head
+            if live_head != expected_head:
+                raise Conflict("CAS_REMOTE_REF_MOVED")
+            raise Conflict("CAS_PUSH_REFUSED_REF_UNCHANGED")
         return candidate_head

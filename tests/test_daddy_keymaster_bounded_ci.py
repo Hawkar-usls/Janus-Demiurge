@@ -117,6 +117,37 @@ class HeartbeatTests(unittest.TestCase):
         self.assertEqual(store.state["epoch"], 2)
         self.assertEqual(len(store.state["tasks"]), 2)
 
+    def test_bounded_conflict_backoff_recomputes_and_exhausts(self):
+        from daddy_keymaster.bounded_ci import _advance, MAX_ATTEMPTS
+        from daddy_keymaster.git_cas_queue import enqueue
+        store = Store()
+        original = store.compare_and_swap
+        source = hashlib.sha256(SOURCE.encode()).hexdigest()
+        def operation(state):
+            return enqueue(state, "ci-test", "contract_test", source), "OK"
+        with patch.object(store, "compare_and_swap",
+                          side_effect=[Conflict("race")] * 3 + [None]) as cas, \
+             patch("daddy_keymaster.bounded_ci.time.sleep") as sleep:
+            cas.side_effect = None
+            count = [0]
+            def transient(head, old, new):
+                count[0] += 1
+                if count[0] <= 3:
+                    raise Conflict("race")
+                return original(head, old, new)
+            cas.side_effect = transient
+            self.assertEqual(_advance(store, operation), "OK")
+            self.assertEqual(store.state["epoch"], 1)
+            self.assertEqual(sleep.call_count, 3)
+        stalled = Store()
+        with patch.object(stalled, "compare_and_swap", side_effect=Conflict("race")) as cas, \
+             patch("daddy_keymaster.bounded_ci.time.sleep") as sleep:
+            with self.assertRaises(Conflict):
+                _advance(stalled, operation)
+            self.assertEqual(cas.call_count, MAX_ATTEMPTS)
+            self.assertEqual(sleep.call_count, MAX_ATTEMPTS - 1)
+            self.assertEqual(stalled.state["epoch"], 0)
+
     def test_independent_worker_claim_checkpoint_complete_and_witness(self):
         store = Store()
         prepare(store, ENV, now=NOW)
