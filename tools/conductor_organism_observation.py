@@ -18,6 +18,7 @@ ROOT = "Hawkar-usls/Janus"
 MANIFEST = "organism/JANUS_ORGANISM_v1.json"
 OWNER = "Hawkar-usls/"
 SHA = re.compile(r"^[0-9a-f]{40}$")
+GIT_OID = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 REPO = re.compile(r"^Hawkar-usls/[A-Za-z0-9_.-]+$")
 CONTROLS = {
     "activator": ("Hawkar-usls/Hawkar-usls", "janus-activator-real-launch-v2.yml"),
@@ -66,6 +67,61 @@ def read_manifest(read=gh_read):
     if not isinstance(members, dict) or not 1 <= len(members) <= 100:
         raise ValueError("CANONICAL_MEMBERS_INVALID")
     return manifest, sha, hashlib.sha256(raw).hexdigest()
+
+
+def observe_member_link(repo, organ_key, read):
+    """Verify a public member's declaration at its pinned default-branch commit.
+
+    An inaccessible or absent file remains UNKNOWN: the API reader does not
+    distinguish a 404 from an authorization or transport failure.
+    """
+    unknown = {"state": "UNKNOWN", "runtime_connection": "UNKNOWN"}
+    if not isinstance(repo, str) or not REPO.fullmatch(repo):
+        return unknown
+    metadata = read(f"repos/{repo}")
+    if not isinstance(metadata, dict) or metadata.get("private") is not False:
+        return unknown
+    branch = metadata.get("default_branch")
+    if not isinstance(branch, str) or not branch:
+        return unknown
+    head = read(f"repos/{repo}/commits/{quote(branch, safe='')}")
+    commit = head.get("sha") if isinstance(head, dict) else None
+    if not isinstance(commit, str) or not GIT_OID.fullmatch(commit):
+        return unknown
+    result = {**unknown, "commit": commit}
+    obj = read(f"repos/{repo}/contents/.janus/JANUS_ORGANISM_LINK.json?ref={commit}")
+    if not isinstance(obj, dict) or obj.get("encoding") != "base64":
+        return result
+    encoded = obj.get("content")
+    blob = obj.get("sha")
+    if (not isinstance(encoded, str) or len(encoded) > 90000
+            or not isinstance(blob, str) or not GIT_OID.fullmatch(blob)
+            or len(blob) != len(commit)):
+        return {**result, "state": "INVALID_LINK"}
+    try:
+        raw = base64.b64decode("".join(encoded.split()), validate=True)
+        if len(raw) > 65536:
+            raise ValueError("LINK_TOO_LARGE")
+        header = b"blob " + str(len(raw)).encode() + b"\0"
+        hasher = hashlib.sha1 if len(blob) == 40 else hashlib.sha256
+        actual = hasher(header + raw).hexdigest()
+        if actual != blob:
+            raise ValueError("LINK_BLOB_MISMATCH")
+        link = json.loads(raw)
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return {**result, "state": "INVALID_LINK"}
+    if not isinstance(link, dict):
+        return {**result, "state": "INVALID_LINK", "blob_sha": blob}
+    matches = (
+        link.get("schema") == "janus.organism.member_link.v1"
+        and link.get("organism_id") == "JANUS_FEDERATED_ORGANISM"
+        and link.get("canonical_manifest") == f"{ROOT}:{MANIFEST}"
+        and isinstance(link.get("member_repository"), str)
+        and link["member_repository"].lower() == repo.lower()
+        and link.get("organ_key") == organ_key
+    )
+    return {**result, "state": "DECLARATION_MATCH" if matches else "DECLARATION_MISMATCH",
+            "blob_sha": blob}
 
 
 def observe_runs(repo, read, workflow=None):
@@ -232,8 +288,12 @@ def collect(read=gh_read):
         observation = ({"state": "PRIVATE_OR_UNBOUND_HOLD"}
                        if kind == "PRIVATE_GATED" or not repo
                        else observe_runs(repo, read))
+        link = ({"state": "PRIVATE_OR_UNBOUND_HOLD", "runtime_connection": "UNKNOWN"}
+                if kind == "PRIVATE_GATED" or not repo
+                else observe_member_link(repo, key, read))
         return key, {"repository": repo if kind != "PRIVATE_GATED" else None,
                      "class": kind, "observation": observation,
+                     "member_link": link,
                      "organ_liveness": "UNKNOWN", "delivery": "UNKNOWN",
                      "lifecycle": lifecycle_observation(observation)}
 

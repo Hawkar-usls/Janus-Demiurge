@@ -179,6 +179,73 @@ def test_r2_observation_requires_exact_manifest_head():
         read_manifest(lambda _: {"sha": "main"})
 
 
+def test_member_link_is_pinned_and_does_not_claim_runtime_connection():
+    import base64
+    import hashlib
+    from tools.conductor_organism_observation import observe_member_link, ROOT, MANIFEST
+    repo, commit = "Hawkar-usls/Janus", "a" * 40
+    link = {"schema": "janus.organism.member_link.v1",
+            "organism_id": "JANUS_FEDERATED_ORGANISM",
+            "canonical_manifest": f"{ROOT}:{MANIFEST}",
+            "member_repository": repo, "organ_key": "gateway"}
+    raw = json.dumps(link).encode()
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    calls = []
+    def read(endpoint):
+        calls.append(endpoint)
+        if endpoint == f"repos/{repo}":
+            return {"private": False, "default_branch": "main"}
+        if endpoint == f"repos/{repo}/commits/main":
+            return {"sha": commit}
+        if endpoint == f"repos/{repo}/contents/.janus/JANUS_ORGANISM_LINK.json?ref={commit}":
+            return {"encoding": "base64", "content": base64.b64encode(raw).decode(), "sha": blob}
+        raise AssertionError(endpoint)
+    result = observe_member_link(repo, "gateway", read)
+    assert result == {"state": "DECLARATION_MATCH", "runtime_connection": "UNKNOWN",
+                      "commit": commit, "blob_sha": blob}
+    assert observe_member_link(repo, "wrong", read)["state"] == "DECLARATION_MISMATCH"
+    assert calls[-1].endswith(f"?ref={commit}")
+
+
+def test_member_link_rejects_tampering_and_keeps_inaccessible_unknown():
+    import base64
+    from tools.conductor_organism_observation import observe_member_link
+    repo, commit = "Hawkar-usls/Janus", "a" * 40
+    def read(endpoint):
+        if endpoint == f"repos/{repo}":
+            return {"private": False, "default_branch": "main"}
+        if endpoint == f"repos/{repo}/commits/main":
+            return {"sha": commit}
+        return {"encoding": "base64", "content": base64.b64encode(b"{}").decode(), "sha": "b" * 40}
+    assert observe_member_link(repo, "gateway", read)["state"] == "INVALID_LINK"
+    assert observe_member_link(repo, "gateway", lambda _: None)["state"] == "UNKNOWN"
+    calls = []
+    def private(endpoint):
+        calls.append(endpoint)
+        return {"private": True}
+    assert observe_member_link(repo, "gateway", private)["state"] == "UNKNOWN"
+    assert calls == [f"repos/{repo}"]
+
+
+def test_member_link_supports_sha256_repositories():
+    import base64
+    import hashlib
+    from tools.conductor_organism_observation import observe_member_link, ROOT, MANIFEST
+    repo, commit = "Hawkar-usls/Janus_Cinema", "a" * 64
+    raw = json.dumps({"schema": "janus.organism.member_link.v1",
+                      "organism_id": "JANUS_FEDERATED_ORGANISM",
+                      "canonical_manifest": f"{ROOT}:{MANIFEST}",
+                      "member_repository": repo, "organ_key": "cinema"}).encode()
+    blob = hashlib.sha256(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    def read(endpoint):
+        if endpoint == f"repos/{repo}":
+            return {"private": False, "default_branch": "main"}
+        if endpoint == f"repos/{repo}/commits/main":
+            return {"sha": commit}
+        return {"encoding": "base64", "content": base64.b64encode(raw).decode(), "sha": blob}
+    assert observe_member_link(repo, "cinema", read)["state"] == "DECLARATION_MATCH"
+
+
 def test_r2_targeted_workflow_cannot_promote_disabled_surface():
     from tools.conductor_organism_observation import observe_runs
     row = observe_runs("Hawkar-usls/Janus", lambda _: {

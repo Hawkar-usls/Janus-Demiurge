@@ -118,6 +118,8 @@ SCOUT REPORT != WRITE AUTHORITY OVER TARGET
 
 The spiral preserves uncertainty as well as success. An unresolved claim may survive into the next turn as a question; it does not become true merely by surviving.
 
+CONDUCTOR's organism observation checks public members' reciprocal declarations at pinned default-branch commits. A matching declaration does not prove a live connection or learning; inaccessible links and private members remain unknown.
+
 ## Scope of “no deletion”
 
 The protection applies to learning identities, evidence, attempted solutions, provenance and lessons. Temporary runtime/game objects may still transition: a sold item may change owner, a temporary buff may expire, and a market listing may close. Those are state transitions rather than deletion of a learning identity.
@@ -129,14 +131,6 @@ Machine-readable state: [`PROJECT_STATUS.json`](PROJECT_STATUS.json)
 **Current class:** `ACTIVE_CONTROL_PLANE`  
 **Iteration:** `LIVE_SPIRAL_ITERATION`  
 **Scout count:** `17`
-
-## Evolution readiness gates
-
-- `tools/scout_evolution_gate.py` chains every Scout lifecycle decision into a hash-bound receipt.
-- Promotion requires an independent external holdout, positive measured gain, retained lineage and `authority_delta: 0`.
-- A global kill switch and bounded consecutive-failure quarantine are enforced before any promotion candidate is admitted.
-- Automatic mutation, automatic merge and automatic promotion remain disabled.
-- Missing evidence, replayed runs and failed model synthesis are preserved as lessons; they are never converted into truth or authority.
 
 ## License
 
