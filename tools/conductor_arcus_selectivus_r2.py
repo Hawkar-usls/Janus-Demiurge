@@ -170,6 +170,12 @@ def metrics(bench):
     return out
 
 def main():
+    terminal=OUT/"complete.json"
+    if terminal.exists():
+        prior=read(terminal)
+        require(prior["protocol"]==PROTOCOL and prior["cutoff"]=={"run":CUTOFF[0],"receipt":CUTOFF[1]} and prior["valid_runs"]==10 and prior["authority"] is False,"TERMINAL_BIND")
+        print("ARCUS_R2 frozen cohort already completed",prior["head"])
+        return
     newest,receipts=chain()
     if not receipts:
         print("ARCUS_R2 HOLD 0/10; cutoff unchanged")
@@ -198,6 +204,7 @@ def main():
     if len(blocks)<10:
         report.update(status="HOLD_INCOMPLETE_FROZEN_COHORT",metrics=None)
     else:
+        target=terminal
         # Never change cohort or tune based on result. No benchmark on partial cohorts.
         data=json.dumps(blocks,allow_nan=False,separators=(",",":"))
         require(len(data.encode())<=8_000_000,"BENCH_INPUT_BOUND")
