@@ -45,6 +45,8 @@ def main():
     dest=ROOT/head["sha256"]
     if (dest/"result.json").exists():
         print("BICAMERAL_ALREADY_MEASURED",pop.check(pop.read(dest/"result.json"))["sha256"]);return
+    if len(list((dest/"attempts").glob("*.json")))>=2:
+        print("BICAMERAL_R2B_HOLD_RETRY_BUDGET",head["sha256"],flush=True);return
     pop.c.configure();torch.set_num_threads(1)
     OUT.mkdir(parents=True,exist_ok=False);p.OUT=OUT
     raw=fetch("Hrain",HRAIN,"tools/janus_json_constellation.py")
@@ -138,5 +140,17 @@ def main():
     count=sum(v["updates"] for z in results.values() for v in z["arms"].values())
     need(count==96 and pop.head()["sha256"]==head["sha256"],"BICAMERAL_ACCOUNTING")
     report=seal({"schema":"janus.agape.bicameral.r2b.result.v1","original_bridge_receipt":bridge["sha256"],"run":plan["run"],"parent":head["sha256"],"plan":plan["sha256"],"agents":results,"gradient_updates":count,"screen":"PASS" if all(v["screen"]=="PASS" for v in results.values()) else "FAIL","authority":False,"production_promotion":False,"gs_delta":0,"limitations":["one seed, six historical source documents, three target documents per agent with opposite pair orientations, field holdout not independent generalization","HRAiN and iNaiHR original pinned Habitat V3, PHYSARIUS duplex and DEMI HEAD binder executed locally before learning; no independent remote runtime attestation","equal 12 sequences and 12 updates per arm; only training content differs","held field NLL is a proxy, not care outcome or empathy","same-runner restore of BOTH only; archive artifact retention limited","AKINATOR TACHYON EGO and SIMPTOMAT not independently exercised"]})
-    dest.mkdir(parents=True,exist_ok=False);pop.write(dest/"plan.json",plan);pop.write(dest/"result.json",report);pop.write(dest/"original-bridge-receipt.json",bridge);print("BICAMERAL_R2_RESULT",report["sha256"],report["screen"],flush=True)
-if __name__=="__main__":main()
+    dest.mkdir(parents=True,exist_ok=True);need(not (dest/"result.json").exists(),"BICAMERAL_DUPLICATE_RESULT");pop.write(dest/"plan.json",plan);pop.write(dest/"result.json",report);pop.write(dest/"original-bridge-receipt.json",bridge);print("BICAMERAL_R2_RESULT",report["sha256"],report["screen"],flush=True)
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Failure is evidence, not a successful training receipt. Keep retries bounded.
+        if os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main":
+            h=pop.head()
+            if h and not (ROOT/h["sha256"]/"result.json").exists():
+                attempt=ROOT/h["sha256"]/"attempts"/(os.environ["GITHUB_RUN_ID"]+".json")
+                attempt.parent.mkdir(parents=True,exist_ok=True)
+                if not attempt.exists():
+                    pop.write(attempt,seal({"schema":"janus.agape.bicameral.r2b.failure.v1","run":os.environ["GITHUB_RUN_ID"],"parent":h["sha256"],"exception_type":type(exc).__name__,"status":"FAILED_NO_TRAINING_ATTESTATION","gradient_updates":None,"authority":False}))
+        raise
