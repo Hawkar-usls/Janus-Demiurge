@@ -7,7 +7,8 @@ import torch
 from tools import demiurge_population_r7 as pop,demiurge_agent_r52a as p,demiurge_agent_r53 as r
 from janus_model import train_registry as n,corpus
 from janus_model.extensions.temporal_address import seal
-ROOT=Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2")
+from tools.conductor_bicameral_original_bridge import bind as bind_original
+ROOT=Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2B")
 OUT=Path("runtime/agape-bicameral-r2")
 REG="41781ec84ed35e87815811a12a79e5bd6e84cb17"
 INAI="fa78924a2914b196102401ff3bf94ccaa58503d4"
@@ -68,6 +69,7 @@ def main():
             name=str(len(docs));train,ts=stream({k:data[k] for k in tr},OUT/(name+"-train.txt"));held,hs=stream({k:data[k] for k in he},OUT/(name+"-held.txt"))
             need(ts!=hs,"STREAM_SPLIT")
             docs[path]=(train,held);provenance[path]={"hrain_record":record,"association":route["candidate_id"],"train_fields":tr,"held_fields":he,"train_sha256":ts,"held_sha256":hs}
+    bridge=bind_original(feed,provenance,OUT)
     keys=sorted(docs);need(len(keys)==6 and not {v["train_sha256"] for v in provenance.values()}&{v["held_sha256"] for v in provenance.values()},"BICAMERAL_DOCUMENT_SPLIT")
     # Assign opposite directions of each pair to the two agents. Within an agent
     # structural and associative pools are disjoint, so the comparison cannot
@@ -94,7 +96,7 @@ def main():
             def merge(extra):return tuple(torch.cat((x,y)) for x,y in zip(common,extra))
             bank.append({"target":target,"peer":peer,"common":pop.c.batch_digest(*common),"batches":{k:merge(v) for k,v in zip(ARMS,(own,left,right,both))}})
         banks[a]=bank
-    plan=seal({"schema":"janus.agape.bicameral.r2.plan.v1","run":os.environ["GITHUB_RUN_ID"],"parent":head["sha256"],"source":os.environ["GITHUB_SHA"],"hrain_source":HRAIN,"inaihr_source":INAI,"feed":FEED,"registry_source":REG,"sources":provenance,"pairs":pairs,"targets":targets,"arms":ARMS,"seed":SEED,"steps":STEPS,"lr":LR,"sequences_per_step":{"own_common":8,"context":4,"both_left":2,"both_right":2},"batches":{a:[{"target":v["target"],"peer":v["peer"],"common":v["common"],**{k:pop.c.batch_digest(*xy) for k,xy in v["batches"].items()}} for v in bank] for a,bank in banks.items()},"authority":False})
+    plan=seal({"schema":"janus.agape.bicameral.r2.plan.v1","run":os.environ["GITHUB_RUN_ID"],"parent":head["sha256"],"source":__import__("subprocess").check_output(["git","rev-parse","HEAD"],text=True).strip(),"original_bridge_receipt":bridge["sha256"],"hrain_source":HRAIN,"inaihr_source":INAI,"feed":FEED,"registry_source":REG,"sources":provenance,"pairs":pairs,"targets":targets,"arms":ARMS,"seed":SEED,"steps":STEPS,"lr":LR,"sequences_per_step":{"own_common":8,"context":4,"both_left":2,"both_right":2},"batches":{a:[{"target":v["target"],"peer":v["peer"],"common":v["common"],**{k:pop.c.batch_digest(*xy) for k,xy in v["batches"].items()}} for v in bank] for a,bank in banks.items()},"authority":False})
     pop.write(OUT/"plan.json",plan);print("BICAMERAL_R2_PLAN",plan["sha256"],flush=True)
     results={}
     def assess(m):
@@ -135,6 +137,6 @@ def main():
         print("BICAMERAL_R2_AGENT",a,json.dumps({"gains":{k:v["mean_held_gain"] for k,v in arms.items()},"delta":delta,"screen":results[a]["screen"]}),flush=True)
     count=sum(v["updates"] for z in results.values() for v in z["arms"].values())
     need(count==96 and pop.head()["sha256"]==head["sha256"],"BICAMERAL_ACCOUNTING")
-    report=seal({"schema":"janus.agape.bicameral.r2.result.v1","run":plan["run"],"parent":head["sha256"],"plan":plan["sha256"],"agents":results,"gradient_updates":count,"screen":"PASS" if all(v["screen"]=="PASS" for v in results.values()) else "FAIL","authority":False,"production_promotion":False,"gs_delta":0,"limitations":["one seed, six historical source documents, three target documents per agent with opposite pair orientations, field holdout not independent generalization","HRAiN original record constructor, exact target lookup; iNaiHR original published association pairs; no live full hemisphere runtime","equal 12 sequences and 12 updates per arm; only training content differs","held field NLL is a proxy, not care outcome or empathy","same-runner restore of BOTH only; archive artifact retention limited","AKINATOR TACHYON EGO and SIMPTOMAT not independently exercised"]})
-    dest.mkdir(parents=True,exist_ok=False);pop.write(dest/"plan.json",plan);pop.write(dest/"result.json",report);print("BICAMERAL_R2_RESULT",report["sha256"],report["screen"],flush=True)
+    report=seal({"schema":"janus.agape.bicameral.r2b.result.v1","original_bridge_receipt":bridge["sha256"],"run":plan["run"],"parent":head["sha256"],"plan":plan["sha256"],"agents":results,"gradient_updates":count,"screen":"PASS" if all(v["screen"]=="PASS" for v in results.values()) else "FAIL","authority":False,"production_promotion":False,"gs_delta":0,"limitations":["one seed, six historical source documents, three target documents per agent with opposite pair orientations, field holdout not independent generalization","HRAiN and iNaiHR original pinned Habitat V3, PHYSARIUS duplex and DEMI HEAD binder executed locally before learning; no independent remote runtime attestation","equal 12 sequences and 12 updates per arm; only training content differs","held field NLL is a proxy, not care outcome or empathy","same-runner restore of BOTH only; archive artifact retention limited","AKINATOR TACHYON EGO and SIMPTOMAT not independently exercised"]})
+    dest.mkdir(parents=True,exist_ok=False);pop.write(dest/"plan.json",plan);pop.write(dest/"result.json",report);pop.write(dest/"original-bridge-receipt.json",bridge);print("BICAMERAL_R2_RESULT",report["sha256"],report["screen"],flush=True)
 if __name__=="__main__":main()
