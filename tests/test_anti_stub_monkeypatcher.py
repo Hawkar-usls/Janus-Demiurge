@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from restored.anti_stub import inspect_source
-from janus_genesis.monkey_patcher import MonkeyPatcher
+from tools.conductor_anti_stub_loader import MonkeyPatcher
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -73,6 +73,43 @@ class AntiStubMonkeyPatcherTests(unittest.TestCase):
         self.assertEqual(second["provider_calls"],0)
         self.assertEqual(second["verified_repairs"],0)
         self.assertTrue(set(x["id"] for x in first["queue"]) <= set(x["id"] for x in second["queue"]))
+
+    def test_federation_retries_failed_read_of_real_tracked_source(self):
+        import base64
+        from unittest.mock import patch
+        from tools.conductor_anti_stub_federation import scan, git_blob
+        repo = "Hawkar-usls/Janus_Genesis"
+        path = "janus_genesis/module_integrator.py"
+        raw = (ROOT / path).read_bytes()
+        blob = git_blob(raw)
+        commit = "a" * 40
+        member = {"members": {"GENESIS": {"repo": repo}}}
+        # Transport controls over actual source bytes; no claim of remote
+        # runtime behavior or newly acquired skill.
+        def transport(endpoint):
+            if endpoint.endswith("/commits/main"):
+                return {"sha": commit}
+            if "/git/trees/" in endpoint:
+                return {"tree": [{"path": path, "type": "blob", "mode": "100644",
+                                 "size": len(raw), "sha": blob}], "truncated": False}
+            if "/contents/" in endpoint and available[0]:
+                return {"encoding": "base64", "path": path, "sha": blob,
+                        "content": base64.b64encode(raw).decode()}
+            return None
+        available = [False]
+        patcher = MonkeyPatcher(SimpleNamespace())
+        with patch("tools.conductor_anti_stub_federation.read_manifest",
+                   return_value=(member, commit, "b" * 64)):
+            first, reports = scan(patcher, read=transport)
+            self.assertEqual(reports, [])
+            self.assertEqual(first["organs"]["GENESIS"]["cursor"], "")
+            self.assertEqual(first["organs"]["GENESIS"]["attempted_path"], path)
+            available[0] = True
+            second, reports = scan(patcher, {"federation": first}, read=transport)
+        self.assertEqual(second["organs"]["GENESIS"]["cursor"], path)
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(reports[0]["source_git_blob"], blob)
+        self.assertFalse(second["complete"])
 
 if __name__ == "__main__":
     unittest.main()

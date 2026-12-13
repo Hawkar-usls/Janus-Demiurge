@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from janus_genesis.monkey_patcher import MonkeyPatcher
+from tools.conductor_anti_stub_loader import MonkeyPatcher
 from tools.beacon_external_receiver import check, seal, sha
 from tools.key_external_ai_egress import prepare_engineering_advice
 from tools.key_resource_immunity import request_plan

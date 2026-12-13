@@ -54,7 +54,7 @@ def scan(patcher, previous=None, read=gh_read):
         cursor=prior.get("cursor","")
         row=next((x for x in paths if x["path"]>cursor),paths[0])
         p=row["path"]
-        info={"repository":repo,"commit":head,"cursor":p,"eligible_visible":len(paths),"tree_truncated":tree.get("truncated"),"status":"HOLD_SOURCE"}
+        info={"repository":repo,"commit":head,"cursor":cursor,"attempted_path":p,"eligible_visible":len(paths),"tree_truncated":tree.get("truncated"),"status":"HOLD_SOURCE"}
         obj=read("repos/"+repo+"/contents/"+quote(p,safe="/")+"?ref="+head)
         try:
             if not isinstance(obj,dict) or obj.get("encoding")!="base64" or obj.get("path")!=p or obj.get("sha")!=row["sha"]:
@@ -65,7 +65,7 @@ def scan(patcher, previous=None, read=gh_read):
             d=patcher.inspect_anti_stub(path=p,source_bytes=raw)
             d=seal({**{k:v for k,v in d.items() if k!="sha256"},"repository":repo,
                     "source_commit":head,"source_git_blob":row["sha"]})
-            info.update(status="SOURCE_SCANNED",source_blob=row["sha"],suspects=len(d["findings"]))
+            info.update(status="SOURCE_SCANNED",cursor=p,source_blob=row["sha"],suspects=len(d["findings"]))
             return key,info,[d]
         except (ValueError,KeyError,TypeError,RecursionError):
             return key,info,[]

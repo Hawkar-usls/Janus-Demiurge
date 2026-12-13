@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from janus_genesis.monkey_patcher import MonkeyPatcher
+from tools.conductor_anti_stub_loader import MonkeyPatcher
 from tools.key_external_ai_egress import require_scope
 from tools.beacon_external_receiver import seal
 
