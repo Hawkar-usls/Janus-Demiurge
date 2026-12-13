@@ -1,0 +1,134 @@
+"""Prospective read-only evaluation of frozen live-experience research weights.
+Separate run, subsequent events only, no optimizer and no automatic promotion.
+"""
+import json
+import os
+from collections import Counter, defaultdict
+import torch
+from janus_model import train_registry as n
+from tools import conductor_live_experience_train_r1 as t
+from tools.conductor_organism_observation import gh_read
+from tools.beacon_external_receiver import sha,check
+from tools.demiurge_agent_r53 import tensors
+
+MAX_WORKFLOWS=6
+MAX_RUNS=12
+MIN_RUNS=6
+MIN_PER_CLASS=6
+
+def metric(rows,key):
+    labels=("success","failure")
+    recall={c:sum(r[key]==c for r in rows if r["target"]==c)/sum(r["target"]==c for r in rows) for c in labels}
+    return {"per_class_recall":recall,"balanced_accuracy":sum(recall.values())/2,
+            "accuracy":sum(r[key]==r["target"] for r in rows)/len(rows)}
+@torch.no_grad()
+def predict(model,ids):
+    logits,_=model(torch.tensor([ids],dtype=torch.long))
+    pair=logits[0,-1,[t.LABEL["success"],t.LABEL["failure"]]]
+    t.need(bool(torch.isfinite(pair).all()),"NONFINITE_PREDICTION")
+    return ("success","failure")[int(pair.argmax())]
+def main():
+    t.need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
+         and os.environ.get("GITHUB_REF")=="refs/heads/main"
+         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
+    result_path=t.ROOT/"result.json"
+    if not result_path.is_file() or (t.ROOT/"exam.json").exists():return
+    # Only a checkout that actually contains a durable earlier result may examine.
+    try:
+        result=json.loads(t.git("show","HEAD:"+str(result_path)))
+    except Exception:
+        print("LIVE_EXAM HOLD_NOT_PUBLISHED");return
+    check(result);plan=t.read(t.ROOT/"plan.json")
+    t.need(result["plan"]==plan["sha256"] and result["producer_run"]!=os.environ["GITHUB_RUN_ID"]
+           and result["production_promotion"] is False and result["independent_exam"] is False,"EXAM_LINEAGE")
+    commits=t.git("log","--diff-filter=A","--format=%H","HEAD","--",result_path).decode().splitlines()
+    t.need(len(commits)==1,"PUBLICATION_COMMIT")
+    publication=commits[0]
+    # Prefer server-observed commit time from exact public commit metadata.
+    meta=gh_read(f"repos/Hawkar-usls/Janus-Demiurge/commits/{publication}")
+    t.need(isinstance(meta,dict) and meta.get("sha")==publication,"PUBLICATION_API")
+    cutoff=t.utc(meta["commit"]["committer"]["date"])
+    # Guard both the frozen plan and weights against post-publication changes.
+    for path in (t.ROOT/"plan.json",result_path,t.ROOT/"OWN.pt",t.ROOT/"EXPERIENCE.pt"):
+        t.need(t.git("rev-parse",f"{publication}:{path}")==t.git("rev-parse",f"HEAD:{path}"),"FROZEN_BLOB_CHANGED")
+    models={}
+    torch.set_num_threads(2)
+    for arm in ("OWN","EXPERIENCE"):
+        path=t.ROOT/(arm+".pt")
+        m,_=n.load_checkpoint(path,expected_sha256=result["arms"][arm]["checkpoint"])
+        t.need(tensors(m)==result["arms"][arm]["tensor"],"EXAM_TENSOR")
+        models[arm]=m.eval()
+    # Original parent may have advanced: do not silently replace frozen control.
+    if t.filehash(t.PARENT)==result["parent"]:
+        frozen=t.PARENT
+    else:
+        frozen=t.ROOT/"frozen-parent.pt"
+        if not frozen.is_file():
+            print("LIVE_EXAM HOLD_ORIGINAL_PARENT_UNAVAILABLE");return
+    models["FROZEN"],_=n.load_checkpoint(frozen,expected_sha256=result["parent"])
+    models["FROZEN"].eval()
+    ctx=models["FROZEN"].config.context_length
+    train_versions={g["workflow_blob"] for g in plan["groups"]}
+    train_roots={g["root"] for g in plan["groups"]}
+    workflows=sorted({(g["identity"]["repository"],g["identity"]["workflow"]) for g in plan["groups"]})
+    t.need(len(workflows)<=MAX_WORKFLOWS,"WORKFLOW_BUDGET")
+    runs=[];seen=set();rows=[];excluded=[]
+    # Collect all completed outcomes from fixed workflows, not failure-selected lists.
+    # Only score newly observed workflow definitions, disjoint from training.
+    for repo,workflow in workflows:
+        obj=gh_read(f"repos/{repo}/actions/runs?branch=main&status=completed&per_page=50")
+        if not isinstance(obj,dict) or not isinstance(obj.get("workflow_runs"),list):
+            excluded.append({"repository":repo,"reason":"RUN_LIST_UNAVAILABLE"});continue
+        for m in sorted(obj["workflow_runs"],key=lambda x:(x["created_at"],x["id"])):
+            if len(runs)>=MAX_RUNS:break
+            if (m.get("path")!=workflow or m.get("status")!="completed"
+                or m.get("conclusion") not in t.LABEL or m.get("head_branch")!="main"
+                or (m.get("repository") or {}).get("full_name")!=repo
+                or (m.get("head_repository") or {}).get("full_name")!=repo
+                or t.utc(m["created_at"])<=cutoff):continue
+            ident=t.intake.identity({"repository":repo,"workflow":workflow,"run_id":m["id"],
+                                  "run_attempt":m["run_attempt"],"head":m["head_sha"]})
+            root=sha(ident)
+            if root in train_roots or root in seen:continue
+            seen.add(root)
+            try:v=t.version(ident)
+            except ValueError:continue
+            if v in train_versions:continue
+            jobs=gh_read(f"repos/{repo}/actions/runs/{ident['run']}/attempts/{ident['attempt']}/jobs?per_page=50")
+            if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:continue
+            local=[];keys=set()
+            for job in jobs["jobs"]:
+                if job.get("run_id")!=ident["run"] or job.get("status")!="completed":continue
+                for step in job.get("steps") or []:
+                    target=step.get("conclusion")
+                    if target not in t.LABEL or step.get("status")!="completed":continue
+                    ids=t.feature(workflow,job["name"],step["name"],ctx)
+                    if ids is None:continue
+                    key=sha([ids,target])
+                    if key in keys:continue
+                    keys.add(key)
+                    local.append({"root":root,"feature":ids,"target":target})
+            if not local or len(local)>256:continue
+            runs.append({"identity":ident,"root":root,"workflow_blob":v,"created_at":m["created_at"],
+                         "jobs_observation_sha256":sha(jobs),"rows":len(local)})
+            rows.extend(local)
+    counts=Counter(r["target"] for r in rows)
+    if len(runs)<MIN_RUNS or any(counts[c]<MIN_PER_CLASS for c in t.LABEL):
+        print("LIVE_EXAM HOLD_FUTURE_COHORT",len(runs),dict(counts));return
+    majority=max(t.LABEL,key=lambda c:plan["row_counts"][c])
+    for r in rows:
+        freq=plan["train_feature_frequencies"].get(sha(r["feature"]),{})
+        r["MAJORITY"]=majority
+        r["FREQUENCY"]=max(t.LABEL,key=lambda c:freq.get(c,0)) if freq else majority
+        for name,model in models.items():r[name]=predict(model,r["feature"])
+    metrics={key:metric(rows,key) for key in ("OWN","EXPERIENCE","FROZEN","MAJORITY","FREQUENCY")}
+    # This is a prospective measurement, not independent MAAT attestation.
+    t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
+        "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
+        "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
+        "source_runs":runs,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
+        "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",
+        "independent_exam":False,"production_promotion":False,"authority":False,
+        "complete_cycles_credited":0,"gradient_updates_new":0,"gs_delta":0})
+    print("LIVE_EXAM PROSPECTIVE_MEASURED",json.dumps(metrics,sort_keys=True))
+if __name__=="__main__":main()
