@@ -1018,16 +1018,7 @@ jobs:
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           from tools import conductor_organic_g3_champion_r1 as g
-          from tools.demiurge_population_r7 import head
-          h=head()
-          p=g.ROOT/"2/result.json"
-          ready=(h is not None and h["sha256"]==g.POP and p.is_file() and not (g.ROOT/"3").exists()
-                 and not (g.OUT/"reservation.json").exists() and not list(g.OUT.glob("failure-*.json"))
-                 and g.pop.c.filehash(g.p.PARENT)==g.CHAMPION)
-          if ready:
-              v=g.read(p)
-              ready=v["sha256"]==g.G2 and all(a["research_continuation_eligible"] is True for a in v["agents"].values())
-          print("needed="+str(ready).lower())
+          print("needed="+str(g.ready()).lower())
           PY
       - name: Check inherited G3 champion league readiness
         id: champion_league
