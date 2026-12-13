@@ -75,8 +75,8 @@ def main():
         commits = text("log","--first-parent","--full-history","--reverse","--format=%H",
                        CUTOFF+".."+head,"--",PATHS).splitlines()
         need(len(commits) <= 256, "COMMIT_BOUND")
-        # Exclude earlier corpus identities as well as duplicate new groups. This
-        # does not attest actual document-level disjointness, which remains HOLD.
+        # Exclude duplicate new groups. Earlier corpus identities and actual
+        # document-level disjointness remain separate S10 admission checks.
         seen_roots, seen_sources = set(), set()
         paths = text("ls-tree","-r","--name-only",CUTOFF,"--",PATHS).splitlines()
         need(len(paths) <= 5000, "HISTORY_BOUND")
