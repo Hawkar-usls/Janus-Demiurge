@@ -58,10 +58,16 @@ def advance(report, previous=None):
                              "attempts":0, "last_run":None, "state":"SUSPECT_NEEDS_REVIEW"}
             rows[key].update(last_seen_run=report["run_id"], finding=f,
                              diagnostic_sha256=diagnostic["sha256"])
+            if (diagnostic["path"] == "restored/monkey_patcher_r2_reviewed.py"
+                    and f["symbol"] in ("BasePatch.apply", "BasePatch.revert")
+                    and f["kind"] == "CONSTANT_RETURN"):
+                # Intentional refusal; no automatically authorized replacement.
+                rows[key]["state"] = "HOLD_INTENTIONAL_REFUSAL_REVIEW"
+
     for key,row in rows.items():
         if key not in seen:
             row["state"] = "NOT_OBSERVED_THIS_CYCLE__NOT_PROOF_OF_REPAIR"
-    eligible = [r for k,r in rows.items() if k in seen]
+    eligible = [r for k,r in rows.items() if k in seen and r["state"] != "HOLD_INTENTIONAL_REFUSAL_REVIEW"]
     # Avoid starvation and replay: bounded fair attempts across generations.
     eligible.sort(key=lambda r:(r["attempts"],r["kind"]!="CONSTANT_SUCCESS_SUSPECT",r["id"]))
     selected = []
