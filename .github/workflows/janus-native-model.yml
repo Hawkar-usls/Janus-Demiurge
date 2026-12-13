@@ -132,6 +132,24 @@ jobs:
       - name: Organic continuity audit of original population custody
         run: python -m janus_model.extensions.organic_continuity audit
 
+      - name: Organic R1.1 independent archive consumer
+        id: organic_attestation
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m janus_model.extensions.organic_attestation_r11
+
+      - name: Persist separate organic attestation receipt
+        if: steps.organic_attestation.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git add -f janus_model/state/organic-continuity/attestations
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com commit -m "Organic R1.1: independent custody receipt $GITHUB_RUN_ID"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
       - name: Fetch world memory
         run: |
           rm -rf runtime/meta-registry
