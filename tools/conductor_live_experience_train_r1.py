@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from dataclasses import replace
 from pathlib import Path
 import torch
 from janus_model import train_registry as n, corpus
@@ -31,6 +32,8 @@ MIN_GROUPS=8
 MIN_FAILURE_FEATURES=6
 MIN_MATCHED_WORKFLOWS=2
 MAX_GROUPS=12
+ELASTIC_LIMIT=256
+ELASTIC_SEED=651402
 LABEL={"success":ord("S"),"failure":ord("F")}
 HEX=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 LEAK=re.compile(r"\b(?:success|failure|failed|passed|cancelled|canceled)\b|[0-9]{5,}|[a-f0-9]{16,}",re.I)
@@ -55,6 +58,52 @@ def feature(workflow,job,step,context):
     ids=n.ByteTokenizer.encode(prompt,bos=True)
     if len(ids)>context:return None
     return ids
+@torch.no_grad()
+def elastic_parent(parent, probe):
+    """Research-only positional extension; no canonical checkpoint write."""
+    old=parent.config.context_length
+    need(old in (128, ELASTIC_LIMIT),"ELASTIC_PARENT_CONTEXT")
+    need(probe.ndim==2 and 0<probe.shape[1]<=old,"ELASTIC_REAL_PROBE_BOUND")
+    parent.eval()
+    if old==ELASTIC_LIMIT:
+        return parent,{"parent_context":old,"candidate_context":old,"migration":False,
+                       "prefix_max_abs_delta":0.0,"inherited_positions":old}
+    original=parent.pos.weight.detach()
+    g=torch.Generator(device="cpu").manual_seed(ELASTIC_SEED)
+    new=torch.randn((ELASTIC_LIMIT-old,original.shape[1]),generator=g,dtype=original.dtype)
+    new=(new*original.std().clamp_min(1e-6)+original.mean()).to(original.device)
+    child=copy.deepcopy(parent)
+    child.pos=torch.nn.Embedding.from_pretrained(torch.cat((original,new),dim=0),freeze=False)
+    child.config=replace(parent.config,context_length=ELASTIC_LIMIT)
+    before=parent.state_dict();after=child.state_dict()
+    need(set(before)==set(after),"ELASTIC_STATE_KEYS")
+    for name,value in before.items():
+        inherited=after[name][:old] if name=="pos.weight" else after[name]
+        need(torch.equal(value,inherited),"ELASTIC_INHERITANCE:"+name)
+    need(child.lm_head.weight is child.token.weight,"ELASTIC_TIED_WEIGHTS")
+    child.eval()
+    a,_=parent(probe);b,_=child(probe)
+    need(bool(torch.isfinite(a).all() and torch.isfinite(b).all()),"ELASTIC_FINITE")
+    delta=float((a-b).abs().max().item())
+    need(torch.allclose(a,b,rtol=1e-6,atol=1e-6),"ELASTIC_PREFIX_REGRESSION")
+    return child,{"parent_context":old,"candidate_context":ELASTIC_LIMIT,"migration":True,
+                  "prefix_max_abs_delta":delta,"inherited_positions":old,
+                  "new_positions":ELASTIC_LIMIT-old,"initialization":"DETERMINISTIC_UNTRAINED_ROWS",
+                  "probe_tokens":int(probe.numel()),"probe_sha256":sha(probe.tolist())}
+
+@torch.no_grad()
+def fixed_eval(model,stream,context,seed):
+    """Same 128-token protected inputs across expanded and original models."""
+    model.eval()
+    g=torch.Generator().manual_seed(seed)
+    values=[]
+    for _ in range(8):
+        x,y=n.batch_from(stream,4,context,g)
+        _,loss=model(x,y)
+        need(bool(torch.isfinite(loss)),"ELASTIC_PROTECTED_NONFINITE")
+        values.append(float(loss.item()))
+    return sum(values)/len(values)
+
 def version(ident):
     response=gh_read(f"repos/{ident['repository']}/contents/{ident['workflow']}?ref={ident['head']}")
     need(isinstance(response,dict) and response.get("type")=="file"
@@ -130,6 +179,10 @@ def cohort(context):
     counts=Counter(x["target"] for x in rows)
     pairs=defaultdict(set)
     for g in groups:pairs[(g["identity"]["repository"],g["identity"]["workflow"])].add(g["conclusion"])
+    print("LIVE_CONTEXT_COHORT",json.dumps({"limit":context,"groups":len(groups),
+          "labels":dict(counts),"fixed_128_rows":sum(len(r["feature"])<=128 for r in rows),
+          "extended_rows":sum(len(r["feature"])>128 for r in rows),
+          "extended_failure_rows":sum(len(r["feature"])>128 and r["target"]=="failure" for r in rows)},sort_keys=True),flush=True)
     if (len(groups)<MIN_GROUPS or counts["failure"]<MIN_FAILURE_FEATURES or counts["success"]<MIN_FAILURE_FEATURES
         or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
     return queue["sha256"],groups,rows
@@ -140,6 +193,12 @@ def train():
     state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
     parent=state["checkpoint_sha256"];need(filehash(PARENT)==parent,"PARENT_BIND")
     model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
+    protected_context=min(128,model.config.context_length)
+    anchor=n.tokens(n.DEFAULT_ANCHOR)
+    need(anchor.numel()>=protected_context,"ELASTIC_REAL_ANCHOR_BOUND")
+    torch.set_num_threads(2)
+    model,migration=elastic_parent(model,anchor[:protected_context].reshape(1,-1))
+    print("LIVE_ELASTIC_INHERITANCE",json.dumps(migration,sort_keys=True),flush=True)
     data=cohort(model.config.context_length)
     if data is None:
         print("LIVE_NATIVE_TRAIN HOLD_INCOMPLETE_PUBLISHED_MATCHED_COHORT");return
@@ -147,7 +206,6 @@ def train():
     work=Path("runtime/live-experience-train-r1")
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
-    anchor=n.tokens(n.DEFAULT_ANCHOR)
     frequency=defaultdict(Counter)
     for row in rows:frequency[sha(row["feature"])][row["target"]]+=1
     plan={"schema":"janus.live_experience.native_matched.plan.v1","source":queue,
@@ -156,6 +214,10 @@ def train():
           "rows_sha256":sha(rows),"row_counts":dict(Counter(x["target"] for x in rows)),
           "own_documents":documents,"train_feature_frequencies":{k:dict(v) for k,v in frequency.items()},"steps_per_arm":STEPS,"experience_steps":STEPS//2,
           "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
+          "elastic_context":{**migration,"protected_context":protected_context,
+                             "policy":"FULL_ACTUAL_LENGTH_UP_TO_256__NO_PADDING_OR_TRUNCATION_IN_EXPERIENCE",
+                             "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
+                             "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
     write(work/"plan.json",plan)
@@ -164,10 +226,10 @@ def train():
     # schedule; alternate experience updates replace (not add to) own updates.
     torch.set_num_threads(2)
     torch.use_deterministic_algorithms(True)
-    base={"own":n.eval_loss(model,streams[1],8,4,SEED+3),
-          "anchor":n.eval_loss(model,anchor,8,4,SEED+3)}
+    base={"own":fixed_eval(model,streams[1],protected_context,SEED+3),
+          "anchor":fixed_eval(model,anchor,protected_context,SEED+3)}
     g=torch.Generator().manual_seed(SEED+1)
-    batches=[n.batch_from(streams[0],4,model.config.context_length,g) for _ in range(STEPS)]
+    batches=[n.batch_from(streams[0],4,protected_context,g) for _ in range(STEPS)]
     pools={c:[r for r in rows if r["target"]==c] for c in LABEL}
     traces={};arms={}
     for arm in ("OWN","EXPERIENCE"):
@@ -183,14 +245,16 @@ def train():
                 pair=logits[:,-1,[LABEL["success"],LABEL["failure"]]]
                 loss=torch.nn.functional.cross_entropy(pair,torch.tensor([int(c=="failure")]))
                 value=n.maat_guarded_step(child,opt,logits,loss,j+1)
-                trace.append({"ordinal":j+1,"source":"LIVE","example":sha(item),"loss":value})
+                trace.append({"ordinal":j+1,"source":"LIVE","example":sha(item),"loss":value,
+                              "sequence_tokens":int(inp.shape[1]),"batch_size":1})
             else:
                 logits,loss=child(x,y)
                 value=n.maat_guarded_step(child,opt,logits,loss,j+1)
-                trace.append({"ordinal":j+1,"source":"OWN","batch":batch_digest(x,y),"loss":value})
+                trace.append({"ordinal":j+1,"source":"OWN","batch":batch_digest(x,y),"loss":value,
+                              "sequence_tokens":int(x.shape[1]),"batch_size":int(x.shape[0])})
         need(all(int(v["step"].item())==STEPS for v in opt.state.values()),"OPTIMIZER_STEP_COUNT")
-        after={"own":n.eval_loss(child,streams[1],8,4,SEED+3),
-               "anchor":n.eval_loss(child,anchor,8,4,SEED+3)}
+        after={"own":fixed_eval(child,streams[1],protected_context,SEED+3),
+               "anchor":fixed_eval(child,anchor,protected_context,SEED+3)}
         gate=n.promotion_gate(candidate_loss=after["own"],incumbent_loss=base["own"],
                               candidate_anchor_loss=after["anchor"],incumbent_anchor_loss=base["anchor"])
         dest=work/(arm+".pt")
@@ -198,7 +262,9 @@ def train():
         h=filehash(dest);restored,_=n.load_checkpoint(dest,expected_sha256=h)
         tensor=tensors(child)
         need(tensor!=tensors(model) and tensors(restored)==tensor and dest.stat().st_size<=8*1024*1024,"CHECKPOINT_CUSTODY")
-        arms[arm]={"checkpoint":h,"tensor":tensor,"updates":STEPS,"losses":after,"protected_gate":gate}
+        arms[arm]={"checkpoint":h,"tensor":tensor,"updates":STEPS,"losses":after,"protected_gate":gate,
+                   "tokens_processed":sum(r["batch_size"]*r["sequence_tokens"] for r in trace),
+                   "attention_pair_proxy":sum(r["batch_size"]*r["sequence_tokens"]**2 for r in trace)}
         traces[arm]=trace
     need(filehash(PARENT)==parent,"PARENT_MUTATION")
     shutil.copyfile(PARENT,work/"frozen-parent.pt")

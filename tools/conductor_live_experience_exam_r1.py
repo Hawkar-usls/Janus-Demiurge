@@ -68,7 +68,13 @@ def main():
             print("LIVE_EXAM HOLD_ORIGINAL_PARENT_UNAVAILABLE");return
     models["FROZEN"],_=n.load_checkpoint(frozen,expected_sha256=result["parent"])
     models["FROZEN"].eval()
+    elastic=plan.get("elastic_context")
     ctx=models["FROZEN"].config.context_length
+    if elastic is not None:
+        ctx=elastic["candidate_context"]
+        t.need(ctx==t.ELASTIC_LIMIT and all(models[a].config.context_length==ctx for a in ("OWN","EXPERIENCE")),
+               "ELASTIC_EXAM_CONTEXT_BIND")
+        t.need(elastic["parent_context"]==models["FROZEN"].config.context_length,"ELASTIC_EXAM_PARENT_BIND")
     train_versions={g["workflow_blob"] for g in plan["groups"]}
     train_roots={g["root"] for g in plan["groups"]}
     workflows=sorted({(g["identity"]["repository"],g["identity"]["workflow"]) for g in plan["groups"]})
@@ -125,13 +131,24 @@ def main():
         freq=plan["train_feature_frequencies"].get(sha(r["feature"]),{})
         r["MAJORITY"]=majority
         r["FREQUENCY"]=max(t.LABEL,key=lambda c:freq.get(c,0)) if freq else majority
-        for name,model in models.items():r[name]=predict(model,r["feature"])
-    metrics={key:metric(rows,key) for key in ("OWN","EXPERIENCE","FROZEN","MAJORITY","FREQUENCY")}
+        for name,model in models.items():
+            r[name]=predict(model,r["feature"][-model.config.context_length:])
+        if elastic is not None:
+            r["EXPERIENCE_FIXED_WINDOW"]=predict(models["EXPERIENCE"],r["feature"][-elastic["protected_context"]:])
+    keys=["OWN","EXPERIENCE","FROZEN","MAJORITY","FREQUENCY"]
+    if elastic is not None:keys.append("EXPERIENCE_FIXED_WINDOW")
+    metrics={key:metric(rows,key) for key in keys}
+    long_rows=[r for r in rows if elastic is not None and len(r["feature"])>elastic["protected_context"]]
+    long_counts=Counter(r["target"] for r in long_rows)
+    context_exam={"enabled":elastic is not None,"extended_rows":len(long_rows),"extended_class_counts":dict(long_counts),
+                  "extended_metrics":{key:metric(long_rows,key) for key in keys} if all(long_counts[c]>0 for c in t.LABEL) else None,
+                  "comparison":"SAME_TRAINED_EXPERIENCE_MODEL_FULL_VS_SUFFIX__NOT_FIXED_TRAINING_ABLATION"}
     # This is a prospective measurement, not independent MAAT attestation.
     t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
         "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
         "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
         "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
+        "context_exam":context_exam,
         "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",
         "independent_exam":False,"production_promotion":False,"authority":False,
         "complete_cycles_credited":0,"gradient_updates_new":0,"gs_delta":0})
