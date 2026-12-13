@@ -5,7 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from restored.indus_repair_candidate import build
+from types import SimpleNamespace
+from janus_genesis.monkey_patcher import MonkeyPatcher
 from tools.beacon_external_receiver import check, seal, sha
 from tools.key_external_ai_egress import prepare_engineering_advice
 from tools.key_resource_immunity import request_plan
@@ -15,7 +16,17 @@ SCHEMA = "janus.anti_stub.repair_queue.r2.v1"
 MAX_QUEUE = 512
 PER_CYCLE = 2
 
+def historical_audit():
+    path = Path("ancestry/anti_stub/JANUS-STUB-AUDIT-R1-2026-12-13.json")
+    raw = path.read_bytes()
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
+    if blob != "353edc2c09492b469416e4287ce36d70eea90ee4":
+        raise ValueError("HISTORICAL_AUDIT_BLOB")
+    return json.loads(raw)
+
 def advance(report, previous=None):
+    history = historical_audit()
+    patcher = MonkeyPatcher(SimpleNamespace())
     check(report)
     if report.get("schema") != "janus.conductor.anti_stub.r1.v1" or report.get("production_authority") is not False:
         raise ValueError("DIAGNOSTIC_SCOPE")
@@ -55,11 +66,9 @@ def advance(report, previous=None):
     eligible.sort(key=lambda r:(r["attempts"],r["kind"]!="CONSTANT_SUCCESS_SUSPECT",r["id"]))
     selected = []
     for row in eligible[:PER_CYCLE]:
-        candidate = build(module_key="anti_stub",source_sha256=row["source_sha256"],
-                          failure_receipt_sha256=row["diagnostic_sha256"],
-                          reason="Static suspect "+row["kind"]+" "+row["symbol"]+
-                          "; establish reachability and reproduce a behavioral defect before repair.",
-                          target_path=row["path"])
+        candidate = patcher.prepare_anti_stub_candidate(finding=row["finding"],path=row["path"],
+                          source_sha256=row["source_sha256"],diagnostic_sha256=row["diagnostic_sha256"])
+        lineage = [v for v in history["findings"] if "/main/"+row["path"] in v.get("source","")]
         if candidate["status"] != "REPAIR_CANDIDATE" or any(candidate["authority"].values()):
             raise ValueError("INDUS_AUTHORITY")
         # Prior R2 only covers admitted membership snapshots. Do not claim a
@@ -67,6 +76,9 @@ def advance(report, previous=None):
         brief = {"candidate":candidate,"finding":row["finding"],
                  "source_commit":report["source_commit"],
                  "lineage_lookup_required":True,
+                 "historical_audit_matches":lineage,
+                 "historical_lookup_status":"AUDIT_MATCH_ONLY" if lineage else "NO_MATCH_IN_PINNED_AUDIT",
+                 "historical_sources":history["historical_sources"],
                  "historical_reference":"Hawkar-usls/janus-meta-registry:data/JANUS-STUB-AUDIT-R1-2026-12-13.json",
                  "native_status":"HOLD_NO_ADMITTED_REPAIR_FOR_SUSPECT",
                  "request":"Review reachability, historic implementation and minimal independent functional exam. No code application."}
