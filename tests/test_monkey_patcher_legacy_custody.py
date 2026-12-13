@@ -54,3 +54,19 @@ def test_corrupt_history_is_never_overwritten(tmp_path,monkeypatch,raw):
     m=legacy.MonkeyPatcher(None)
     assert m.legacy_history_status=="HOLD_INVALID_OR_UNREADABLE"
     assert not m.legacy_evidence and path.read_bytes()==raw
+
+
+def test_isolated_legacy_import_preserves_public_genesis_abi():
+    import subprocess
+    import sys
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, janus_genesis as g; "
+         "from janus_genesis import monkey_patcher; "
+         "assert 'janus_genesis.world' not in sys.modules; "
+         "assert 'JanusWorld' in g.__all__ and 'JanusWorld' in dir(g); "
+         "from janus_genesis import EventBus; "
+         "from janus_genesis.event_bus import EventBus as Original; "
+         "assert EventBus is Original"],
+        capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr

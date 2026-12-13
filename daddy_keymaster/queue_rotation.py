@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import uuid
 
 from daddy_keymaster.broker import canonical, sha
 from daddy_keymaster.git_cas_queue import (
@@ -223,7 +224,8 @@ def rotate_once(store, current_source_sha256):
     _git(store.repo, "add", "-f", "--", *files)
     _git(store.repo, "-c", "user.name=janus-archive[bot]",
          "-c", "user.email=janus-archive@users.noreply.github.com",
-         "commit", "-m", f"daddy-archive: immutable segment {serial}")
+         "commit", "-m", f"daddy-archive: immutable segment {serial}",
+         "-m", f"CAS-attempt: {uuid.uuid4().hex}")
     pushed = _git(store.repo, "push", "--porcelain", "origin",
                   "HEAD:refs/heads/" + store.branch, check=False)
     if pushed.returncode:
