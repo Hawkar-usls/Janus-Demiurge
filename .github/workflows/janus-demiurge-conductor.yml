@@ -906,14 +906,13 @@ jobs:
       - name: Check owner-authorized bicameral care comparison
         id: bicameral
         if: >-
-          steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.event_name == 'push' &&
-          contains(github.event.head_commit.message, 'AGAPE R2 connect live')
+          steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.ref == 'refs/heads/main'
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           from pathlib import Path
           from tools.demiurge_population_r7 import head
           h=head()
-          print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2")/h["sha256"]/"result.json").exists()).lower())
+          print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2B")/h["sha256"]/"result.json").exists()).lower())
           PY
       - name: Check owner-authorized AGAPE LOVE R1 bounded research
         id: care
@@ -1023,7 +1022,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: |
-          python -m py_compile tools/conductor_bicameral_empathy_r2.py
+          python -m py_compile tools/conductor_bicameral_empathy_r2.py tools/conductor_bicameral_original_bridge.py
           python -m tools.conductor_bicameral_empathy_r2
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
@@ -1069,6 +1068,8 @@ jobs:
             runtime/adh-r3c/plan-*.json
             demiurge/conductor/state/AGAPE_LOVE_R1/*/*.json
             demiurge/conductor/state/AGAPE_BICAMERAL_R2/*/*.json
+            demiurge/conductor/state/AGAPE_BICAMERAL_R2B/*/*.json
+            runtime/agape-bicameral-r2/original-bridge-receipt.json
             runtime/agape-bicameral-r2/*-both.json.gz
             runtime/agape-bicameral-r2/plan.json
           if-no-files-found: warn
