@@ -914,6 +914,19 @@ jobs:
           h=head()
           print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2B")/h["sha256"]/"result.json").exists()).lower())
           PY
+      - name: Check AGAPE adaptive symbiotic learning R3
+        id: adaptive_care
+        if: steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.ref == 'refs/heads/main'
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          from tools.demiurge_population_r7 import head
+          h=head()
+          prior=Path("demiurge/conductor/state/AGAPE_BICAMERAL_R2B")
+          root=Path("demiurge/conductor/state/AGAPE_ADAPTIVE_R3")
+          ok=h is not None and (prior/h["sha256"]/"result.json").exists() and not (root/h["sha256"]/"result.json").exists() and len(list((root/h["sha256"]/"attempts").glob("*.json")))<2
+          print("needed="+str(ok).lower())
+          PY
       - name: Check owner-authorized AGAPE LOVE R1 bounded research
         id: care
         if: >-
@@ -927,7 +940,7 @@ jobs:
           print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_LOVE_R1")/h["sha256"]).exists()).lower())
           PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -936,7 +949,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -1026,6 +1039,15 @@ jobs:
           python -m tools.conductor_bicameral_empathy_r2
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
+      - name: AGAPE R3 actual gradient compatibility and matched dose control
+        if: steps.adaptive_care.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          python -m py_compile tools/conductor_agape_adaptive_r3.py
+          python -m tools.conductor_agape_adaptive_r3
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -1072,6 +1094,8 @@ jobs:
             runtime/agape-bicameral-r2/original-bridge-receipt.json
             runtime/agape-bicameral-r2/*-both.json.gz
             runtime/agape-bicameral-r2/plan.json
+            demiurge/conductor/state/AGAPE_ADAPTIVE_R3/*/*.json
+            runtime/agape-adaptive-r3/*-adaptive.json.gz
           if-no-files-found: warn
           retention-days: 30
 
