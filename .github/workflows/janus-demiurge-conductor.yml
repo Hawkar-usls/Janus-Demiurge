@@ -927,6 +927,37 @@ jobs:
           ok=h is not None and (prior/h["sha256"]/"result.json").exists() and not (root/h["sha256"]/"result.json").exists() and len(list((root/h["sha256"]/"attempts").glob("*.json")))<2
           print("needed="+str(ok).lower())
           PY
+      - name: Check independently restored organic candidates and learned AGAPE
+        id: organic_research
+        if: steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.ref == 'refs/heads/main'
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          from pathlib import Path
+          from tools.demiurge_population_r7 import head,check,read
+          h=head()
+          ready=False
+          resume=False
+          learn=False
+          if h:
+              key=h["sha256"]
+              src=Path("demiurge/conductor/state/AGAPE_ADAPTIVE_R3")/key/"result.json"
+              if src.exists():
+                  r=check(read(src))
+                  att=Path("janus_model/state/organic-continuity/attestations")/key/(r["sha256"]+".json")
+                  if att.exists():
+                      a=check(read(att))
+                      ready=a["candidate_result"]==r["sha256"] and a["producer_run"]!=a["consumer_run"] and a["consumer_run"]!=os.environ["GITHUB_RUN_ID"] and a["exams"]["CONTINUITY"]=="PASS"
+                      root=Path("demiurge/conductor/state/ORGANIC_CANDIDATE_R12")/key/r["sha256"]
+                      done=[i for i in (1,2) if (root/str(i)/"result.json").exists()]
+                      next_gen=root/str(len(done)+1)
+                      resume=ready and len(done)<2 and not next_gen.exists() and len(list((root/"attempts").glob("*.json")))<2
+                      lr=Path("demiurge/conductor/state/AGAPE_LEARNED_R31")/key/r["sha256"]
+                      learn=ready and not (lr/"result.json").exists() and len(list((lr/"attempts").glob("*.json")))<2
+          print("resume="+str(resume).lower())
+          print("learn="+str(learn).lower())
+          print("needed="+str(resume or learn).lower())
+          PY
       - name: Check owner-authorized AGAPE LOVE R1 bounded research
         id: care
         if: >-
@@ -940,7 +971,7 @@ jobs:
           print("needed="+str(h is not None and not (Path("demiurge/conductor/state/AGAPE_LOVE_R1")/h["sha256"]).exists()).lower())
           PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -949,7 +980,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -1048,6 +1079,24 @@ jobs:
           python -m tools.conductor_agape_adaptive_r3
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
+      - name: Organic R1.2 continue independently restored research candidates
+        if: steps.organic_research.outputs.resume == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          python -m py_compile tools/conductor_candidate_continuity_r12.py
+          python -m tools.conductor_candidate_continuity_r12
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
+      - name: AGAPE R3.1 prospective learned peer compatibility
+        if: steps.organic_research.outputs.learn == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          python -m py_compile tools/conductor_agape_learned_r31.py
+          python -m tools.conductor_agape_learned_r31
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
       - name: Persist global conductor state and cycle receipt
         if: always()
         shell: bash
@@ -1096,6 +1145,10 @@ jobs:
             runtime/agape-bicameral-r2/plan.json
             demiurge/conductor/state/AGAPE_ADAPTIVE_R3/*/*.json
             runtime/agape-adaptive-r3/*-adaptive.json.gz
+            demiurge/conductor/state/ORGANIC_CANDIDATE_R12/*/*/*/*.json
+            demiurge/conductor/state/AGAPE_LEARNED_R31/*/*/*.json
+            runtime/organic-candidate-r12/*.json.gz
+            runtime/agape-learned-r31/predictor.json.gz
           if-no-files-found: warn
           retention-days: 30
 
