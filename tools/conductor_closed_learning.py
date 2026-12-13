@@ -157,6 +157,7 @@ def live_training_feedback():
             and live["candidate_tasks"] == sum(x["tasks"] for x in live["roots"]), "LIVE_INTAKE")
     roots, seen, features = set(), set(), {}
     counts = {"success": 0, "failure": 0}
+    run_counts = {"success": 0, "failure": 0}
     for ref in live["roots"]:
         root = ref["root"]
         require(isinstance(root, str) and HEX.fullmatch(root) and root not in roots, "LIVE_ROOT")
@@ -164,6 +165,9 @@ def live_training_feedback():
         obj = published(root_dir / "candidates" / (root + ".json"))
         validate_candidate(obj, root)
         ident = obj["identity"]
+        conclusion = obj["run_metadata"]["conclusion"]
+        require(conclusion in run_counts, "LIVE_RUN_CONCLUSION")
+        run_counts[conclusion] += 1
         require(obj["sha256"] == ref["receipt_sha256"] and ident["repository"] == ref["repository"]
                 and ident["run"] == ref["run"] and len(obj["tasks"]) == ref["tasks"]
                 and 0 < len(obj["tasks"]) <= 256, "LIVE_ROOT_BIND")
@@ -200,8 +204,9 @@ def live_training_feedback():
         "distinct_feature_count": len(features),
         "conflicting_feature_count": sum(len(labels) > 1 for labels in features.values()),
         "observed_class_counts": counts,
-        "source_selection": "FAILED_RUN_INTAKE_ONLY",
-        "trainer_stage": "HOLD_SUCCESS_RUN_COHORT_AND_PROSPECTIVE_EVALUATOR",
+        "source_selection": "MATCHED_RUN_OUTCOMES" if all(run_counts.values()) else "INCOMPLETE_RUN_OUTCOMES",
+        "observed_run_counts": run_counts,
+        "trainer_stage": "MATCHED_NATIVE_TRAINER_CONNECTED__COHORT_AND_EXAM_PENDING" if all(run_counts.values()) else "HOLD_SUCCESS_RUN_COHORT",
         "independent_exam": False,
         "gradient_updates_new": 0,
         "complete_cycles_credited": 0,
