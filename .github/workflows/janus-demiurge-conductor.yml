@@ -1029,6 +1029,15 @@ jobs:
               ready=v["sha256"]==g.G2 and all(a["research_continuation_eligible"] is True for a in v["agents"].values())
           print("needed="+str(ready).lower())
           PY
+      - name: Check inherited G3 champion league readiness
+        id: champion_league
+        if: steps.conduct.outputs.rc == '0' && github.run_attempt == 1 && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          from tools.conductor_champion_league_bidirectional_r1 import ready
+          print("needed="+str(ready()).lower())
+          PY
       - name: Check AGAPE SWARM bounded witness input readiness
         id: agape_swarm_inputs
         if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
@@ -1042,7 +1051,7 @@ jobs:
           print("needed="+str(needed).lower())
           PY
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true' || steps.organic_g3.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true' || steps.organic_g3.outputs.needed == 'true' || steps.champion_league.outputs.needed == 'true'
         continue-on-error: true
         id: adh_hrain
         with:
@@ -1051,7 +1060,7 @@ jobs:
           path: inputs/SCOUT_HRAIN_02
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true' || steps.organic_g3.outputs.needed == 'true'
+        if: steps.adh_r2b.outputs.needed == 'true' || steps.adh_r3.outputs.needed == 'true' || steps.adh_r3b.outputs.needed == 'true' || steps.adh_r3c.outputs.needed == 'true' || steps.care.outputs.needed == 'true' || steps.bicameral.outputs.needed == 'true' || steps.adaptive_care.outputs.needed == 'true' || steps.organic_research.outputs.needed == 'true' || steps.agape_swarm_inputs.outputs.needed == 'true' || steps.organic_g3.outputs.needed == 'true' || steps.champion_league.outputs.needed == 'true'
         continue-on-error: true
         id: adh_genesis
         with:
@@ -1175,6 +1184,15 @@ jobs:
         run: |
           python -m py_compile tools/conductor_organic_g3_champion_r1.py
           python -m tools.conductor_organic_g3_champion_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+
+      - name: OldPvP SNG JGPT bounded bidirectional champion league
+        if: steps.champion_league.outputs.needed == 'true' && steps.adh_hrain.outcome == 'success' && steps.adh_genesis.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          python -m py_compile tools/conductor_champion_league_bidirectional_r1.py
+          python -m tools.conductor_champion_league_bidirectional_r1
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
       - name: ARCUS R2 frozen prospective resource replay (research only)
