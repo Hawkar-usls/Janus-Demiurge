@@ -33,13 +33,47 @@ def write(path,v):
     with path.open("x",encoding="utf-8") as f:
         json.dump(seal(v),f,sort_keys=True,allow_nan=False);f.write("\n")
 
+# Narrow recovery from the already-running pre-fix wrapper, only if its
+# exact sealed error proves failure at the second configure() before R12
+# creates its work directory, builds a training plan, or executes a step.
+LEGACY_RUN="49111581532"
+
+def reservation_target():
+    first=OUT/"reservation.json"
+    if not first.exists():
+        return first if not list(OUT.glob("failure-*.json")) else None
+    prior=read(first)
+    need(prior["g2"]==G2 and prior["protocol"]==PROTOCOL,"RESERVATION_BIND")
+    retry=OUT/"pretraining-configure-recovery-reservation.json"
+    fail=OUT/("failure-"+LEGACY_RUN+".json")
+    if retry.exists() or (ROOT/"3").exists() or (OUT/"result.json").exists() or not fail.is_file():
+        return None
+    x=read(fail)
+    if (prior["run"]==LEGACY_RUN and prior["champion"]==CHAMPION and prior["max_updates"]==24
+        and x["run"]==LEGACY_RUN and x["g2"]==G2 and x["protocol"]==PROTOCOL
+        and x["champion"]==CHAMPION and x["status"]=="HOLD_FAILURE"
+        and x["gradient_updates"] is None and x["error_class"]=="RuntimeError"
+        and "cannot set number of interop threads" in x["error"]
+        and "champion_losses" in x and "g2_comparison" in x
+        and len(list(OUT.glob("failure-*.json")))==1):
+        return retry
+    return None
+
+def ready():
+    h=pop.head()
+    f=ROOT/"2/result.json"
+    if h is None or h["sha256"]!=POP or not f.is_file() or (ROOT/"3").exists():
+        return False
+    if pop.c.filehash(p.PARENT)!=CHAMPION or reservation_target() is None:return False
+    v=read(f)
+    return v["sha256"]==G2 and all(a["research_continuation_eligible"] is True for a in v["agents"].values())
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
-    if (OUT/"reservation.json").exists():
-        prior=read(OUT/"reservation.json")
-        need(prior["g2"]==G2 and prior["protocol"]==PROTOCOL,"RESERVATION_BIND")
+    reservation=reservation_target()
+    if reservation is None:
         print("G3_CHAMPION_R1 existing reservation; no repeat")
         return
     h=pop.head()
@@ -73,9 +107,10 @@ def main():
               for a,v in g2["agents"].items()}
         need(pop.c.filehash(p.PARENT)==CHAMPION,"CHAMPION_MUTATION")
         # Reserve exactly one attempt for this lineage; all original R12 checks remain.
-        write(OUT/"reservation.json",{"schema":"janus.organic.g3.champion.r1.reservation",
+        write(reservation,{"schema":"janus.organic.g3.champion.r1.reservation",
              "protocol":PROTOCOL,"g2":G2,"run":run,"champion":CHAMPION,
-             "base_blob":BASE_BLOB,"authority":False,"max_updates":24})
+             "base_blob":BASE_BLOB,"authority":False,"max_updates":24,
+             "recovery_of":read(OUT/("failure-"+LEGACY_RUN+".json"))["sha256"] if reservation.name!="reservation.json" else None})
         need(c.MAX_GENERATIONS==2 and c.STEPS==12,"BASE_BUDGET")
         # PyTorch interop thread count can be configured only once per process.
         # R12 configures its own runtime; keep the benchmark and trainer in separate processes.
