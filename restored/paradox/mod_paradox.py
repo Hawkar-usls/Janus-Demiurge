@@ -103,6 +103,82 @@ def _read_corpus():
     return data
 
 
+ATLAS_R41_BLOB = "e3a8a1b518a0f37fbfcdb3bf0fa8ea6ffe44f0c6"
+ATLAS_R41_PATH = Path(__file__).with_name("universal_atlas_r41.json")
+FUNDAMENTUM_WITNESS_BLOB = "712c0d0355a1f7e0f490a15780252296930621ae"
+FUNDAMENTUM_WITNESS_PATH = Path(__file__).resolve().parents[2] / "ancestry/paradox/fundamentum_algebraic_atlas_v1.json"
+
+def _read_pinned_json(path, expected):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("PARADOX_UNSAFE_SOURCE")
+    raw = path.read_bytes()
+    if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != expected:
+        raise ValueError("PARADOX_SOURCE_DRIFT")
+    return json.loads(raw, object_pairs_hook=_unique_object)
+
+def _read_atlas_r41(parent):
+    a = _read_pinned_json(ATLAS_R41_PATH, ATLAS_R41_BLOB)
+    if a["schema"] != "janus.paradox.universal_atlas.r41.v1" or a["parent"]["blob"] != CORPUS_BLOB:
+        raise ValueError("PARADOX_ATLAS_LINEAGE")
+    rows = {r["id"]: r for r in a["entries"]}
+    sources = {r["id"]: r for r in a["sources"]}
+    nodes = {r["id"] for r in a["graph"]["nodes"]}
+    edges = a["graph"]["edges"]
+    for old in parent["entries"]:
+        new = rows[old["id"]]
+        for v in old["variants"]:
+            if not any(n["kind"] == v["kind"] and n["payload"] == v["payload"]
+                       and all(p in n["sources"] for p in v["sources"]) for n in new["variants"]):
+                raise ValueError("PARADOX_PARENT_VARIANT_LOST")
+    for old in parent["sources"]:
+        if sources.get(old["id"]) != old:
+            raise ValueError("PARADOX_PARENT_PROVENANCE_LOST")
+    refs = [(r["source"], r["pointer"]) for e in rows.values() for v in e["variants"] for r in v["sources"]]
+    if len(refs) != len(set(refs)) or any(s not in sources for s, p in refs):
+        raise ValueError("PARADOX_DUPLICATE_PROVENANCE")
+    m = a["metrics"]
+    if (len(rows),len(sources),len(refs),sum(len(e["variants"]) for e in rows.values()),len(nodes),len(edges)) != (
+        m["canonical_records"],m["source_documents"],m["source_occurrences"],m["variant_payloads"],m["graph_nodes"],m["graph_edges"]):
+        raise ValueError("PARADOX_ATLAS_COUNT")
+    if len(rows)!=len(a["entries"]) or len(nodes)!=len(a["graph"]["nodes"]) or any(
+        "topic:"+key not in nodes for key in rows) or any(e["from"] not in nodes or e["to"] not in nodes for e in edges):
+        raise ValueError("PARADOX_GRAPH_CLOSURE")
+    return a
+
+def _finite_resource_exam():
+    # Source-reported finite witness, not independent CNF/proof replay.
+    w = _read_pinned_json(FUNDAMENTUM_WITNESS_PATH, FUNDAMENTUM_WITNESS_BLOB)["frozen_witness"]
+    before, after, macro = w["before"], w["direct_coordinate_rewrite"], w["selector_macro"]
+    cap = w["state_cap"]
+    local = w["local_coordinate_change"]
+    if local["gates"] != ["not(a) OR not(b)", "a OR not(c)"] or local["new_coordinate"] != "e = b OR c" or local["inverse"] != ["b = e AND not(a)", "c = e AND a"]:
+        raise ValueError("PARADOX_COORDINATE_CONTRACT")
+    # Exhaustive local truth-table, exact mathematical enumeration, not synthetic training.
+    valid = [(a,b,c) for a in (0,1) for b in (0,1) for c in (0,1)
+             if (not a or not b) and (a or not c)]
+    images = {(a, int(bool(b or c))) for a,b,c in valid}
+    reversible = len(valid)==len(images)==local["valid_abc_states"]==local["ae_states"] and all(
+        (a,int(bool(e and not a)),int(bool(e and a))) in valid for a,e in images)
+    dimension_delta = after["live_variables_after"] - before["live_variables"]
+    volume_delta = after["state_units_after"] - before["state_units"]
+    if not reversible or dimension_delta != after["semantic_dimension_delta"] or volume_delta != after["proof_volume_delta_units"]:
+        raise ValueError("PARADOX_WITNESS_ARITHMETIC")
+    conditions = [
+        ("JACP", "A lower semantic dimension always lowers explicit proof volume",
+         dimension_delta < 0 and volume_delta > 0, {"dimension_delta":dimension_delta,"volume_delta":volume_delta}),
+        ("JAESP", "A selector definition fitting the cap guarantees a first elimination fitting the cap",
+         macro["state_units_after_definition"] <= cap and macro["ordinary_first_elimination_fits"] == 0,
+         {"definition_units":macro["state_units_after_definition"],"first_elimination_fits":macro["ordinary_first_elimination_fits"],"cap":cap}),
+        ("JCM", "An exact compact symmetry description guarantees materialization within the cap",
+         w["orbit"]["tested_block_permutations"] == w["orbit"]["exact_block_permutations"] and macro["whole_orbit_batch_units"] > cap,
+         {"exact_permutations":w["orbit"]["exact_block_permutations"],"batch_units":macro["whole_orbit_batch_units"],"cap":cap}),
+    ]
+    return {"source_blob":FUNDAMENTUM_WITNESS_BLOB,"case":w["case"],"local_bijection_verified":reversible,
+            "alternatives":[{"id":i,"hypothesis":h,"competing_hypothesis":"The universal implication can fail in a finite witness",
+              "decision":"COUNTEREXAMPLE_IN_RECORDED_WITNESS" if c else "HOLD","measurements":m} for i,h,c,m in conditions],
+            "independent_proof_replay":False,"universal_theorem":False,"production_admission":False}
+
+
 class JanusParadox:
     def __init__(self, core: Any) -> None:
         self.core = core
@@ -120,6 +196,50 @@ class JanusParadox:
         key = _normalize_title(query)
         return tuple(copy.deepcopy(row) for row in self._research_memory['entries']
                      if key in {_normalize_title(row['id']), *(_normalize_title(a) for a in row['aliases'])})
+
+    def universal_atlas(self):
+        return _read_atlas_r41(self._research_memory)
+
+    def universal_lookup(self, query: str):
+        if not isinstance(query, str) or not query.strip() or len(query) > 256:
+            raise ValueError("PARADOX_INVALID_QUERY")
+        key = _normalize_title(query)
+        return tuple(copy.deepcopy(r) for r in self.universal_atlas()["entries"]
+                     if key in {_normalize_title(r["id"]), *(_normalize_title(a) for a in r["aliases"])})
+
+    def related_topics(self, topic_id: str):
+        atlas = self.universal_atlas()
+        key = "topic:" + topic_id
+        if key not in {n["id"] for n in atlas["graph"]["nodes"]}:
+            return ()
+        return tuple(copy.deepcopy(e) for e in atlas["graph"]["edges"]
+                     if (e["from"] == key or e["to"] == key)
+                     and e["from"].startswith("topic:") and e["to"].startswith("topic:"))
+
+    def competing_hypotheses(self, query: str):
+        candidates = {}
+        for row in self.universal_lookup(query):
+            for variant in row["variants"]:
+                p = variant["payload"]
+                if not isinstance(p, dict):
+                    continue
+                for field in ("hypothesis", "hypotheses", "гипотезы", "интерпретации", "competing_hypotheses"):
+                    if field not in p:
+                        continue
+                    values = p[field] if isinstance(p[field], list) else [p[field]]
+                    for item in values:
+                        if not isinstance(item, str) or not item.strip():
+                            continue
+                        k = _normalize_title(item)
+                        c = candidates.setdefault(k, {"claim":item,"status":"UNVERIFIED_HISTORICAL_CANDIDATE","provenance":[]})
+                        for ref in variant["sources"]:
+                            evidence = {"topic":row["id"],"field":field,**ref}
+                            if evidence not in c["provenance"]:
+                                c["provenance"].append(evidence)
+        return {"candidates":list(candidates.values()),"decision":"HOLD","mutual_exclusivity_proved":False,"authority":False}
+
+    def finite_resource_exam(self):
+        return _finite_resource_exam()
 
     async def exist(self) -> None:
         raise PermissionError('PARADOX_R4_RESEARCH_MEMORY_ONLY__AWAIT_NATIVE_ADMISSION')
