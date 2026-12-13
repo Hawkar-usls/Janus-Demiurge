@@ -73,10 +73,69 @@ def frozen_models(state):
     return p,parent,child
 
 
+def superseded_calibration(state, freeze_utc):
+    """Recognize a provable calibration-only successor, never reparent a challenge.
+
+    Only the exact archived ancestry can explain a changed checkpoint. Leave
+    unknown or broken lineages to the strict gate. The workflow stores the full
+    signed manifest in the receipt before retiring the pending pointer by CAS.
+    """
+    root = Path(state) / "sentinel/model"
+    manifest = root / "pending-challenge.json"
+    if not manifest.is_file():
+        return None
+    p = check_manifest(json.loads(manifest.read_text("utf-8")))
+
+    def checkpoint(path):
+        require(path.is_file() and not path.is_symlink(), "INVALID_LINEAGE_FILE")
+        return m.check_checkpoint(json.loads(path.read_text("utf-8")))
+
+    active = checkpoint(root / "checkpoint.json")
+    target = p["parent_checkpoint_sha256"]
+    if active["checkpoint_sha256"] == target:
+        return None
+
+    chain = [active["checkpoint_sha256"]]
+    original = active
+    while original["checkpoint_sha256"] != target:
+        previous = original.get("parent_checkpoint_sha256")
+        require(original["status"] == "RESEARCH_PROSPECTIVE_TEMPERATURE_ADAPTED_NOT_PRODUCTION"
+                and original.get("replaces_previous") is True
+                and isinstance(previous, str) and len(previous) == 64
+                and all(c in "0123456789abcdef" for c in previous)
+                and previous not in chain and len(chain) <= 64,
+                "UNPROVEN_CALIBRATION_SUCCESSION")
+        original = checkpoint(root / "parents" / (previous + ".json"))
+        require(original["checkpoint_sha256"] == previous
+                and m.canonical(original["weights"]) == m.canonical(active["weights"]),
+                "UNPROVEN_CALIBRATION_PARENT")
+        chain.append(previous)
+
+    child = checkpoint(Path(state) / p["candidate_file"])
+    require(child["checkpoint_sha256"] == p["candidate_checkpoint_sha256"]
+            and child.get("parent_checkpoint_sha256") == target
+            and child.get("replaces_previous") is False
+            and p.get("candidate_last_test_utc") == child["last_test_utc"]
+            and m.timepoint(freeze_utc) >= m.timepoint(child["last_test_utc"])
+            and m.canonical(original["weights"]) != m.canonical(child["weights"]),
+            "CHALLENGER_PARENT_OR_WEIGHT_MISMATCH")
+    return {"schema": SCHEMA, "status": "HOLD_SUPERSEDED_BY_VERIFIED_CALIBRATION",
+            "needs_torch": False, "eligible": 0, "production_authority": False,
+            "research_only": True, "frozen_at": freeze_utc, "manifest": p,
+            "parent_checkpoint_sha256": target,
+            "candidate_checkpoint_sha256": child["checkpoint_sha256"],
+            "active_checkpoint_sha256": chain[0], "calibration_chain": chain,
+            "outcomes_used": 0, "weights_changed": False}
+
+
 def freeze(state,freeze_utc,out,token):
     root=Path(out)
     require(not root.exists(),"CHALLENGE_FROZEN_OUTPUT_ALREADY_EXISTS")
     root.mkdir(parents=True)
+    stale=superseded_calibration(state,freeze_utc)
+    if stale is not None:
+        (root/"preflight.json").write_text(json.dumps(stale,sort_keys=True,indent=2)+"\n")
+        return stale
     trio=frozen_models(state)
     if trio is None:
         info={"schema":SCHEMA,"status":"HOLD_NO_PRECOMMITTED_CHALLENGER",
@@ -168,6 +227,15 @@ def assess(state,freeze_utc,out):
     require((root/"preflight.json").is_file() and
             not (root/"result.json").exists(),"CHALLENGE_NOT_FROZEN")
     info=json.loads((root/"preflight.json").read_text())
+    stale=superseded_calibration(state,freeze_utc)
+    if stale is not None or info.get("status")=="HOLD_SUPERSEDED_BY_VERIFIED_CALIBRATION":
+        require(stale is not None and stale==info, "CALIBRATION_CHANGED_AFTER_FREEZE")
+        # Consume only the obsolete reservation, never an example or a weight.
+        require(not (root/"accepted.json").exists() and not (root/"source.json").exists(),
+                "UNEXPECTED_SUPERSEDED_OUTPUT")
+        result=sign(dict(stale,accepted=False,consumed=True,source_run_ids=[]))
+        (root/"result.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+        return result
     trio=frozen_models(state)
     if trio is None:
         result={"schema":SCHEMA,"status":"HOLD_NO_PRECOMMITTED_CHALLENGER",
