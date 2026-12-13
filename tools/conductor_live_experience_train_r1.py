@@ -1,0 +1,213 @@
+"""Bounded native champion research training on published live experience.
+
+No production promotion, no new scheduler. The prospective evaluator is a
+separate invocation on a subsequent checkout; its result requires MAAT review.
+"""
+import copy
+import hashlib
+import json
+import os
+import re
+import subprocess
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+import torch
+from janus_model import train_registry as n, corpus
+from janus_model.extensions.native_continuity import batch_digest
+from tools import conductor_closed_learning as lane
+from tools import conductor_live_experience_intake_r1 as intake
+from tools.beacon_external_receiver import seal, check, sha
+from tools.conductor_organism_observation import gh_read
+from tools.demiurge_agent_r53 import tensors
+
+ROOT=Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1")
+PARENT=Path("janus_model/checkpoints/promoted.pt")
+STEPS=24
+LR=7.5e-6
+SEED=651401
+MIN_GROUPS=8
+MIN_FAILURE_FEATURES=6
+MIN_MATCHED_WORKFLOWS=2
+MAX_GROUPS=12
+LABEL={"success":ord("S"),"failure":ord("F")}
+HEX=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+LEAK=re.compile(r"\b(?:success|failure|failed|passed|cancelled|canceled)\b|[0-9]{5,}|[a-f0-9]{16,}",re.I)
+def need(v,msg):
+    if not v:raise ValueError(msg)
+def git(*args):
+    return subprocess.check_output(["git",*map(str,args)],timeout=30)
+def filehash(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+def utc(value):
+    return datetime.fromisoformat(value.replace("Z","+00:00"))
+def write(path,value):
+    with path.open("x",encoding="utf-8") as f:
+        json.dump(seal(value),f,sort_keys=True,allow_nan=False);f.write("\n")
+def read(path):
+    x=json.loads(path.read_bytes());check(x);return x
+def feature(workflow,job,step,context):
+    parts=[workflow.rsplit("/",1)[-1],job,step]
+    if any(not isinstance(x,str) or not x or LEAK.search(x) or corpus.scrub(x)!=x for x in parts):
+        return None
+    prompt="Workflow: "+parts[0]+"\nJob: "+parts[1]+"\nStep: "+parts[2]+"\nOutcome S/F:"
+    ids=n.ByteTokenizer.encode(prompt,bos=True)
+    if len(ids)>context:return None
+    return ids
+def version(ident):
+    response=gh_read(f"repos/{ident['repository']}/contents/{ident['workflow']}?ref={ident['head']}")
+    need(isinstance(response,dict) and response.get("type")=="file"
+         and response.get("path")==ident["workflow"] and isinstance(response.get("sha"),str)
+         and HEX.fullmatch(response["sha"]),"WORKFLOW_VERSION_UNVERIFIED")
+    return response["sha"]
+def own_streams(work):
+    paths=git("ls-tree","-r","--name-only","HEAD","--","docs","README.md").decode().splitlines()
+    data=[bytearray(),bytearray()];records=[];seen=set()
+    for path in sorted(paths):
+        if not path.endswith(".md") or corpus.SECRETISH.search(Path(path).name):continue
+        raw=git("show","HEAD:"+path)
+        if not 1024<=len(raw)<=150000:continue
+        clean=corpus.scrub(raw.decode("utf-8",errors="replace")).encode()
+        h=hashlib.sha256(clean).hexdigest()
+        if h in seen:continue
+        seen.add(h);split=int(int(h[:8],16)%5==0)
+        if len(data[split])>=100000:continue
+        clean=clean[:100000-len(data[split])]
+        data[split].extend(clean+b"\n")
+        records.append({"path":path,"sha256":h,"split":split,"bytes":len(clean)})
+    need(min(map(len,data))>=4096,"OWN_CORPUS_BOUND")
+    streams=[]
+    for i,raw in enumerate(data):
+        p=work/f"own-{i}.txt";p.write_bytes(raw);streams.append(n.tokens(p));p.unlink()
+    return streams,records
+def cohort(context):
+    # Reuse existing full source/task validation. Read only published roots.
+    feedback=lane.live_training_feedback()
+    if feedback is None or feedback["candidate_groups"]<MIN_GROUPS:return None
+    queue=lane.published(intake.ROOT/"latest.json");check(queue)
+    objects=[]
+    for ref in queue["roots"]:
+        obj=lane.published(intake.ROOT/"candidates"/(ref["root"]+".json"))
+        intake.validate_candidate(obj,ref["root"])
+        need(obj["sha256"]==ref["receipt_sha256"],"ROOT_RECEIPT")
+        objects.append(obj)
+    # Keep whole run groups; one source version/run head per group, balanced
+    # selection across run outcomes and comparable workflows.
+    by=defaultdict(lambda:defaultdict(list))
+    for obj in objects:
+        i=obj["identity"];c=obj["run_metadata"]["conclusion"]
+        if c in LABEL:by[(i["repository"],i["workflow"])][c].append(obj)
+    matched=[k for k,v in sorted(by.items()) if all(v[c] for c in LABEL)]
+    if len(matched)<MIN_MATCHED_WORKFLOWS:return None
+    candidates=[];used=set()
+    for index in range(MAX_GROUPS):
+        for k in matched:
+            for c in LABEL:
+                for obj in sorted(by[k][c],key=lambda z:z["run_metadata"]["created_at"],reverse=True):
+                    i=obj["identity"];key=(i["repository"],i["workflow"],i["head"])
+                    if key in used:continue
+                    used.add(key);candidates.append(obj);break
+                if len(candidates)>=MAX_GROUPS:break
+            if len(candidates)>=MAX_GROUPS:break
+        if len(candidates)>=MAX_GROUPS:break
+    if len(candidates)<MIN_GROUPS:return None
+    rows=[];groups=[];seen=set()
+    for obj in candidates:
+        i=obj["identity"];v=version(i);before=len(rows)
+        for task in obj["tasks"]:
+            q=task["input"];ids=feature(i["workflow"],q["job"],q["step"],context)
+            target=task["observed_target"]
+            if ids is None:continue
+            key=sha([ids,target])
+            if key in seen:continue
+            seen.add(key)
+            rows.append({"root":obj["root"],"feature":ids,"target":target,
+                         "workflow":i["workflow"],"job":q["job"],"step":q["step"]})
+        if len(rows)>before:
+            groups.append({"root":obj["root"],"receipt":obj["sha256"],"identity":i,
+                           "workflow_blob":v,"conclusion":obj["run_metadata"]["conclusion"]})
+    counts=Counter(x["target"] for x in rows)
+    pairs=defaultdict(set)
+    for g in groups:pairs[(g["identity"]["repository"],g["identity"]["workflow"])].add(g["conclusion"])
+    if (len(groups)<MIN_GROUPS or counts["failure"]<MIN_FAILURE_FEATURES or counts["success"]<MIN_FAILURE_FEATURES
+        or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
+    return queue["sha256"],groups,rows
+def train():
+    if (ROOT/"result.json").exists():
+        print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay");return
+    need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
+    state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
+    parent=state["checkpoint_sha256"];need(filehash(PARENT)==parent,"PARENT_BIND")
+    model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
+    data=cohort(model.config.context_length)
+    if data is None:
+        print("LIVE_NATIVE_TRAIN HOLD_INCOMPLETE_PUBLISHED_MATCHED_COHORT");return
+    queue,groups,rows=data
+    work=Path("runtime/live-experience-train-r1")
+    work.mkdir(parents=True,exist_ok=False)
+    streams,documents=own_streams(work)
+    anchor=n.tokens(n.DEFAULT_ANCHOR)
+    plan={"schema":"janus.live_experience.native_matched.plan.v1","source":queue,
+          "parent":parent,"source_head":git("rev-parse","HEAD").decode().strip(),
+          "producer_run":os.environ["GITHUB_RUN_ID"],"groups":groups,
+          "rows_sha256":sha(rows),"row_counts":dict(Counter(x["target"] for x in rows)),
+          "own_documents":documents,"steps_per_arm":STEPS,"experience_steps":STEPS//2,
+          "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
+          "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
+          "authority":False}
+    write(work/"plan.json",plan)
+    plan=read(work/"plan.json")
+    # Same inherited tensors, own corpus, update count, learning rate and RNG
+    # schedule; alternate experience updates replace (not add to) own updates.
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    base={"own":n.eval_loss(model,streams[1],8,4,SEED+3),
+          "anchor":n.eval_loss(model,anchor,8,4,SEED+3)}
+    g=torch.Generator().manual_seed(SEED+1)
+    batches=[n.batch_from(streams[0],4,model.config.context_length,g) for _ in range(STEPS)]
+    pools={c:[r for r in rows if r["target"]==c] for c in LABEL}
+    traces={};arms={}
+    for arm in ("OWN","EXPERIENCE"):
+        child=copy.deepcopy(model).train()
+        opt=torch.optim.AdamW(child.parameters(),lr=LR,weight_decay=.01)
+        trace=[]
+        for j,(x,y) in enumerate(batches):
+            n.seed_everything(SEED+j)
+            if arm=="EXPERIENCE" and j%2:
+                c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
+                inp=torch.tensor([item["feature"]],dtype=torch.long)
+                logits,_=child(inp)
+                pair=logits[:,-1,[LABEL["success"],LABEL["failure"]]]
+                loss=torch.nn.functional.cross_entropy(pair,torch.tensor([int(c=="failure")]))
+                value=n.maat_guarded_step(child,opt,logits,loss,j+1)
+                trace.append({"ordinal":j+1,"source":"LIVE","example":sha(item),"loss":value})
+            else:
+                logits,loss=child(x,y)
+                value=n.maat_guarded_step(child,opt,logits,loss,j+1)
+                trace.append({"ordinal":j+1,"source":"OWN","batch":batch_digest(x,y),"loss":value})
+        need(all(int(v["step"].item())==STEPS for v in opt.state.values()),"OPTIMIZER_STEP_COUNT")
+        after={"own":n.eval_loss(child,streams[1],8,4,SEED+3),
+               "anchor":n.eval_loss(child,anchor,8,4,SEED+3)}
+        gate=n.promotion_gate(candidate_loss=after["own"],incumbent_loss=base["own"],
+                              candidate_anchor_loss=after["anchor"],incumbent_anchor_loss=base["anchor"])
+        dest=work/(arm+".pt")
+        n.save_checkpoint(dest,child,{"scope":"LIVE_RESEARCH_ONLY","parent_sha256":parent,"plan":plan["sha256"],"arm":arm})
+        h=filehash(dest);restored,_=n.load_checkpoint(dest,expected_sha256=h)
+        tensor=tensors(child)
+        need(tensor!=tensors(model) and tensors(restored)==tensor and dest.stat().st_size<=8*1024*1024,"CHECKPOINT_CUSTODY")
+        arms[arm]={"checkpoint":h,"tensor":tensor,"updates":STEPS,"losses":after,"protected_gate":gate}
+        traces[arm]=trace
+    need(filehash(PARENT)==parent,"PARENT_MUTATION")
+    write(work/"result.json",{"schema":"janus.live_experience.native_matched.result.v1","plan":plan["sha256"],
+          "producer_run":os.environ["GITHUB_RUN_ID"],"parent":parent,"base":base,"arms":arms,"traces":traces,
+          "gradient_updates_new":2*STEPS,"status":"MATCHED_TRAINING_COMPLETE__PROSPECTIVE_EXAM_HOLD",
+          "independent_exam":False,"production_promotion":False,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    ROOT.parent.mkdir(parents=True,exist_ok=True)
+    work.rename(ROOT)
+    print("LIVE_NATIVE_TRAIN MATCHED_TRAINING_COMPLETE",flush=True)
+def main():
+    need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
+         and os.environ.get("GITHUB_REF")=="refs/heads/main"
+         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
+    train()
+if __name__=="__main__":main()
