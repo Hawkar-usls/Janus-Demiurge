@@ -28,10 +28,18 @@ def main():
         raw = subprocess.check_output(["git", "show", head + ":" + path], timeout=10)
         need(raw == Path(path).read_bytes(), "WORKTREE_SOURCE_DRIFT")
         rows.append(patcher.inspect_anti_stub(path=path, source_bytes=raw))
+    from tools.conductor_anti_stub_queue import STATE
+    from tools.conductor_anti_stub_federation import scan
+    from tools.beacon_external_receiver import check
+    previous = json.loads(STATE.read_bytes()) if STATE.exists() else None
+    if previous is not None:
+        check(previous)
+    federation, remote_reports = scan(patcher, previous)
+    rows.extend(remote_reports)
     # The queue consumes all reported suspects, not a fixed defect that might
     # already be repaired. A clean scan must not crash the next cycle.
     receipt = seal({"schema": "janus.conductor.anti_stub.r1.v1", "run_id": os.environ["GITHUB_RUN_ID"],
-                    "source_commit": head, "reports": rows,
+                    "source_commit": head, "reports": rows, "federation": federation,
                     "status": "STATIC_DIAGNOSTIC_ONLY",
                     "provider_calls": 0, "repair_applied": False, "gradient_updates": 0,
                     "production_authority": False, "gs_delta": 0})
