@@ -48,6 +48,10 @@ def advance(report, previous=None):
         for f in diagnostic["findings"]:
             identity = {"path":diagnostic["path"], "symbol":f["symbol"],
                         "source_sha256":diagnostic["source_sha256"],"kind":f["kind"]}
+            repo = diagnostic.get("repository","Hawkar-usls/Janus-Demiurge")
+            # Keep existing local IDs; bind remote paths to their actual repository.
+            if repo != "Hawkar-usls/Janus-Demiurge":
+                identity["repository"] = repo
             key = sha(identity)
             seen.add(key)
             if key not in rows:
@@ -57,8 +61,9 @@ def advance(report, previous=None):
                 rows[key] = {**identity, "id":key, "first_run":report["run_id"],
                              "attempts":0, "last_run":None, "state":"SUSPECT_NEEDS_REVIEW"}
             rows[key].update(last_seen_run=report["run_id"], finding=f,
-                             diagnostic_sha256=diagnostic["sha256"])
-            if (diagnostic["path"] == "restored/monkey_patcher_r2_reviewed.py"
+                             diagnostic_sha256=diagnostic["sha256"],
+                             repository=repo, source_commit=diagnostic.get("source_commit",report["source_commit"]))
+            if (repo == "Hawkar-usls/Janus-Demiurge" and diagnostic["path"] == "restored/monkey_patcher_r2_reviewed.py"
                     and f["symbol"] in ("BasePatch.apply", "BasePatch.revert")
                     and f["kind"] == "CONSTANT_RETURN"):
                 # Intentional refusal; no automatically authorized replacement.
@@ -66,7 +71,7 @@ def advance(report, previous=None):
 
     for key,row in rows.items():
         if key not in seen:
-            row["state"] = "NOT_OBSERVED_THIS_CYCLE__NOT_PROOF_OF_REPAIR"
+            row["observation_status"] = "NOT_OBSERVED_THIS_CYCLE__NOT_PROOF_OF_REPAIR"
     eligible = [r for k,r in rows.items() if k in seen and r["state"] != "HOLD_INTENTIONAL_REFUSAL_REVIEW"]
     # Avoid starvation and replay: bounded fair attempts across generations.
     eligible.sort(key=lambda r:(r["attempts"],r["kind"]!="CONSTANT_SUCCESS_SUSPECT",r["id"]))
@@ -74,13 +79,13 @@ def advance(report, previous=None):
     for row in eligible[:PER_CYCLE]:
         candidate = patcher.prepare_anti_stub_candidate(finding=row["finding"],path=row["path"],
                           source_sha256=row["source_sha256"],diagnostic_sha256=row["diagnostic_sha256"])
-        lineage = [v for v in history["findings"] if "/main/"+row["path"] in v.get("source","")]
+        lineage = [v for v in history["findings"] if v.get("source","").startswith("https://github.com/"+row["repository"]+"/blob/main/"+row["path"])]
         if candidate["status"] != "REPAIR_CANDIDATE" or any(candidate["authority"].values()):
             raise ValueError("INDUS_AUTHORITY")
         # Prior R2 only covers admitted membership snapshots. Do not claim a
         # native repair attempt or teacher response on arbitrary new targets.
         brief = {"candidate":candidate,"finding":row["finding"],
-                 "source_commit":report["source_commit"],
+                 "source_commit":row["source_commit"],"repository":row["repository"],
                  "lineage_lookup_required":True,
                  "historical_audit_matches":lineage,
                  "historical_lookup_status":"AUDIT_MATCH_ONLY" if lineage else "NO_MATCH_IN_PINNED_AUDIT",
@@ -95,7 +100,7 @@ def advance(report, previous=None):
         if (plan["execution_authority"] is not False or key["execution_authority"] is not False
                 or plan["paid_budget"] != 0 or key["paid_budget"] != 0 or key["provider_calls"] != 0):
             raise ValueError("KEY_AUTHORITY")
-        row.update(attempts=row["attempts"]+1,last_run=report["run_id"],
+        row.update(observation_status="OBSERVED",attempts=row["attempts"]+1,last_run=report["run_id"],
                    state="HOLD_REPRO_AND_LINEAGE_AND_TEACHER_ADMISSION",
                    indus_candidate_sha256=candidate["repair_candidate_sha256"],
                    key_payload_sha256=key["payload_sha256"])
@@ -105,7 +110,7 @@ def advance(report, previous=None):
     return seal({"schema":SCHEMA,"run_id":report["run_id"],"source_commit":report["source_commit"],
                  "diagnostic_sha256":report["sha256"],"parent_sha256":(previous or {}).get("sha256"),
                  "queue":sorted(rows.values(),key=lambda r:r["id"]), "selected":selected,
-                 "overflow":overflow,"observed":len(seen),
+                 "overflow":overflow,"observed":len(seen),"federation":report.get("federation",{}),
                  "status":"QUEUED_FOR_REVIEW__REPAIR_NOT_PROVEN" if selected else "HOLD_NO_SELECTED_SUSPECTS",
                  "provider_calls":0,"verified_repairs":0,"gradient_updates":0,"production_authority":False,"gs_delta":0})
 
