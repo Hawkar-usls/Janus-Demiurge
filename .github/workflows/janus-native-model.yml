@@ -364,6 +364,13 @@ jobs:
           allow=forced or parent in (None,original) or (bound and route.get("hold") is False and route.get("status") in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"))
           if bound and route.get("hold") and not forced:allow=False
           homeostasis=None
+          agent_feedback=None
+          if parent and os.environ.get("GITHUB_REF") == "refs/heads/main":
+              from tools.conductor_closed_learning import native_feedback
+              try:
+                  agent_feedback=native_feedback(parent)
+              except (ValueError,OSError,KeyError,TypeError) as exc:
+                  print("AGENT_FEEDBACK_HOLD",type(exc).__name__,str(exc)[:160])
           if bound and not allow and not forced:
               from tools.native_learning_homeostasis_r65d import propose
               try:
@@ -372,6 +379,8 @@ jobs:
                   print("R65D_HOLD",type(exc).__name__,str(exc)[:160])
               if homeostasis:allow=True
           record=t.seal({"schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
+          if agent_feedback is not None:
+              record=t.seal({**{k:v for k,v in record.items() if k!="sha256"},"agent_transfer_feedback":agent_feedback})
           (root/"method-admission.json").write_bytes(t.canonical(record)+b"\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               print("allow="+str(allow).lower(),file=f)
