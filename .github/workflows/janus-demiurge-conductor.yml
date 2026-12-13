@@ -66,6 +66,9 @@ on:
       - 'restored/anti_stub.py'
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/conductor_anti_stub_r1.py'
+      - 'tools/conductor_anti_stub_queue.py'
+      - 'restored/indus_repair_candidate.py'
+      - 'ancestry/anti_stub/**'
       - 'tests/test_anti_stub_monkeypatcher.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
@@ -122,6 +125,9 @@ on:
       - 'restored/anti_stub.py'
       - 'janus_genesis/monkey_patcher.py'
       - 'tools/conductor_anti_stub_r1.py'
+      - 'tools/conductor_anti_stub_queue.py'
+      - 'restored/indus_repair_candidate.py'
+      - 'ancestry/anti_stub/**'
       - 'tests/test_anti_stub_monkeypatcher.py'
       - 'tools/conductor_yo_r1.py'
       - 'tools/conductor_anti_dominance_r1.py'
@@ -711,15 +717,36 @@ jobs:
         continue-on-error: true
         env:
           JANUS_ANTI_STUB_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        shell: bash
         run: |
-          python -m unittest discover -s tests -p test_anti_stub_monkeypatcher.py -v
-          python -m tools.conductor_anti_stub_r1 runtime/ANTI_STUB_R1.json
+          set -euo pipefail
+          mkdir -p runtime
+          status=0
+          python -m unittest discover -s tests -p test_anti_stub_monkeypatcher.py -v || status=$?
+          if [ "$status" = 0 ]; then
+            python -m tools.conductor_anti_stub_r1 runtime/ANTI_STUB_R1.json || status=$?
+          fi
+          python - "$status" <<'PY'
+          import os, sys, json
+          from pathlib import Path
+          code = int(sys.argv[1])
+          Path("runtime/ANTI_STUB_STEP.json").write_text(json.dumps({
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "source_commit": os.environ["JANUS_ANTI_STUB_SOURCE_SHA"],
+              "exit_code": code,
+              "status": "COMPLETED_LOCAL" if code == 0 else "FAIL_EXAM_OR_QUEUE",
+              "repair_proven": False}) + "\n")
+          PY
+          exit "$status"
 
       - uses: actions/upload-artifact@v4
-        if: steps.anti_stub_r1.outcome == 'success'
+        if: always() && steps.anti_stub_r1.outcome != 'skipped'
         with:
           name: anti-stub-r1-${{ github.run_id }}
-          path: runtime/ANTI_STUB_R1.json
+          path: |
+            runtime/ANTI_STUB_STEP.json
+            runtime/ANTI_STUB_R1.json
+            demiurge/conductor/state/ANTI_STUB_QUEUE_R2.json
           if-no-files-found: error
           retention-days: 30
 
