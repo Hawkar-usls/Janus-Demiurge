@@ -69,6 +69,12 @@ def main():
             need(ts!=hs,"STREAM_SPLIT")
             docs[path]=(train,held);provenance[path]={"hrain_record":record,"association":route["candidate_id"],"train_fields":tr,"held_fields":he,"train_sha256":ts,"held_sha256":hs}
     keys=sorted(docs);need(len(keys)==6 and not {v["train_sha256"] for v in provenance.values()}&{v["held_sha256"] for v in provenance.values()},"BICAMERAL_DOCUMENT_SPLIT")
+    # Assign opposite directions of each pair to the two agents. Within an agent
+    # structural and associative pools are disjoint, so the comparison cannot
+    # silently collapse into merely shuffling the same six documents.
+    undirected=sorted((k,v) for k,v in pairs.items() if k<v)
+    targets={a:[pair[i] for pair in undirected] for i,a in enumerate(p.AGENTS)}
+    need(len(undirected)==3 and all(not set(v)&{pairs[k] for k in v} for v in targets.values()),"BICAMERAL_DIRECTION")
     datasets={a:p.build(a) for a in p.AGENTS}
     pilot=pop.read(Path("demiurge/conductor/evidence/AGENT_R52A_48880678250.json"))
     for a in p.AGENTS:need(datasets[a][1]["stream_sha256"]==pilot["corpora"][a]["stream_sha256"],"AGENT_CORPUS")
@@ -79,7 +85,7 @@ def main():
         parents[a]=(m,manifest,state,root,entry);ctx=m.config.context_length;g=torch.Generator().manual_seed(SEED+1)
         bank=[]
         for i in range(STEPS):
-            target=keys[i%len(keys)];peer=pairs[target]
+            target=targets[a][i%len(targets[a])];peer=pairs[target]
             common=n.batch_from(datasets[a][0][0],8,ctx,g)
             own=n.batch_from(datasets[a][0][0],4,ctx,g)
             left=n.batch_from(docs[target][0],4,ctx,torch.Generator().manual_seed(SEED+100+i))
@@ -88,7 +94,7 @@ def main():
             def merge(extra):return tuple(torch.cat((x,y)) for x,y in zip(common,extra))
             bank.append({"target":target,"peer":peer,"common":pop.c.batch_digest(*common),"batches":{k:merge(v) for k,v in zip(ARMS,(own,left,right,both))}})
         banks[a]=bank
-    plan=seal({"schema":"janus.agape.bicameral.r2.plan.v1","run":os.environ["GITHUB_RUN_ID"],"parent":head["sha256"],"source":os.environ["GITHUB_SHA"],"hrain_source":HRAIN,"inaihr_source":INAI,"feed":FEED,"registry_source":REG,"sources":provenance,"pairs":pairs,"arms":ARMS,"seed":SEED,"steps":STEPS,"lr":LR,"sequences_per_step":{"own_common":8,"context":4,"both_left":2,"both_right":2},"batches":{a:[{"target":v["target"],"peer":v["peer"],"common":v["common"],**{k:pop.c.batch_digest(*xy) for k,xy in v["batches"].items()}} for v in bank] for a,bank in banks.items()},"authority":False})
+    plan=seal({"schema":"janus.agape.bicameral.r2.plan.v1","run":os.environ["GITHUB_RUN_ID"],"parent":head["sha256"],"source":os.environ["GITHUB_SHA"],"hrain_source":HRAIN,"inaihr_source":INAI,"feed":FEED,"registry_source":REG,"sources":provenance,"pairs":pairs,"targets":targets,"arms":ARMS,"seed":SEED,"steps":STEPS,"lr":LR,"sequences_per_step":{"own_common":8,"context":4,"both_left":2,"both_right":2},"batches":{a:[{"target":v["target"],"peer":v["peer"],"common":v["common"],**{k:pop.c.batch_digest(*xy) for k,xy in v["batches"].items()}} for v in bank] for a,bank in banks.items()},"authority":False})
     pop.write(OUT/"plan.json",plan);print("BICAMERAL_R2_PLAN",plan["sha256"],flush=True)
     results={}
     def assess(m):
@@ -112,7 +118,7 @@ def main():
             old,new=base["protected"],after["protected"]
             gate=n.promotion_gate(candidate_loss=new[a],incumbent_loss=old[a],candidate_anchor_loss=new["anchor"],incumbent_anchor_loss=old["anchor"])
             gains={k:(base["held"][k]-after["held"][k])/base["held"][k] for k in keys}
-            row={"after":after,"mean_held_gain":statistics.mean(gains.values()),"held_gains":gains,"maat":gate,"peer_nonregression":new[peer]<=old[peer]*1.0005,"updates":len(trace),"inherited_steps":offset,"tensor":tensor,"trace":trace,"cpu_seconds":cpu}
+            row={"after":after,"mean_held_gain":statistics.mean(gains[k] for k in targets[a]),"all_six_mean_held_gain":statistics.mean(gains.values()),"held_gains":gains,"maat":gate,"peer_nonregression":new[peer]<=old[peer]*1.0005,"updates":len(trace),"inherited_steps":offset,"tensor":tensor,"trace":trace,"cpu_seconds":cpu}
             if mode=="BOTH":
                 ident={"agent":a,"parent":entry["tensor_sha256"],"plan":plan["sha256"],"arm":mode,"steps":STEPS,"batch_size":12,"lr":LR,"seed":SEED,"config":model.config.to_dict(),"runtime":pop.c.fingerprint(),"optimizer_step_offset":offset}
                 work=OUT/(a+"-both");cr=pop.c.save(work,ident,model,opt,rng,trace)
@@ -129,6 +135,6 @@ def main():
         print("BICAMERAL_R2_AGENT",a,json.dumps({"gains":{k:v["mean_held_gain"] for k,v in arms.items()},"delta":delta,"screen":results[a]["screen"]}),flush=True)
     count=sum(v["updates"] for z in results.values() for v in z["arms"].values())
     need(count==96 and pop.head()["sha256"]==head["sha256"],"BICAMERAL_ACCOUNTING")
-    report=seal({"schema":"janus.agape.bicameral.r2.result.v1","run":plan["run"],"parent":head["sha256"],"plan":plan["sha256"],"agents":results,"gradient_updates":count,"screen":"PASS" if all(v["screen"]=="PASS" for v in results.values()) else "FAIL","authority":False,"production_promotion":False,"gs_delta":0,"limitations":["one seed, six historical source documents, field holdout not independent generalization","HRAiN original record constructor, exact target lookup; iNaiHR original published association pairs; no live full hemisphere runtime","equal 12 sequences and 12 updates per arm; only training content differs","held field NLL is a proxy, not care outcome or empathy","same-runner restore of BOTH only; archive artifact retention limited","AKINATOR TACHYON EGO and SIMPTOMAT not independently exercised"]})
+    report=seal({"schema":"janus.agape.bicameral.r2.result.v1","run":plan["run"],"parent":head["sha256"],"plan":plan["sha256"],"agents":results,"gradient_updates":count,"screen":"PASS" if all(v["screen"]=="PASS" for v in results.values()) else "FAIL","authority":False,"production_promotion":False,"gs_delta":0,"limitations":["one seed, six historical source documents, three target documents per agent with opposite pair orientations, field holdout not independent generalization","HRAiN original record constructor, exact target lookup; iNaiHR original published association pairs; no live full hemisphere runtime","equal 12 sequences and 12 updates per arm; only training content differs","held field NLL is a proxy, not care outcome or empathy","same-runner restore of BOTH only; archive artifact retention limited","AKINATOR TACHYON EGO and SIMPTOMAT not independently exercised"]})
     dest.mkdir(parents=True,exist_ok=False);pop.write(dest/"plan.json",plan);pop.write(dest/"result.json",report);print("BICAMERAL_R2_RESULT",report["sha256"],report["screen"],flush=True)
 if __name__=="__main__":main()
