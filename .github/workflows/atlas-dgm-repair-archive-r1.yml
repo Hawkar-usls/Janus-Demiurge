@@ -1,0 +1,55 @@
+name: JANUS Atlas DGM historical repair archive R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'restored/monkey_evolution_archive_r1.py'
+      - 'tools/atlas_dgm_repair_archive_r1.py'
+      - 'tests/test_monkey_evolution_archive_r1.py'
+      - 'protocol/ATLAS_DGM_REPAIR_ARCHIVE_R1.json'
+      - '.github/workflows/atlas-dgm-repair-archive-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-atlas-dgm-archive-r1
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify archive policy and real historic source bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_monkey_evolution_archive_r1.py -v
+          python -m unittest discover -s tests -p test_monkey_patcher_legacy_custody.py -v
+          python -m tools.atlas_dgm_repair_archive_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-dgm-archive-${{ github.run_id }}
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_DGM_R1/*.json
+          if-no-files-found: error
+      - name: Persist data-only archive in main
+        run: |
+          set -euo pipefail
+          git config user.name janus-atlas
+          git config user.email janus-atlas@users.noreply.github.com
+          git add -f demiurge/conductor/state/EXTERNAL_EVOLUTION_DGM_R1/*.json
+          git commit -m "ATLAS DGM archive receipt ${GITHUB_RUN_ID}"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1

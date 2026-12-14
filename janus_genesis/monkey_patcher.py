@@ -38,6 +38,11 @@ def _strict_object(raw):
     return value
 
 class MonkeyPatcher(_Reviewed):
+    @staticmethod
+    def inspect_evolution_archive(path, *, current_source=None):
+        from restored.monkey_evolution_archive_r1 import inspect_archive
+        return inspect_archive(path, current_source=current_source)
+
     def __init__(self, integrator, world=None, memory=None):
         super().__init__(integrator, world, memory)
         self.legacy_evidence = {}
