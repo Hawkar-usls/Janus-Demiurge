@@ -1,0 +1,248 @@
+name: JANUS Atlas personalized AGAPE NIMB LayerSkip R3
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/atlas-personal-r3.yml'
+      - 'protocol/ATLAS_PERSONAL_R3.json'
+      - 'tools/atlas_personal_r3.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-atlas-personal-r3
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  peer:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - agent: SCOUT_GENESIS_17
+            b: SCOUT_HRAIN_02
+            c: SCOUT_DEMIHEAD_08
+            repo: Janus_Genesis
+            ref: 0a3e9746e859ed12739f7b3c9a8dca14c78021fe
+            oldref: ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6
+            paths: |
+              /tools/genesis_third_wish_memory_swarm_broker.py
+              /tools/habitat_scout_agent.py
+              /tools/genesis_beetle_memory_bridge.py
+              /tools/janus_hippocampus_hdd_buffer.py
+          - agent: SCOUT_HRAIN_02
+            b: SCOUT_GENESIS_17
+            c: SCOUT_DEMIHEAD_08
+            repo: Hrain
+            ref: e86d9ffd041ae2ec226d4a9c54b1b5c163e46a54
+            oldref: ff27e675d8eca0f2f406a7c57df9454757218f08
+            paths: |
+              /tools/hrain_topa_semantic_overlay.py
+              /tools/hrain_trump_meta_registry_audit.py
+              /tools/janus_full_json_relations.py
+              /tools/janus_mindmap_query.py
+          - agent: SCOUT_DEMIHEAD_08
+            b: SCOUT_GENESIS_17
+            c: SCOUT_HRAIN_02
+            repo: Demi_Head
+            ref: 166ff4c4b9ffb583cdd52d4158f07e563a10509d
+            oldref: none
+            paths: |
+              /tools/hemisphere_bridge.py
+              /tools/blueprint_engineering_genetic_memory.py
+              /tools/epistemic_execution_gate.py
+              /tools/nexus_lifecycle_recovery.py
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Native CPU torch
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        if: matrix.oldref != 'none'
+        with:
+          repository: Hawkar-usls/${{ matrix.repo }}
+          ref: ${{ matrix.oldref }}
+          persist-credentials: false
+          path: inputs/${{ matrix.agent }}
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: sources/${{ matrix.agent }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ matrix.paths }}
+      - name: Reconstruct lineage and issue local request
+        run: python -m tools.atlas_personal_r3 prepare "${{ matrix.agent }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ask-${{ matrix.agent }}
+          path: runtime/personal-r3/ask/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Collect available ask messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          B: ask-${{ matrix.b }}
+          C: ask-${{ matrix.c }}
+        id: ask
+        run: |
+          set -euo pipefail
+          for attempt in {1..45}; do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=40" --jq '.artifacts[] | select(.expired==false) | .name')
+            if grep -Fxq "$B" <<<"$names" && grep -Fxq "$C" <<<"$names"; then break; fi
+            sleep 3
+          done
+          if grep -Fxq "$B" <<<"$names"; then echo "b=yes" >> "$GITHUB_OUTPUT"; fi
+          if grep -Fxq "$C" <<<"$names"; then echo "c=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.ask.outputs.b == 'yes'
+        with:
+          name: ask-${{ matrix.b }}
+          path: runtime/personal-r3/incoming/ask-${{ matrix.b }}
+      - uses: actions/download-artifact@v4
+        if: steps.ask.outputs.c == 'yes'
+        with:
+          name: ask-${{ matrix.c }}
+          path: runtime/personal-r3/incoming/ask-${{ matrix.c }}
+      - name: Serve requests separately
+        run: python -m tools.atlas_personal_r3 serve "${{ matrix.agent }}"
+      - uses: actions/upload-artifact@v4
+        if: steps.ask.outputs.b == 'yes'
+        with:
+          name: reply-${{ matrix.agent }}-${{ matrix.b }}
+          path: runtime/personal-r3/reply/${{ matrix.b }}/
+          retention-days: 2
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: steps.ask.outputs.c == 'yes'
+        with:
+          name: reply-${{ matrix.agent }}-${{ matrix.c }}
+          path: runtime/personal-r3/reply/${{ matrix.c }}/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Collect available reply messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          B: reply-${{ matrix.b }}-${{ matrix.agent }}
+          C: reply-${{ matrix.c }}-${{ matrix.agent }}
+        id: reply
+        run: |
+          set -euo pipefail
+          for attempt in {1..45}; do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=40" --jq '.artifacts[] | select(.expired==false) | .name')
+            if grep -Fxq "$B" <<<"$names" && grep -Fxq "$C" <<<"$names"; then break; fi
+            sleep 3
+          done
+          if grep -Fxq "$B" <<<"$names"; then echo "b=yes" >> "$GITHUB_OUTPUT"; fi
+          if grep -Fxq "$C" <<<"$names"; then echo "c=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.reply.outputs.b == 'yes'
+        with:
+          name: reply-${{ matrix.b }}-${{ matrix.agent }}
+          path: runtime/personal-r3/incoming/reply-${{ matrix.b }}-${{ matrix.agent }}
+      - uses: actions/download-artifact@v4
+        if: steps.reply.outputs.c == 'yes'
+        with:
+          name: reply-${{ matrix.c }}-${{ matrix.agent }}
+          path: runtime/personal-r3/incoming/reply-${{ matrix.c }}-${{ matrix.agent }}
+      - name: Fit gates and exit adapter, lock policy
+        run: |
+          python -m tools.atlas_personal_r3 choose "${{ matrix.agent }}"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.agent }}
+          path: runtime/personal-r3/evidence/
+          if-no-files-found: error
+          retention-days: 2
+  exam:
+    needs: peer
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Native CPU torch
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 0a3e9746e859ed12739f7b3c9a8dca14c78021fe
+          path: sources/SCOUT_GENESIS_17
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_corpus_callosum.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e86d9ffd041ae2ec226d4a9c54b1b5c163e46a54
+          path: sources/SCOUT_HRAIN_02
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_json_constellation.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 166ff4c4b9ffb583cdd52d4158f07e563a10509d
+          path: sources/SCOUT_DEMIHEAD_08
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/tachyon_r5f_causal_memory_audit.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: evidence-*
+          path: incoming
+      - name: Verify each donor and score on held documents
+        run: |
+          python -m tools.atlas_personal_r3 audit
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-r3
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_PERSONAL_R3/${{ github.run_id }}/
+          if-no-files-found: error
+  custody:
+    needs: exam
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: results-r3
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_PERSONAL_R3/${{ github.run_id }}
+      - name: Preserve bounded memory, momentum and decisions only
+        run: |
+          set -euo pipefail
+          dest="demiurge/conductor/state/EXTERNAL_EVOLUTION_PERSONAL_R3/$GITHUB_RUN_ID"
+          git config user.name janus-atlas
+          git config user.email janus-atlas@users.noreply.github.com
+          git add -f -- "$dest"/result.json "$dest"/{SCOUT_GENESIS_17,SCOUT_HRAIN_02,SCOUT_DEMIHEAD_08}-{policy.json,exit.pt,velocity.f32,private.f32}
+          git commit -m "ATLAS personal exchange R3 evidence $GITHUB_RUN_ID"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
