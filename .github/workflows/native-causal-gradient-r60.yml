@@ -63,6 +63,7 @@ jobs:
           name: r60-causal-48998290635
           github-token: ${{ github.token }}
           path: runtime/r60-original
+      # Preserve the original dated frontier branch identity and portable plan seal.
       - name: Reconstruct exact historical KEYMASTER contribution
         if: contains(github.event.head_commit.message, 'ATLAS R9 gradient exam')
         run: python -m tools.atlas_r9_archival_corpus_repair
