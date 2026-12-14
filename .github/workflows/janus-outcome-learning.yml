@@ -36,7 +36,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin main
+          # Retry only the read-only transport, with a bounded HTTP/1.1 fallback.
+          # The fresh-base and pre-persistence comparisons remain mandatory.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           git switch -C main origin/main
           if git cat-file -e HEAD:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json 2>/dev/null; then
             BLOB=$(git rev-parse HEAD:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json)
@@ -126,7 +131,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin main
+          # Retry only the read-only transport, with a bounded HTTP/1.1 fallback.
+          # The fresh-base and pre-persistence comparisons remain mandatory.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           EXPECTED='${{ steps.base.outputs.state_blob }}'
           if git cat-file -e origin/main:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json 2>/dev/null; then
             CURRENT=$(git rev-parse origin/main:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json)
