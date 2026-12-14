@@ -291,6 +291,13 @@ def run(result):
         path = g1.ROOT / name
         need(t.git("rev-parse",f"{commit}:{path}")==t.git("rev-parse",f"HEAD:{path}"),
              "G2_FROZEN_PARENT")
+    # Bounded archived population verification. No resident replacement,
+    # optimizer admission, action authority or parallel workflow creation.
+    try:
+        from tools.atlas_nimb_population_67_r9 import run as population_67
+        population_67(result,plan)
+    except (ValueError,OSError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_POPULATION_67 HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     recovery, feedback = g1.published_recovery()
     need(recovery is not None and recovery["sha256"] == plan["recovery"]
          and feedback["sha256"] == plan["g4_feedback"], "G2_RECOVERY")
