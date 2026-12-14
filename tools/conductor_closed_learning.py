@@ -309,6 +309,119 @@ def persist_collective_feedback():
           {a:v["research_prior"] for a,v in record["agents"].items()}, flush=True)
 
 
+# Historical NIMB archive from MASS ENTITY R1.1, not a new population.
+NIMB_ARCHIVE_REF = "713b35a3e55b3aa01ae9a1bd2df8afc40f5a4efc"
+NIMB_ARCHIVE_PATH = "research/nimb_neural_population/48500713221"
+NIMB_MANIFEST_BLOB = "53a6623f734c0f18cfe3bb57ee630b8f89111e44"
+NIMB_REPORT_BLOB = "9e67d97948e11ced32816dcda2883e03e43b99dc"
+NIMB_RECOVERY = STATE / "COLLECTIVE_LINEAGE_RECOVERY_R1"
+NIMB_FIRST_COHORT = ("SCOUT_DEMIHEAD_08", "SCOUT_INAIHR_03", "SCOUT_LAPIS_12", "SCOUT_AIFC_16")
+
+
+def recover_collective_lineage():
+    """Reopen original full checkpoints in the normal Conductor lifecycle.
+
+    The archive has weights and historical identity, not AdamW state.
+    Do not overwrite G4 side memory or replace the more recent R7 lineages.
+    A verified old checkpoint is eligible for consideration, not for automatic
+    resident activation, training promotion or a claimed new coalition.
+    """
+    import tempfile
+    import torch
+    from janus_model import train_registry as n
+    done = NIMB_RECOVERY / (NIMB_ARCHIVE_REF + ".json")
+    if done.is_file():
+        prior = json.loads(done.read_bytes())
+        verify(prior)
+        require(prior["archive_commit"] == NIMB_ARCHIVE_REF and
+                set(prior["agents"]) == set(NIMB_FIRST_COHORT), "NIMB_RECOVERY_BIND")
+        print("NIMB_COLLECTIVE_LINEAGE already verified", prior["sha256"], flush=True)
+        return
+    def git(*args, timeout=20):
+        return subprocess.check_output(["git", *args], timeout=timeout, stderr=subprocess.DEVNULL)
+    try:
+        git("cat-file", "-e", NIMB_ARCHIVE_REF + "^{commit}")
+    except subprocess.CalledProcessError:
+        git("fetch", "--no-tags", "origin", NIMB_ARCHIVE_REF, timeout=55)
+    def archive_bytes(name, maximum, blob=None):
+        spec = NIMB_ARCHIVE_REF + ":" + NIMB_ARCHIVE_PATH + "/" + name
+        size = int(git("cat-file", "-s", spec))
+        require(0 < size <= maximum, "NIMB_ARCHIVE_BOUND")
+        if blob is not None:
+            require(git("rev-parse", spec).decode().strip() == blob, "NIMB_ARCHIVE_BLOB")
+        data = git("show", spec)
+        require(len(data) == size, "NIMB_ARCHIVE_READ")
+        return data
+    manifest = json.loads(archive_bytes("manifest.json", 65536, NIMB_MANIFEST_BLOB))
+    raw = archive_bytes("report.json", 262144, NIMB_REPORT_BLOB)
+    report = json.loads(raw)
+    require(manifest["schema"] == "janus.nimb.neural_population.archive.v1"
+            and manifest["manifest_sha256"] == "1bf4ef9975ad038966ee7719188e73cb6d259f815b91b2fcb2fdc85fa2750054"
+            and hashlib.sha256(raw).hexdigest() == manifest["report_sha256"]
+            and manifest["source_run"] == report["run_id"] == 48500713221
+            and manifest["production_admitted"] is report["production_promotion"] is False
+            and manifest["parent_checkpoint_sha256"] == report["parent_checkpoint_sha256"],
+            "NIMB_MANIFEST_BIND")
+    entries = manifest["entries"]
+    rows = {v["resident_id"]:v for v in report["agents"]}
+    require(len(entries) == len(rows) == 17 and set(entries) == set(rows)
+            and len({v["tensor_sha256"] for v in entries.values()}) == 17
+            and sum(v["native_gate"] is True for v in entries.values()) == 15,
+            "NIMB_POPULATION_BIND")
+    # Original historical digest format, different from R7 tensor digest.
+    def tensor_digest(model):
+        h = hashlib.sha256()
+        for k, v in sorted(model.state_dict().items()):
+            h.update(k.encode() + b"\0")
+            h.update(bytes(v.detach().cpu().contiguous().reshape(-1).view(torch.uint8).tolist()))
+        return h.hexdigest()
+    restored = {}
+    torch.set_num_threads(2)
+    with tempfile.TemporaryDirectory(prefix="janus-nimb-recovery-") as directory:
+        for a in NIMB_FIRST_COHORT:
+            e, row = entries[a], rows[a]
+            require(e["path"] == "weights/" + a + ".pt" and e["native_gate"] is True
+                    and row["native_promotion_gate"]["promote"] is True
+                    and e["production_admitted"] is row["production_admitted"] is False
+                    and e["sha256"] == row["checkpoint_sha256"]
+                    and e["tensor_sha256"] == row["candidate_tensor_sha256"]
+                    and e["biography_sha256"] == row["prior_biography_sha256"],
+                    "NIMB_AGENT_BIND")
+            data = archive_bytes(e["path"], 4 * 1024 * 1024)
+            require(hashlib.sha256(data).hexdigest() == e["sha256"], "NIMB_CHECKPOINT_HASH")
+            path = Path(directory) / (a + ".pt")
+            path.write_bytes(data)
+            model, obj = n.load_checkpoint(path, expected_sha256=e["sha256"])
+            meta = obj["meta"]
+            require(meta["resident_id"] == a and meta["candidate_only"] is True
+                    and meta["prior_biography_sha256"] == e["biography_sha256"]
+                    and meta["parent_checkpoint_sha256"] == manifest["parent_checkpoint_sha256"]
+                    and tensor_digest(model) == e["tensor_sha256"], "NIMB_EXACT_RESTORE")
+            restored[a] = {"checkpoint":e["sha256"],"tensor":e["tensor_sha256"],
+                           "biography":e["biography_sha256"],"archive_path":e["path"],
+                           "parameters":sum(v.numel() for v in model.parameters()),
+                           "historical_gradient_steps":row["gradient_steps"],
+                           "optimizer_restored":False,"configuration":model.config.to_dict(),
+                           "exact_weight_restore":True,"native_gate_historical":True}
+            del model, obj, data
+            print("NIMB_COLLECTIVE_RESTORED", a, e["tensor_sha256"], flush=True)
+    require(len({v["tensor"] for v in restored.values()}) == len(NIMB_FIRST_COHORT), "NIMB_IDENTITY_COLLAPSE")
+    receipt = sealed({"schema":"janus.collective.lineage.recovery.r1",
+                      "archive_commit":NIMB_ARCHIVE_REF,"manifest":manifest["manifest_sha256"],
+                      "source_run":manifest["source_run"],"conductor_run":os.environ["GITHUB_RUN_ID"],
+                      "attempt":os.environ["GITHUB_RUN_ATTEMPT"],"agents":restored,
+                      "archive_candidates":17,"historical_gate_pass":15,
+                      "rejected_preserved":["SCOUT_COSMOS_04","SCOUT_SCOBY_11"],
+                      "status":"EXACT_HISTORICAL_WEIGHTS_RESTORED__OPTIMIZER_AND_LIVE_UTILITY_HOLD",
+                      "authority":False,"production_promotion":False,"independent_exam":False,
+                      "gradient_updates_new":0,"gs_delta":0})
+    done.parent.mkdir(parents=True, exist_ok=True)
+    with done.open("x", encoding="utf-8") as stream:
+        json.dump(receipt, stream, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+    print("NIMB_COLLECTIVE_LINEAGE", receipt["status"], receipt["sha256"], flush=True)
+
+
 def native_feedback(champion):
     """Bind historical transfer to its parent; route live intake independently."""
     out = None
@@ -358,6 +471,10 @@ def main():
         persist_collective_feedback()
     except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
         print("COLLECTIVE_FEEDBACK_HOLD", type(exc).__name__, str(exc)[:120], flush=True)
+    try:
+        recover_collective_lineage()
+    except (subprocess.SubprocessError, ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as exc:
+        print("NIMB_COLLECTIVE_LINEAGE_HOLD", type(exc).__name__, str(exc)[:160], flush=True)
     intake = INTAKE / "train-ready.json"
     if not intake.is_file():
         intake = INTAKE / f"{run}-{attempt}.json"
