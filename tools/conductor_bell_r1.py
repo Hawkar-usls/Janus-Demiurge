@@ -64,9 +64,18 @@ def classify(observation):
     status = ("REVIEW_RETRYABLE_FAILURE" if c in RETRYABLE else
               "IDLE_OR_COMPLETED_NO_WAKE" if c == "success" else
               "HOLD_STOP_OR_UNKNOWN")
+    # A terminal row in a bounded history page cannot establish absence of
+    # active work outside that page. Keep the real row, but report uncertainty.
+    total = observation.get("total_count")
+    observed = observation.get("runs", [])
+    complete = type(total) is int and total >= 0 and total == len(observed)
+    if not complete:
+        status = "HOLD_INCOMPLETE_RUN_HISTORY"
     return {"state": status, "run_id": latest["id"],
             "conclusion": c, "source_sha": latest.get("head_sha"),
-            "updated_at": latest.get("updated_at")}
+            "updated_at": latest.get("updated_at"),
+            "history_complete": complete, "history_total_count": total,
+            "history_rows_observed": len(observed)}
 
 
 def request_id(manifest_sha, target, task_id, generation, failed_run):
