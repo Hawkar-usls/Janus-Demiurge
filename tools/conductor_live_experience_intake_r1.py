@@ -1,6 +1,7 @@
 """RUBICON live outcome candidate intake. No training, mutation, or exam admission."""
 import json,os,re,subprocess
 from pathlib import Path
+from datetime import datetime, timezone
 from tools.beacon_external_receiver import seal,check,sha
 from tools.conductor_organism_observation import gh_read
 
@@ -15,6 +16,7 @@ SUCCESS_READ_LIMIT=12
 HISTORY_LIMIT=8
 ARCHIVE=Path('protocol/LIVE_EXPERIENCE_ARCHIVE_DISCOVERY_R1.json')
 ARCHIVE_READ_LIMIT=8
+G1_RESULT=ROOT.parent/'HEREDITARY_CIVILIZATION_R1'/'result.json'
 
 def need(ok,why):
     if not ok:raise ValueError(why)
@@ -183,10 +185,29 @@ def archive_rows(seen,ledger,read_api=gh_read):
             holds.append({"source_run":source.get("run_id"),"reason":"ARCHIVE:"+type(exc).__name__+":"+str(exc)[:100]})
     return out,holds,reads
 
+def event_time(value):
+    dt=datetime.fromisoformat(value.replace("Z","+00:00"))
+    need(dt.tzinfo is not None,"EVENT_TIME_ZONE")
+    return dt.astimezone(timezone.utc)
+
+def successor_cutoff():
+    """Use the immutable first publication, never the working-tree timestamp."""
+    if not G1_RESULT.is_file():return None
+    read(G1_RESULT)
+    commits=subprocess.check_output(
+        ["git","log","--diff-filter=A","--format=%cI","HEAD","--",G1_RESULT.as_posix()],
+        timeout=15,text=True).splitlines()
+    need(len(commits)==1,"G1_PUBLICATION_TIME")
+    return event_time(commits[0])
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
     rows=source_pool(ledger)
+    cutoff=successor_cutoff()
+    if cutoff is not None:
+        rows=sorted(rows,key=lambda item:(event_time(item[0]['created_at'])<=cutoff,
+                                         event_time(item[0]['created_at'])))
     existing=list((ROOT/"candidates").glob("*.json"));need(len(existing)<=LIMIT,"CANDIDATE_BOUND")
     seen={}
     for p in sorted(existing):
@@ -224,14 +245,20 @@ def main():
     if prior_plan.is_file():
         previous_training=read(prior_plan)
         old_roots={g["root"] for g in previous_training["groups"]}
+    def fresh(value):
+        return cutoff is not None and event_time(value)>cutoff
     def priority(item):
         key,fam=item
         failures=[v for v in fam["failure"] if v["root"] not in old_roots]
         successes=[v for v in fam["success"] if v["root"] not in old_roots]
         compatible=any(f["identity"]["head"]!=p["identity"]["head"]
                        for f in failures for p in successes)
-        return (not bool(failures),compatible,key in previous_probes,
-                len(successes),key)
+        recent_failures=[v for v in failures if fresh(v['run_metadata']['created_at'])]
+        recent_successes=[v for v in successes if fresh(v['run_metadata']['created_at'])]
+        fresh_match=any(f['identity']['head']!=s['identity']['head']
+                        for f in recent_failures for s in recent_successes)
+        return (not bool(recent_failures),fresh_match,len(recent_successes),
+                not bool(failures),compatible,key in previous_probes,len(successes),key)
     for key,fam in sorted(families.items(),key=priority):
         if not fam["failure"]:continue
         if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
@@ -258,7 +285,14 @@ def main():
             earliest=min(v["run_metadata"]["created_at"] for v in fam["failure"]
                          if v["root"] not in old_roots) if any(
                          v["root"] not in old_roots for v in fam["failure"]) else f["run_metadata"]["created_at"]
-            candidate=sorted(options,key=lambda v:(v["created_at"]>=earliest,v["created_at"],v["run_id"]))[0]
+            # Prefer post-publication controls only for genuine fresh failure
+            # families. Historical controls remain available for other lanes.
+            recent_failure_heads={v['identity']['head'] for v in fam['failure']
+                                  if v['root'] not in old_roots and fresh(v['run_metadata']['created_at'])}
+            recent=[v for v in options if fresh(v['created_at'])
+                    and any(v['head']!=h for h in recent_failure_heads)]
+            pool=recent or options
+            candidate=sorted(pool,key=lambda v:(v["created_at"]>=earliest,v["created_at"],v["run_id"]))[0]
             root=sha(identity(candidate))
             success_reads+=2
             obj=capture(candidate,ledger);validate_candidate(obj,root)
@@ -274,7 +308,13 @@ def main():
         if root in seen:continue
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);archive_new.append(root)
     refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
-    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R2","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    freshness={"cutoff":cutoff.isoformat() if cutoff is not None else None,
+               "groups":sum(fresh(v["run_metadata"]["created_at"]) for v in seen.values()),
+               "new_groups":sum(fresh(seen[k]["run_metadata"]["created_at"]) for k in new),
+               "success":sum(fresh(v["run_metadata"]["created_at"]) and v["run_metadata"]["conclusion"]=="success" for v in seen.values()),
+               "failure":sum(fresh(v["run_metadata"]["created_at"]) and v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),
+               "scope":"CANDIDATES_ONLY_NOT_ADMITTED"}
+    report=seal({"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
