@@ -85,3 +85,14 @@ class BellIncompleteHistory(unittest.TestCase):
                "status": "in_progress", "conclusion": None}
         result = classify({"state": "RUN_HISTORY_OBSERVED", "total_count": 12, "runs": [row]})
         self.assertEqual(result["state"], "ACTIVE_OBSERVED_NO_WAKE")
+
+    def test_duplicate_and_malformed_history_is_unknown(self):
+        from tools.conductor_bell_r1 import classify
+        row = {"id": 1, "head_branch": "main", "created_at": "2026-12-14T00:00:00Z",
+               "status": "completed", "conclusion": "success"}
+        for rows in ([row, row], [row, None], [row, dict(row, id=2, created_at="invalid")],
+                     [row, dict(row, id=2, head_branch=None)], [dict(row, id=0)]):
+            with self.subTest(rows=rows):
+                result = classify({"state": "RUN_HISTORY_OBSERVED",
+                                   "total_count": len(rows), "runs": rows})
+                self.assertEqual(result["state"], "HOLD_INVALID_RUN_HISTORY")
