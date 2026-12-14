@@ -27,13 +27,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install existing test runner
+        run: python -m pip install --disable-pip-version-check pytest
       - name: Verify archive policy and real historic source bytes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python -m unittest discover -s tests -p test_monkey_evolution_archive_r1.py -v
-          python -m unittest discover -s tests -p test_monkey_patcher_legacy_custody.py -v
+          python -m pytest -q tests/test_monkey_patcher_legacy_custody.py
           python -m tools.atlas_dgm_repair_archive_r1
           git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
       - uses: actions/upload-artifact@v4

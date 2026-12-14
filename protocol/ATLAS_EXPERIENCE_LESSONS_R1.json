@@ -1,0 +1,50 @@
+{
+  "schema": "janus.atlas.experience_lessons.r1",
+  "atlas": "https://github.com/Hawkar-usls/janus-meta-registry/blob/5873e0e862feca74f7447289b814159828d6afe0/data/JANUS-EXTERNAL-EVOLUTION-ATLAS-R2-2026-12-14.json",
+  "before": "https://github.com/Hawkar-usls/janus-meta-registry/blob/24ab7c37ce9eee7e93bf72f73a7eed29fc508409/data/JANUS-EXTERNAL-EVOLUTION-BEFORE-R1-2026-12-14.json",
+  "upstream": [
+    {
+      "project": "AgentEvolver",
+      "url": "https://github.com/modelscope/AgentEvolver",
+      "mechanism": "experience pool"
+    },
+    {
+      "project": "ExpeL",
+      "url": "https://github.com/LeapLabTHU/ExpeL",
+      "mechanism": "contrastive experience"
+    },
+    {
+      "project": "Voyager",
+      "url": "https://github.com/MineDojo/Voyager",
+      "mechanism": "reusable skill descriptors, not executable skills yet"
+    },
+    {
+      "project": "Reflexion",
+      "url": "https://github.com/noahshinn/reflexion",
+      "mechanism": "persist negative feedback, not self-certified reflection"
+    }
+  ],
+  "source_queue_commit": "790419db0f8630a37fb725135b75a43c4b9b8157",
+  "source_queue_blob": "3f50cbf5e83b1ec5fca96be52d5198be2127b151",
+  "source_queue_sha256": "d8fbdb2e0008197a773041c5982442fe3f419d68f25faac5839e043429255938",
+  "source_queue_groups": 38,
+  "source_queue_tasks": 312,
+  "selection": "chronological split by exact run-created timestamp; earliest floor(2N/3) roots fit, remaining time-separated roots evaluation; move boundary to avoid equal timestamp crossing; no fit on evaluation roots; no code execution",
+  "signature": "sha([repo,workflow,job,step]) via native t.feature for leak filtering; drop run ids and outcome from input; no claim of causal diagnosis or version-independent transfer",
+  "comparison": "global majority vs smoothed per-signature empirical outcome using only fit receipts; novel signatures fall back to fit majority; balanced accuracy only if both classes present; one observation per root/signature/outcome, report ambiguity",
+  "scope": "retrospective empirical step prediction; no new neural training, no executable skills, no verified EGO reflection; future closed-loop integration requires independent evaluation and source-bound feedback",
+  "gradient_prior": {
+    "source": "janus_model/state/counterfactual-r311i/candidates/48990852779/1/r60-gradient/result.json",
+    "blob": "551b044ec46aa572c96df8df8638af99357826d9",
+    "sha256": "3a5269c49c48bd4be1bcd611159d260dc953e8cf9664c58a3f6ba4f01033c387",
+    "updates": 120,
+    "eligible": [
+      "REPLAY"
+    ],
+    "projection_pass": 0,
+    "projection_trials": 2,
+    "interpretation": "native per-layer projection resembles A-GEM/PCGrad but not exact algorithms; existing negative evidence prevents blind activation; distinct fresh matched experiment needed"
+  },
+  "authority": false,
+  "production_promotion": false
+}

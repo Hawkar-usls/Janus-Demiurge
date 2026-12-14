@@ -1,0 +1,52 @@
+name: JANUS Atlas experience lesson pool R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/conductor_live_experience_lessons_atlas_r1.py'
+      - 'protocol/ATLAS_EXPERIENCE_LESSONS_R1.json'
+      - 'tests/test_live_experience_lessons_atlas_r1.py'
+      - '.github/workflows/atlas-experience-lessons-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: janus-atlas-lessons-r1
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing native trainer CPU dependency
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Validate and replay real experience receipts
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_live_experience_lessons_atlas_r1.py -v
+          python -m tools.conductor_live_experience_lessons_atlas_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-lessons-${{ github.run_id }}
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_LESSONS_R1/*.json
+          if-no-files-found: error
+      - name: Persist only new lesson receipts in main
+        run: |
+          set -euo pipefail
+          git config user.name janus-atlas
+          git config user.email janus-atlas@users.noreply.github.com
+          git add -f "demiurge/conductor/state/EXTERNAL_EVOLUTION_LESSONS_R1/${GITHUB_RUN_ID}-pool.json" "demiurge/conductor/state/EXTERNAL_EVOLUTION_LESSONS_R1/${GITHUB_RUN_ID}-result.json"
+          git commit -m "ATLAS experience lessons receipt ${GITHUB_RUN_ID}"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
