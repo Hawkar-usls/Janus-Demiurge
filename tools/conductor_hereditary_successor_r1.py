@@ -76,7 +76,9 @@ def run(result):
     excluded = {r["root"] for r in previous_rows}
     features = {r["feature_sha256"] for r in previous_rows}
     context = min(recovery["agents"][a]["configuration"]["context_length"] for a in pair)
-    data = g1.source_rows(context, t, excluded=excluded, excluded_features=features, after=cutoff)
+    encoding=plan.get("feature_encoding",g1.VERBOSE_ENCODING)
+    data = g1.source_rows(context, t, excluded=excluded, excluded_features=features, after=cutoff,
+                          encoding=encoding)
     if data is None:
         print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT", commit, flush=True)
         return
@@ -183,6 +185,7 @@ def run(result):
             "schema":"janus.hereditary.civilization.g2.r1.plan",
             "parent_result":result["sha256"],"parent_plan":plan["sha256"],
             "parent_publication":commit,"source_queue":queue,"agents":list(pair),
+            "feature_encoding":encoding,
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
             "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
