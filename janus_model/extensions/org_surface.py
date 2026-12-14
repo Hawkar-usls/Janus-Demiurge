@@ -88,6 +88,27 @@ def _bind_head(repo: dict, timeout: float) -> dict:
     }
     if not isinstance(default_branch, str) or not default_branch:
         return {**base, "status": "UNBOUND_NO_DEFAULT_BRANCH", "head_sha": None}
+    def fallback(reason: str) -> dict | None:
+        # A failed git transport is not evidence of an absent repository.
+        # Only public, owner-bound metadata may use the canonical API route.
+        owner = (repo.get("owner") or {}).get("login")
+        if (repo.get("private") is not False or not isinstance(owner, str)
+                or not re.fullmatch(r"[A-Za-z0-9-]+", owner)
+                or not re.fullmatch(re.escape(owner) + r"/[A-Za-z0-9_.-]+", full_name)):
+            return None
+        endpoint = (f"{GITHUB_API}/repos/{full_name}/branches/"
+                    + urllib.parse.quote(default_branch, safe=""))
+        try:
+            branch = _request_json(endpoint, min(timeout, 12.0))
+            head = branch.get("commit", {}).get("sha") if isinstance(branch, dict) else None
+            if (isinstance(branch, dict) and branch.get("name") == default_branch
+                    and isinstance(head, str) and GIT_OID.fullmatch(head)):
+                return {**base, "status": "BOUND_PUBLIC_READ_ONLY", "head_sha": head,
+                        "head_transport": "GITHUB_BRANCH_API", "git_transport_failure": reason}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        return None
+
     try:
         proc = subprocess.run(
             ["git", "ls-remote", "--heads", clone_url, f"refs/heads/{default_branch}"],
@@ -96,8 +117,15 @@ def _bind_head(repo: dict, timeout: float) -> dict:
             timeout=timeout,
             check=False,
         )
-    except Exception as exc:
-        return {**base, "status": "UNAVAILABLE", "head_sha": None, "error": f"{type(exc).__name__}:{exc}"}
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        recovered = fallback(type(exc).__name__)
+        if recovered is not None:
+            return recovered
+        return {**base, "status": "UNAVAILABLE", "head_sha": None, "error": type(exc).__name__}
+    if proc.returncode != 0:
+        recovered = fallback("GIT_NONZERO")
+        if recovered is not None:
+            return recovered
     rows = [line.split("\t", 1) for line in proc.stdout.splitlines()] if proc.returncode == 0 else []
     heads = [row[0] for row in rows if len(row) == 2 and row[1] == f"refs/heads/{default_branch}"]
     head = heads[0] if len(heads) == 1 else None
