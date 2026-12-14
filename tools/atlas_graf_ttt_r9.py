@@ -2,7 +2,7 @@
 Frozen common checkpoint and exact R3 private matrices/velocity. Not full TTT-E2E.
 No generated samples, outcome labels, production writes or independent exam.
 """
-import hashlib,json,os,tempfile,time
+import hashlib,json,os,subprocess,tempfile,time
 from pathlib import Path
 from tools import conductor_closed_learning as lane
 from tools import conductor_hereditary_civilization_r1 as g1
@@ -29,6 +29,13 @@ def run(parent_result,cutoff,t):
     from tools import atlas_arcus_graf_swarm_r1 as graf
     from janus_model import train_registry as native
     from janus_model.extensions import native_continuity as continuity
+    # Retrieval reuses the earlier immutable lesson pool; it need not wait
+    # for the new private-memory child. Errors cannot admit training.
+    try:
+        from tools.atlas_graf_adaptive_retrieval_r9 import run as retrieve
+        retrieve(parent_result,cutoff,t)
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_RETRIEVAL HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     target=DEST/parent_result["sha256"]
     if target.is_dir():
         previous=lane.published(target/"result.json");lane.verify(previous)
