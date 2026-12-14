@@ -1,0 +1,42 @@
+{
+  "schema": "janus.arcus.cross_organ_transfer.r1",
+  "candidate_plan": "a9d4722f3408f7101297046d2ffc42bbeffc8bb6e970bf1b8ba6ade6d2142814",
+  "candidate_result": "328d5df98bce625dfaa2e1407798b6c19f2a5abd80841391da5f89abe182ea89",
+  "candidate_publication": "3d01eaf3968daba39e75aa2a872c140167064498",
+  "manifest_blob": "b5a275892c859d9f5881c143edcd26c6ce13ed87",
+  "repositories": [
+    "Hawkar-usls/AIFC",
+    "Hawkar-usls/Demi_Head",
+    "Hawkar-usls/Hrain",
+    "Hawkar-usls/iNaiHR",
+    "Hawkar-usls/Janus-Fundamentum",
+    "Hawkar-usls/Janus_Genesis",
+    "Hawkar-usls/janus-io-public",
+    "Hawkar-usls/janus-lapis"
+  ],
+  "source_selection": "all listed completed success/failure main runs, latest 4 per organ per scan, chronological scoring, no outcome-based sampling, no dispatch; accumulate verified source receipts across scans until first adequate cohort",
+  "future_boundary": "strictly after both candidate and this protocol publication; no retroactive results",
+  "exclude": "all training repositories, training workflow blobs, exact training feature hashes, duplicate feature/target pairs; no claim of absence from original parent pretraining",
+  "bounds": {
+    "per_organ_scan": 4,
+    "max_repositories": 8,
+    "max_reads": 75,
+    "max_retained_roots": 96,
+    "min_unique_per_class": 6,
+    "min_source_runs": 6,
+    "min_organs": 3,
+    "min_organs_per_class": 2
+  },
+  "comparison": [
+    "OWN",
+    "EXPERIENCE",
+    "FROZEN",
+    "MAJORITY",
+    "FREQUENCY",
+    "EXPERIENCE_FIXED_WINDOW"
+  ],
+  "success_rule": "EXPERIENCE must beat OWN, FROZEN, majority and frequency on balanced accuracy, with no per-class regression vs OWN; independent MAAT required; report negative results without promotion",
+  "authority": false,
+  "production_promotion": false,
+  "original_exam": "unchanged, separate within-organ lane"
+}
