@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import statistics
+import subprocess
 import sys
 import time
 
@@ -43,10 +44,10 @@ def corpus(a,stage):
     return r1.batches(torch.tensor(list(clean),dtype=torch.long),P["windows"][stage],spread=True)
 
 
-def inherit(model,a):
+def inherit(model,a,profile=None):
     if A[a]["origin"]=="FIRST_ASSOCIATIVE_MEMORY":
         check(a=="SCOUT_DEMIHEAD_08", "IDENTITY")
-        return torch.zeros(T,WIDTH),torch.zeros(T,WIDTH)
+        return torch.zeros(T,WIDTH),torch.zeros(T,WIDTH),dict(mode="FIRST_MEMORY")
     folder = r2.ROOT/P["source_run"]
     receipt = read(folder/"result.json")
     data = (folder/(a+".f32")).read_bytes()
@@ -59,8 +60,32 @@ def inherit(model,a):
     tr,_,_ = r2.windows(a)
     _,z,k,y = r2.observe(model,r2.cut(tr,96,128))
     replay,vel = r1.update(initial,torch.zeros_like(initial),k,r1.targets(z,y))
-    check(torch.equal(w,replay), "R2_EXACT_REPLAY")
-    return w,vel
+    info = dict(max_abs=float((w-replay).abs().max()),replay_sha=H(raw(replay)),
+                exact=raw(w)==raw(replay),profile=profile or "default",velocity=H(raw(vel)))
+    if profile:
+        save(TMP/(profile+".json"),**info)
+        if info["exact"]:
+            (TMP/(profile+".f32")).write_bytes(raw(vel))
+        return
+    attempts = [info]
+    if info["exact"]:
+        return w,vel,dict(mode="EXACT_REPLAY",attempts=attempts)
+    flags = Path("/proc/cpuinfo").read_text()
+    for name,settings in [
+        ("native_frozen",{}),
+        ("avx2",{"ATEN_CPU_CAPABILITY":"avx2","MKL_ENABLE_INSTRUCTIONS":"AVX2"}),
+        ("aten_avx2",{"ATEN_CPU_CAPABILITY":"avx2"}),
+        ("mkl_avx2",{"MKL_ENABLE_INSTRUCTIONS":"AVX2"}),
+        ("generic",{"ATEN_CPU_CAPABILITY":"default"})]:
+        if "avx2" in name and "avx2" not in flags:
+            continue
+        subprocess.run([sys.executable,"-m","tools.atlas_personal_r3","replay",a],
+                       env={**os.environ,**settings,"ATLAS_PROFILE":name},check=True,timeout=70)
+        entry = read(TMP/(name+".json"))
+        attempts.append(entry)
+        if entry["exact"] and entry["replay_sha"]==H(raw(w)):
+            return w,matrix(TMP/(name+".f32"),entry["velocity"]),dict(mode="EXACT_REPLAY",attempts=attempts)
+    return w,torch.zeros_like(w),dict(mode="EXACT_WEIGHTS_ONLY_VELOCITY_RESET",attempts=attempts)
 
 
 def envelope(a,kind):
@@ -105,7 +130,9 @@ def matrix(path,sha):
 
 
 def prepare(model,a):
-    w,v = inherit(model,a)
+    TMP.mkdir(parents=True,exist_ok=True)
+    w,v,history = inherit(model,a)
+    print("CONTINUITY",a,history,flush=True)
     _,z,k,y = r2.observe(model,corpus(a,"train"))
     w,v = r1.update(w,v,k,r1.targets(z,y))
     _,z,k,y = r2.observe(model,corpus(a,"rank"))
@@ -117,7 +144,7 @@ def prepare(model,a):
     for name,m in [("private",w),("velocity",v)]:
         (folder/(name+".f32")).write_bytes(raw(m))
     stamp(a,"ask",TMP/"ask",groups=groups,origin=A[a]["origin"],private=H(raw(w)),
-          velocity=H(raw(v)),needs=needs,updates=64,replayed=a in r1.AGENTS)
+          velocity=H(raw(v)),needs=needs,updates=64,replayed=history["mode"]=="EXACT_REPLAY",continuity=history)
 
 
 def serve(a):
@@ -464,12 +491,18 @@ def main(mode,a=None):
         serve(a)
         return
     model,_ = native.load_checkpoint(scout.PARENT,expected_sha256=P["checkpoint"])
-    model.eval().requires_grad_(False)
+    model.eval()
+    if mode=="replay":
+        if os.environ["ATLAS_PROFILE"]=="native_frozen":
+            model.requires_grad_(False)
+        inherit(model,a,os.environ["ATLAS_PROFILE"])
+        return
     check(r1.arcus.plan_context(T,list(LENGTHS),attention_pairs=T*T,
           checkpoint_limit=model.config.context_length)["chosen"]==T,"ARCUS")
     if mode=="prepare":
         prepare(model,a)
     elif mode=="choose":
+        model.requires_grad_(False)
         choose(model,a)
     elif mode=="audit":
         audit(model)
