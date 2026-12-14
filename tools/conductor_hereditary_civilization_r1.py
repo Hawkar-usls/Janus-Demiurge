@@ -14,12 +14,15 @@ import subprocess
 import tempfile
 import time
 from collections import defaultdict
+from itertools import combinations
 from pathlib import Path
 
 from tools import conductor_closed_learning as lane
 
 ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_R1"
-PAIR = ("SCOUT_INAIHR_03", "SCOUT_LAPIS_12")
+CANDIDATES = lane.NIMB_FIRST_COHORT
+FORMATION_ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_FORMATION_R1"
+FORMATION_POLICY = "FIT_ONLY_MUTUAL_DIRECTIONAL_COMPLEMENTARITY_R1"
 ARMS = ("OWN", "SELECTIVE_PEER")
 STEPS = 8
 LR = 7.5e-6
@@ -55,9 +58,9 @@ def published_recovery():
          and r["archive_commit"] == lane.NIMB_ARCHIVE_REF
          and r["source_run"] == 48500713221
          and f["source"] == lane.COLLECTIVE_G4_SEAL
-         and set(PAIR).issubset(r["agents"])
+         and set(CANDIDATES).issubset(r["agents"])
          and all(r["agents"][a]["exact_weight_restore"] is True
-                 and r["agents"][a]["optimizer_restored"] is False for a in PAIR),
+                 and r["agents"][a]["optimizer_restored"] is False for a in CANDIDATES),
          "RECOVERY_BIND")
     return r, f
 
@@ -71,7 +74,7 @@ def historical_models(recovery, work, n):
     except subprocess.CalledProcessError:
         git("fetch", "--no-tags", "origin", ref)
     models = {}
-    for agent in PAIR:
+    for agent in CANDIDATES:
         entry = recovery["agents"][agent]
         relative = "weights/" + agent + ".pt"
         need(entry["archive_path"] == relative, "ARCHIVE_PATH")
@@ -89,9 +92,59 @@ def historical_models(recovery, work, n):
              and model.config.to_dict() == entry["configuration"], "MODEL_ID")
         path.unlink()
         models[agent] = model.eval()
-    need(models[PAIR[0]].config.to_dict() == models[PAIR[1]].config.to_dict(),
-         "PAIR_CONFIGURATION")
+    need(all(m.config.to_dict() == models[CANDIDATES[0]].config.to_dict()
+             for m in models.values()), "COHORT_CONFIGURATION")
     return models
+
+
+def choose_pair(fit_losses, train, queue, recovery, parent_tensors):
+    """Bounded KENSHI rule: each agent may refuse every partner.
+
+    Only measured training-row losses are used. The positive-part differences
+    are an oracle fit diagnostic, NOT a learned forecast of post-training gain.
+    No held labels or G4 side-memory masks enter this model-space comparison.
+    """
+    need(set(fit_losses) == set(CANDIDATES) and
+         all(len(v) == len(train) and all(math.isfinite(x) and x >= 0 for x in v)
+             for v in fit_losses.values()), "FORMATION_FIT")
+    bids = []
+    for a, b in combinations(sorted(CANDIDATES), 2):
+        gains = {}
+        for recipient, donor in ((a,b),(b,a)):
+            values = [max(0., x-y) for x,y in zip(fit_losses[recipient], fit_losses[donor])]
+            gains[recipient] = {"donor": donor, "positive_fit_mean": math.fsum(values)/len(values),
+                                "positive_rows": sum(v > 0 for v in values),
+                                "fit_class_means": {
+                                    k: math.fsum(v for v,r in zip(values,train) if r["target"]==k) /
+                                       sum(r["target"]==k for r in train) for k in LABELS}}
+        minimum = min(v["positive_fit_mean"] for v in gains.values())
+        bids.append({"pair":[a,b], "directed_bids":gains, "minimum_bid":minimum,
+                     "sum_bid":sum(v["positive_fit_mean"] for v in gains.values()),
+                     "mutual_fit_support":minimum > 0})
+    eligible = [v for v in bids if v["mutual_fit_support"]]
+    # Maximize the weaker direction first, then total benefit; stable tie-break.
+    selected = sorted(eligible, key=lambda v:(-v["minimum_bid"], -v["sum_bid"], v["pair"]))[0] if eligible else None
+    value = {"schema":"janus.hereditary.civilization.formation.r1",
+             "policy":FORMATION_POLICY,"source_queue":queue,"recovery":recovery,
+             "parent_tensors":parent_tensors,"fit_tasks":[r["task"] for r in train],
+             "fit_losses":fit_losses,"candidate_pairs":bids,
+             "selected":selected["pair"] if selected else None,
+             "status":"MUTUAL_FIT_BID_SELECTED" if selected else "HOLD_NO_MUTUAL_FIT_SUPPORT",
+             "scope":"DETERMINISTIC_FIT_ROUTING__NOT_LEARNED_OR_PROSPECTIVE_TEAM_UTILITY",
+             "authority":False,"production_promotion":False,"independent_exam":False,
+             "gradient_updates_new":0,"gs_delta":0}
+    FORMATION_ROOT.mkdir(parents=True, exist_ok=True)
+    key = lane.digest({"policy":FORMATION_POLICY,"queue":queue,"recovery":recovery,
+                       "parents":parent_tensors,"tasks":value["fit_tasks"]})
+    path = FORMATION_ROOT/(key+".json")
+    if path.exists():
+        result = json.loads(path.read_bytes())
+        lane.verify(result)
+        need(result == lane.sealed(value), "FORMATION_REPLAY_MISMATCH")
+    else:
+        result = save_json(path, value)
+    print("HEREDITARY_FORMATION",result["status"],result["selected"],result["sha256"],flush=True)
+    return result
 
 
 def source_rows(context, t):
@@ -226,7 +279,7 @@ def run():
         own, docs = t.own_streams(work)
         anchor = n.tokens(n.DEFAULT_ANCHOR)
         parent_tensors = {a: tensors(m) for a, m in models.items()}
-        need(len(set(parent_tensors.values())) == 2, "DISTINCT_PARENT")
+        need(len(set(parent_tensors.values())) == len(CANDIDATES), "DISTINCT_PARENT")
         champion_before = t.filehash(t.PARENT)
 
         def input_for(row):
@@ -249,16 +302,29 @@ def run():
             return {"own": t.fixed_eval(model, own[1], min(128, context), SEED+1),
                     "anchor": t.fixed_eval(model, anchor, min(128, context), SEED+1)}
 
-        before = {a: protection(m) for a, m in models.items()}
-        # This is a fit-only suitability observation, not an unseen-team forecast.
-        fit_scores = {a: observed_loss(m, train) for a, m in models.items()}
+        # KENSHI/AKINATOR: all original candidates make directional bids
+        # against the identical training cohort before any optimizer step.
+        with torch.no_grad():
+            fit_losses = {}
+            for a,m in models.items():
+                fit_losses[a] = []
+                for row in train:
+                    x,y = input_for(row)
+                    fit_losses[a].append(float(F.cross_entropy(pair_logits(m,x),y)))
+        formation = choose_pair(fit_losses, train, queue, recovery["sha256"], parent_tensors)
+        if formation["selected"] is None:
+            return
+        pair = tuple(formation["selected"])
+        before = {a: protection(models[a]) for a in pair}
+        fit_scores = {a: observed_loss(models[a], train) for a in pair}
         plan = save_json(work / "plan.json", {
             "schema": "janus.hereditary.civilization.r1.plan",
             "run": os.environ["GITHUB_RUN_ID"], "source_queue": queue,
             "recovery": recovery["sha256"], "g4_feedback": feedback["sha256"],
-            "agents": list(PAIR), "parent_tensors": parent_tensors,
-            "parent_checkpoints": {a: recovery["agents"][a]["checkpoint"] for a in PAIR},
-            "formation": "OPERATOR_BOUNDED_NEW_PAIR__NOT_LEARNED_KENSHI",
+            "agents": list(pair), "parent_tensors": {a:parent_tensors[a] for a in pair},
+            "parent_checkpoints": {a: recovery["agents"][a]["checkpoint"] for a in pair},
+            "formation": formation["sha256"], "formation_policy": FORMATION_POLICY,
+            "candidate_pool":list(CANDIDATES),
             "fit_only_suitability": fit_scores, "train": train, "held": held,
             "documents": docs, "steps_per_arm": STEPS, "lr": LR,
             "optimizer_origin": "NEW_ADAMW_EPOCH_ON_EXACT_INHERITED_WEIGHTS",
@@ -266,8 +332,8 @@ def run():
             "risk_veto": RISK, "authority": False, "production_promotion": False,
             "independent_exam": False})
         outcomes = {}
-        for a in PAIR:
-            donor = next(b for b in PAIR if b != a)
+        for a in pair:
+            donor = next(b for b in pair if b != a)
             teacher = models[donor].eval()
             rows = {}
             for arm in ARMS:
@@ -341,7 +407,7 @@ def run():
                                and any(v["used"] for v in p["transfers"])
                                and all(p["held"]["classes"][k] <=
                                        o["held"]["classes"][k]*(1+RISK) for k in LABELS))}
-        need(all(tensors(models[a]) == parent_tensors[a] for a in PAIR)
+        need(all(tensors(models[a]) == parent_tensors[a] for a in CANDIDATES)
              and t.filehash(t.PARENT) == champion_before, "PARENT_MUTATION")
         archives = sorted(work.glob("*.continuity.json.gz"))
         need(len(archives) == 4 and sum(p.stat().st_size for p in archives) <= CAP,
@@ -349,7 +415,14 @@ def run():
         result = save_json(work / "result.json", {
             "schema": "janus.hereditary.civilization.r1.result", "plan": plan["sha256"],
             "run": os.environ["GITHUB_RUN_ID"], "agents": outcomes,
-            "source_queue": queue, "gradient_updates_new": 2*len(PAIR)*STEPS,
+            "source_queue": queue, "gradient_updates_new": 2*len(pair)*STEPS,
+            "formation":formation["sha256"],
+            "relationship_feedback":[{"recipient":a,"donor":next(b for b in pair if b!=a),
+                 "recipient_parent":parent_tensors[a],
+                 "donor_parent":parent_tensors[next(b for b in pair if b!=a)],
+                 "fit_bid":next(v for v in formation["candidate_pairs"] if v["pair"]==list(pair))["directed_bids"][a],
+                 "observed_held_gain_vs_own":outcomes[a]["gain_vs_own"],
+                 "eligible_for_future_review":outcomes[a]["eligible_for_future_review"]} for a in pair],
             "status": "ACTUAL_MATCHED_LIVE_OUTCOME_TRAINING__PROSPECTIVE_MAAT_HOLD",
             "scope": "REAL_WORKFLOW_OUTCOME_PREDICTION__NOT_ENGINEERING_SKILL_OR_LEARNED_TEAM_FORECAST",
             "authority": False, "production_promotion": False, "independent_exam": False,
