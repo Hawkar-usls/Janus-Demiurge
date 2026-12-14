@@ -17,6 +17,8 @@ from tools import conductor_hereditary_civilization_r1 as g1
 
 ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_G2_R1"
 ARMS = ("OWN", "COLD_PEER", "HISTORY_PEER")
+POLICY = "DIRECTED_CLASS_EVIDENCE_FIXED_DOSE_R2"
+PEER_DOSE = .1
 CAP = 36 * 1024 * 1024
 
 
@@ -140,9 +142,24 @@ def run(result):
             c.restore(directory,ident,r["manifest_sha256"],model,opt,g)
             need(tensors(model)==r["tensor"] and all(int(v["step"].item())==g1.STEPS for v in opt.state.values()),
                  "G2_RESTORED_TENSOR")
+            # G1 observed only zero and 0.1 doses. Do not extrapolate to an
+            # untested higher dose. Learn an admissible class mask from the
+            # actual prior paired held losses, keeping the global veto.
+            class_gain={}
+            history_mask={}
+            for k in g1.LABELS:
+                lo=own_row["held"]["classes"][k]
+                lp=peer["held"]["classes"][k]
+                need(all(type(v) in (int,float) and math.isfinite(v) and v>=0
+                         for v in (lo,lp)), "G2_CLASS_EVIDENCE")
+                class_gain[k]=lo-lp
+                history_mask[k]=bool(row["eligible_for_future_review"] is True
+                                     and class_gain[k]>0)
             parents[a]={"model":model.eval(),"directory":directory,"identity":ident,
                         "manifest":r["manifest_sha256"],"tensor":r["tensor"],"arm":selected,
-                        "archive_sha256":r["archive_sha256"],"history_weight":.2 if row["eligible_for_future_review"] else 0.}
+                        "archive_sha256":r["archive_sha256"],
+                        "history_class_gain":class_gain,"history_mask":history_mask,
+                        "history_source":result["sha256"]}
         def input_for(row):
             return torch.tensor([row["feature"]],dtype=torch.long),torch.tensor([int(row["target"]=="failure")])
         def logits(m,x):
@@ -168,8 +185,10 @@ def run(result):
             "parent_publication":commit,"source_queue":queue,"agents":list(pair),
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
-            "peer_policy":{"OWN":0.,"COLD_PEER":.1,
-                           "HISTORY_PEER":"0.2 if prior local screen passed; otherwise 0"},
+            "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
+                           "HISTORY_PEER":"same dose, only classes with positive historical matched held gain and passed recipient screen",
+                           "class_masks":{a:parents[a]["history_mask"] for a in pair},
+                           "class_mask_scope":"training label only; never held or inference labels"},
             "scope":"SAME_PAIR_HISTORY_POLICY_MATCHED__NOT_UNSEEN_TEAM_PREDICTION",
             "authority":False,"production_promotion":False,"independent_exam":False})
         outcomes={}
@@ -185,7 +204,10 @@ def run(result):
                 need(tensors(m)==parent["tensor"],"G2_MATCHED_PARENT")
                 m.train()
                 trace=[];transfers=[]
-                weight={"OWN":0.,"COLD_PEER":.1,"HISTORY_PEER":parent["history_weight"]}[arm]
+                allowed={k:bool(arm=="COLD_PEER" or
+                              (arm=="HISTORY_PEER" and parent["history_mask"][k]))
+                         for k in g1.LABELS}
+                class_usage={k:0 for k in g1.LABELS}
                 ident={"parent":parent["tensor"],"parent_manifest":parent["manifest"],
                        "agent":a,"arm":arm,"plan":new_plan["sha256"],
                        "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,
@@ -195,6 +217,7 @@ def run(result):
                     z=logits(m,x)
                     loss=F.cross_entropy(z,y)
                     used=False
+                    weight=PEER_DOSE if allowed[row["target"]] else 0.
                     if weight>0:
                         with torch.no_grad():
                             peer=logits(teacher,x)
@@ -204,6 +227,7 @@ def run(result):
                             loss=loss+weight*F.kl_div(F.log_softmax(z,dim=-1),
                                                        F.softmax(peer,dim=-1),reduction="batchmean")
                             used=True
+                            class_usage[row["target"]]+=1
                     value=n.maat_guarded_step(m,opt,z,loss,i,training_identity=lane.digest(ident))
                     transfers.append(used)
                     trace.append({"step":i,"batch_sha256":lane.digest(row),"loss_hex":float(value).hex()})
@@ -226,14 +250,19 @@ def run(result):
                 need(gzip.decompress(packed)==raw,"G2_CUSTODY_ROUNDTRIP")
                 rows[arm]={"tensor":final,"archive":name,"archive_sha256":hashlib.sha256(packed).hexdigest(),
                            "manifest_sha256":receipt["manifest_sha256"],"optimizer_steps":2*g1.STEPS,
-                           "gradient_updates":g1.STEPS,"peer_weight":weight,"peer_steps":sum(transfers),
+                           "gradient_updates":g1.STEPS,"peer_dose":PEER_DOSE if arm!="OWN" else 0.,
+                           "allowed_classes":allowed,"peer_steps_by_class":class_usage,
+                           "peer_steps":sum(transfers),
                            "held":score,"protected":protected,
                            "protected_no_harm":all(protected[k]<=before[a][k]*(1+g1.RISK) for k in protected)}
             o,cold,h=(rows[k] for k in ARMS)
-            # A zero history weight tests refusal; it is not proof of successful transfer.
+            # A refusal policy can be useful, but is not proof of successful transfer.
             outcomes[a]={"arms":rows,"history_gain_vs_own":o["held"]["mean"]-h["held"]["mean"],
                          "history_gain_vs_cold":cold["held"]["mean"]-h["held"]["mean"],
-                         "eligible_for_future_review":bool(h["held"]["mean"]<min(o["held"]["mean"],cold["held"]["mean"])
+                         "history_policy_differs_from_cold":h["allowed_classes"]!=cold["allowed_classes"],
+                         "history_actual_transfer":h["peer_steps"]>0,
+                         "eligible_for_future_review":bool(h["allowed_classes"]!=cold["allowed_classes"]
+                             and h["held"]["mean"]<min(o["held"]["mean"],cold["held"]["mean"])
                              and all(v["protected_no_harm"] for v in rows.values())
                              and all(h["held"]["classes"][k]<=min(o["held"]["classes"][k],cold["held"]["classes"][k])*(1+g1.RISK)
                                      for k in g1.LABELS))}
@@ -246,6 +275,7 @@ def run(result):
             "parent_result":result["sha256"],"plan":new_plan["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
             "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
+            "relationship_policy":POLICY,
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
         # Prepare complete directory before atomic publication, never overwrite G1.
         stage=work/"publish"
