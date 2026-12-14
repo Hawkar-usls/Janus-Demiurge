@@ -1,0 +1,131 @@
+name: Mass Entity R1.2 neural swarm
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/mass_entity_r12_neural_swarm.py'
+      - '.github/workflows/mass-entity-r12-neural-swarm.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mass-entity-r12-neural-swarm
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mass-entity-r12-neural-swarm' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 713b35a3e55b3aa01ae9a1bd2df8afc40f5a4efc
+          path: inputs/archive
+          sparse-checkout: research/nimb_neural_population/48500713221
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 217b14b3448b739fbe494ff909c655781343a258
+          path: inputs/spawnch
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          path: inputs/ancestral
+          sparse-checkout: |
+            /janus_genesis/agent.py
+            /janus_genesis/inventory.py
+            /research/ancestral/native_agent_continuity_r11.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: 49481969ef6b092d40f423532d87da6c59230d02
+          path: inputs/swarm
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Build real source corpus
+        run: |
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Restore historical weights, original births and parallel gradient sweep
+        run: |
+          python -m tools.mass_entity_r12_neural_swarm --corpus runtime/corpus --archive inputs/archive/research/nimb_neural_population/48500713221 --spawnch inputs/spawnch --ancestral inputs/ancestral --swarm inputs/swarm --out runtime/neural-swarm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-swarm-r12
+          path: runtime/neural-swarm/
+          retention-days: 7
+          if-no-files-found: warn
+  preserve:
+    needs: exam
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mass-entity-r12-neural-swarm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: neural-swarm-r12
+          path: ${{ runner.temp }}/neural-swarm
+      - name: Validate data-only adapters and persist without production changes
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/janus/nimb-neural-population-r12
+          git worktree add --detach "$RUNNER_TEMP/neural-ledger" FETCH_HEAD
+          python - <<'PY'
+          import os,json,hashlib,shutil,re
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"neural-swarm"
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          r=json.loads((root/"report.json").read_text())
+          assert r["status"]=="BOUNDED_NEURAL_SWARM_MEASURED__PRODUCTION_AND_GS_HOLD" and r["run_id"]==os.environ["GITHUB_RUN_ID"] and r["completed_candidates"]==256
+          assert not r["production_admitted"] and not r["gs_measured"] and r["gradient_overlap_observed"]
+          files=list(root.rglob("*")); assert not any(p.is_symlink() for p in files)
+          paths=[p for p in files if p.is_file()]; assert sum(p.stat().st_size for p in paths)<=32*1024*1024
+          adapters=list((root/"adapters").glob("*.json")); assert len(adapters)==256
+          assert {p.relative_to(root).as_posix() for p in paths}=={"report.json","births.json","swarm.json"}|{p.relative_to(root).as_posix() for p in adapters}
+          births=json.loads((root/"births.json").read_text()); assert len(births)==239
+          ids=set()
+          for p in adapters:
+              x=json.loads(p.read_text()); aid=x["agent_id"]; assert re.fullmatch(r"[A-Za-z0-9_-]+",aid) and p.stem==aid and aid not in ids
+              ids.add(aid)
+              assert sha(canonical(x["adapter"]))==x["adapter_sha256"] and x["gs"] is None and not x["production_admitted"]
+              if aid in births:assert sha(canonical(births[aid]))==x["spec"]["birth_state_sha256"]
+          assert set(births)<=ids
+          dest=Path(os.environ["RUNNER_TEMP"])/"neural-ledger"/"research/nimb_neural_population"/("r12-"+r["run_id"])
+          assert not dest.exists()
+          shutil.copytree(root,dest)
+          manifest={p.relative_to(root).as_posix():sha(p.read_bytes()) for p in paths}
+          (dest/"archive-manifest.json").write_bytes(canonical(manifest)+b"\n")
+          print("NEURAL_SWARM_ARCHIVE_FILES",len(manifest))
+          PY
+          LEDGER="$RUNNER_TEMP/neural-ledger"
+          git -C "$LEDGER" add -f -- "research/nimb_neural_population/r12-$GITHUB_RUN_ID"
+          git -C "$LEDGER" config user.name janus-nimb-population
+          git -C "$LEDGER" config user.email janus-nimb-population@users.noreply.github.com
+          git -C "$LEDGER" commit -m "Retain research neural swarm candidates $GITHUB_RUN_ID"
+          git -C "$LEDGER" push origin HEAD:refs/heads/janus/nimb-neural-population-r12
+          SHA=$(git -C "$LEDGER" rev-parse HEAD)
+          test "$SHA" = "$(git -C "$LEDGER" ls-remote origin refs/heads/janus/nimb-neural-population-r12 | cut -f1)"
+          echo "NEURAL_SWARM_DURABLE_COMMIT=$SHA"
