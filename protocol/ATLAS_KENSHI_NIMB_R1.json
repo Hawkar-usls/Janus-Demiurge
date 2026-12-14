@@ -1,0 +1,53 @@
+{
+  "schema": "janus.atlas.kenshi_nimb.r1",
+  "atlas": "https://github.com/Hawkar-usls/janus-meta-registry/blob/5873e0e862feca74f7447289b814159828d6afe0/data/JANUS-EXTERNAL-EVOLUTION-ATLAS-R2-2026-12-14.json",
+  "upstreams": [
+    {
+      "name": "pyribs",
+      "repository": "https://github.com/icaros-usc/pyribs",
+      "docs": "https://docs.pyribs.org/en/stable/api/ribs.archives.GridArchive.html",
+      "license": "MIT"
+    },
+    {
+      "name": "DER/DER++",
+      "paper": "https://arxiv.org/abs/2004.07211",
+      "repository": "https://github.com/aimagelab/mammoth",
+      "license": "MIT"
+    }
+  ],
+  "implementation": "Independent minimal adaptations, not vendored packages. Fixed-grid specialist archive and frozen-parent logit replay, not exact original DER trajectory sampling.",
+  "foundation_blob": "addd03ef750c0bc8f623562944f9c46938fda6cc",
+  "source_r1": "770dcc83066be3077bbaf1d0c469f3b95094af00d27fad63172404a8b5a68708",
+  "source_r2": "b767d4c4aff544bf06c3672e5f063ce714c013ac4cad1936fe16176ed02b3615",
+  "source_r2_plan": "3fc69d76b3657572964741b796e4860d0f294052cce94ed49f419721643986d5",
+  "archive": {
+    "descriptor": "(HRAIN domain NLL - GENESIS domain NLL)/mean of both",
+    "bins": [
+      "<-0.01",
+      "[-0.01,0.01]",
+      ">0.01"
+    ],
+    "objective": "mean exp(-NLL) of three held corpus domains",
+    "policy": "retain all distinct identity-generation entries and archive byte pointers, per-cell elite advisory only; compare latest global top2 vs per-cell elites (unequal counts explicitly reported), chronological cell changes; no eviction, no live routing"
+  },
+  "der": {
+    "agents": [
+      "SCOUT_GENESIS_17",
+      "SCOUT_HRAIN_02"
+    ],
+    "parents": "R2 selective donor exact model, optimizer and RNG restored",
+    "steps": 8,
+    "arms": [
+      "REPLAY",
+      "REPLAY_LOGITS"
+    ],
+    "learning_rate": 0.0000075,
+    "alpha": 0.1,
+    "batch": "4 own historical train sequences +4 peer train sequences; same inputs, AdamW state and RNG for each arm",
+    "logits": "4 own train-only replay batches, parent logits saved exactly before training; cycle through bank twice; loss=CE(all) + alpha*MSE(own logits, frozen own logits)",
+    "metrics": "own/peer/anchor held NLL; own forgetting relative to parent; paired difference vs REPLAY; CPU, exact weight/optimizer readback; preserve both candidates as research-only archives, no promotion",
+    "limits": "same historical corpora as R1/R2; not independent future exam or exact DER stream; no cross-agent tensor averaging; one seed/agent; no broad skill claim"
+  },
+  "authority": false,
+  "production_promotion": false
+}
