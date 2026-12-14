@@ -2,7 +2,7 @@
 Training-only historical memory; evaluation corpora never enter backward passes.
 No production promotion, predictor or independent EGO claim.
 """
-import argparse,gzip,math,os,time
+import argparse,gzip,json,math,os,time
 from pathlib import Path
 import torch
 from janus_model import train_registry as n
@@ -160,7 +160,24 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
     state,manifest=c.read(source,ident,seal)
     need(manifest["payload_sha256"]==h.PAYLOAD and manifest["step"]==24 and ident["implementation"]["model.py"]==c.filehash("janus_model/model.py"),"R60_SOURCE")
     parent=ROOT/"candidate.pt"
-    need(c.filehash(parent)==h.CANDIDATE and c.filehash("janus_model/checkpoints/promoted.pt")==h.PARENT,"R60_PARENT")
+    active_parent=None
+    need(c.filehash(parent)==h.CANDIDATE,"R60_CANDIDATE")
+    if atlas:
+        # Reproduce the old experiment in its own archive, without pretending
+        # the old production parent is still current or replacing any weights.
+        original=read(ROOT/"r60-gradient"/"plan.json")
+        need(p.verify(original) and original["sha256"]=="4385e6b8eda22277a475926222654959633a24c3e94796b010e230a730d114b1"
+             and original["source"]=="6fafa6ebec12a619018d63dc0a1441a86df857ac"
+             and original["production_parent"]==h.PARENT,"ATLAS_HISTORICAL_PLAN")
+        import hashlib
+        ref=original["source"]
+        need(hashlib.sha256(h.git("show",ref+":janus_model/checkpoints/promoted.pt")).hexdigest()==h.PARENT
+             and json.loads(h.git("show",ref+":janus_model/state/JANUS_MODEL_STATE.json"))["checkpoint_sha256"]==h.PARENT,
+             "ATLAS_HISTORICAL_PARENT")
+        active_parent=read("janus_model/state/JANUS_MODEL_STATE.json")["checkpoint_sha256"]
+        need(c.filehash("janus_model/checkpoints/promoted.pt")==active_parent,"ATLAS_LIVE_PARENT")
+    else:
+        need(c.filehash("janus_model/checkpoints/promoted.pt")==h.PARENT,"R60_PARENT")
     args=argparse.Namespace(train=CORPUS/"train.txt",holdout=CORPUS/"holdout.txt",corpus_manifest=CORPUS/"corpus_manifest.json",anchor=n.DEFAULT_ANCHOR,steps=STEPS,batch_size=12,lr=LR)
     corpus=read(args.corpus_manifest);oldmanifest=read(OLD/"corpus_manifest.json")
     memory=OLD/"memory.txt";ret=ROOT/"evaluation-inputs/adaptive.bin";additional=PREV/"additional.bin"
@@ -191,6 +208,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
                      "before_registry_commit":"f8c7f0bed28ea6b6d1aec90f746c8bb627eb9fcc",
                      "atlas_registry_commit":"08ffbc62726c27f1761118e2588b4c79cb164161",
                      "optimizer_origin":"SAME_INHERITED_DAMPED_MOMENTS_ALL_ARMS",
+                     "historical_parent_commit":original_plan["source"],"active_parent_guard":active_parent,
                      "scope":"Fresh seeds on same historical data; five matched policies and two train-only gradients per step; not independent future MAAT."})
     if predictive:
         source_plan=read(ROOT/"r60-gradient"/"plan.json")
@@ -250,7 +268,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"historical_comparison":{"mode":"NEW_CORPUS_NOT_HISTORIC_REPLICATION" if changed else "EXACT_HISTORICAL_INPUTS","changed_fields":changed,"prior_plan_sha256":prior_plan["sha256"],"prior_train_sha256":prior_plan["train_sha256"],"prior_manifest_sha256":prior_plan["manifest_sha256"],"current_keymaster_contribution_sha256":corpus["keymaster_contribution_sha256"],"current_registry_source_digest":corpus["registry_source_digest"]}})
         plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},"schema":"janus.hero.exhaustive.plan.r2.v1","registry_commit":"1fc94ea3a3e78b68625f384f6974f999bb39ce3f","r64b_negative_receipt":prior_hero["sha256"],"policy":"ALL_EIGHT_DECLARED_ARMS_EVERY_CONTEXT_NO_PRUNING","max_adaptive_preview_evaluations":len(cohorts)*len(SEEDS)*STEPS*21,"scope":"matched real historical candidate; 5 fixed replay fractions, adaptive preview, 2 alternative learning rates; newly reserved validation from fixed registry with current KEYMASTER suffix; may reuse earlier validation documents; no optimizer family or attention comparison, no independent EGO or production promotion"})
     h.DEST=DEST
-    write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True)
+    write(DEST/"plan.json",plan);h.publish([DEST/"plan.json"],reserve=True,atlas_active_parent=active_parent)
     original_train=args.train;original_manifest=args.corpus_manifest
     memstream=n.tokens(memory)
     streams={"adaptive":n.tokens(ret),"anchor":n.tokens(args.anchor),"additional":n.tokens(additional)}
@@ -431,7 +449,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
             summary[arm]={"contexts":len(rs),"acquisition_passes":sum(x["acquisition_pass"] for x in rs),"protected_passes":sum(x["protected_gate"] for x in rs),"mean_own_gain":sum(x["own_gain"] for x in rs)/len(rs),"sum_gain_per_cpu_second":sum(x["own_gain"] for x in rs)/cpu,"train_cpu_seconds":cpu,"admitted_across_contexts":arm in eligible}
         best=max(eligible,key=lambda a:summary[a]["sum_gain_per_cpu_second"]) if eligible else None
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.hero.exhaustive.result.r2.v1","hero":{"declared_arms":list(ARMS),"expected_observations":len(expected),"observed":len(records),"coverage":len(records)/len(expected),"cost_records":costs,"arm_summary":summary,"best_observed_admissible_proxy":best,"independent_capability_gain":None,"selection_authority":False,"scope":"training-loop CPU only; sum relative byte NLL gains / sum CPU; no statistical superiority or heldout independence claim"},"scope":"all declared arms trained, exact matched batches and inherited optimizer, current frozen cohorts; not a historical replication if corpus changed; no production authority"})
-    write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
+    write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"],atlas_active_parent=active_parent)
     print(("HERO_R2_MAIN_READBACK=" if hero else "R64B_MAIN_READBACK=" if knowledge_dose else "R64_MAIN_READBACK=" if knowledge else "R63_MAIN_READBACK=" if hereditary else "R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
 if __name__=="__main__":
     import sys
