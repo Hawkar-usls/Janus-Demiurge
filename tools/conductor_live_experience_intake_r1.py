@@ -35,6 +35,23 @@ def identity(row):
     need(isinstance(workflow,str) and re.fullmatch(r"\.github/workflows/[A-Za-z0-9_.-]{1,120}\.ya?ml",workflow),"WORKFLOW")
     return {"repository":repo,"run":run,"attempt":attempt,"head":head,"workflow":workflow}
 
+def preexecution_context(metadata):
+    """Small causal context known at run creation; not an outcome or a run ID.
+    Retrospective API capture does not attest that a prediction was precommitted.
+    Unknown event values are not fabricated or passed through as free text.
+    """
+    event=metadata.get("event")
+    allowed=("push","schedule","workflow_dispatch","workflow_run",
+             "repository_dispatch","pull_request","pull_request_target")
+    if event not in allowed:
+        return None
+    created=event_time(metadata["created_at"])
+    return {"schema":"janus.live_experience.preexecution_context.r1",
+            "trigger":event,"utc_weekday":created.weekday(),
+            "utc_six_hour_bucket":created.hour//6,
+            "scope":"KNOWN_AT_CREATION__RETROSPECTIVELY_OBSERVED",
+            "prospective_prediction_attested":False}
+
 def capture(row,ledger,read_api=gh_read,archive_provenance=None):
     ident=identity(row);repo,run,attempt=ident["repository"],ident["run"],ident["attempt"]
     expected=row.get("source_conclusion","failure")
@@ -74,6 +91,9 @@ def capture(row,ledger,read_api=gh_read,archive_provenance=None):
             tasks.append({"task_id":sha([root,job["id"],step["number"]]),"input":query,"observed_target":step["outcome"],"target_kind":"EXACT_RECORDED_STEP_OUTCOME"})
     need(0<len(tasks)<=256 and {x["observed_target"] for x in tasks}==({"success","failure"} if expected=="failure" else {"success"}),"LABEL_COVERAGE")
     candidate={"schema":"janus.live_experience.candidate.r1","root":root,"identity":ident,"rubicon_receipt":ledger["sha256"],"rubicon_failure_id":row.get("id"),"run_metadata":{"created_at":m["created_at"],"updated_at":m["updated_at"],"conclusion":m["conclusion"]},"observed_jobs":jobs,"tasks":tasks,"status":"SOURCE_REVERIFIED__TASK_CANDIDATES_PENDING_ADMISSION","source_scope":"GitHub run and exact attempt job metadata, not cause or external scientific truth","novelty_verified":False,"independent_exam":False,"training_admitted":False,"authority":False,"gs_delta":0}
+    context=preexecution_context(m)
+    if context is not None:
+        candidate["preexecution_context"]=context
     if archive_provenance is not None:
         candidate["archive_discovery"]=archive_provenance
         candidate["rubicon_failure_id"]=None
@@ -83,6 +103,11 @@ def capture(row,ledger,read_api=gh_read,archive_provenance=None):
 def validate_candidate(obj,root):
     check(obj)
     need(obj["schema"]=="janus.live_experience.candidate.r1" and obj["root"]==root==sha(obj["identity"]) and obj["authority"] is False and obj["training_admitted"] is False and obj["independent_exam"] is False,"CANDIDATE_BIND")
+    context=obj.get("preexecution_context")
+    if context is not None:
+        need(isinstance(context,dict) and context==preexecution_context(
+            {"event":context.get("trigger"),"created_at":obj["run_metadata"]["created_at"]}),
+            "PREEXECUTION_CONTEXT_BIND")
 
 def put(path,obj):
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -314,7 +339,12 @@ def main():
                "success":sum(fresh(v["run_metadata"]["created_at"]) and v["run_metadata"]["conclusion"]=="success" for v in seen.values()),
                "failure":sum(fresh(v["run_metadata"]["created_at"]) and v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),
                "scope":"CANDIDATES_ONLY_NOT_ADMITTED"}
-    report=seal({"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    contextual=[v for v in seen.values() if v.get("preexecution_context") is not None]
+    context_coverage={"groups":len(contextual),
+                      "fresh_groups":sum(fresh(v["run_metadata"]["created_at"]) for v in contextual),
+                      "new_groups":sum(seen[k].get("preexecution_context") is not None for k in new),
+                      "scope":"PROVENANCE_ONLY__NO_TRAINER_INPUT_OR_ADMISSION_CHANGE"}
+    report=seal({"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
