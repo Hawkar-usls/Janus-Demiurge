@@ -49,9 +49,22 @@ def classify(observation):
     state = observation.get("state")
     if state != "RUN_HISTORY_OBSERVED":
         return {"state": "HOLD_" + str(state), "run_id": None}
-    rows = [r for r in observation.get("runs", [])
-            if r.get("head_branch") == "main" and type(r.get("id")) is int
-            and isinstance(r.get("created_at"), str)]
+    observed = observation.get("runs")
+    if not isinstance(observed, list):
+        return {"state": "HOLD_INVALID_RUN_HISTORY", "run_id": None}
+    def valid_row(row):
+        if (not isinstance(row, dict) or type(row.get("id")) is not int
+                or row["id"] <= 0 or not isinstance(row.get("head_branch"), str)
+                or not row["head_branch"] or not isinstance(row.get("created_at"), str)):
+            return False
+        try:
+            return datetime.fromisoformat(row["created_at"].replace("Z", "+00:00")).tzinfo is not None
+        except (ValueError, OverflowError):
+            return False
+    if (not all(valid_row(row) for row in observed)
+            or len({row["id"] for row in observed}) != len(observed)):
+        return {"state": "HOLD_INVALID_RUN_HISTORY", "run_id": None}
+    rows = [r for r in observed if r["head_branch"] == "main"]
     if not rows:
         return {"state": "HOLD_NO_MAIN_RUN", "run_id": None}
     # Never propose recovery if any observed main run is active or ambiguous.
@@ -67,7 +80,6 @@ def classify(observation):
     # A terminal row in a bounded history page cannot establish absence of
     # active work outside that page. Keep the real row, but report uncertainty.
     total = observation.get("total_count")
-    observed = observation.get("runs", [])
     complete = type(total) is int and total >= 0 and total == len(observed)
     if not complete:
         status = "HOLD_INCOMPLETE_RUN_HISTORY"
