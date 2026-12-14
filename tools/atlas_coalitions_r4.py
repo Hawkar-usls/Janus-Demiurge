@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import resource
+import statistics
 import sys
 import time
 
