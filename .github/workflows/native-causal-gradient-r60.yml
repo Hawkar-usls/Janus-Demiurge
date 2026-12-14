@@ -54,7 +54,25 @@ jobs:
           python -m py_compile janus_model/train_registry.py tools/native_research_replay_r56.py tools/native_causal_gradient_r60.py
           python -m tools.native_research_replay_r56 inputs-only
       - name: Build real EYE KEYMASTER corpus
-        run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+        env:
+          ATLAS_R9: ${{ contains(github.event.head_commit.message, 'ATLAS R9 gradient exam') }}
+        run: |
+          if test "$ATLAS_R9" = true; then
+            # Exact historical FRONTIER provenance; never substitute a new
+            # intake receipt even if its training pack bytes are unchanged.
+            ref=6fafa6ebec12a619018d63dc0a1441a86df857ac
+            manifest=janus_model/state/JANUS_TRUMP_FRONTIER_MEMORY_MANIFEST.json
+            pack=janus_model/state/JANUS_TRUMP_FRONTIER_MEMORY.txt
+            test "$(git rev-parse "$ref:$manifest")" = 8e5af9a93af846b04ee91d10a1426509d37edfd6
+            test "$(git rev-parse "$ref:$pack")" = 79146eeb7eceb45a471283c1b5f88a82483bfee6
+            mkdir -p runtime/r60-pinned-frontier
+            git show "$ref:$manifest" > runtime/r60-pinned-frontier/manifest.json
+            git show "$ref:$pack" > runtime/r60-pinned-frontier/training.txt
+            echo 'a77a8b5c9ca7b98866f81c28926c4a8c5a7d42c471f87e04a62dcdcc30fac02b  runtime/r60-pinned-frontier/training.txt' | sha256sum -c -
+            python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000 --frontier-training runtime/r60-pinned-frontier/training.txt --frontier-manifest runtime/r60-pinned-frontier/manifest.json
+          else
+            python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          fi
       - name: Recover original sealed R60 corpus manifest
         if: contains(github.event.head_commit.message, 'ATLAS R9 gradient exam')
         uses: actions/download-artifact@v4
