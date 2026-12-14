@@ -37,6 +37,10 @@ def run(parent_result,cutoff,t):
         for a,rec in previous["agents"].items():
             for kind in ("private","velocity"):
                 need(sha((target/(a+"-"+kind+".f32")).read_bytes())==rec["child"][kind],"TTT_PREVIOUS_BYTES")
+        # Advance only from an already published TTT receipt, never a
+        # same-run or unverified child. No new workflow or concurrent launch.
+        from tools.atlas_graf_selective_r9 import run as selective
+        selective(parent_result,t)
         return
     if continuity.filehash(graf.scout.PARENT)!=BASE:
         print("ATLAS_TTT HOLD_BASE_CHANGED",flush=True);return
