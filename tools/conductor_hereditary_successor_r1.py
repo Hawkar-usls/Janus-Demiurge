@@ -273,6 +273,13 @@ def run(result):
     need(isinstance(meta,dict) and meta.get("sha")==commit, "G2_PUBLICATION_API")
     cutoff = t.utc(meta["commit"]["committer"]["date"])
     forecast_observe(result,t,gh_read)
+    # Optional bounded research lane; failure is recorded, never a successful
+    # training event and never an override of the G2 admission gate.
+    try:
+        from tools.atlas_graf_ttt_r9 import run as graf_ttt
+        graf_ttt(result,cutoff,t)
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_TTT HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     for name in ("result.json","plan.json"):
         path = g1.ROOT / name
         need(t.git("rev-parse",f"{commit}:{path}")==t.git("rev-parse",f"HEAD:{path}"),
