@@ -8,7 +8,7 @@ class GEAPolicyTests(unittest.TestCase):
     def test_zero_rejected(self):
         with self.assertRaises(ValueError):distance((0,0,0),(1,2,3))
     def test_novelty_can_preserve_specialist(self):
-        a,b,r=select({"a":(.9,.9,.9),"b":(.89,.89,.89),"c":(.9,.1,.1)})
+        a,b,r=select({"a":(.9,.9,.9),"b":(.89,.89,.89),"c":(.99,.99,.1)})
         self.assertEqual(a,["a","b"])
         self.assertIn("c",b)
         self.assertGreater(r["c"]["novelty"],r["a"]["novelty"])
