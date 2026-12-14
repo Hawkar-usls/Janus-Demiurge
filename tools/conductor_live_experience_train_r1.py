@@ -331,4 +331,10 @@ def main():
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
     train()
+    # Same live Conductor step and source intake; no standalone workflow.
+    from tools.conductor_hereditary_civilization_r1 import run as civilization
+    try:
+        civilization()
+    except (subprocess.SubprocessError, ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError, FloatingPointError) as exc:
+        print("HEREDITARY_CIVILIZATION_HOLD", type(exc).__name__, str(exc)[:160], flush=True)
 if __name__=="__main__":main()
