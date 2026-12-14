@@ -10,6 +10,7 @@ import math
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from tools import conductor_closed_learning as lane
@@ -19,12 +20,62 @@ ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_G2_R1"
 ARMS = ("OWN", "COLD_PEER", "HISTORY_PEER")
 POLICY = "DIRECTED_CLASS_EVIDENCE_FIXED_DOSE_R2"
 PEER_DOSE = .1
+RESOURCE_POLICY = "ARCUS_MEASURED_PEER_BUDGET_R1"
+RESOURCE_FRACTION = .5
 CAP = 36 * 1024 * 1024
 
 
 def need(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def resource_plan(pair, parents, train, result):
+    """Allocate extra donor calls from one shared estimated CPU budget.
+
+    The prior receipt supplies observed class gains and donor-forward CPU
+    measurements. Token-length squared is a cost proxy, not actual latency.
+    No held labels enter the allocator. Training labels are already known.
+    If the parent lacks timing evidence, retain the historical class policy
+    without claiming a compute optimization.
+    """
+    rates={}
+    for a in pair:
+        meter=result["agents"][a]["arms"]["SELECTIVE_PEER"].get("peer_meter")
+        if (not isinstance(meter,dict) or type(meter.get("queries")) is not int
+                or meter["queries"]!=len(train)
+                or type(meter.get("cpu_ns")) is not int or meter["cpu_ns"]<=0
+                or type(meter.get("attention_pairs")) is not int
+                or meter["attention_pairs"]<=0):
+            return {"policy":RESOURCE_POLICY,"status":"HOLD_NO_PARENT_COST_EVIDENCE",
+                    "active":False,"selected":{a:[] for a in pair}}
+        rates[a]=meter["cpu_ns"]/meter["attention_pairs"]
+    bids=[]
+    full_cost=0.
+    for a in pair:
+        for row in train:
+            cost=max(1.,rates[a]*len(row["feature"])**2)
+            full_cost+=cost
+            gain=parents[a]["history_class_gain"][row["target"]]
+            if parents[a]["history_mask"][row["target"]] and gain>0:
+                bids.append({"recipient":a,"task":row["task"],"tokens":len(row["feature"]),
+                             "class":row["target"],"prior_class_gain":gain,
+                             "estimated_cpu_ns":cost,"gain_per_estimated_ns":gain/cost})
+    budget=full_cost*RESOURCE_FRACTION
+    spent=0.
+    selected={a:[] for a in pair}
+    for bid in sorted(bids,key=lambda b:(-b["gain_per_estimated_ns"],b["recipient"],b["task"])):
+        if spent+bid["estimated_cpu_ns"]<=budget:
+            selected[bid["recipient"]].append(bid["task"])
+            spent+=bid["estimated_cpu_ns"]
+    need(spent<=budget and len({(b["recipient"],b["task"]) for b in bids})==len(bids),
+         "ARCUS_RESOURCE_BOUND")
+    return {"policy":RESOURCE_POLICY,"status":"BOUNDED_ALLOCATION_PLANNED",
+            "active":True,"prior_cpu_ns_per_attention_pair":rates,
+            "estimated_full_cpu_ns":full_cost,"estimated_budget_cpu_ns":budget,
+            "estimated_allocated_cpu_ns":spent,"budget_fraction":RESOURCE_FRACTION,
+            "eligible_bids":bids,"selected":selected,
+            "scope":"PRIOR_CLASS_GAIN_PER_ESTIMATED_DONOR_COST__NOT_LEARNED_RUNTIME_PREDICTOR"}
 
 
 def run(result):
@@ -197,6 +248,7 @@ def run(result):
                     "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
         before={a:protect(parents[a]["model"]) for a in pair}
         parent_record={a:{k:v for k,v in parents[a].items() if k not in ("model","directory","identity")} for a in pair}
+        allocation=resource_plan(pair,parents,train,result)
         new_plan=g1.save_json(work/"plan.json",{
             "schema":"janus.hereditary.civilization.g2.r1.plan",
             "parent_result":result["sha256"],"parent_plan":plan["sha256"],
@@ -205,6 +257,7 @@ def run(result):
             "elastic_parent_plan":plan["sha256"] if elastic is not None else None,
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
+            "resource_allocation":allocation,
             "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
                            "HISTORY_PEER":"same dose, only classes with positive historical matched held gain and passed recipient screen",
                            "class_masks":{a:parents[a]["history_mask"] for a in pair},
@@ -228,6 +281,7 @@ def run(result):
                               (arm=="HISTORY_PEER" and parent["history_mask"][k]))
                          for k in g1.LABELS}
                 class_usage={k:0 for k in g1.LABELS}
+                peer_meter={"queries":0,"cpu_ns":0,"attention_pairs":0,"tasks":[]}
                 ident={"parent":parent["tensor"],"parent_manifest":parent["manifest"],
                        "agent":a,"arm":arm,"plan":new_plan["sha256"],
                        "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,
@@ -237,10 +291,18 @@ def run(result):
                     z=logits(m,x)
                     loss=F.cross_entropy(z,y)
                     used=False
-                    weight=PEER_DOSE if allowed[row["target"]] else 0.
+                    permitted=allowed[row["target"]]
+                    if arm=="HISTORY_PEER" and allocation["active"]:
+                        permitted=permitted and row["task"] in allocation["selected"][a]
+                    weight=PEER_DOSE if permitted else 0.
                     if weight>0:
                         with torch.no_grad():
+                            started=time.process_time_ns()
                             peer=logits(teacher,x)
+                            peer_meter["cpu_ns"]+=max(1,time.process_time_ns()-started)
+                            peer_meter["queries"]+=1
+                            peer_meter["attention_pairs"]+=int(x.shape[1])**2
+                            peer_meter["tasks"].append(row["task"])
                             gain=float(loss.detach()-F.cross_entropy(peer,y))
                         need(math.isfinite(gain),"G2_DONOR_FINITE")
                         if gain>0:
@@ -272,16 +334,17 @@ def run(result):
                            "manifest_sha256":receipt["manifest_sha256"],"optimizer_steps":2*g1.STEPS,
                            "gradient_updates":g1.STEPS,"peer_dose":PEER_DOSE if arm!="OWN" else 0.,
                            "allowed_classes":allowed,"peer_steps_by_class":class_usage,
-                           "peer_steps":sum(transfers),
+                           "peer_steps":sum(transfers),"peer_meter":peer_meter,
                            "held":score,"protected":protected,
                            "protected_no_harm":all(protected[k]<=before[a][k]*(1+g1.RISK) for k in protected)}
             o,cold,h=(rows[k] for k in ARMS)
             # A refusal policy can be useful, but is not proof of successful transfer.
+            different=h["peer_meter"]["tasks"]!=cold["peer_meter"]["tasks"]
             outcomes[a]={"arms":rows,"history_gain_vs_own":o["held"]["mean"]-h["held"]["mean"],
                          "history_gain_vs_cold":cold["held"]["mean"]-h["held"]["mean"],
-                         "history_policy_differs_from_cold":h["allowed_classes"]!=cold["allowed_classes"],
+                         "history_policy_differs_from_cold":different,
                          "history_actual_transfer":h["peer_steps"]>0,
-                         "eligible_for_future_review":bool(h["allowed_classes"]!=cold["allowed_classes"]
+                         "eligible_for_future_review":bool(different
                              and h["held"]["mean"]<min(o["held"]["mean"],cold["held"]["mean"])
                              and all(v["protected_no_harm"] for v in rows.values())
                              and all(h["held"]["classes"][k]<=min(o["held"]["classes"][k],cold["held"]["classes"][k])*(1+g1.RISK)
@@ -290,12 +353,19 @@ def run(result):
              "G2_PARENT_MUTATION")
         archives=sorted(work.glob("*.continuity.json.gz"))
         need(len(archives)==len(pair)*len(ARMS) and sum(p.stat().st_size for p in archives)<=CAP,"G2_ARCHIVE_BUDGET")
+        resource_totals={arm:{key:sum(outcomes[a]["arms"][arm]["peer_meter"][key] for a in pair)
+                              for key in ("queries","cpu_ns","attention_pairs")} for arm in ARMS}
+        cold_cost=resource_totals["COLD_PEER"]["cpu_ns"]
+        history_cost=resource_totals["HISTORY_PEER"]["cpu_ns"]
         final=g1.save_json(work/"result.json",{
             "schema":"janus.hereditary.civilization.g2.r1.result",
             "parent_result":result["sha256"],"plan":new_plan["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
             "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
             "relationship_policy":POLICY,
+            "resource_allocation_status":allocation["status"],"resource_totals":resource_totals,
+            "donor_forward_cpu_reduction":1-history_cost/cold_cost if cold_cost else None,
+            "resource_scope":"DONOR_FORWARD_CPU_ONLY__JOINT_HISTORY_AND_ALLOCATION_POLICY__NOT_TOTAL_SPEEDUP",
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
         # Prepare complete directory before atomic publication, never overwrite G1.
         stage=work/"publish"
