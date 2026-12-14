@@ -1,0 +1,33 @@
+{
+  "schema": "janus.atlas.gea.population_diversity.r1",
+  "atlas": "https://github.com/Hawkar-usls/janus-meta-registry/blob/970b27c1bdb6a0bf71f00280e9037929c7b4fca5/data/JANUS-EXTERNAL-EVOLUTION-ATLAS-R1-2026-12-14.json",
+  "before": "https://github.com/Hawkar-usls/janus-meta-registry/blob/24ab7c37ce9eee7e93bf72f73a7eed29fc508409/data/JANUS-EXTERNAL-EVOLUTION-BEFORE-R1-2026-12-14.json",
+  "upstream": "https://github.com/UCSB-AI/GEA/blob/main/GEA_outer.py",
+  "upstream_blob": "7a15062fb14ebf1543ee9186429a0cec2fa80f35",
+  "paper": "https://arxiv.org/abs/2602.04837",
+  "implementation": "Independent implementation of published performance-novelty mathematical mechanism; no copied code or upstream dependencies. Upstream uses binary task success; JANUS uses continuous exp(-held NLL) profiles because independently matched binary vectors unavailable.",
+  "source_result": "770dcc83066be3077bbaf1d0c469f3b95094af00d27fad63172404a8b5a68708",
+  "source_plan": "d9eed818b3b76a1630528f1b6df1932f9e9a242db4bc0d97860c7f83e7ae17ef",
+  "next_result": "b767d4c4aff544bf06c3672e5f063ce714c013ac4cad1936fe16176ed02b3615",
+  "next_plan": "3fc69d76b3657572964741b796e4860d0f294052cce94ed49f419721643986d5",
+  "agents": [
+    "CHAMPION",
+    "SCOUT_GENESIS_17",
+    "SCOUT_HRAIN_02"
+  ],
+  "domains": [
+    "SCOUT_GENESIS_17",
+    "SCOUT_HRAIN_02",
+    "anchor"
+  ],
+  "arm": "SELECTIVE_DONOR",
+  "selection": "K=2 out of 3; M=2 nearest neighbors; score=mean(exp(-NLL))*sqrt(mean cosine distance); performance-only baseline ranks by same mean; deterministic lexical ties; all candidates must retain knowledge and have distinct tensors/archives; no replacement or deactivation of individuals",
+  "evaluation": "freeze both selections from R1 receipts before reading R2 outcomes; verify lineage and identical serial/parallel results; compare mean NLL, best-per-domain oracle NLL, cosine diversity, individual domain loss and retention in R2; report same or negative results",
+  "limits": [
+    "historical matched proxy only, 3 identities and 3 correlated domain metrics, not binary task success, not proof of generalization",
+    "R2 uses same historical corpus and all identities continued irrespective of selection; hypothetical subset evaluation, no causal demonstration of changed parent selection",
+    "best-per-domain oracle is not deployable routing; all identities kept; no new optimizer updates, no promotion"
+  ],
+  "authority": false,
+  "production_promotion": false
+}

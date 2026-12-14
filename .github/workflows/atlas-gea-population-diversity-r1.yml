@@ -1,0 +1,50 @@
+name: JANUS Atlas GEA population diversity shadow R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/population_diversity_atlas_gea_r1.py'
+      - 'protocol/ATLAS_GEA_POPULATION_DIVERSITY_R1.json'
+      - 'tests/test_population_diversity_atlas_gea_r1.py'
+      - '.github/workflows/atlas-gea-population-diversity-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: janus-atlas-gea-r1
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify policy and replay real lineage receipts
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_population_diversity_atlas_gea_r1.py -v
+          python -m tools.population_diversity_atlas_gea_r1
+          git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-gea-shadow-${{ github.run_id }}
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_GEA_R1/*.json
+          if-no-files-found: error
+      - name: Persist only shadow receipts in main
+        run: |
+          set -euo pipefail
+          git config user.name janus-atlas
+          git config user.email janus-atlas@users.noreply.github.com
+          git add -f "demiurge/conductor/state/EXTERNAL_EVOLUTION_GEA_R1/${GITHUB_RUN_ID}-decision.json" "demiurge/conductor/state/EXTERNAL_EVOLUTION_GEA_R1/${GITHUB_RUN_ID}-result.json"
+          git commit -m "ATLAS GEA shadow receipt ${GITHUB_RUN_ID}"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
