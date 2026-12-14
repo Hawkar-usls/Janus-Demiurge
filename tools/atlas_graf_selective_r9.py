@@ -44,6 +44,10 @@ def run(parent_result,t):
     if target.is_dir():
         r=lane.published(target/"result.json");lane.verify(r)
         need(r["parent_g1_reference"]==parent_result["sha256"] and r["authority"] is False,"SELECTIVE_RESULT_BIND")
+        for a,arms in r["agents"].items():
+            for arm,rec in arms.items():
+                for kind,expected in rec["child"].items():
+                    need(sha((target/(a+"-"+arm+"-"+kind+".f32")).read_bytes())==expected,"SELECTIVE_CHILD_BYTES")
         return
     if not path.is_file():return
     parent=lane.published(path);lane.verify(parent)
@@ -147,18 +151,23 @@ def run(parent_result,t):
                     trace.append({"root":rows[i]["root"],"preupdate_nll":loss,"writes_total":writes})
                 need(all(bool(torch.isfinite(x).all()) for x in (w,v,m,n)),"SELECTIVE_STATE")
                 child={}
-                for name,x in (("private",w),("velocity",v),("compressed",m),("normalizer",n)):
+                state=[("private",w),("velocity",v)]
+                if arm=="COMPRESSIVE":state.extend((("compressed",m),("normalizer",n)))
+                for name,x in state:
                     payload=raw(x,torch);p=stage/(a+"-"+arm+"-"+name+".f32")
                     p.write_bytes(payload);need(p.read_bytes()==payload,"SELECTIVE_READBACK")
                     child[name]=sha(payload)
                 arms[arm]={"held_nll":evaluate(data[FIT:],w,m,n,arm),
                     "previous_held_nll":evaluate(old,w,m,n,arm),
                     "writes":writes,"update_cpu_ns":cpu,"child":child,
-                    "state_bytes":sum(x.numel()*x.element_size() for x in (w,v,m,n)),
+                    "state_bytes":sum(x.numel()*x.element_size() for _,x in state),
                     "trace":trace,"velocity_updated":arm=="GRAF_FIXED"}
             for arm,v in arms.items():
                 v["fresh_gain_vs_frozen"]=arms["FROZEN"]["held_nll"]-v["held_nll"]
                 v["retention_delta_vs_frozen"]=v["previous_held_nll"]-arms["FROZEN"]["previous_held_nll"]
+                v["fresh_gain_vs_fixed"]=arms["GRAF_FIXED"]["held_nll"]-v["held_nll"]
+                v["retention_diagnostic_pass"]=bool(v["previous_held_nll"]<=arms["FROZEN"]["previous_held_nll"]*(1+g1.RISK))
+                v["research_review_only"]=bool(arm not in ("FROZEN","GRAF_FIXED") and v["fresh_gain_vs_frozen"]>0 and v["fresh_gain_vs_fixed"]>0 and v["retention_diagnostic_pass"])
             reports[a]=arms
         need(continuity.filehash(graf.scout.PARENT)==prior.BASE,"SELECTIVE_BASE_MUTATION")
         g1.save_json(stage/"result.json",{"schema":"janus.atlas.r9.graf.selective.r1",
