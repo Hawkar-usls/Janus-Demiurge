@@ -147,7 +147,7 @@ def choose_pair(fit_losses, train, queue, recovery, parent_tensors):
     return result
 
 
-def source_rows(context, t):
+def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
     # Reuse full source/job/task verification already used by the native lane.
     from tools.conductor_live_experience_intake_r1 import validate_candidate
     feedback = lane.live_training_feedback()
@@ -159,7 +159,7 @@ def source_rows(context, t):
     need(q["sha256"] == feedback["sha256"], "QUEUE_BIND")
     previous = lane.published(t.ROOT / "plan.json")
     t.check(previous)
-    old_roots = {v["root"] for v in previous["groups"]}
+    old_roots = {v["root"] for v in previous["groups"]} | set(excluded)
     groups = []
     for ref in q["roots"]:
         if ref["root"] in old_roots:
@@ -168,6 +168,8 @@ def source_rows(context, t):
         validate_candidate(obj, ref["root"])
         need(obj["sha256"] == ref["receipt_sha256"], "SOURCE_RECEIPT")
         ident = obj["identity"]
+        if after is not None and t.utc(obj["run_metadata"]["created_at"]) <= after:
+            continue
         label = obj["run_metadata"]["conclusion"]
         if label not in LABELS:
             continue
@@ -177,7 +179,7 @@ def source_rows(context, t):
                 continue
             i = task["input"]
             ids = t.feature(ident["workflow"], i["job"], i["step"], context)
-            if ids is not None:
+            if ids is not None and lane.digest(ids) not in excluded_features:
                 rows.append({"root": obj["root"], "receipt": obj["sha256"],
                              "task": task["task_id"], "feature": ids, "target": label,
                              "identity": ident, "feature_sha256": lane.digest(ids)})
@@ -253,6 +255,8 @@ def run():
         lane.verify(result)
         need(result["schema"] == "janus.hereditary.civilization.r1.result", "FROZEN_RESULT")
         print("HEREDITARY_CIVILIZATION EXISTING_FROZEN_COHORT", result["sha256"], flush=True)
+        from tools.conductor_hereditary_successor_r1 import run as successor
+        successor(result)
         return
     need(not ROOT.exists(), "PARTIAL_ARCHIVE_HOLD")
     recovery, feedback = published_recovery()
