@@ -75,7 +75,14 @@ def run(result):
     previous_rows = plan["train"] + plan["held"]
     excluded = {r["root"] for r in previous_rows}
     features = {r["feature_sha256"] for r in previous_rows}
-    context = min(recovery["agents"][a]["configuration"]["context_length"] for a in pair)
+    inherited_context = min(recovery["agents"][a]["configuration"]["context_length"] for a in pair)
+    elastic=plan.get("elastic_context")
+    context=inherited_context if elastic is None else elastic["chosen"]
+    need(type(context) is int and inherited_context<=context<=t.BOOTSTRAP_CAP,
+         "G2_CONTEXT_BOUND")
+    if elastic is not None:
+        need(elastic["inherited"]==inherited_context and elastic["authority"] is False
+             and set(elastic["agents"])==set(plan["candidate_pool"]), "G2_CONTEXT_BIND")
     encoding=plan.get("feature_encoding",g1.VERBOSE_ENCODING)
     data = g1.source_rows(context, t, excluded=excluded, excluded_features=features, after=cutoff,
                           encoding=encoding)
@@ -94,6 +101,15 @@ def run(result):
     with tempfile.TemporaryDirectory(prefix="janus-g2-", dir=ROOT.parent) as tmp:
         work = Path(tmp)
         base_models = g1.historical_models(recovery, work, n)
+        if elastic is not None:
+            probe=torch.tensor([plan["train"][0]["feature"][:inherited_context]],dtype=torch.long)
+            for a in pair:
+                m=base_models[a]
+                need(tensors(m)==elastic["agents"][a]["historical_tensor"], "G2_ORIGINAL_TENSOR")
+                m,migration=t.elastic_parent(m,probe,context)
+                need(tensors(m)==plan["parent_tensors"][a]
+                     and tensors(m)==elastic["agents"][a]["candidate_tensor"], "G2_MIGRATED_PARENT")
+                base_models[a]=m
         own, docs = t.own_streams(work)
         anchor = n.tokens(n.DEFAULT_ANCHOR)
         champion = t.filehash(t.PARENT)
@@ -185,7 +201,8 @@ def run(result):
             "schema":"janus.hereditary.civilization.g2.r1.plan",
             "parent_result":result["sha256"],"parent_plan":plan["sha256"],
             "parent_publication":commit,"source_queue":queue,"agents":list(pair),
-            "feature_encoding":encoding,
+            "feature_encoding":encoding,"inherited_context":context,
+            "elastic_parent_plan":plan["sha256"] if elastic is not None else None,
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
             "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
