@@ -89,7 +89,10 @@ def put(path,obj):
 def success_rows(row,read_api=gh_read):
     """Discover comparable main-branch successes, never infer a success label."""
     ident=identity(row);repo=ident["repository"];workflow=ident["workflow"]
-    result=read_api(f"repos/{repo}/actions/runs?branch=main&status=success&per_page=30")
+    # Query the actual workflow, not the latest 30 runs of unrelated organs.
+    filename=workflow.rsplit("/",1)[-1]
+    result=read_api(f"repos/{repo}/actions/workflows/{filename}/runs?branch=main&status=success&per_page=30")
+
     need(isinstance(result,dict) and isinstance(result.get("workflow_runs"),list)
          and len(result["workflow_runs"])<=30,"SUCCESS_LIST")
     for m in result["workflow_runs"]:
@@ -200,34 +203,69 @@ def main():
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id") if isinstance(row,dict) else None,"reason":type(exc).__name__+":"+str(exc)[:100]})
-    # Reserve a separate budget so failures cannot starve successful controls.
-    success_reads=0;success_new=[];workflows=set()
-    # Prefer workflows still lacking successful controls, then least sampled.
-    counts={}
+    # Discover controls for all verified failure families, not just the
+    # rotating current RUBICON selection. Prioritize unmatched families and
+    # rotate equal-priority probes using the previous durable intake receipt.
+    success_reads=0;success_new=[];control_probes=[]
+    families={}
     for obj in seen.values():
-        if obj["run_metadata"]["conclusion"]!="success":continue
         i=obj["identity"];key=(i["repository"],i["workflow"])
-        counts[key]=counts.get(key,0)+1
-    def priority(entry):
-        i=identity(entry[0]);key=(i["repository"],i["workflow"])
-        return counts.get(key,0),key
-    for row,source_ledger in sorted(rows,key=priority):
+        fam=families.setdefault(key,{"success":[],"failure":[]})
+        fam[obj["run_metadata"]["conclusion"]].append(obj)
+    prior_path=ROOT/"latest.json"
+    previous_probes=set()
+    if prior_path.is_file():
+        previous=read(prior_path)
+        need(previous["schema"]=="janus.live_experience.intake.r1","PRIOR_INTAKE")
+        previous_probes={tuple(v) for v in previous.get("control_probes",[])}
+    # Only exclude historical trainer roots for priority; never delete them.
+    old_roots=set()
+    prior_plan=ROOT.parent/"LIVE_EXPERIENCE_TRAIN_R1"/"plan.json"
+    if prior_plan.is_file():
+        previous_training=read(prior_plan)
+        old_roots={g["root"] for g in previous_training["groups"]}
+    def priority(item):
+        key,fam=item
+        failures=[v for v in fam["failure"] if v["root"] not in old_roots]
+        successes=[v for v in fam["success"] if v["root"] not in old_roots]
+        compatible=any(f["identity"]["head"]!=p["identity"]["head"]
+                       for f in failures for p in successes)
+        return (not bool(failures),compatible,key in previous_probes,
+                len(successes),key)
+    for key,fam in sorted(families.items(),key=priority):
+        if not fam["failure"]:continue
+        if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
         try:
-            ident=identity(row);key=(ident["repository"],ident["workflow"])
-            if key in workflows:continue
-            workflows.add(key)
-            if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
+            control_probes.append(list(key))
+            # This hint has already been verified and stored; capture still
+            # independently re-reads exact run and attempt jobs.
+            f=max(fam["failure"],key=lambda v:v["run_metadata"]["created_at"])
+            i=f["identity"]
+            row={"repository":i["repository"],"workflow":i["workflow"],
+                 "run_id":i["run"],"run_attempt":i["attempt"],"head":i["head"]}
             success_reads+=1
-            for candidate in success_rows(row):
-                root=sha(identity(candidate))
-                if root in seen:continue
-                success_reads+=2
-                obj=capture(candidate,source_ledger);validate_candidate(obj,root)
-                put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj
-                new.append(root);success_new.append(root)
-                break
+            failure_heads={v["identity"]["head"] for v in fam["failure"]
+                           if v["root"] not in old_roots}
+            if not failure_heads:
+                failure_heads={v["identity"]["head"] for v in fam["failure"]}
+            used_heads={v["identity"]["head"] for v in fam["success"]}
+            options=[v for v in success_rows(row) if sha(identity(v)) not in seen
+                     and v["head"] not in used_heads
+                     and any(h!=v["head"] for h in failure_heads)]
+            if not options:continue
+            # Prefer a genuine success before the earliest unused failure:
+            # recent success-only queues cannot repair temporal imbalance.
+            earliest=min(v["run_metadata"]["created_at"] for v in fam["failure"]
+                         if v["root"] not in old_roots) if any(
+                         v["root"] not in old_roots for v in fam["failure"]) else f["run_metadata"]["created_at"]
+            candidate=sorted(options,key=lambda v:(v["created_at"]>=earliest,v["created_at"],v["run_id"]))[0]
+            root=sha(identity(candidate))
+            success_reads+=2
+            obj=capture(candidate,ledger);validate_candidate(obj,root)
+            put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj
+            new.append(root);success_new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
-            holds.append({"source_id":row.get("id"),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
+            holds.append({"workflow":list(key),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
     archive,archive_holds,archive_reads=archive_rows(seen,ledger)
     archive_new=[]
     holds.extend(archive_holds)
@@ -236,7 +274,7 @@ def main():
         if root in seen:continue
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);archive_new.append(root)
     refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
-    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R2","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
