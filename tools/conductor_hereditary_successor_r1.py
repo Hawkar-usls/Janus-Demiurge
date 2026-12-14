@@ -1,0 +1,258 @@
+"""Second-generation live learning: exact inherited state and relationship policy.
+Invoked only by the existing Conductor civilization lane after G1 publication.
+Research custody only. No independent MAAT, production admission or GS.
+"""
+import copy
+import gzip
+import hashlib
+import json
+import math
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from tools import conductor_closed_learning as lane
+from tools import conductor_hereditary_civilization_r1 as g1
+
+ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_G2_R1"
+ARMS = ("OWN", "COLD_PEER", "HISTORY_PEER")
+CAP = 36 * 1024 * 1024
+
+
+def need(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def run(result):
+    if (ROOT / "result.json").is_file():
+        prior = lane.published(ROOT / "result.json")
+        lane.verify(prior)
+        need(prior["parent_result"] == result["sha256"], "G2_PARENT_BIND")
+        print("HEREDITARY_G2 FROZEN", prior["sha256"], flush=True)
+        return
+    need(not ROOT.exists(), "G2_PARTIAL_ARCHIVE")
+    plan = lane.published(g1.ROOT / "plan.json")
+    lane.verify(plan)
+    lane.verify(result)
+    need(result["schema"] == "janus.hereditary.civilization.r1.result"
+         and result["plan"] == plan["sha256"]
+         and result["run"] != os.environ["GITHUB_RUN_ID"]
+         and result["production_promotion"] is False
+         and result["independent_exam"] is False
+         and plan["steps_per_arm"] == g1.STEPS and plan["lr"] == g1.LR
+         and plan["risk_veto"] == g1.RISK
+         and len(plan["agents"]) == 2 and set(plan["agents"]) == set(result["agents"]),
+         "G2_G1_BIND")
+    # An older manual cohort may lack the formation evidence. Do not fabricate it.
+    if not isinstance(result.get("relationship_feedback"), list):
+        print("HEREDITARY_G2 HOLD_NO_DIRECTIONAL_HISTORY", flush=True)
+        return
+    pair = tuple(plan["agents"])
+    edges = {v["recipient"]:v for v in result["relationship_feedback"]}
+    need(set(edges) == set(pair) and len(result["relationship_feedback"]) == 2
+         and result["formation"] == plan["formation"], "G2_EDGES")
+    from tools import conductor_live_experience_train_r1 as t
+    from tools.conductor_organism_observation import gh_read
+    publication = t.git("log", "--diff-filter=A", "--format=%H", "HEAD", "--",
+                        g1.ROOT / "result.json").decode().splitlines()
+    need(len(publication) == 1, "G2_PUBLICATION")
+    commit = publication[0]
+    meta = gh_read(f"repos/Hawkar-usls/Janus-Demiurge/commits/{commit}")
+    need(isinstance(meta,dict) and meta.get("sha")==commit, "G2_PUBLICATION_API")
+    cutoff = t.utc(meta["commit"]["committer"]["date"])
+    for name in ("result.json","plan.json"):
+        path = g1.ROOT / name
+        need(t.git("rev-parse",f"{commit}:{path}")==t.git("rev-parse",f"HEAD:{path}"),
+             "G2_FROZEN_PARENT")
+    recovery, feedback = g1.published_recovery()
+    need(recovery is not None and recovery["sha256"] == plan["recovery"]
+         and feedback["sha256"] == plan["g4_feedback"], "G2_RECOVERY")
+    # The successor uses only events created after durable G1 publication.
+    previous_rows = plan["train"] + plan["held"]
+    excluded = {r["root"] for r in previous_rows}
+    features = {r["feature_sha256"] for r in previous_rows}
+    context = min(recovery["agents"][a]["configuration"]["context_length"] for a in pair)
+    data = g1.source_rows(context, t, excluded=excluded, excluded_features=features, after=cutoff)
+    if data is None:
+        print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT", commit, flush=True)
+        return
+    queue, train, held = data
+    import torch
+    import torch.nn.functional as F
+    from janus_model import train_registry as n
+    from janus_model.extensions import native_continuity as c
+    from tools.demiurge_agent_r53 import tensors
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    ROOT.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="janus-g2-", dir=ROOT.parent) as tmp:
+        work = Path(tmp)
+        base_models = g1.historical_models(recovery, work, n)
+        own, docs = t.own_streams(work)
+        anchor = n.tokens(n.DEFAULT_ANCHOR)
+        champion = t.filehash(t.PARENT)
+        parents = {}
+        for a in pair:
+            donor = next(b for b in pair if b!=a)
+            row = result["agents"][a]
+            edge = edges[a]
+            need(edge["donor"] == donor and edge["recipient_parent"] == plan["parent_tensors"][a]
+                 and edge["donor_parent"] == plan["parent_tensors"][donor]
+                 and edge["observed_held_gain_vs_own"] == row["gain_vs_own"]
+                 and edge["eligible_for_future_review"] is row["eligible_for_future_review"]
+                 and set(row["arms"]) == set(g1.ARMS), "G2_EDGE_BIND")
+            own_row, peer = (row["arms"][arm] for arm in g1.ARMS)
+            need(math.isclose(own_row["held"]["mean"]-peer["held"]["mean"],row["gain_vs_own"],abs_tol=1e-12),
+                 "G2_GAIN")
+            # Preserve rejected peer states; choose only locally protected research
+            # descendants. Neither is granted production authority.
+            selected = "SELECTIVE_PEER" if row["eligible_for_future_review"] is True else "OWN"
+            r = row["arms"][selected]
+            if r["protected_no_harm"] is not True:
+                print("HEREDITARY_G2 HOLD_PARENT_RETENTION",a,flush=True)
+                return
+            name = a+"-"+selected+".continuity.json.gz"
+            path = g1.ROOT/name
+            need(r["archive"]==name and r["restore_verified"] is True
+                 and r["optimizer_steps"]==g1.STEPS and r["gradient_updates"]==g1.STEPS
+                 and not path.is_symlink() and 0<path.stat().st_size<=g1.CAP
+                 and t.git("rev-parse",f"{commit}:{path}")==t.git("rev-parse",f"HEAD:{path}"),
+                 "G2_ARCHIVE_BIND")
+            packed = path.read_bytes()
+            need(hashlib.sha256(packed).hexdigest()==r["archive_sha256"],"G2_ARCHIVE_HASH")
+            with gzip.open(path,"rb") as stream:
+                raw=stream.read(c.MAX_FILE+1)
+            need(0<len(raw)<=c.MAX_FILE,"G2_ARCHIVE_LIMIT")
+            directory = work / (a+"-parent")
+            directory.mkdir()
+            (directory/"latest.json").write_bytes(raw)
+            ident=json.loads(raw)["manifest"]["identity"]
+            need(ident["parent"]==plan["parent_checkpoints"][a]
+                 and ident["agent"]==a and ident["arm"]==selected and ident["plan"]==plan["sha256"]
+                 and ident["steps"]==g1.STEPS and ident["optimizer_step_offset"]==0
+                 and ident["lr"]==g1.LR and ident["config"]==base_models[a].config.to_dict(),
+                 "G2_MANIFEST_BIND")
+            model=copy.deepcopy(base_models[a])
+            opt=torch.optim.AdamW(model.parameters(),lr=g1.LR,weight_decay=.01)
+            g=torch.Generator()
+            c.restore(directory,ident,r["manifest_sha256"],model,opt,g)
+            need(tensors(model)==r["tensor"] and all(int(v["step"].item())==g1.STEPS for v in opt.state.values()),
+                 "G2_RESTORED_TENSOR")
+            parents[a]={"model":model.eval(),"directory":directory,"identity":ident,
+                        "manifest":r["manifest_sha256"],"tensor":r["tensor"],"arm":selected,
+                        "archive_sha256":r["archive_sha256"],"history_weight":.2 if row["eligible_for_future_review"] else 0.}
+        def input_for(row):
+            return torch.tensor([row["feature"]],dtype=torch.long),torch.tensor([int(row["target"]=="failure")])
+        def logits(m,x):
+            z,_=m(x)
+            return z[:,-1,[t.LABEL["success"],t.LABEL["failure"]]]
+        @torch.no_grad()
+        def evaluate(m,rows):
+            m.eval()
+            by={k:[] for k in g1.LABELS}
+            for row in rows:
+                x,y=input_for(row)
+                by[row["target"]].append(float(F.cross_entropy(logits(m,x),y)))
+            return {"mean":math.fsum(v for a in by.values() for v in a)/len(rows),
+                    "classes":{k:math.fsum(v)/len(v) for k,v in by.items()}}
+        def protect(m):
+            return {"own":t.fixed_eval(m,own[1],min(128,context),g1.SEED+1),
+                    "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
+        before={a:protect(parents[a]["model"]) for a in pair}
+        parent_record={a:{k:v for k,v in parents[a].items() if k not in ("model","directory","identity")} for a in pair}
+        new_plan=g1.save_json(work/"plan.json",{
+            "schema":"janus.hereditary.civilization.g2.r1.plan",
+            "parent_result":result["sha256"],"parent_plan":plan["sha256"],
+            "parent_publication":commit,"source_queue":queue,"agents":list(pair),
+            "parents":parent_record,"train":train,"held":held,"documents":docs,
+            "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
+            "peer_policy":{"OWN":0.,"COLD_PEER":.1,
+                           "HISTORY_PEER":"0.2 if prior local screen passed; otherwise 0"},
+            "scope":"SAME_PAIR_HISTORY_POLICY_MATCHED__NOT_UNSEEN_TEAM_PREDICTION",
+            "authority":False,"production_promotion":False,"independent_exam":False})
+        outcomes={}
+        for a in pair:
+            parent=parents[a]
+            teacher=parents[next(b for b in pair if b!=a)]["model"]
+            rows={}
+            for arm in ARMS:
+                m=copy.deepcopy(parent["model"])
+                opt=torch.optim.AdamW(m.parameters(),lr=g1.LR,weight_decay=.01)
+                g=torch.Generator()
+                c.restore(parent["directory"],parent["identity"],parent["manifest"],m,opt,g)
+                need(tensors(m)==parent["tensor"],"G2_MATCHED_PARENT")
+                m.train()
+                trace=[];transfers=[]
+                weight={"OWN":0.,"COLD_PEER":.1,"HISTORY_PEER":parent["history_weight"]}[arm]
+                ident={"parent":parent["tensor"],"parent_manifest":parent["manifest"],
+                       "agent":a,"arm":arm,"plan":new_plan["sha256"],
+                       "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,
+                       "lr":g1.LR,"config":m.config.to_dict()}
+                for i,row in enumerate(train,1):
+                    x,y=input_for(row)
+                    z=logits(m,x)
+                    loss=F.cross_entropy(z,y)
+                    used=False
+                    if weight>0:
+                        with torch.no_grad():
+                            peer=logits(teacher,x)
+                            gain=float(loss.detach()-F.cross_entropy(peer,y))
+                        need(math.isfinite(gain),"G2_DONOR_FINITE")
+                        if gain>0:
+                            loss=loss+weight*F.kl_div(F.log_softmax(z,dim=-1),
+                                                       F.softmax(peer,dim=-1),reduction="batchmean")
+                            used=True
+                    value=n.maat_guarded_step(m,opt,z,loss,i,training_identity=lane.digest(ident))
+                    transfers.append(used)
+                    trace.append({"step":i,"batch_sha256":lane.digest(row),"loss_hex":float(value).hex()})
+                final=tensors(m)
+                need(final!=parent["tensor"] and all(int(v["step"].item())==2*g1.STEPS for v in opt.state.values()),
+                     "G2_NEW_UPDATES")
+                protected=protect(m)
+                score=evaluate(m,held)
+                continuity=work/(a+"-"+arm)
+                receipt=c.save(continuity,ident,m,opt,g,trace)
+                restored=copy.deepcopy(parent["model"])
+                ropt=torch.optim.AdamW(restored.parameters(),lr=g1.LR,weight_decay=.01)
+                c.restore(continuity,ident,receipt["manifest_sha256"],restored,ropt,torch.Generator())
+                need(tensors(restored)==final and all(int(v["step"].item())==2*g1.STEPS for v in ropt.state.values()),
+                     "G2_CUSTODY_RESTORE")
+                raw=(continuity/"latest.json").read_bytes()
+                name=a+"-"+arm+".continuity.json.gz"
+                packed=gzip.compress(raw,compresslevel=6,mtime=0)
+                (work/name).write_bytes(packed)
+                need(gzip.decompress(packed)==raw,"G2_CUSTODY_ROUNDTRIP")
+                rows[arm]={"tensor":final,"archive":name,"archive_sha256":hashlib.sha256(packed).hexdigest(),
+                           "manifest_sha256":receipt["manifest_sha256"],"optimizer_steps":2*g1.STEPS,
+                           "gradient_updates":g1.STEPS,"peer_weight":weight,"peer_steps":sum(transfers),
+                           "held":score,"protected":protected,
+                           "protected_no_harm":all(protected[k]<=before[a][k]*(1+g1.RISK) for k in protected)}
+            o,cold,h=(rows[k] for k in ARMS)
+            # A zero history weight tests refusal; it is not proof of successful transfer.
+            outcomes[a]={"arms":rows,"history_gain_vs_own":o["held"]["mean"]-h["held"]["mean"],
+                         "history_gain_vs_cold":cold["held"]["mean"]-h["held"]["mean"],
+                         "eligible_for_future_review":bool(h["held"]["mean"]<min(o["held"]["mean"],cold["held"]["mean"])
+                             and all(v["protected_no_harm"] for v in rows.values())
+                             and all(h["held"]["classes"][k]<=min(o["held"]["classes"][k],cold["held"]["classes"][k])*(1+g1.RISK)
+                                     for k in g1.LABELS))}
+        need(t.filehash(t.PARENT)==champion and all(tensors(parents[a]["model"])==parents[a]["tensor"] for a in pair),
+             "G2_PARENT_MUTATION")
+        archives=sorted(work.glob("*.continuity.json.gz"))
+        need(len(archives)==len(pair)*len(ARMS) and sum(p.stat().st_size for p in archives)<=CAP,"G2_ARCHIVE_BUDGET")
+        final=g1.save_json(work/"result.json",{
+            "schema":"janus.hereditary.civilization.g2.r1.result",
+            "parent_result":result["sha256"],"plan":new_plan["sha256"],"run":os.environ["GITHUB_RUN_ID"],
+            "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
+            "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
+            "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
+        # Prepare complete directory before atomic publication, never overwrite G1.
+        stage=work/"publish"
+        stage.mkdir()
+        for p in [work/"plan.json",work/"result.json",*archives]:
+            dest=stage/p.name
+            dest.write_bytes(p.read_bytes())
+            need(dest.read_bytes()==p.read_bytes(),"G2_READBACK")
+        stage.rename(ROOT)
+        print("HEREDITARY_G2",final["sha256"],{a:v["history_gain_vs_cold"] for a,v in outcomes.items()},flush=True)
