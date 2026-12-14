@@ -1,0 +1,204 @@
+name: JANUS Atlas G4 hereditary collective intelligence R4.2
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/atlas-coalitions-g4-r42.yml'
+      - 'tools/atlas_coalitions_g4_r42.py'
+      - 'protocol/ATLAS_COALITIONS_G4_R42.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-atlas-coalitions-g4-r42
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  GENERATION: '4'
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU runtime
+        run: python -m pip install --disable-pip-version-check torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 0a3e9746e859ed12739f7b3c9a8dca14c78021fe
+          persist-credentials: false
+          path: sources/fit/SCOUT_GENESIS_17
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /gauntlet/janus_113_8_agent_gauntlet_0.py
+            /gauntlet/janus_113_8_agent_gauntlet_0_offline_runner.py
+            /tests/test_genesis_v18_7_37_recovery_safe_save_import.py
+            /tests/test_genesis_v18_7.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e86d9ffd041ae2ec226d4a9c54b1b5c163e46a54
+          persist-credentials: false
+          path: sources/fit/SCOUT_HRAIN_02
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.janus/essence/kernel.py
+            /.janus/essence/gene_bank.py
+            /.janus/essence/heritage_v08.py
+            /.janus/essence/module_governor_v13.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 166ff4c4b9ffb583cdd52d4158f07e563a10509d
+          persist-credentials: false
+          path: sources/fit/SCOUT_DEMIHEAD_08
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/test_blueprint_head.py
+            /tests/test_blueprint_monkey.py
+            /tests/test_hemisphere_bridge.py
+            /tests/test_nexus_voice_handler.py
+      - name: Restore G3 and lock three arms
+        run: python -m tools.atlas_coalitions_g4_r42 plan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g4-locked-policy
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ github.run_id }}/g4/
+          if-no-files-found: error
+          retention-days: 5
+  exam:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU runtime
+        run: python -m pip install --disable-pip-version-check torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: g4-locked-policy
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ github.run_id }}/g4/
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus_Genesis
+          ref: 0a3e9746e859ed12739f7b3c9a8dca14c78021fe
+          persist-credentials: false
+          path: sources/exam/SCOUT_GENESIS_17
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/test_genesis_v17.py
+            /tests/test_genesis_v18_3.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e86d9ffd041ae2ec226d4a9c54b1b5c163e46a54
+          persist-credentials: false
+          path: sources/exam/SCOUT_HRAIN_02
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/inverse_semantic_oracle.py
+            /tools/fundamentum_json_mirror.py
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 166ff4c4b9ffb583cdd52d4158f07e563a10509d
+          persist-credentials: false
+          path: sources/exam/SCOUT_DEMIHEAD_08
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/test_repository_awareness.py
+            /tests/test_convergence_reference.py
+      - name: Score sealed policies on fresh documents
+        run: |
+          python -m tools.atlas_coalitions_g4_r42 exam
+          git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g4-research-archive
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ github.run_id }}/g4/
+          if-no-files-found: error
+          retention-days: 5
+  custody:
+    needs: exam
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: g4-locked-policy
+          path: runtime/g4-locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: g4-research-archive
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ github.run_id }}/g4/
+      - name: Verify pre-exam bytes, receipts and comparative arithmetic
+        run: |
+          set -euo pipefail
+          root="demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/$GITHUB_RUN_ID/g4"
+          python - "$root" <<'PY'
+          import hashlib,json,math,os,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          before=pathlib.Path("runtime/g4-locked")
+          def read(name):
+              d=json.loads((root/name).read_bytes())
+              seal=d.pop("sha256")
+              assert hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode()).hexdigest()==seal
+              assert d["run"]==os.environ["GITHUB_RUN_ID"] and d["commit"]==os.environ["GITHUB_SHA"] and d["authority"] is False
+              d["sha256"]=seal
+              return d
+          p,r=read("plan.json"),read("result.json")
+          assert p["generation"]==r["generation"]==4 and r["plan"]==p["sha256"] and r["parent"]==p["parent"] and r["protocol"]==p["protocol"]
+          assert not r["production_promotion"] and not r["independent_exam"] and r["gs_delta"]==0
+          expected={a+"-"+k+".f32":v[k] for a,v in p["states"].items() for k in ("private","velocity")}
+          for arm in p["arms"].values():
+              for b in arm["bids"].values():
+                  for m in b["assets"].values():
+                      expected[m["file"]]=m["mask"]
+                      expected[m["fit"]["file"]]=m["fit"]["mask"]
+          assert len(expected)==42
+          assert set(expected)|{"plan.json"}=={f.name for f in before.iterdir()}
+          assert set(expected)|{"plan.json","result.json"}=={f.name for f in root.iterdir()}
+          for name,h in expected.items():
+              f=root/name
+              assert not f.is_symlink() and f.stat().st_size==132096
+              assert hashlib.sha256(f.read_bytes()).hexdigest()==h
+          for f in before.iterdir():
+              assert f.read_bytes()==(root/f.name).read_bytes()
+          for a in p["states"]:
+              warm=r["reports"]["bounded_history"]["outcomes"][a]
+              for arm,key in (("bounded_cold","inheritance_gain"),("bounded_shuffled","donor_specific_gain")):
+                  control=r["reports"][arm]["outcomes"][a]
+                  assert warm["mean_nll"]["private"]==control["mean_nll"]["private"]
+                  assert math.isclose(warm["paired_gain"]-control["paired_gain"],r[key][a],abs_tol=1e-12)
+          assert sum(f.stat().st_size for f in root.iterdir())<8000000
+          print("G4_CUSTODY_VERIFIED",len(expected),r["sha256"])
+          PY
+          git add -f -- "$root"/{plan.json,result.json} "$root"/*.f32
+          git config user.name janus-atlas
+          git config user.email janus-atlas@users.noreply.github.com
+          git commit -m "ATLAS G4 historical hereditary collective intelligence $GITHUB_RUN_ID"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
