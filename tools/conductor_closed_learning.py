@@ -243,7 +243,7 @@ def collective_feedback():
     agents = set(p["states"])
     require(set(r["reports"]) == set(arms) and len(agents) == 3, "COLLECTIVE_SCOPE")
     def matrix_hash(name, expected):
-        require(re.fullmatch(r"[A-Za-z0-9_.-]+\\.f32", name) and HEX.fullmatch(expected),
+        require(re.fullmatch(r"[A-Za-z0-9_.-]+\.f32", name) and HEX.fullmatch(expected),
                 "COLLECTIVE_MATRIX_PATH")
         path = COLLECTIVE_G4 / name
         require(path.is_file() and not path.is_symlink() and path.stat().st_size == 132096,
@@ -304,7 +304,7 @@ def persist_collective_feedback():
     else:
         with path.open("x", encoding="utf-8") as stream:
             json.dump(record, stream, sort_keys=True, allow_nan=False)
-            stream.write("\\n")
+            stream.write("\n")
     print("COLLECTIVE_FEEDBACK", record["sha256"],
           {a:v["research_prior"] for a,v in record["agents"].items()}, flush=True)
 
@@ -354,7 +354,10 @@ def main():
             and os.environ.get("GITHUB_REF") == "refs/heads/main", "SCOPE")
     run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     require(RUN.fullmatch(run) and RUN.fullmatch(attempt), "RUN_ID")
-    persist_collective_feedback()
+    try:
+        persist_collective_feedback()
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
+        print("COLLECTIVE_FEEDBACK_HOLD", type(exc).__name__, str(exc)[:120], flush=True)
     intake = INTAKE / "train-ready.json"
     if not intake.is_file():
         intake = INTAKE / f"{run}-{attempt}.json"
