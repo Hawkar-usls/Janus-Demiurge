@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import subprocess
 import tempfile
 import time
@@ -137,10 +138,34 @@ def run(result):
     encoding=plan.get("feature_encoding",g1.VERBOSE_ENCODING)
     data = g1.source_rows(context, t, excluded=excluded, excluded_features=features, after=cutoff,
                           encoding=encoding)
-    if data is None:
-        print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT", commit, flush=True)
-        return
-    queue, train, held = data
+    # Custody is independently testable even when no new cohort exists.
+    # A successful preflight is NOT a G2 training result.
+    preflight_path=lane.STATE/"HEREDITARY_CIVILIZATION_G2_CUSTODY_R1"/(result["sha256"]+".json")
+    if preflight_path.is_file():
+        previous=lane.published(preflight_path)
+        lane.verify(previous)
+        need(previous["schema"]=="janus.hereditary.civilization.g2.custody.r1"
+             and previous["parent_result"]==result["sha256"]
+             and previous["parent_plan"]==plan["sha256"]
+             and previous["parent_publication"]==commit
+             and previous["gradient_updates_new"]==0
+             and previous["authority"] is False
+             and set(previous["agents"])==set(pair),"G2_CUSTODY_BIND")
+        for a in pair:
+            record=previous["agents"][a]
+            original=result["agents"][a]["arms"][record["arm"]]
+            archive=g1.ROOT/original["archive"]
+            need(record["tensor"]==original["tensor"]
+                 and record["archive_sha256"]==original["archive_sha256"]
+                 and record["optimizer_steps"]==g1.STEPS
+                 and record["optimizer_exact"] is True and record["rng_exact"] is True
+                 and not archive.is_symlink() and 0<archive.stat().st_size<=g1.CAP
+                 and hashlib.sha256(archive.read_bytes()).hexdigest()==record["archive_sha256"],
+                 "G2_CUSTODY_REPLAY")
+        if data is None:
+            print("HEREDITARY_G2 CUSTODY_VERIFIED_PREVIOUS",previous["sha256"],flush=True)
+            print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
+            return
     import torch
     import torch.nn.functional as F
     from janus_model import train_registry as n
@@ -161,10 +186,9 @@ def run(result):
                 need(tensors(m)==plan["parent_tensors"][a]
                      and tensors(m)==elastic["agents"][a]["candidate_tensor"], "G2_MIGRATED_PARENT")
                 base_models[a]=m
-        own, docs = t.own_streams(work)
-        anchor = n.tokens(n.DEFAULT_ANCHOR)
         champion = t.filehash(t.PARENT)
         parents = {}
+        custody = {}
         for a in pair:
             donor = next(b for b in pair if b!=a)
             row = result["agents"][a]
@@ -211,6 +235,25 @@ def run(result):
             c.restore(directory,ident,r["manifest_sha256"],model,opt,g)
             need(tensors(model)==r["tensor"] and all(int(v["step"].item())==g1.STEPS for v in opt.state.values()),
                  "G2_RESTORED_TENSOR")
+            # Check exact optimizer moments and all restored RNG states
+            # against the sealed source, not merely the step counter.
+            saved,_=c.read(directory,ident,r["manifest_sha256"])
+            actual=opt.state_dict()
+            expected=saved["optimizer"]
+            need(actual["param_groups"]==expected["param_groups"]
+                 and set(actual["state"])==set(expected["state"])
+                 and all(set(actual["state"][i])==set(v)
+                         and all(torch.equal(actual["state"][i][k],value) for k,value in v.items())
+                         for i,v in expected["state"].items()),"G2_OPTIMIZER_EXACT")
+            need(torch.equal(torch.get_rng_state(),saved["torch_rng"])
+                 and torch.equal(g.get_state(),saved["batch_rng"])
+                 and random.getstate()==saved["python_rng"],"G2_RNG_EXACT")
+            custody[a]={"arm":selected,"tensor":tensors(model),
+                        "archive_sha256":r["archive_sha256"],
+                        "manifest":r["manifest_sha256"],
+                        "optimizer_steps":g1.STEPS,"optimizer_exact":True,
+                        "optimizer_parameter_states":len(actual["state"]),
+                        "rng_exact":True,"context":context}
             # G1 observed only zero and 0.1 doses. Do not extrapolate to an
             # untested higher dose. Learn an admissible class mask from the
             # actual prior paired held losses, keeping the global veto.
@@ -229,6 +272,28 @@ def run(result):
                         "archive_sha256":r["archive_sha256"],
                         "history_class_gain":class_gain,"history_mask":history_mask,
                         "history_source":result["sha256"]}
+        need(t.filehash(t.PARENT)==champion,"G2_CUSTODY_CHAMPION_MUTATION")
+        if not preflight_path.is_file():
+            preflight_path.parent.mkdir(parents=True,exist_ok=True)
+            receipt=g1.save_json(preflight_path,{
+                "schema":"janus.hereditary.civilization.g2.custody.r1",
+                "status":"EXACT_G1_STATE_RESTORED__NO_GRADIENTS",
+                "run":os.environ["GITHUB_RUN_ID"],"parent_result":result["sha256"],
+                "parent_plan":plan["sha256"],"parent_publication":commit,
+                "agents":custody,"champion_sha256":champion,
+                "gradient_updates_new":0,"authority":False,
+                "production_promotion":False,"independent_exam":False,"gs_delta":0})
+        else:
+            receipt=lane.published(preflight_path)
+            lane.verify(receipt)
+            need(receipt["agents"]==custody,"G2_CUSTODY_RESTORE_MISMATCH")
+        print("HEREDITARY_G2 CUSTODY_PASS",receipt["sha256"],flush=True)
+        if data is None:
+            print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
+            return
+        queue, train, held = data
+        own, docs = t.own_streams(work)
+        anchor = n.tokens(n.DEFAULT_ANCHOR)
         def input_for(row):
             return torch.tensor([row["feature"]],dtype=torch.long),torch.tensor([int(row["target"]=="failure")])
         def logits(m,x):
@@ -253,6 +318,7 @@ def run(result):
             "schema":"janus.hereditary.civilization.g2.r1.plan",
             "parent_result":result["sha256"],"parent_plan":plan["sha256"],
             "parent_publication":commit,"source_queue":queue,"agents":list(pair),
+            "parent_custody":receipt["sha256"],
             "feature_encoding":encoding,"inherited_context":context,
             "elastic_parent_plan":plan["sha256"] if elastic is not None else None,
             "parents":parent_record,"train":train,"held":held,"documents":docs,
