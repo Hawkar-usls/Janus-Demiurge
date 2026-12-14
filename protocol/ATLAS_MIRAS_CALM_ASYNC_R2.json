@@ -1,0 +1,41 @@
+{
+  "schema": "janus.atlas.miras_calm_async.r2",
+  "atlas": "https://github.com/Hawkar-usls/janus-meta-registry/blob/64c2e1d1c55078b7591d25bbb1d5b666218914d9/data/JANUS-EXTERNAL-EVOLUTION-ATLAS-R4-2026-12-14.json",
+  "sources": [
+    "https://arxiv.org/abs/2504.13173",
+    "https://arxiv.org/abs/2207.07061",
+    "https://github.com/learning-at-home/hivemind/tree/4bd43b77895019b20d18d81d0d0c1a5ab9a10847"
+  ],
+  "parent_run": "49259606815",
+  "parent_receipt": "https://github.com/Hawkar-usls/Janus-Demiurge/blob/eea026f41fe8d8c10f8962677494082c7ae94ac9/demiurge/conductor/state/EXTERNAL_EVOLUTION_ARCUS_GRAF_SWARM_R1/49259606815/result.json",
+  "parent_seal": "ad1ed6caa249a446aafc20ba1a10fed93b0fa3d30567b64ba6d70a1a5dcd90fd",
+  "checkpoint": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "corpora": {
+    "SCOUT_GENESIS_17": {
+      "head": "ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6",
+      "stream_sha256": [
+        "a7bcca706824a8a46d06b72016ebaa50d2295a491c6d9ceeb39ad5e89f4b1e14",
+        "64c9590b96d92d3d2a8a804e207b319c53b87ce77be5bac71f7ffc5b0c488938"
+      ]
+    },
+    "SCOUT_HRAIN_02": {
+      "head": "ff27e675d8eca0f2f406a7c57df9454757218f08",
+      "stream_sha256": [
+        "ec97b137409bafd7c3c45fedffee6646a5d62ba3d458262b259a801f54a951b9",
+        "6315069f03555461c7005b4c059ec7610a3e6d28bdc7cf135d7e15ab709888a4"
+      ]
+    }
+  },
+  "design": [
+    "Paired historical research only. Same frozen JanusTinyTransformer checkpoint, same 128-token windows and agents as R1. R1 pilot receipt and per-agent payload hashes mandatory. No changes to production, optimizer, GS or admission. No external inference or synthetic examples.",
+    "R1 private memory is tensor 0 in the original archive. Impulse after private writing was not archived. Restart momentum equally at zero in all four write arms. The old post-GRAF momentum must not leak into private state.",
+    "Train block indices [0,96) previously learned, first 16 for retention diagnostics only. [96,128) private writes. [128,144) request formation. [144,176) fit gates and threshold, no writes. Holdout [96,144) only, immediately following R1 scores. Check document split and exact target sequence duplicates. Historical windows, possible earlier pretraining exposure. Each domain has 6144 held tokens.",
+    "MIRAS adaptation: 32 updates at 128 targets each, matched private vs original GRAF. Compare R1 squared error with coordinate Huber (delta .25), surprise-scaled decay .001*clamp(mean token L2 error,0,1), LR .01 and momentum .8. Record old train retention separately. No claim of full MIRAS or sequential optimizer continuity.",
+    "CALM adaptation: top-two softmax gap before last FFN. Calibrate using train only. Maximize bypass subject to NLL increase <=.002 and argmax disagreement <=.005 vs dense. Thresholds .99,.95,.9,.8,.7,.6,.5,.4,.3,.2,.1,.05,0 plus disabled. Fixed schedule uses calibration rate, forced margin .5 as diagnostic. Record median of 5 CPU trials including routing after warmup. Check prefixes. No formal sequence-level guarantees.",
+    "Async: independent hosted jobs, same-run Actions artifact mailbox with expiry + request digest + agent + base + generation binding. Each recipient requests 4 of 16 byte groups with largest aggregate private NLL on request set. Donor sends 64 columns of new private squared-error memory only. No transfer of local optimizer, text or identity. Compare private, unconditional partial blend, per-query gate and offline full mean. Use 50% blend only for chosen columns, train-only decision per current byte high nibble (>=32 samples and positive NLL gain). No writes to private memory. Replay and expiration rejection required. Hash and provenance check against donor in post-hoc audit. Offline audit and persistence use complete snapshots and are excluded from live payload bytes.",
+    "Combined arm applies CALM to private memory plus selective routing. Report actual use. Missing reply keeps local predictions and marks transfer incomplete. Diagnostic only, no production promotion even on positive scores. Evidence threshold for further testing: both domains reduce NLL vs matched controls, no forgetting, real CPU gain for CALM and new independent MAAT/EGO."
+  ],
+  "authority": false,
+  "production_promotion": false,
+  "gs_delta": 0
+}
