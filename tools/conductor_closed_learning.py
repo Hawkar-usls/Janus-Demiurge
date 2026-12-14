@@ -358,7 +358,8 @@ def recover_collective_lineage():
     require(manifest["schema"] == "janus.nimb.neural_population.archive.v1"
             and manifest["manifest_sha256"] == "1bf4ef9975ad038966ee7719188e73cb6d259f815b91b2fcb2fdc85fa2750054"
             and hashlib.sha256(raw).hexdigest() == manifest["report_sha256"]
-            and manifest["source_run"] == report["run_id"] == 48500713221
+            and type(manifest["source_run"]) is int and manifest["source_run"] == 48500713221
+            and type(report["run_id"]) is str and report["run_id"] == str(manifest["source_run"])
             and manifest["production_admitted"] is report["production_promotion"] is False
             and manifest["parent_checkpoint_sha256"] == report["parent_checkpoint_sha256"],
             "NIMB_MANIFEST_BIND")
@@ -459,6 +460,21 @@ def native_feedback(champion):
             out = {"feedback_scope":"COLLECTIVE_RESEARCH_ONLY__NO_TRAINING_AUTHORITY",
                    "next_action":"REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS"}
         out["collective_research_feedback"] = collective
+    try:
+        lineage = published(NIMB_RECOVERY / (NIMB_ARCHIVE_REF + ".json"))
+        verify(lineage)
+        require(lineage["schema"] == "janus.collective.lineage.recovery.r1"
+                and lineage["archive_commit"] == NIMB_ARCHIVE_REF
+                and lineage["status"] == "EXACT_HISTORICAL_WEIGHTS_RESTORED__OPTIMIZER_AND_LIVE_UTILITY_HOLD"
+                and lineage["production_promotion"] is False
+                and set(lineage["agents"]) == set(NIMB_FIRST_COHORT),
+                "NIMB_RECOVERY_FEEDBACK_BIND")
+        if out is None:
+            out = {"feedback_scope":"HISTORICAL_LINEAGE_RESEARCH_ONLY",
+                   "next_action":"REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS"}
+        out["collective_lineage_recovery"] = lineage
+    except (subprocess.SubprocessError, ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
+        print("NIMB_LINEAGE_FEEDBACK_HOLD", type(exc).__name__, str(exc)[:120])
     return out
 
 
