@@ -123,6 +123,25 @@ def main():
     report["observation_counts"]=observation["observation_counts"]
     report["bound_count"]=observation["bound_count"]
     report["canonical_count"]=observation["canonical_count"]
+    # Expose observed peer metadata, not peer-originated acknowledgment.
+    report["designated_peer_observations"] = {}
+    for role in ("designated_primary", "designated_backup"):
+        key = report[role]
+        peer = observation["topology"].get(key, {})
+        observed = peer.get("observation", {})
+        report["designated_peer_observations"][role] = {
+            "organ": key,
+            "repository": peer.get("repository"),
+            "workflow": peer.get("workflow"),
+            "observation_state": observed.get("state", "UNKNOWN"),
+            "observed_run_id": observed.get("run_id"),
+            "observed_run_updated_at": observed.get("updated_at"),
+            "observed_run_source_sha": observed.get("source_sha"),
+            "observed_run_conclusion": observed.get("conclusion"),
+            "scope": "RUN_METADATA_ONLY",
+            "peer_ack_verified": False,
+        }
+    report["designated_peer_observations_at"] = observation["observed_at"]
     args.out.parent.mkdir(parents=True,exist_ok=True)
     args.out.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print("BELL_R12_WITNESS",json.dumps(report,sort_keys=True))
