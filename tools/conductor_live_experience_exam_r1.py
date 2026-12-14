@@ -6,6 +6,7 @@ import os
 import resource
 import time
 from collections import Counter, defaultdict
+from urllib.parse import quote
 import torch
 from janus_model import train_registry as n
 from tools import conductor_live_experience_train_r1 as t
@@ -93,15 +94,36 @@ def main():
     t.need(len(workflows)<=MAX_WORKFLOWS,"WORKFLOW_BUDGET")
     runs=[];seen=set();rows=[];excluded=[];reads=1
     observed_over_cap=set()
+    coverage=[]
     budget_cap=(elastic.get('demand_decision',{}).get('execution_cap',ctx) if elastic else ctx)
     # Collect all completed outcomes from fixed workflows, not failure-selected lists.
     # Only score newly observed workflow definitions, disjoint from training.
     for repo,workflow in workflows:
         if reads>=MAX_SOURCE_READS:break
+        diagnostic={"repository":repo,"workflow":workflow,"list_source":None,
+                    "list_complete":False,"listed":0,"post_cutoff":0,
+                    "known_version":0,"version_unavailable":0,"job_list_unavailable":0,
+                    "no_eligible_features":0,"accepted":0,"duplicates":0}
+        coverage.append(diagnostic)
+        # Query the exact frozen workflow, not the repository's noisy latest
+        # 50 runs. Preserve the original cutoff, version exclusion and labels.
         reads+=1
-        obj=gh_read(f"repos/{repo}/actions/runs?branch=main&status=completed&per_page=50")
+        filename=quote(workflow.rsplit("/",1)[-1],safe="")
+        created=quote(">"+cutoff.isoformat().replace("+00:00","Z"),safe="")
+        obj=gh_read(f"repos/{repo}/actions/workflows/{filename}/runs?branch=main&status=completed&created={created}&per_page=50")
+        if isinstance(obj,dict) and isinstance(obj.get("workflow_runs"),list):
+            diagnostic["list_source"]="EXACT_WORKFLOW_POST_CUTOFF"
+            diagnostic["list_complete"]=type(obj.get("total_count")) is int and obj["total_count"]==len(obj["workflow_runs"])
+        elif reads<MAX_SOURCE_READS:
+            reads+=1
+            obj=gh_read(f"repos/{repo}/actions/runs?branch=main&status=completed&per_page=50")
+            diagnostic["list_source"]="BOUNDED_REPOSITORY_FALLBACK"
+            if isinstance(obj,dict) and isinstance(obj.get("workflow_runs"),list):
+                values=obj["workflow_runs"]
+                diagnostic["list_complete"]=(type(obj.get("total_count")) is int and obj["total_count"]==len(values)) or bool(values and all(isinstance(v.get("created_at"),str) for v in values) and min(t.utc(v["created_at"]) for v in values)<=cutoff)
         if not isinstance(obj,dict) or not isinstance(obj.get("workflow_runs"),list):
-            excluded.append({"repository":repo,"reason":"RUN_LIST_UNAVAILABLE"});continue
+            excluded.append({"repository":repo,"workflow":workflow,"reason":"RUN_LIST_UNAVAILABLE"});continue
+        diagnostic["listed"]=len(obj["workflow_runs"])
         for m in sorted(obj["workflow_runs"],key=lambda x:(x["created_at"],x["id"])):
             if len(runs)>=MAX_RUNS or reads+2>MAX_SOURCE_READS:break
             if (m.get("path")!=workflow or m.get("status")!="completed"
@@ -111,16 +133,21 @@ def main():
                 or t.utc(m["created_at"])<=cutoff):continue
             ident=t.intake.identity({"repository":repo,"workflow":workflow,"run_id":m["id"],
                                   "run_attempt":m["run_attempt"],"head":m["head_sha"]})
+            diagnostic["post_cutoff"]+=1
             root=sha(ident)
-            if root in train_roots or root in seen:continue
+            if root in train_roots or root in seen:
+                diagnostic["duplicates"]+=1;continue
             seen.add(root)
             reads+=1
             try:v=t.version(ident)
-            except ValueError:continue
-            if v in train_versions:continue
+            except ValueError:
+                diagnostic["version_unavailable"]+=1;continue
+            if v in train_versions:
+                diagnostic["known_version"]+=1;continue
             reads+=1
             jobs=gh_read(f"repos/{repo}/actions/runs/{ident['run']}/attempts/{ident['attempt']}/jobs?per_page=50")
-            if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:continue
+            if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:
+                diagnostic["job_list_unavailable"]+=1;continue
             local=[];keys=set()
             for job in jobs["jobs"]:
                 if job.get("run_id")!=ident["run"] or job.get("status")!="completed":continue
@@ -135,13 +162,26 @@ def main():
                     if key in keys:continue
                     keys.add(key)
                     local.append({"root":root,"feature":ids,"target":target})
-            if not local or len(local)>256:continue
+            if not local or len(local)>256:
+                diagnostic["no_eligible_features"]+=1;continue
+            diagnostic["accepted"]+=1
             runs.append({"identity":ident,"root":root,"workflow_blob":v,"created_at":m["created_at"],
                          "jobs_observation_sha256":sha(jobs),"rows":len(local)})
             rows.extend(local)
     counts=Counter(r["target"] for r in rows)
     if len(runs)<MIN_RUNS or any(counts[c]<MIN_PER_CLASS for c in t.LABEL):
-        print("LIVE_EXAM HOLD_FUTURE_COHORT",len(runs),dict(counts));return
+        report={"schema":"janus.live_experience.prospective_hold.v1",
+                "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
+                "cutoff_utc":cutoff.isoformat(),"run":os.environ["GITHUB_RUN_ID"],
+                "counts":dict(counts),"admitted_runs":len(runs),"required_runs":MIN_RUNS,
+                "required_per_class":MIN_PER_CLASS,"coverage":coverage,
+                "network_reads":reads,"excluded":excluded,
+                "status":"HOLD_FUTURE_COHORT","independent_exam":False,
+                "production_promotion":False,"authority":False,"gradient_updates_new":0,"gs_delta":0}
+        t.write(t.ROOT/("exam-hold-"+os.environ["GITHUB_RUN_ID"]+".json"),report)
+        print("LIVE_EXAM HOLD_FUTURE_COHORT",len(runs),dict(counts))
+        print("LIVE_EXAM_COVERAGE",json.dumps(coverage,sort_keys=True),flush=True)
+        return
     majority=max(t.LABEL,key=lambda c:plan["row_counts"][c])
     paired=[]
     parent_ctx=models["FROZEN"].config.context_length
@@ -186,7 +226,7 @@ def main():
     t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
         "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
         "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
-        "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,
+        "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,"coverage":coverage,
         "context_exam":context_exam,"budget_recommendation":budget,"budget_paired_rows":paired,
         "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",
         "independent_exam":False,"production_promotion":False,"authority":False,
