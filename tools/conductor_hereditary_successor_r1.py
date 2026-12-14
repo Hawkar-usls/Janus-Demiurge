@@ -79,6 +79,127 @@ def resource_plan(pair, parents, train, result):
             "scope":"PRIOR_CLASS_GAIN_PER_ESTIMATED_DONOR_COST__NOT_LEARNED_RUNTIME_PREDICTOR"}
 
 
+FORECAST_ROOT=lane.STATE/"ATLAS_R9_GROUNDED_FORECAST_R1"
+FORECAST_WORKFLOW=".github/workflows/janus-research-spine.yml"
+FORECAST_JOB="research-spine"
+FORECAST_STEPS=("Bind complete public Hawkar-usls repository surface",
+                "Fresh-main persistence guard")
+FORECAST_REPO="Hawkar-usls/Janus-Demiurge"
+
+def forecast_paths(result):
+    root=FORECAST_ROOT/result["sha256"]
+    return root/"prediction.json",root/"outcome.json"
+
+def forecast_observe(result,t,read):
+    """Observe the first future run, not the first successful run.
+    Frozen prediction must have been durably published before run creation.
+    No training, promotion or claim of novel feature generalization here.
+    """
+    prediction_path,outcome_path=forecast_paths(result)
+    if outcome_path.is_file():
+        previous=lane.published(outcome_path);lane.verify(previous)
+        need(previous["parent_result"]==result["sha256"] and
+             previous["authority"] is False,"ATLAS_FORECAST_OUTCOME_BIND")
+        return
+    if not prediction_path.is_file():return
+    p=lane.published(prediction_path);lane.verify(p)
+    need(p["schema"]=="janus.atlas.r9.grounded.forecast.v1"
+         and p["parent_result"]==result["sha256"] and p["authority"] is False
+         and p["workflow"]==FORECAST_WORKFLOW
+         and [r["step"] for r in p["targets"]]==list(FORECAST_STEPS),"ATLAS_FORECAST_BIND")
+    commits=t.git("log","--diff-filter=A","--format=%H","HEAD","--",prediction_path).decode().splitlines()
+    need(len(commits)==1 and t.git("rev-parse",f"{commits[0]}:{prediction_path}")==
+         t.git("rev-parse",f"HEAD:{prediction_path}"),"ATLAS_FORECAST_IMMUTABLE")
+    meta=read(f"repos/{FORECAST_REPO}/commits/{commits[0]}")
+    if not isinstance(meta,dict) or meta.get("sha")!=commits[0]:
+        print("ATLAS_FORECAST HOLD_PUBLICATION_API",flush=True);return
+    cutoff=t.utc(meta["commit"]["committer"]["date"])
+    from urllib.parse import quote
+    query=quote(">"+cutoff.isoformat().replace("+00:00","Z"),safe="")
+    url=f"repos/{FORECAST_REPO}/actions/workflows/janus-research-spine.yml/runs?branch=main&created={query}&per_page=100"
+    q=read(url)
+    if (not isinstance(q,dict) or type(q.get("total_count")) is not int
+            or not isinstance(q.get("workflow_runs"),list)
+            or q["total_count"]!=len(q["workflow_runs"]) or q["total_count"]>100):
+        print("ATLAS_FORECAST HOLD_RUN_LIST",flush=True);return
+    rows=q["workflow_runs"]
+    if not rows:return
+    need(all(v.get("path")==FORECAST_WORKFLOW and v.get("head_branch")=="main"
+             and (v.get("repository") or {}).get("full_name")==FORECAST_REPO
+             and (v.get("head_repository") or {}).get("full_name")==FORECAST_REPO
+             and t.utc(v["created_at"])>cutoff for v in rows),"ATLAS_FORECAST_RUN_LIST_BIND")
+    r=min(rows,key=lambda v:(t.utc(v["created_at"]),v["id"]))
+    if r.get("status")!="completed":return
+    run=r["id"]
+    if r.get("run_attempt")!=1:
+        print("ATLAS_FORECAST HOLD_FIRST_RUN_REPLAY",run,flush=True);return
+    j=read(f"repos/{FORECAST_REPO}/actions/runs/{run}/attempts/1/jobs?per_page=50")
+    if (not isinstance(j,dict) or not isinstance(j.get("jobs"),list)
+            or j.get("total_count")!=len(j["jobs"]) or len(j["jobs"])>50):
+        print("ATLAS_FORECAST HOLD_JOBS",flush=True);return
+    jobs=[v for v in j["jobs"] if v.get("name")==FORECAST_JOB]
+    if len(jobs)!=1:
+        print("ATLAS_FORECAST HOLD_JOB_IDENTITY",run,flush=True);return
+    job=jobs[0]
+    need(job.get("run_id")==run and job.get("run_attempt")==1
+         and job.get("head_sha")==r["head_sha"] and job.get("status")=="completed",
+         "ATLAS_FORECAST_JOB_BIND")
+    observed=[]
+    for target in p["targets"]:
+        steps=[v for v in job.get("steps",[]) if v.get("name")==target["step"]]
+        need(len(steps)<=1,"ATLAS_FORECAST_STEP_AMBIGUITY")
+        state=steps[0].get("conclusion") if steps else None
+        label=state if state in ("success","failure") and steps[0].get("status")=="completed" else None
+        scores={}
+        for agent,probs in target["probabilities"].items():
+            need(set(probs)=={"success","failure"} and all(
+                type(v) in (int,float) and math.isfinite(v) and 0<=v<=1 for v in probs.values())
+                and abs(sum(probs.values())-1)<1e-5,"ATLAS_FORECAST_PROBS")
+            scores[agent]=None if label is None else {
+                "nll":-math.log(max(1e-12,probs[label])),
+                "brier_failure":(probs["failure"]-int(label=="failure"))**2,
+                "uniform_nll":math.log(2),"uniform_brier_failure":.25}
+        observed.append({"step":target["step"],"conclusion":state,"label":label,
+                         "number":steps[0].get("number") if steps else None,
+                         "scores":scores})
+    g1.save_json(outcome_path,{"schema":"janus.atlas.r9.grounded.outcome.v1",
+        "parent_result":result["sha256"],"prediction":p["sha256"],"publication":commits[0],
+        "publication_utc":cutoff.isoformat(),"run":run,"head":r["head_sha"],
+        "created_at":r["created_at"],"conclusion":r["conclusion"],"job_id":job["id"],
+        "observed":observed,"scored":sum(v["label"] is not None for v in observed),
+        "scope":"FIRST_FUTURE_REAL_RUN__KNOWN_TASK_IDENTITIES__NOT_NOVEL_SKILL_OR_INDEPENDENT_MAAT",
+        "gradient_updates_new":0,"authority":False,"production_promotion":False,
+        "independent_exam":False,"gs_delta":0})
+    print("ATLAS_FORECAST OBSERVED",run,flush=True)
+
+def forecast_prepare(result,parents,receipt,encoding,context,t,torch):
+    path,_=forecast_paths(result)
+    if path.is_file():return
+    targets=[]
+    with torch.no_grad():
+        for step in FORECAST_STEPS:
+            ids,_=g1.encode_feature(FORECAST_WORKFLOW,FORECAST_JOB,step,t,encoding)
+            need(ids is not None and len(ids)<=context,"ATLAS_FORECAST_FEATURE")
+            x=torch.tensor([ids],dtype=torch.long)
+            probabilities={}
+            for a,v in parents.items():
+                z,_=v["model"].eval()(x)
+                values=torch.softmax(z[0,-1,[t.LABEL["success"],t.LABEL["failure"]]],dim=-1)
+                need(bool(torch.isfinite(values).all()),"ATLAS_FORECAST_FINITE")
+                probabilities[a]={"success":float(values[0]),"failure":float(values[1])}
+            targets.append({"step":step,"feature_sha256":lane.digest(ids),
+                            "probabilities":probabilities})
+    path.parent.mkdir(parents=True,exist_ok=True)
+    g1.save_json(path,{"schema":"janus.atlas.r9.grounded.forecast.v1",
+        "parent_result":result["sha256"],"custody":receipt["sha256"],
+        "parent_tensors":{a:v["tensor"] for a,v in parents.items()},
+        "producer_run":os.environ["GITHUB_RUN_ID"],"workflow":FORECAST_WORKFLOW,
+        "job":FORECAST_JOB,"targets":targets,"selection":"FIRST_RUN_CREATED_AFTER_DURABLE_PUBLICATION",
+        "scope":"NATIVE_G1_INFERENCE__REPEATED_TASK_IDENTITIES__NO_GENERATED_LABELS",
+        "gradient_updates_new":0,"authority":False,"production_promotion":False,
+        "independent_exam":False,"gs_delta":0})
+    print("ATLAS_FORECAST PREPARED",flush=True)
+
 def run(result):
     if (ROOT / "result.json").is_file():
         prior = lane.published(ROOT / "result.json")
@@ -116,6 +237,7 @@ def run(result):
     meta = gh_read(f"repos/Hawkar-usls/Janus-Demiurge/commits/{commit}")
     need(isinstance(meta,dict) and meta.get("sha")==commit, "G2_PUBLICATION_API")
     cutoff = t.utc(meta["commit"]["committer"]["date"])
+    forecast_observe(result,t,gh_read)
     for name in ("result.json","plan.json"):
         path = g1.ROOT / name
         need(t.git("rev-parse",f"{commit}:{path}")==t.git("rev-parse",f"HEAD:{path}"),
@@ -162,7 +284,7 @@ def run(result):
                  and not archive.is_symlink() and 0<archive.stat().st_size<=g1.CAP
                  and hashlib.sha256(archive.read_bytes()).hexdigest()==record["archive_sha256"],
                  "G2_CUSTODY_REPLAY")
-        if data is None:
+        if data is None and forecast_paths(result)[0].is_file():
             print("HEREDITARY_G2 CUSTODY_VERIFIED_PREVIOUS",previous["sha256"],flush=True)
             print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
             return
@@ -288,6 +410,7 @@ def run(result):
             lane.verify(receipt)
             need(receipt["agents"]==custody,"G2_CUSTODY_RESTORE_MISMATCH")
         print("HEREDITARY_G2 CUSTODY_PASS",receipt["sha256"],flush=True)
+        forecast_prepare(result,parents,receipt,encoding,context,t,torch)
         if data is None:
             print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
             return
