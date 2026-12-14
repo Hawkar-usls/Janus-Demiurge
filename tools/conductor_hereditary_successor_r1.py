@@ -273,6 +273,18 @@ def run(result):
     need(isinstance(meta,dict) and meta.get("sha")==commit, "G2_PUBLICATION_API")
     cutoff = t.utc(meta["commit"]["committer"]["date"])
     forecast_observe(result,t,gh_read)
+    # Owner-requested exact historical cohort recovery, never an admission.
+    # Bounded read-only research lanes do not replace the current G2 models.
+    try:
+        from tools.atlas_nimb_population_67_r9 import run as population_67
+        population_67(result,plan)
+    except (ValueError,OSError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_POPULATION_67 HOLD",type(exc).__name__,str(exc)[:160],flush=True)
+    try:
+        from tools.atlas_repair_method_r9 import run as repair_method
+        repair_method(result)
+    except (ValueError,OSError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_REPAIR_METHOD HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     # Shadow coalition ranking uses the existing sealed G3/G4 evidence.
     # It does not form or authorize teams in production.
     try:
