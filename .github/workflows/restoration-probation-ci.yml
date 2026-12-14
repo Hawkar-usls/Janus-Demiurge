@@ -77,6 +77,8 @@ jobs:
           python -m unittest discover -s tests -p test_arcus_elastic_context.py -v
           python -m py_compile tools/conductor_live_experience_transfer_r1.py
           python -m unittest discover -s tests -p test_live_experience_transfer_r1.py -v
+          python -m py_compile tools/conductor_live_experience_transfer_r11.py tools/conductor_live_experience_atlas_metrics_r1.py
+          python -m unittest discover -s tests -p test_external_evolution_atlas_r1.py -v
           python - <<'PY'
           from pathlib import Path
           from tools import conductor_closed_learning as lane
