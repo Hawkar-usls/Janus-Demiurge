@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   causal:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, 'R6.0 causal gradient')
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.run_attempt == 1 && (contains(github.event.head_commit.message, 'R6.0 causal gradient') || contains(github.event.head_commit.message, 'ATLAS R9 gradient exam'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,13 +56,22 @@ jobs:
       - name: Build real EYE KEYMASTER corpus
         run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
       - name: Compare actual gradient geometry and matched protected updates
-        run: python -m tools.native_causal_gradient_r60
+        env:
+          ATLAS_R9: ${{ contains(github.event.head_commit.message, 'ATLAS R9 gradient exam') }}
+        run: |
+          if test "$ATLAS_R9" = true; then
+            python -m tools.native_causal_gradient_r60 --atlas-r9
+          else
+            python -m tools.native_causal_gradient_r60
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: r60-causal-${{ github.run_id }}
           path: |
             runtime/r60/arms/
+            runtime/atlas-r9-gradient/arms/
+            janus_model/state/counterfactual-r311i/candidates/48990852779/1/atlas-r9-gradient/
             runtime/r60-corpus/corpus_manifest.json
             janus_model/state/counterfactual-r311i/candidates/48990852779/1/r60-gradient/
           if-no-files-found: ignore
