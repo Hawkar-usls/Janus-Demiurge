@@ -19,7 +19,7 @@ def need(ok,msg):
     if not ok:raise RuntimeError(msg)
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def main():
-    from janus_model.extensions.temporal_address import verified
+    from janus_model.extensions.native_portable import verify as verified
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","ARCHIVE_SCOPE")
