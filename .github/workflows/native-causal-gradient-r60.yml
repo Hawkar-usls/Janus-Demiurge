@@ -55,6 +55,7 @@ jobs:
           python -m tools.native_research_replay_r56 inputs-only
       - name: Build real EYE KEYMASTER corpus
         run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      # R9 archival replay verifies historical bytes separately from the unchanged live champion.
       - name: Compare actual gradient geometry and matched protected updates
         env:
           ATLAS_R9: ${{ contains(github.event.head_commit.message, 'ATLAS R9 gradient exam') }}
