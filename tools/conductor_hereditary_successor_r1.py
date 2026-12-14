@@ -200,6 +200,41 @@ def forecast_prepare(result,parents,receipt,encoding,context,t,torch):
         "independent_exam":False,"gs_delta":0})
     print("ATLAS_FORECAST PREPARED",flush=True)
 
+COLLAPSE_ROOT=lane.STATE/"ATLAS_R9_COLLAPSE_DIAGNOSTIC_R1"
+
+def collapse_probe(model,rows,torch):
+    """Known G1 probes, never training inputs for this diagnostic.
+    Byte distribution diversity is a proxy, not semantic understanding.
+    """
+    model.eval()
+    out=[]
+    with torch.no_grad():
+        for row in rows:
+            x=torch.tensor([row["feature"]],dtype=torch.long)
+            z,_=model(x)
+            p=torch.softmax(z[0,-1].double(),dim=-1)
+            need(p.ndim==1 and bool(torch.isfinite(p).all())
+                 and abs(float(p.sum())-1.)<1e-10,"COLLAPSE_DISTRIBUTION")
+            out.append(p)
+    return torch.stack(out)
+
+def collapse_summary(profiles,rows,torch):
+    need(len(profiles)==2 and len(rows)>0,"COLLAPSE_PAIR")
+    a,b=sorted(profiles)
+    p,q=profiles[a],profiles[b]
+    need(p.shape==q.shape and p.shape[0]==len(rows),"COLLAPSE_SHAPE")
+    def entropy(x):
+        return -(x*x.clamp_min(1e-300).log()).sum(dim=-1)
+    mid=(p+q)*.5
+    js=(entropy(mid)-(entropy(p)+entropy(q))*.5).clamp_min(0.)
+    need(bool(torch.isfinite(js).all()),"COLLAPSE_JS")
+    return {"agents":[a,b],"probe_groups":len({r["root"] for r in rows}),
+            "probe_sha256":lane.digest(rows),
+            "mean_js_nats":float(js.mean()),
+            "top_byte_agreement":float((p.argmax(-1)==q.argmax(-1)).double().mean()),
+            "mean_entropy_nats":{a:float(entropy(p).mean()),b:float(entropy(q).mean())},
+            "scope":"KNOWN_G1_BYTE_PREDICTION_PROBES__NOT_SEMANTIC_COLLAPSE_PROOF"}
+
 def run(result):
     if (ROOT / "result.json").is_file():
         prior = lane.published(ROOT / "result.json")
@@ -284,7 +319,8 @@ def run(result):
                  and not archive.is_symlink() and 0<archive.stat().st_size<=g1.CAP
                  and hashlib.sha256(archive.read_bytes()).hexdigest()==record["archive_sha256"],
                  "G2_CUSTODY_REPLAY")
-        if data is None and forecast_paths(result)[0].is_file():
+        if (data is None and forecast_paths(result)[0].is_file()
+                and (COLLAPSE_ROOT/(result["sha256"]+".json")).is_file()):
             print("HEREDITARY_G2 CUSTODY_VERIFIED_PREVIOUS",previous["sha256"],flush=True)
             print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
             return
@@ -411,6 +447,31 @@ def run(result):
             need(receipt["agents"]==custody,"G2_CUSTODY_RESTORE_MISMATCH")
         print("HEREDITARY_G2 CUSTODY_PASS",receipt["sha256"],flush=True)
         forecast_prepare(result,parents,receipt,encoding,context,t,torch)
+        # Observe individuality even when the successor has no admissible
+        # fresh cohort. Retain the same probe set for every subsequent arm.
+        probe_rows=plan["held"]
+        need(len({r["root"] for r in probe_rows})==len(probe_rows)
+             and all(len(r["feature"])<=context for r in probe_rows),"COLLAPSE_PROBE_BIND")
+        collapse_parent_profiles={a:collapse_probe(v["model"],probe_rows,torch) for a,v in parents.items()}
+        collapse_parent=collapse_summary(collapse_parent_profiles,probe_rows,torch)
+        collapse_path=COLLAPSE_ROOT/(result["sha256"]+".json")
+        if not collapse_path.is_file():
+            collapse_path.parent.mkdir(parents=True,exist_ok=True)
+            g1.save_json(collapse_path,{"schema":"janus.atlas.r9.collapse.baseline.v1",
+                "parent_result":result["sha256"],"parent_plan":plan["sha256"],
+                "custody":receipt["sha256"],"run":os.environ["GITHUB_RUN_ID"],
+                "parent_tensors":{a:v["tensor"] for a,v in parents.items()},
+                "diagnostic":collapse_parent,"gradient_updates_new":0,
+                "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
+        else:
+            previous_collapse=lane.published(collapse_path);lane.verify(previous_collapse)
+            need(previous_collapse["parent_result"]==result["sha256"]
+                 and previous_collapse["parent_plan"]==plan["sha256"]
+                 and previous_collapse["custody"]==receipt["sha256"]
+                 and previous_collapse["parent_tensors"]=={a:v["tensor"] for a,v in parents.items()}
+                 and previous_collapse["diagnostic"]["probe_sha256"]==collapse_parent["probe_sha256"],
+                 "COLLAPSE_BASELINE_BIND")
+        print("ATLAS_COLLAPSE BASELINE",collapse_parent["mean_js_nats"],flush=True)
         if data is None:
             print("HEREDITARY_G2 HOLD_FRESH_POST_PUBLICATION_COHORT",commit,flush=True)
             return
@@ -466,6 +527,7 @@ def run(result):
             "scope":"SAME_PAIR_HISTORY_POLICY_MATCHED__NOT_UNSEEN_TEAM_PREDICTION",
             "authority":False,"production_promotion":False,"independent_exam":False})
         outcomes={}
+        collapse_children={arm:{} for arm in ARMS}
         for a in pair:
             parent=parents[a]
             teacher=parents[next(b for b in pair if b!=a)]["model"]
@@ -521,6 +583,7 @@ def run(result):
                      "G2_NEW_UPDATES")
                 protected=protect(m)
                 score=evaluate(m,held)
+                collapse_children[arm][a]=collapse_probe(m,probe_rows,torch)
                 baseline=frozen_held[a]
                 gain=baseline["mean"]-score["mean"]
                 paired=[]
@@ -574,12 +637,21 @@ def run(result):
                               for key in ("queries","cpu_ns","attention_pairs")} for arm in ARMS}
         cold_cost=resource_totals["COLD_PEER"]["cpu_ns"]
         history_cost=resource_totals["HISTORY_PEER"]["cpu_ns"]
+        collapse_arms={}
+        for arm in ARMS:
+            value=collapse_summary(collapse_children[arm],probe_rows,torch)
+            collapse_arms[arm]={**value,
+                "js_change_vs_parent":value["mean_js_nats"]-collapse_parent["mean_js_nats"],
+                "protected_no_harm":all(outcomes[a]["arms"][arm]["protected_no_harm"] for a in pair),
+                "fresh_held_class_nll":{a:outcomes[a]["arms"][arm]["held"]["classes"] for a in pair}}
         final=g1.save_json(work/"result.json",{
             "schema":"janus.hereditary.civilization.g2.r1.result",
             "parent_result":result["sha256"],"plan":new_plan["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
             "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
             "relationship_policy":POLICY,
+            "collapse_diagnostic":{"parent":collapse_parent,"arms":collapse_arms,
+                "scope":"DESCRIPTIVE_ONLY__NO_NEW_ADMISSION_OR_COLLAPSE_THRESHOLD"},
             "learning_efficiency_scope":"SAME_PARENT_AND_HELD_GROUPS__NO_CROSS_GENERATION_ACCELERATION_CREDIT",
             "resource_allocation_status":allocation["status"],"resource_totals":resource_totals,
             "donor_forward_cpu_reduction":1-history_cost/cold_cost if cold_cost else None,
