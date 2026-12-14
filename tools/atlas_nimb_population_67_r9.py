@@ -70,11 +70,16 @@ def run(result,plan):
     probes=plan["held"]
     need(len(probes)==4 and len({r["root"] for r in probes})==4,"P67_PROBE")
     # Same original tensor-digest convention, without making new identities.
+    def raw_bytes(value):
+        # PyTorch CPU uint8 view preserves exact storage-order bytes.
+        # No NumPy dependency, dtype conversion or float round trip.
+        return bytes(value.detach().cpu().contiguous().reshape(-1).view(torch.uint8).tolist())
+
     def tensor(model):
         h=hashlib.sha256()
         for k,v in sorted(model.state_dict().items()):
             h.update(k.encode()+b"\0")
-            h.update(v.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
+            h.update(raw_bytes(v))
         return h.hexdigest()
     start=time.monotonic();rows={}
     with tempfile.TemporaryDirectory(prefix="nimb-67-") as tmp,torch.no_grad():
@@ -110,7 +115,7 @@ def run(result,plan):
                     z,_=model(torch.tensor([ids],dtype=torch.long))
                     logits=z[0,-1].detach().cpu().contiguous()
                     need(bool(torch.isfinite(logits).all()),"P67_INFERENCE")
-                    outputs.append(sha(logits.view(torch.uint8).numpy().tobytes()))
+                    outputs.append(sha(raw_bytes(logits)))
                 rows[a["agent_id"]]={"tensor":digest,"parent":parent_sha,"adapter":a["adapter_sha256"],
                     "actual_forward_calls":len(outputs),"logit_sha256":outputs,
                     "cpu_ns":max(1,time.process_time_ns()-cpu),"historical_native_gate":False,
