@@ -26,18 +26,31 @@ def read(path):return json.loads(Path(path).read_bytes())
 def write(path,obj):c.atomic(path,p.canonical(obj)+b"\n")
 def git(*args,env=None,input=None):
     return subprocess.check_output(["git",*args],env=env,input=input,timeout=180)
-def publish(files,*,reserve=False):
+def publish(files,*,reserve=False,atlas_active_parent=None):
     """Immutable compare-and-swap archive, never writes active state or checkpoint."""
+    if atlas_active_parent is not None:
+        import re
+        need(DEST==ROOT/"atlas-r9-gradient" and
+             isinstance(atlas_active_parent,str) and
+             re.fullmatch(r"[0-9a-f]{64}",atlas_active_parent),"ATLAS_ARCHIVE_SCOPE")
     data={str(path):Path(path).read_bytes() for path in files}
     need(all(k.startswith(str(DEST)+"/") and 0<len(v)<=c.MAX_FILE for k,v in data.items()),"R58_WRITE_SCOPE")
     with tempfile.TemporaryDirectory(prefix="r58-index-",dir=os.environ["RUNNER_TEMP"]) as tmp:
         idx=Path(tmp)/"index";env=dict(os.environ,GIT_INDEX_FILE=str(idx))
         for _ in range(3):
             git("fetch","origin","main");base=git("rev-parse","origin/main").decode().strip()
+            if atlas_active_parent is not None:
+                # Historical experiment is isolated from the current champion.
+                # Check both live state and actual bytes at every CAS attempt.
+                import hashlib
+                brain=json.loads(git("show",base+":janus_model/state/JANUS_MODEL_STATE.json"))
+                need(brain["checkpoint_sha256"]==atlas_active_parent and
+                     hashlib.sha256(git("show",base+":janus_model/checkpoints/promoted.pt")).hexdigest()==atlas_active_parent,
+                     "ATLAS_ACTIVE_PARENT_CHANGED")
             if reserve:
                 need(not git("ls-tree",base,"--",str(DEST/"plan.json")),"R58_ALREADY_RESERVED")
                 brain=json.loads(git("show",base+":janus_model/state/JANUS_MODEL_STATE.json"))
-                need(brain["checkpoint_sha256"]==PARENT,"R58_ACTIVE_PARENT_CHANGED")
+                need(brain["checkpoint_sha256"]==(PARENT if atlas_active_parent is None else atlas_active_parent),"R58_ACTIVE_PARENT_CHANGED")
             else:
                 need(git("show",base+":"+str(DEST/"plan.json"))==(DEST/"plan.json").read_bytes(),"R58_REMOTE_PLAN")
             if idx.exists():idx.unlink()
