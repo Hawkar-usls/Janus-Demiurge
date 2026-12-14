@@ -1,0 +1,82 @@
+{
+  "schema": "janus.atlas.arcus_graf_swarm.r1",
+  "atlas": "https://github.com/Hawkar-usls/janus-meta-registry/blob/faa023b329ff5aacbfe9bc9d9fe03fda853ae132/data/JANUS-EXTERNAL-EVOLUTION-ATLAS-R3-2026-12-14.json",
+  "upstreams": [
+    {
+      "id": "MIXTURE-OF-DEPTHS",
+      "repository": "https://github.com/Mixture-AI/Mixture-of-Depths",
+      "commit": "177c6c158bd1634ab91b8bafda4b77eb07fa92cd",
+      "license_metadata": "unverified",
+      "publication": "https://arxiv.org/abs/2404.02258",
+      "scope": "unofficial reference, independent adaptation only"
+    },
+    {
+      "id": "TITANS",
+      "repository": "https://github.com/lucidrains/titans-pytorch",
+      "commit": "c88e0ffce03007f7d3732b1369428c7fa9ce6296",
+      "license_metadata": "MIT",
+      "license_blob": "bba10fc78bdbb178a1e3feb17c3a726c9cf7ee33",
+      "publication": "https://arxiv.org/abs/2501.00663",
+      "scope": "unofficial reference, independent adaptation only"
+    },
+    {
+      "id": "HIVEMIND",
+      "repository": "https://github.com/learning-at-home/hivemind",
+      "commit": "4bd43b77895019b20d18d81d0d0c1a5ab9a10847",
+      "license_metadata": "MIT",
+      "license_blob": "523d06ec68307fd6534348d20243b8063ba177d2",
+      "publication": "https://arxiv.org/abs/2207.03481",
+      "scope": "bounded record discovery, expiry and compatible averaging via Actions"
+    }
+  ],
+  "checkpoint": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "corpora": {
+    "SCOUT_GENESIS_17": {
+      "head": "ef3f0ee730f0f93ac1b8ba998cabbb1dbe03bab6",
+      "stream_sha256": [
+        "a7bcca706824a8a46d06b72016ebaa50d2295a491c6d9ceeb39ad5e89f4b1e14",
+        "64c9590b96d92d3d2a8a804e207b319c53b87ce77be5bac71f7ffc5b0c488938"
+      ]
+    },
+    "SCOUT_HRAIN_02": {
+      "head": "ff27e675d8eca0f2f406a7c57df9454757218f08",
+      "stream_sha256": [
+        "ec97b137409bafd7c3c45fedffee6646a5d62ba3d458262b259a801f54a951b9",
+        "6315069f03555461c7005b4c059ec7610a3e6d28bdc7cf135d7e15ab709888a4"
+      ]
+    }
+  },
+  "graf": {
+    "contract": "https://github.com/Hawkar-usls/Demi_Head/blob/166ff4c4b9ffb583cdd52d4158f07e563a10509d/tools/graf_interorgan_cache.py",
+    "contract_blob": "dca8d31224c8a697218da2aeeb2c9b57b462f5ba",
+    "source": "36dcfb8267f925c8090ba5051be8c6574a2ffc8e",
+    "files": [
+      [
+        "state.json",
+        "demiurge/conductor/state/JANUS_CONDUCTOR_STATE.json",
+        "e46984619487e56bb0ba586ac2545a5d88e04c7a"
+      ],
+      [
+        "receipt.json",
+        "demiurge/conductor/runs/demiurge-20261210T071826Z-d5f2fd5e.json",
+        "c60368d2765970fd467a6ff89697a01779de4302"
+      ],
+      [
+        "model.json",
+        "janus_model/state/JANUS_MODEL_STATE.json",
+        "3a723d6c1759ec87f44783eb2d7e1c2bad3d37d6"
+      ]
+    ]
+  },
+  "protocol": [
+    "Historical paired pilot on pinned public data only. No teacher, deployment, candidate change or GS. No upstream code copied. Precommit protocol and code together before jobs start.",
+    "Base JanusTinyTransformer frozen. Each job uses 96 nonoverlapping 128-target blocks of its own train split. Evaluate first 96 blocks per holdout with frozen artifacts. Disallow cross-split exact document matches. Historical pretraining overlap remains possible.",
+    "ARCUS plan_context cap 128. Learn ridge (lambda 1) from training FFN loss improvements. For each adjacent pair use only first position pre-FFN features to choose exactly one final-layer FFN. Full attention unchanged. Controls dense, fixed even and fixed odd. Validate prefix and full-path equivalence. Report NLL, CPU and RSS. No original MoD top-k or speed claims.",
+    "Titans-inspired linear associative residual on normalized dense hidden keys, value=onehot minus frozen probabilities. Each 128-token write uses momentum .8, decay .001 and learning rate .01 on summed half squared error. Compare local train-only against same state extended with 32 GRAF blocks. Exact GRAF retrieval control uses final 512 keys. No holdout writes. Frozen memory restored on another runner.",
+    "Hivemind-inspired expiring records keyed by run, commit, agent and common base. Two separate Actions jobs exchange research state through artifact relay, NIMB 2-of-3 XOR shards. Third job checks every pair, duplicate and stale rejection, sample-weighted mean of compatible temporary memories only. No DHT, no independent storage or host-failure claim. No averaging SCOUT models. Separate local arm measures single contributor.",
+    "Lower per-domain NLL than both fixed schedules for routing, lower than own-only and retrieval for GRAF, lower than local for sharing, no regressions vs dense in either domain for consideration. Independent prospective MAAT and EGO still required. Results are descriptive, one sample schedule."
+  ],
+  "authority": false,
+  "production_promotion": false,
+  "gs_delta": 0
+}
