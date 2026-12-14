@@ -38,7 +38,52 @@ def geometry(a,b):
     need(all(math.isfinite(v) for v in (aa,bb,ab)),"R60_GEOMETRY_FINITE")
     return {"dot":ab,"new_norm":math.sqrt(aa),"memory_norm":math.sqrt(bb),"cosine":ab/(math.sqrt(aa*bb)+EPS) if aa>0 and bb>0 else None}
 
+def atlas_global_projection(model,mem,policy,obs):
+    """A-GEM or symmetric two-objective PCGrad; actual train-only gradients.
+    PCGrad uses the mean rather than sum to match the replay control scale.
+    This is gradient geometry, not a guarantee of AdamW parameter descent.
+    """
+    need(policy in ("atlas-agem","atlas-pcgrad"),"ATLAS_POLICY")
+    items=list(model.named_parameters())
+    with torch.no_grad():
+        need(all(q.grad is not None and k in mem and q.grad.shape==mem[k].shape
+                 for k,q in items),"ATLAS_GRADIENT_BIND")
+        a=[q.grad.detach().clone() for _,q in items]
+        b=[mem[k].detach() for k,_ in items]
+        x=geometry(a,b)
+        aa=x["new_norm"]**2;bb=x["memory_norm"]**2;ab=x["dot"]
+        ca=ab/bb if ab<0 and bb>0 else 0.
+        cb=ab/aa if ab<0 and aa>0 else 0.
+        need(math.isfinite(ca) and math.isfinite(cb),"ATLAS_COEFFICIENT")
+        for (_,q),u,v in zip(items,a,b):
+            first=u-ca*v
+            if policy=="atlas-agem":
+                q.grad.copy_(first)
+            else:
+                q.grad.copy_((first+v-cb*u)*.5)
+            need(bool(torch.isfinite(q.grad).all()),"ATLAS_FINITE")
+        z=[q.grad.detach().clone() for _,q in items]
+        y=geometry(z,b)
+        need(y["dot"]>=-1e-6*(y["new_norm"]*y["memory_norm"]+EPS),"ATLAS_MEMORY_PROJECTION_RESIDUAL")
+        if policy=="atlas-pcgrad":
+            other=geometry(z,a)
+            need(other["dot"]>=-1e-6*(other["new_norm"]*other["memory_norm"]+EPS),"ATLAS_NEW_PROJECTION_RESIDUAL")
+        layer={}
+        for key,group in groups(model).items():
+            lookup={k:i for i,(k,_) in enumerate(items)}
+            ii=[lookup[k] for k,_ in group]
+            layer[key]={"before":geometry([a[i] for i in ii],[b[i] for i in ii]),
+                        "after":geometry([z[i] for i in ii],[b[i] for i in ii]),
+                        "parameters":sum(q.numel() for _,q in group)}
+        obs.update(layers=layer,global_before=x,global_after=y,
+                   atlas_projection={"policy":policy,"conflict":ab<0,
+                                     "current_on_memory":ca,"memory_on_current":cb,
+                                     "scope":"FULL_PARAMETER_VECTOR__TWO_TRAIN_ONLY_OBJECTIVES"})
+ 
 def transform(model,mem,policy,obs,router=None,fractions=None):
+    if policy in ("atlas-agem","atlas-pcgrad"):
+        need(router is None and fractions is None,"ATLAS_ROUTING_ISOLATION")
+        return atlas_global_projection(model,mem,policy,obs)
     before=[];after=[];refs=[];layer={}
     with torch.no_grad():
         for key,items in groups(model).items():
@@ -66,18 +111,26 @@ def transform(model,mem,policy,obs,router=None,fractions=None):
             before+=a;after+=z;refs+=b
     obs.update(layers=layer,global_before=geometry(before,refs),global_after=geometry(after,refs))
 
-def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,knowledge=False,knowledge_dose=False,hero=False):
+def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,knowledge=False,knowledge_dose=False,hero=False,atlas=False):
     # Same native training loop, same MAAT and immutable custody. R6.1 changes
     # only the bounded research policy, not the live checkpoint or gate.
     need(not (predictive and mixture) and (not acquisition or mixture) and (not hereditary or acquisition) and (not knowledge or (acquisition and not hereditary)),"R62_MODE")
     need(not knowledge_dose or knowledge,"R64B_MODE")
     need(not hero or (hereditary and not knowledge and not predictive),"HERO_R2_MODE")
-    DEST=ROOT/("hero-r2" if hero else "r64b-dose" if knowledge_dose else "r64-knowledge" if knowledge else "r63-hereditary" if hereditary else "r62b-acquisition" if acquisition else "r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
-    OUT=Path("runtime/hero-r2" if hero else "runtime/r64b" if knowledge_dose else "runtime/r64" if knowledge else "runtime/r63" if hereditary else "runtime/r62b" if acquisition else "runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
+    need(not atlas or not any((predictive,mixture,acquisition,hereditary,knowledge,knowledge_dose,hero)),"ATLAS_MODE")
+    DEST=ROOT/("atlas-r9-gradient" if atlas else "hero-r2" if hero else "r64b-dose" if knowledge_dose else "r64-knowledge" if knowledge else "r63-hereditary" if hereditary else "r62b-acquisition" if acquisition else "r62-homeostasis" if mixture else "r61-routing" if predictive else "r60-gradient")
+    OUT=Path("runtime/atlas-r9-gradient" if atlas else "runtime/hero-r2" if hero else "runtime/r64b" if knowledge_dose else "runtime/r64" if knowledge else "runtime/r63" if hereditary else "runtime/r62b" if acquisition else "runtime/r62" if mixture else "runtime/r61" if predictive else "runtime/r60")
     SEEDS=(20261301,20261302) if hero else (20261227,20261228) if knowledge_dose else (20261225,20261226) if knowledge else (20261223,20261224) if hereditary else (20261221,20261222) if acquisition else (20261219,20261220) if mixture else (20261217,20261218) if predictive else globals()["SEEDS"]
+    if atlas:SEEDS=(20261303,20261304)
     STEPS=8 if mixture else globals()["STEPS"]
     ARMS=({"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"REPLAY_75":(True,LR/2,"mix:0.75"),"MEMORY_ONLY":(True,LR/2,"mix:1")} if mixture else
           {"REPLAY":(True,LR/2,"replay"),"PREDICTIVE":(True,LR/2,"predictive")} if predictive else globals()["ARMS"])
+    if atlas:
+        ARMS={"NEW_ONLY":(True,LR/2,"identity"),
+              "REPLAY":(True,LR/2,"replay"),
+              "LAYER_PROJECTION":(True,LR/2,"projection"),
+              "A_GEM":(True,LR/2,"atlas-agem"),
+              "PCGRAD_TWO_TASK_MEAN":(True,LR/2,"atlas-pcgrad")}
     if acquisition: ARMS={k:v for k,v in ARMS.items() if k!="REPLAY_25"}
     if hereditary: ARMS={"NEW_ONLY":(True,LR/2,"mix:0"),"REPLAY_25":(True,LR/2,"mix:0.25"),"REPLAY_50":(True,LR/2,"mix:0.5"),"MEMORY_ONLY":(True,LR/2,"mix:1"),"ADAPTIVE":(True,LR/2,"adaptive-preview")}
     if hero:
@@ -121,6 +174,24 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
     need(mem_ids and not mem_ids&eval_ids and all(memory.read_bytes() not in q for q in eval_bytes),"R60_MEMORY_EVAL_OVERLAP")
     os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"]=h.git("rev-parse","HEAD").decode().strip()
     plan=p.seal({"schema":"janus.causal.gradient.plan.r60.v1","run":os.environ["GITHUB_RUN_ID"],"source":os.environ["JANUS_NEURAL_ACTIVITY_SOURCE"],"candidate":h.CANDIDATE,"production_parent":h.PARENT,"source_payload":h.PAYLOAD,"r58_result":prior["sha256"],"r58_cold":cold["sha256"],"r59_archive":archive["sha256"],"train_sha256":c.filehash(args.train),"memory_sha256":c.filehash(memory),"historical_train_sha256":ident["train"],"memory_documents":len(mem_ids),"memory_bytes":memory.stat().st_size,"memory_pack_is_substring_of_current_train":memory.read_bytes() in args.train.read_bytes(),"holdout_sha256":c.filehash(ret),"anchor_sha256":c.filehash(args.anchor),"additional_sha256":c.filehash(additional),"manifest_sha256":c.filehash(args.corpus_manifest),"seeds":list(SEEDS),"steps_per_arm":STEPS,"batch_size":12,"arms":{k:list(v) for k,v in ARMS.items()},"maximum_updates":len(SEEDS)*len(ARMS)*STEPS,"maximum_backward_evaluations":2*len(SEEDS)*len(ARMS)*STEPS,"scope":"current registry+KEYMASTER versus exact historical train-only supplement; no semantic novelty claim; matched interventions on historical candidate, not active promotion","authority":False,"production_promotion":False})
+    if atlas:
+        original=read(ROOT/"r60-gradient"/"result.json")
+        original_plan=read(ROOT/"r60-gradient"/"plan.json")
+        need(p.verify(original) and p.verify(original_plan)
+             and original["plan_sha256"]==original_plan["sha256"]
+             and original["gradient_updates"]==120
+             and original["eligible_across_both_seeds"]==["REPLAY"],"ATLAS_R60_NEGATIVE_BIND")
+        need(all(plan[k]==original_plan[k] for k in
+                 ("candidate","production_parent","train_sha256","memory_sha256",
+                  "holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),
+             "ATLAS_MATCHED_HISTORICAL_INPUTS")
+        plan=p.seal({**{k:v for k,v in plan.items() if k!="sha256"},
+                     "schema":"janus.atlas.r9.gradient.plan.v1",
+                     "prior_r60_result":original["sha256"],
+                     "before_registry_commit":"f8c7f0bed28ea6b6d1aec90f746c8bb627eb9fcc",
+                     "atlas_registry_commit":"08ffbc62726c27f1761118e2588b4c79cb164161",
+                     "optimizer_origin":"SAME_INHERITED_DAMPED_MOMENTS_ALL_ARMS",
+                     "scope":"Fresh seeds on same historical data; five matched policies and two train-only gradients per step; not independent future MAAT."})
     if predictive:
         source_plan=read(ROOT/"r60-gradient"/"plan.json")
         need(p.verify(source_plan) and all(plan[k]==source_plan[k] for k in ("candidate","production_parent","train_sha256","memory_sha256","holdout_sha256","anchor_sha256","additional_sha256","manifest_sha256")),"R61_MATCHED_INPUTS")
@@ -281,6 +352,11 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
             losses=h.evaluate(model,streams)
             gate=n.promotion_gate(candidate_loss=losses["adaptive"],incumbent_loss=baseline["adaptive"],candidate_anchor_loss=losses["anchor"],incumbent_anchor_loss=baseline["anchor"])
             row=p.seal({"schema":"janus.causal.gradient.arm.r60.v1","arm":name,"seed":seed,"plan_sha256":plan["sha256"],"lr":lr,"policy":policy,"gradient_updates":STEPS,"memory_gradient_evaluations":STEPS,"missing_gradients":0,"parameters":n.parameter_count(model),"baseline":baseline,"losses":losses,"gate":gate,"additional_improved":losses["additional"]<baseline["additional"],"paired_batch_sha256":p.digest(p.canonical(pair_hashes)),"global_conflict_steps":sum(q["global_before"]["dot"]<0 for q in measurements),"layer_conflict_counts":{k:sum(q["layers"][k]["before"]["dot"]<0 for q in measurements) for k in measurements[0]["layers"]},"measurements":measurements,"train_wall_ns":wall,"continuity":receipt,"memory_rng_sha256":p.digest(mg_bytes),"authority":False,"production_promotion":False})
+            if atlas:
+                need(cpu_ns>0 and wall>0,"ATLAS_COST")
+                row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},
+                            "schema":"janus.atlas.r9.gradient.arm.v1",
+                            "train_cpu_ns":cpu_ns,"train_cpu_scope":"matched training loop including both gradients; excludes evaluation and custody"})
             if predictive:
                 row=p.seal({**{k:v for k,v in row.items() if k!="sha256"},"schema":"janus.causal.gradient.arm.r61.v1","routing_predictor_sha256":router.evidence["sha256"],"routing_summary":router.summarize(measurements)})
             if mixture:
@@ -299,6 +375,23 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
             files.extend(DEST/(label+suffix) for suffix in (".json",".continuity.json.gz",".memory-rng.bin"));rows.append(row)
             print("R60_ARM="+p.canonical({k:v for k,v in row.items() if k!="measurements"}).decode(),flush=True)
     result=p.seal({"schema":"janus.causal.gradient.result.r60.v1","run":plan["run"],"plan_sha256":plan["sha256"],"gradient_updates":sum(q["gradient_updates"] for q in rows),"memory_gradient_evaluations":sum(q["memory_gradient_evaluations"] for q in rows),"matched_pairs":True,"arms":[{k:v for k,v in q.items() if k!="measurements"} for q in rows],"hold_control":{"losses":baseline,"gradient_updates":0},"eligible_across_both_seeds":[name for name in ARMS if all(q["gate"]["promote"] and q["additional_improved"] for q in rows if q["arm"]==name)],"predictive_routing":"HOLD_NOT_TRAINED","independent_ego_attestation":None,"authority":False,"production_promotion":False,"gs_delta":0})
+    if atlas:
+        need(len(rows)==len(SEEDS)*len(ARMS) and
+             result["gradient_updates"]==plan["maximum_updates"] and
+             result["memory_gradient_evaluations"]==result["gradient_updates"],"ATLAS_COMPLETE")
+        controls={q["seed"]:q for q in rows if q["arm"]=="REPLAY"}
+        comparison=[]
+        for q in rows:
+            ref=controls[q["seed"]]
+            comparison.append({"seed":q["seed"],"arm":q["arm"],
+                               "adaptive_nll_gain_vs_replay":ref["losses"]["adaptive"]-q["losses"]["adaptive"],
+                               "anchor_nll_gain_vs_replay":ref["losses"]["anchor"]-q["losses"]["anchor"],
+                               "additional_nll_gain_vs_replay":ref["losses"]["additional"]-q["losses"]["additional"],
+                               "gain_per_training_cpu_second":(q["baseline"]["adaptive"]-q["losses"]["adaptive"])/(q["train_cpu_ns"]/1e9),
+                               "protected_gate":q["gate"]["promote"],"source_receipt":q["sha256"]})
+        result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},
+                       "schema":"janus.atlas.r9.gradient.result.v1","comparison":comparison,
+                       "scope":"Historical matched research only; no independent MAAT, deployment, or method acceleration claim"})
     if predictive:
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.causal.gradient.result.r61.v1","predictive_routing":"FROZEN_ADVISORY_OBSERVED","routing_predictor_sha256":router.evidence["sha256"],"predictor_training_updates":router.evidence["predictor_training_updates"],"routing_enabled":router.evidence["enabled"],"scope":"new seed evaluation, not new corpus or independent EGO; first-order memory proxy is not measured heldout loss"})
     if mixture:
@@ -340,4 +433,7 @@ def main(*,predictive=False,mixture=False,acquisition=False,hereditary=False,kno
         result=p.seal({**{k:v for k,v in result.items() if k!="sha256"},"schema":"janus.hero.exhaustive.result.r2.v1","hero":{"declared_arms":list(ARMS),"expected_observations":len(expected),"observed":len(records),"coverage":len(records)/len(expected),"cost_records":costs,"arm_summary":summary,"best_observed_admissible_proxy":best,"independent_capability_gain":None,"selection_authority":False,"scope":"training-loop CPU only; sum relative byte NLL gains / sum CPU; no statistical superiority or heldout independence claim"},"scope":"all declared arms trained, exact matched batches and inherited optimizer, current frozen cohorts; not a historical replication if corpus changed; no production authority"})
     write(DEST/"result.json",result);h.publish(files+[DEST/"result.json"])
     print(("HERO_R2_MAIN_READBACK=" if hero else "R64B_MAIN_READBACK=" if knowledge_dose else "R64_MAIN_READBACK=" if knowledge else "R63_MAIN_READBACK=" if hereditary else "R62B_MAIN_READBACK=" if acquisition else "R62_MAIN_READBACK=" if mixture else "R61_MAIN_READBACK=" if predictive else "R60_MAIN_READBACK=")+p.canonical(result).decode(),flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    import sys
+    need(sys.argv[1:] in ([],["--atlas-r9"]),"R60_CLI")
+    main(atlas=sys.argv[1:]==["--atlas-r9"])
