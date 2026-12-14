@@ -70,13 +70,14 @@ def main():
             gen=torch.Generator();trace0=pop.c.restore(folder,m["identity"],m["sha256"],child,opt,gen)
             need(trace0==s["trace"] and custody.exact_state(dict(child.state_dict()),s["model"]) and custody.exact_state(opt.state_dict(),s["optimizer"]),"EXACT_RESTORE")
             gen.set_state(rng);opt.param_groups[0]["lr"]=LR
-            trace=[];start=time.process_time_ns()
+            trace=[];logit_mse=[];start=time.process_time_ns()
             for i,(nx,ny) in enumerate(new,1):
                 q=bank[(i-1)%len(bank)];x=torch.cat((q["x"],nx));y=torch.cat((q["y"],ny))
                 logits,ce=child(x,y);mse=F.mse_loss(logits[:q["x"].shape[0]],q["logits"])
                 loss=ce+(ALPHA*mse if arm=="REPLAY_LOGITS" else 0.)
                 value=n.maat_guarded_step(child,opt,logits,loss,i)
-                trace.append({"step":i,"batch_sha256":pop.c.batch_digest(x,y),"loss_hex":value.hex(),"logit_mse":float(mse.detach())})
+                trace.append({"step":i,"batch_sha256":pop.c.batch_digest(x,y),"loss_hex":value.hex()})
+                logit_mse.append(float(mse.detach()))
             cpu=time.process_time_ns()-start
             py=random.getstate();trng=torch.get_rng_state().clone();brng=gen.get_state().clone()
             after=r.evaluate(child.eval(),ds,anchor);tensor=r.tensors(child)
@@ -93,7 +94,7 @@ def main():
             archive.write_bytes(packed);need(gzip.decompress(archive.read_bytes())==(folder2/"latest.json").read_bytes(),"ARCHIVE_BYTES")
             results[agent][arm]={"before":base,"after":after,"own_forgetting_nll":after[agent]-base[agent],
                  "peer_nll_change":after[peer]-base[peer],"anchor_nll_change":after["anchor"]-base["anchor"],"updates":STEPS,
-                 "optimizer_steps":offset+STEPS,"cpu_ns":cpu,"tensor":tensor,"archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":rc["manifest_sha256"]},"trace":trace}
+                 "optimizer_steps":offset+STEPS,"cpu_ns":cpu,"tensor":tensor,"archive":{"name":archive.name,"sha256":pop.c.filehash(archive),"manifest":rc["manifest_sha256"]},"trace":trace,"logit_mse_by_step":logit_mse}
     need(pop.c.filehash(p.PARENT)==canonical,"CANONICAL_MUTATION")
     comparison={a:{"own_retention_gain":v["REPLAY"]["own_forgetting_nll"]-v["REPLAY_LOGITS"]["own_forgetting_nll"],
                     "peer_gain":v["REPLAY"]["peer_nll_change"]-v["REPLAY_LOGITS"]["peer_nll_change"],
