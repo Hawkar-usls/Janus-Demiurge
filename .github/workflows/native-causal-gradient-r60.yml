@@ -55,6 +55,17 @@ jobs:
           python -m tools.native_research_replay_r56 inputs-only
       - name: Build real EYE KEYMASTER corpus
         run: python -m janus_model.corpus --registry runtime/r60-registry --out runtime/r60-corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+      - name: Recover original sealed R60 corpus manifest
+        if: contains(github.event.head_commit.message, 'ATLAS R9 gradient exam')
+        uses: actions/download-artifact@v4
+        with:
+          run-id: '48998290635'
+          name: r60-causal-48998290635
+          github-token: ${{ github.token }}
+          path: runtime/r60-original
+      - name: Reconstruct exact historical KEYMASTER contribution
+        if: contains(github.event.head_commit.message, 'ATLAS R9 gradient exam')
+        run: python -m tools.atlas_r9_archival_corpus_repair
       # R9 archival replay verifies historical bytes separately from the unchanged live champion.
       - name: Compare actual gradient geometry and matched protected updates
         env:
@@ -74,6 +85,8 @@ jobs:
             runtime/atlas-r9-gradient/arms/
             janus_model/state/counterfactual-r311i/candidates/48990852779/1/atlas-r9-gradient/
             runtime/r60-corpus/corpus_manifest.json
+            runtime/r60-corpus/observed_live_manifest.json
+            runtime/r60-corpus/archive_recovery.json
             janus_model/state/counterfactual-r311i/candidates/48990852779/1/r60-gradient/
           if-no-files-found: ignore
           retention-days: 30
