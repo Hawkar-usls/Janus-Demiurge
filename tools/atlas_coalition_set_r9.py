@@ -2,7 +2,7 @@
 Deep Sets and attention-pooling inspired, not a full Set Transformer.
 G3 fit; G4 retrospective replay, never an independent prospective exam.
 """
-import itertools,math,os,time
+import itertools,math,os,subprocess,time
 from pathlib import Path
 from tools import conductor_closed_learning as lane
 from tools import conductor_hereditary_civilization_r1 as g1
@@ -61,6 +61,13 @@ def labels(rows,result):
     return values
 
 def run(parent_result):
+    # The open-team diagnostic can run on the same real historical receipts
+    # even if this neural head is held. Neither lane changes live formation.
+    try:
+        from tools.atlas_coalition_open_r9 import run as open_team
+        open_team(parent_result)
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_COALITION_OPEN HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     import torch
     from torch import nn
     target=DEST/(parent_result["sha256"]+".json")
