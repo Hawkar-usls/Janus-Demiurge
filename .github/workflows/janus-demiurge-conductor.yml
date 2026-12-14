@@ -85,6 +85,7 @@ on:
       - 'tools/conductor_closed_learning.py'
       - 'tools/conductor_live_experience_intake_r1.py'
       - 'tools/conductor_live_experience_train_r1.py'
+      - 'tools/conductor_hereditary_civilization_r1.py'
       - 'tools/conductor_live_experience_exam_r1.py'
       - 'tools/conductor_live_experience_transfer_r1.py'
       - 'tools/conductor_live_experience_transfer_r11.py'
@@ -157,6 +158,7 @@ on:
       - 'tools/conductor_closed_learning.py'
       - 'tools/conductor_live_experience_intake_r1.py'
       - 'tools/conductor_live_experience_train_r1.py'
+      - 'tools/conductor_hereditary_civilization_r1.py'
       - 'tools/conductor_live_experience_exam_r1.py'
       - 'tools/conductor_live_experience_transfer_r1.py'
       - 'tools/conductor_live_experience_transfer_r11.py'
@@ -1351,7 +1353,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m py_compile tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py
+          python -m py_compile tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_hereditary_civilization_r1.py
           python -m tools.conductor_live_experience_train_r1
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
 
