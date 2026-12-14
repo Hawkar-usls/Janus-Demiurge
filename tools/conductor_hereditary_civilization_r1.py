@@ -378,13 +378,68 @@ def run():
     with tempfile.TemporaryDirectory(prefix="janus-live-civilization-") as tmp:
         work = Path(tmp)
         models = historical_models(recovery, work, n)
-        context = min(m.config.context_length for m in models.values())
-        data = source_rows(context, t)
+        inherited = min(m.config.context_length for m in models.values())
+        need(all(m.config.context_length==inherited for m in models.values()),
+             "ARCUS_COHORT_CONTEXT")
+        # Existing ARCUS execution envelope. Try the smallest feasible tier
+        # using source metadata only, before reading model losses.
+        from tools.arcus_elastic_context import plan_context
+        cap=t.BOOTSTRAP_CAP
+        need(inherited<=cap and cap**2<=t.ELASTIC_ATTENTION_PAIRS,
+             "ARCUS_COHORT_BUDGET")
+        context=inherited
+        tried=[]
+        while True:
+            data=source_rows(context,t)
+            tried.append({"context":context,"cohort_found":data is not None})
+            if data is not None or context==cap:
+                break
+            context=min(context*2,cap)
         if data is None:
+            print("HEREDITARY_ARCUS HOLD_NO_FEASIBLE_COHORT",tried,flush=True)
             return
         queue, train, held = data
         own, docs = t.own_streams(work)
         anchor = n.tokens(n.DEFAULT_ANCHOR)
+        demand=plan_context(inherited,[len(r["feature"]) for r in train+held],
+                            attention_pairs=t.ELASTIC_ATTENTION_PAIRS,
+                            checkpoint_limit=cap)
+        need(demand["chosen"]<=context and all(len(r["feature"])<=context for r in train+held),
+             "ARCUS_DEMAND_BIND")
+        probe=torch.tensor([train[0]["feature"][:inherited]],dtype=torch.long)
+        migrations={}
+        for a,m in models.items():
+            historical=tensors(m)
+            with torch.no_grad():
+                original={k:t.fixed_eval(m,stream,min(128,inherited),SEED+1)
+                          for k,stream in (("own",own[1]),("anchor",anchor))}
+                expanded,record=t.elastic_parent(m,probe,context)
+                protected={k:t.fixed_eval(expanded,stream,min(128,inherited),SEED+1)
+                           for k,stream in (("own",own[1]),("anchor",anchor))}
+            need(tensors(m)==historical,"ARCUS_HISTORICAL_MUTATION")
+            good=all(math.isfinite(original[k]) and math.isfinite(protected[k])
+                     and protected[k]<=original[k]*(1+RISK) for k in original)
+            migrations[a]={**record,"historical_tensor":historical,
+                           "candidate_tensor":tensors(expanded),
+                           "original_protected":original,"expanded_protected":protected,
+                           "protected_no_harm":good}
+            models[a]=expanded
+        elastic={"schema":"janus.hereditary.arcus.context.r1","inherited":inherited,
+                 "chosen":context,"cap":cap,"tried":tried,"demand":demand,
+                 "agents":migrations,"source_queue":queue,
+                 "status":"LOCAL_MIGRATION_SCREEN_PASS" if all(v["protected_no_harm"] for v in migrations.values())
+                           else "HOLD_MIGRATION_RETENTION",
+                 "authority":False,"production_promotion":False,"independent_exam":False}
+        arcus_root=lane.STATE/"HEREDITARY_CIVILIZATION_ARCUS_R1"
+        arcus_root.mkdir(parents=True,exist_ok=True)
+        arcus_path=arcus_root/(lane.digest(elastic)+".json")
+        if not arcus_path.exists():
+            save_json(arcus_path,elastic)
+        else:
+            need(json.loads(arcus_path.read_bytes())==lane.sealed(elastic),"ARCUS_AUDIT_REPLAY")
+        print("HEREDITARY_ARCUS",elastic["status"],inherited,context,flush=True)
+        if elastic["status"]!="LOCAL_MIGRATION_SCREEN_PASS":
+            return
         parent_tensors = {a: tensors(m) for a, m in models.items()}
         need(len(set(parent_tensors.values())) == len(CANDIDATES), "DISTINCT_PARENT")
         champion_before = t.filehash(t.PARENT)
@@ -422,7 +477,7 @@ def run():
         if formation["selected"] is None:
             return
         pair = tuple(formation["selected"])
-        before = {a: protection(models[a]) for a in pair}
+        before = {a: migrations[a]["original_protected"] for a in pair}
         fit_scores = {a: observed_loss(models[a], train) for a in pair}
         plan = save_json(work / "plan.json", {
             "schema": "janus.hereditary.civilization.r1.plan",
@@ -434,6 +489,7 @@ def run():
             "candidate_pool":list(CANDIDATES),
             "fit_only_suitability": fit_scores, "train": train, "held": held,
             "feature_encoding": COMPACT_ENCODING,
+            "elastic_context":elastic,
             "documents": docs, "steps_per_arm": STEPS, "lr": LR,
             "optimizer_origin": "NEW_ADAMW_EPOCH_ON_EXACT_INHERITED_WEIGHTS",
             "peer_rule": "FROZEN_PEER_LOWER_TASK_NLL_THEN_KL_AT_0_1",
