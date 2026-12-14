@@ -12,7 +12,8 @@ from tools.atlas_coalitions_r4 import (
 )
 
 S = json.loads(Path("protocol/ATLAS_COALITIONS_G3_R41.json").read_bytes())
-ARMS = ("cold","history")
+ARMS = ("cold","history","bounded_cold","bounded_history")
+REMOVED = {}
 
 
 def take(model,a,stage,seen):
@@ -23,9 +24,30 @@ def take(model,a,stage,seen):
     data = f.read_bytes()
     check(len(data)==doc["size"] and co.hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==doc["blob"], "DOCUMENT")
     stream = torch.tensor(list(scout.corpus.scrub(data.decode()).encode()),dtype=torch.long)
-    x,y = co.r1.batches(stream,S["windows"][stage],spread=True)
+    x,y = (v.clone() for v in co.r1.batches(stream,S["windows"][stage],spread=True))
     ids = [H(raw(r)) for r in y]
-    check(len(set(ids))==len(ids) and not seen.intersection(ids),"TARGET_REUSE")
+    if stage.startswith("exam") and (len(set(ids))!=len(ids) or seen.intersection(ids)):
+        # Replace only repeated windows, on the same 128-byte grid. No prediction read.
+        grid = stream.unfold(0,T+1,T)
+        reserved = set(ids)|seen
+        accepted = set()
+        removed = []
+        for i,h in enumerate(ids):
+            if h in seen or h in accepted:
+                for j,row in enumerate(grid):
+                    alt = H(raw(row[1:]))
+                    if alt in reserved:
+                        continue
+                    reserved.add(alt)
+                    removed.append(dict(index=i,prior=h,replacement=alt,grid=j))
+                    x[i] = row[:-1]
+                    y[i] = row[1:]
+                    ids[i] = alt
+                    break
+            accepted.add(ids[i])
+        REMOVED[a+"/"+stage] = removed
+    check(len(set(ids))==len(ids) and not seen.intersection(ids)
+          and ids==[H(raw(row)) for row in y] and torch.equal(x[:,1:],y[:,:-1]),"TARGET_REUSE")
     seen.update(ids)
     _,z,k,_ = co.r2.observe(model,(x,y))
     return x,z,k,y
@@ -52,14 +74,26 @@ def bid(a,w,obs,assets,arm):
         m = matrix(DEST/assets[b]["file"],assets[b]["mask"])
         rivals = {"ALA":m,"HALF":torch.full_like(m,.5)}
         archived,meta = ancestral(a,b)
-        if arm=="history" and meta:
+        if arm.endswith("history") and meta:
             rivals["R3"] = archived
+        scales = {}
+        if arm.startswith("bounded"):
+            protected = co.error(obs["local"],w[a]).double().mean().item()
+            for k,m in list(rivals.items()):
+                for dose in (1.,.5,.3,*reversed(prev.agape.DOSES)):
+                    candidate = w[a]+(dose*m)*(w[b]-w[a])
+                    risk = float(co.error(obs["local"],candidate).double().mean())/protected-1
+                    if risk<=prev.RISK:
+                        scales[k] = dict(scale=dose,risk=risk)
+                        rivals[k] = m*dose
+                        break
+                check(k in scales,"NO_SAFE_DOSE")
         choices = {k:w[a]+v*(w[b]-w[a]) for k,v in rivals.items()}
         costs = {k:float(co.error(obs["defer"],v).double().mean()) for k,v in choices.items()}
         best = min(costs,key=costs.get)
         name = f"{arm}-{a}-from-{b}.f32"
-        chosen[b] = dict(file=name,mask=co.persist(name,rivals[best]),method=best,
-                         prior=meta if arm=="history" else None,costs=costs)
+        chosen[b] = dict(file=name,mask=co.persist(name,rivals[best]),method=best,scales=scales,
+                         prior=meta if arm.endswith("history") else None,costs=costs)
         mixed[b] = choices[best]
     panels = co.fit_gains(obs["defer"],w[a],mixed,{})
     base = {k:co.error(obs[k],w[a]).double() for k in ("form","local")}
@@ -120,8 +154,9 @@ def exam(model):
         reports[arm] = dict(outcomes=outcomes,history=history)
         print("HELD",GEN,arm,json.dumps({a:[v["team"],v["called"],v["paired_gain"]] for a,v in outcomes.items()}),flush=True)
     effect = {a:reports["history"]["outcomes"][a]["paired_gain"]-reports["cold"]["outcomes"][a]["paired_gain"] for a in A}
-    save(DEST/"result.json",generation=GEN,plan=lock["sha256"],commit=COMMIT,run=RUN,protocol=digest(S),
-         reports=reports,experience=reports["history"]["history"],inheritance_gain=effect,
+    bounded_effect = {a:reports["bounded_history"]["outcomes"][a]["paired_gain"]-reports["bounded_cold"]["outcomes"][a]["paired_gain"] for a in A}
+    save(DEST/"result.json",removed=REMOVED,bounded_inheritance_gain=bounded_effect,generation=GEN,plan=lock["sha256"],commit=COMMIT,run=RUN,protocol=digest(S),
+         reports=reports,experience=reports["bounded_history"]["history"],inheritance_gain=effect,
          target_hashes=sorted(seen),independent_exam=False,production_promotion=False,gs_delta=0)
 
 
