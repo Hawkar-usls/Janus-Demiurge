@@ -200,43 +200,106 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
     if len(matched) < 2 or len(groups) < 12:
         print("HEREDITARY_CIVILIZATION HOLD_MATCHED_GROUPS", len(matched), len(groups), flush=True)
         return None
-    # Whole-run temporal split. No equal timestamp across the boundary.
-    cut = len(groups) * 2 // 3
-    while cut < len(groups) and groups[cut]["created"] == groups[cut-1]["created"]:
-        cut += 1
-    fit, held = groups[:cut], groups[cut:]
-    if not held:
+    # The previous single 2/3 cut plus greedy task choice can reject an
+    # otherwise feasible cohort. Search only source metadata and feature
+    # identities, NEVER model losses or measured held performance.
+    # Preserve 4+4 fit, 2+2 held, strict time order, unique roots/heads/features.
+    target = len(groups)*2//3
+    cuts = sorted((i for i in range(8,len(groups)-3)
+                   if groups[i-1]["created"] < groups[i]["created"]),
+                  key=lambda i:(abs(i-target),i))
+    diagnostics=[]
+    nodes=0
+    limit=50000
+    chosen=None
+    for cut in cuts:
+        pools={}
+        for part, cohort, quota in (("fit",groups[:cut],4),("held",groups[cut:],2)):
+            for label in LABELS:
+                rows=[]
+                for group in cohort:
+                    if group["label"]!=label:
+                        continue
+                    dedup={}
+                    for row in sorted(group["rows"],key=lambda v:v["task"]):
+                        dedup.setdefault(row["feature_sha256"],row)
+                    if dedup:
+                        rows.append((group,list(dedup.values())))
+                pools[(part,label)]=(quota,rows)
+        coverage={part+"_"+label:{"groups":len(rows),
+                     "features":len({r["feature_sha256"] for _,rs in rows for r in rs}),
+                     "heads":len({(*g["key"],g["head"]) for g,_ in rows})}
+                  for (part,label),(quota,rows) in pools.items()}
+        feasible=all(min(coverage[p+"_"+l].values())>=quota
+                     for (p,l),(quota,_) in pools.items())
+        diagnostics.append({"cut":cut,"coverage":coverage,"coverage_feasible":feasible})
+        if not feasible:
+            continue
+        order=sorted(pools,key=lambda k:(len(pools[k][1])/pools[k][0],k))
+        used_heads=set()
+        used_features=set()
+        picked=defaultdict(list)
+        def search(slot, offset):
+            nonlocal nodes
+            nodes+=1
+            if nodes>limit:
+                return False
+            if slot==len(order):
+                return len({(r["identity"]["repository"],r["identity"]["workflow"])
+                            for rs in picked.values() for r in rs})>=2
+            key=order[slot]
+            quota, pool=pools[key]
+            if len(picked[key])==quota:
+                return search(slot+1,0)
+            remaining=quota-len(picked[key])
+            for i in range(offset,len(pool)-remaining+1):
+                group,rows=pool[i]
+                head=(*group["key"],group["head"])
+                if head in used_heads:
+                    continue
+                for row in rows:
+                    feature=row["feature_sha256"]
+                    if feature in used_features:
+                        continue
+                    used_heads.add(head);used_features.add(feature);picked[key].append(row)
+                    if search(slot,i+1):
+                        return True
+                    picked[key].pop();used_features.remove(feature);used_heads.remove(head)
+                    if nodes>limit:
+                        return False
+            return False
+        if search(0,0):
+            chosen=(cut,[r for label in LABELS for r in picked[("fit",label)]],
+                        [r for label in LABELS for r in picked[("held",label)]])
+            break
+        if nodes>limit:
+            break
+    # Persist a bounded source-coverage witness, including failed searches.
+    # The receipt is not an admission decision or neural activity.
+    audit_root=lane.STATE/"HEREDITARY_CIVILIZATION_COHORT_COVERAGE_R1"
+    audit_root.mkdir(parents=True,exist_ok=True)
+    audit={"schema":"janus.hereditary.civilization.cohort.coverage.r1",
+           "policy":"BALANCED_DISJOINT_TEMPORAL_FEASIBILITY_R2",
+           "queue":q["sha256"],"context":context,"excluded":sorted(old_roots),
+           "excluded_features":sorted(excluded_features),
+           "after":after.isoformat() if after is not None else None,
+           "eligible_groups":len(groups),"matched_workflows":len(matched),
+           "cuts":diagnostics,"nodes":nodes,"node_limit":limit,
+           "selected_cut":chosen[0] if chosen else None,
+           "status":"COHORT_FOUND" if chosen else
+                    "HOLD_SEARCH_BUDGET" if nodes>limit else "HOLD_NO_BALANCED_DISJOINT_COHORT",
+           "authority":False,"production_promotion":False,"independent_exam":False}
+    audit_key=lane.digest(audit)
+    audit_path=audit_root/(audit_key+".json")
+    if not audit_path.exists():
+        save_json(audit_path,audit)
+    else:
+        need(json.loads(audit_path.read_bytes())==lane.sealed(audit),"COHORT_AUDIT_REPLAY")
+    print("HEREDITARY_COHORT_COVERAGE",audit["status"],len(groups),len(matched),
+          len(diagnostics),nodes,audit_key,flush=True)
+    if chosen is None:
         return None
-    seen = set()
-    heads = set()
-    def select(cohort, per_class):
-        out = []
-        for label in LABELS:
-            selected = 0
-            for group in cohort:
-                if group["label"] != label:
-                    continue
-                key = (*group["key"], group["head"])
-                if key in heads:
-                    continue
-                candidates = [row for row in group["rows"] if row["feature_sha256"] not in seen]
-                if not candidates:
-                    continue
-                row = min(candidates, key=lambda v: v["task"])
-                seen.add(row["feature_sha256"])
-                heads.add(key)
-                out.append(row)
-                selected += 1
-                if selected == per_class:
-                    break
-            if selected != per_class:
-                return None
-        return out
-    train = select(fit, 4)
-    exam = select(held, 2) if train is not None else None
-    if train is None or exam is None:
-        print("HEREDITARY_CIVILIZATION HOLD_BALANCED_DISJOINT_ROWS", flush=True)
-        return None
+    _,train,exam=chosen
     need(len(train) == STEPS and len(exam) == 4
          and not {v["root"] for v in train}.intersection(v["root"] for v in exam),
          "SOURCE_PARTITION")
