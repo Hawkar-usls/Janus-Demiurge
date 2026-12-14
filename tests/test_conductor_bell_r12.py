@@ -59,3 +59,29 @@ class BellEvidence(unittest.TestCase):
         self.assertEqual(result["evidence"]["failed_run_id"],48430002400)
         self.assertFalse(result["wake_authorized"])
         self.assertEqual(result["signal"],"STOP_OBSERVED_REVIEW_REQUIRED")
+
+class BellIncompleteHistory(unittest.TestCase):
+    def test_partial_terminal_history_is_not_idle(self):
+        from tools.conductor_bell_r1 import classify
+        row = {"id": 1, "head_branch": "main", "created_at": "2026-12-14T00:00:00Z",
+               "status": "completed", "conclusion": "success"}
+        for count in (None, 11, True):
+            with self.subTest(count=count):
+                result = classify({"state": "RUN_HISTORY_OBSERVED",
+                                   "total_count": count, "runs": [row]})
+                self.assertEqual(result["state"], "HOLD_INCOMPLETE_RUN_HISTORY")
+                self.assertFalse(result["history_complete"])
+
+    def test_partial_failed_history_remains_hold(self):
+        from tools.conductor_bell_r1 import classify
+        row = {"id": 1, "head_branch": "main", "created_at": "2026-12-14T00:00:00Z",
+               "status": "completed", "conclusion": "failure"}
+        result = classify({"state": "RUN_HISTORY_OBSERVED", "total_count": 12, "runs": [row]})
+        self.assertEqual(result["state"], "HOLD_INCOMPLETE_RUN_HISTORY")
+
+    def test_observed_active_run_remains_no_wake(self):
+        from tools.conductor_bell_r1 import classify
+        row = {"id": 1, "head_branch": "main", "created_at": "2026-12-14T00:00:00Z",
+               "status": "in_progress", "conclusion": None}
+        result = classify({"state": "RUN_HISTORY_OBSERVED", "total_count": 12, "runs": [row]})
+        self.assertEqual(result["state"], "ACTIVE_OBSERVED_NO_WAKE")
