@@ -185,13 +185,36 @@ def eligible_tracked_files(repo: Path, extra_priority_terms: tuple[str, ...] = (
     return sorted(rows, key=lambda rel: _score_path(rel, extra_priority_terms))
 
 
-def collect_repository(contributor: dict, max_bytes: int, work_root: Path) -> tuple[dict, str]:
+def collect_repository(contributor: dict, max_bytes: int, work_root: Path, *, archived=None) -> tuple[dict, str]:
     repository = contributor["repository"]
-    ref, ref_resolution = resolve_contributor_ref(contributor)
     repo = work_root / contributor["id"].lower()
     clone_url = f"https://github.com/{repository}.git"
-    run(["git", "clone", "--depth", "1", "--branch", ref, clone_url, str(repo)])
+    if archived is None:
+        ref, ref_resolution = resolve_contributor_ref(contributor)
+        run(["git", "clone", "--depth", "1", "--branch", ref, clone_url, str(repo)])
+    else:
+        # Read-only exact historical pack replay. The returned resolver metadata
+        # is deliberately NOT asserted to be the original historical resolver.
+        if any(archived.get(k)!=contributor.get(k) for k in ("id","repository","provenance","cohort")):
+            raise RuntimeError("KEYMASTER_ARCHIVE_IDENTITY")
+        head_pin=archived.get("head_sha")
+        ref=archived.get("ref")
+        if not isinstance(head_pin,str) or not re.fullmatch(r"[0-9a-f]{40}",head_pin):
+            raise RuntimeError("KEYMASTER_ARCHIVE_HEAD")
+        configured=contributor.get("ref") or "main"
+        strategy=contributor.get("ref_strategy") or "FIXED"
+        if not isinstance(ref,str) or (strategy=="FIXED" and ref!=configured) or (
+                strategy!= "FIXED" and (strategy!=TRUMP_REF_STRATEGY or not TRUMP_BRANCH_RE.fullmatch(ref))):
+            raise RuntimeError("KEYMASTER_ARCHIVE_REF")
+        ref_resolution={"configured_ref":configured,"resolved_ref":ref,"ref_strategy":strategy,
+                        "scope":"ARCHIVE_REPLAY_NOT_ORIGINAL_RESOLVER_RECORD"}
+        run(["git","init",str(repo)])
+        run(["git","remote","add","origin",clone_url],cwd=repo)
+        run(["git","fetch","--depth","1","origin",head_pin],cwd=repo)
+        run(["git","checkout","--detach","FETCH_HEAD"],cwd=repo)
     head = run(["git", "rev-parse", "HEAD"], cwd=repo).strip()
+    if archived is not None and head!=archived["head_sha"]:
+        raise RuntimeError("KEYMASTER_ARCHIVE_HEAD_MISMATCH")
     if not re.fullmatch(r"[0-9a-f]{40}", head):
         raise RuntimeError(f"KEYMASTER_HEAD_INVALID:{repository}:{head}")
 
@@ -261,6 +284,8 @@ def collect_repository(contributor: dict, max_bytes: int, work_root: Path) -> tu
         "contributed_bytes": used,
         "training_pack_sha256": sha256_bytes(pack.encode("utf-8")),
     }
+    if archived is not None and (identity["training_pack_sha256"]!=archived.get("training_pack_sha256") or identity["contributed_bytes"]!=archived.get("contributed_bytes")):
+        raise RuntimeError(f"KEYMASTER_ARCHIVE_PACK_MISMATCH:{repository}")
     identity["contribution_sha256"] = sha256_bytes(canonical_bytes(identity))
     return identity, pack
 
