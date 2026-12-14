@@ -506,6 +506,7 @@ def run():
                 opt = torch.optim.AdamW(child.parameters(), lr=LR, weight_decay=.01)
                 g = torch.Generator().manual_seed(SEED)
                 trace, transfers = [], []
+                peer_meter={"queries":0,"cpu_ns":0,"attention_pairs":0,"tasks":[]}
                 cpu = time.process_time_ns()
                 ident = {"parent": recovery["agents"][a]["checkpoint"],
                          "agent": a, "arm": arm, "plan": plan["sha256"],
@@ -519,7 +520,12 @@ def run():
                     used = False
                     if arm == "SELECTIVE_PEER":
                         with torch.no_grad():
+                            started=time.process_time_ns()
                             peer = pair_logits(teacher, x)
+                            peer_meter["cpu_ns"]+=max(1,time.process_time_ns()-started)
+                            peer_meter["queries"]+=1
+                            peer_meter["attention_pairs"]+=int(x.shape[1])**2
+                            peer_meter["tasks"].append(row["task"])
                             gain = float(loss.detach() - F.cross_entropy(peer, y))
                         need(math.isfinite(gain), "DONOR_FINITE")
                         if gain > 0:
@@ -561,6 +567,7 @@ def run():
                              "restore_verified": True, "protected": protected,
                              "protected_no_harm": guard, "held": observed,
                              "transfers": transfers, "gradient_updates": STEPS,
+                             "peer_meter":peer_meter,
                              "cpu_seconds": (time.process_time_ns()-cpu)/1e9}
             o, p = rows["OWN"], rows["SELECTIVE_PEER"]
             gain = o["held"]["mean"] - p["held"]["mean"]
