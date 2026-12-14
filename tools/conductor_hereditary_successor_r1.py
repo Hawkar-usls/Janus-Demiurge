@@ -303,15 +303,25 @@ def run(result):
         def evaluate(m,rows):
             m.eval()
             by={k:[] for k in g1.LABELS}
+            per_group=[]
             for row in rows:
                 x,y=input_for(row)
-                by[row["target"]].append(float(F.cross_entropy(logits(m,x),y)))
+                value=float(F.cross_entropy(logits(m,x),y))
+                need(math.isfinite(value) and value>=0,"G2_EVAL_FINITE")
+                by[row["target"]].append(value)
+                per_group.append({"root":row["root"],"task":row["task"],"target":row["target"],"nll":value})
             return {"mean":math.fsum(v for a in by.values() for v in a)/len(rows),
-                    "classes":{k:math.fsum(v)/len(v) for k,v in by.items()}}
+                    "classes":{k:math.fsum(v)/len(v) for k,v in by.items()},
+                    "per_group":per_group}
         def protect(m):
             return {"own":t.fixed_eval(m,own[1],min(128,context),g1.SEED+1),
                     "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
         before={a:protect(parents[a]["model"]) for a in pair}
+        # Same held groups and exact inherited parent, scored before updates.
+        # Diagnostic only: never an input to training, donor choice or admission.
+        frozen_held={a:evaluate(parents[a]["model"],held) for a in pair}
+        fit_groups=len({row["root"] for row in train})
+        need(fit_groups==len(train) and fit_groups==g1.STEPS,"G2_METROLOGY_GROUPS")
         parent_record={a:{k:v for k,v in parents[a].items() if k not in ("model","directory","identity")} for a in pair}
         allocation=resource_plan(pair,parents,train,result)
         new_plan=g1.save_json(work/"plan.json",{
@@ -323,6 +333,8 @@ def run(result):
             "elastic_parent_plan":plan["sha256"] if elastic is not None else None,
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
+            "frozen_parent_held_diagnostic":frozen_held,
+            "efficiency_protocol":"SAME_HELD_PARENT_MINUS_CHILD__TRAIN_LOOP_PROCESS_CPU__NO_GENERATION_ACCELERATION_CLAIM",
             "resource_allocation":allocation,
             "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
                            "HISTORY_PEER":"same dose, only classes with positive historical matched held gain and passed recipient screen",
@@ -352,6 +364,7 @@ def run(result):
                        "agent":a,"arm":arm,"plan":new_plan["sha256"],
                        "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,
                        "lr":g1.LR,"config":m.config.to_dict()}
+                train_start=time.process_time_ns()
                 for i,row in enumerate(train,1):
                     x,y=input_for(row)
                     z=logits(m,x)
@@ -379,11 +392,26 @@ def run(result):
                     value=n.maat_guarded_step(m,opt,z,loss,i,training_identity=lane.digest(ident))
                     transfers.append(used)
                     trace.append({"step":i,"batch_sha256":lane.digest(row),"loss_hex":float(value).hex()})
+                training_cpu_ns=max(1,time.process_time_ns()-train_start)
                 final=tensors(m)
                 need(final!=parent["tensor"] and all(int(v["step"].item())==2*g1.STEPS for v in opt.state.values()),
                      "G2_NEW_UPDATES")
                 protected=protect(m)
                 score=evaluate(m,held)
+                baseline=frozen_held[a]
+                gain=baseline["mean"]-score["mean"]
+                paired=[]
+                for p0,p1 in zip(baseline["per_group"],score["per_group"],strict=True):
+                    need(all(p0[k]==p1[k] for k in ("root","task","target")),"G2_METROLOGY_PAIR")
+                    paired.append({"root":p0["root"],"task":p0["task"],"target":p0["target"],
+                                   "parent_nll":p0["nll"],"child_nll":p1["nll"],"gain":p0["nll"]-p1["nll"]})
+                efficiency={"parent_held_nll":baseline["mean"],"child_held_nll":score["mean"],
+                            "gain":gain,"gain_per_update":gain/g1.STEPS,
+                            "gain_per_fit_group":gain/fit_groups,
+                            "training_process_cpu_ns":training_cpu_ns,
+                            "gain_per_training_cpu_second":gain/(training_cpu_ns/1e9),
+                            "fit_groups":fit_groups,"held_groups":len(paired),"paired_groups":paired,
+                            "scope":"LOCAL_HELD_DIAGNOSTIC__TRAIN_LOOP_INCLUDES_DONOR_CPU__NOT_INDEPENDENT_MAAT"}
                 continuity=work/(a+"-"+arm)
                 receipt=c.save(continuity,ident,m,opt,g,trace)
                 restored=copy.deepcopy(parent["model"])
@@ -401,7 +429,7 @@ def run(result):
                            "gradient_updates":g1.STEPS,"peer_dose":PEER_DOSE if arm!="OWN" else 0.,
                            "allowed_classes":allowed,"peer_steps_by_class":class_usage,
                            "peer_steps":sum(transfers),"peer_meter":peer_meter,
-                           "held":score,"protected":protected,
+                           "held":score,"protected":protected,"learning_efficiency":efficiency,
                            "protected_no_harm":all(protected[k]<=before[a][k]*(1+g1.RISK) for k in protected)}
             o,cold,h=(rows[k] for k in ARMS)
             # A refusal policy can be useful, but is not proof of successful transfer.
@@ -429,6 +457,7 @@ def run(result):
             "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
             "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
             "relationship_policy":POLICY,
+            "learning_efficiency_scope":"SAME_PARENT_AND_HELD_GROUPS__NO_CROSS_GENERATION_ACCELERATION_CREDIT",
             "resource_allocation_status":allocation["status"],"resource_totals":resource_totals,
             "donor_forward_cpu_reduction":1-history_cost/cold_cost if cold_cost else None,
             "resource_scope":"DONOR_FORWARD_CPU_ONLY__JOINT_HISTORY_AND_ALLOCATION_POLICY__NOT_TOTAL_SPEEDUP",
