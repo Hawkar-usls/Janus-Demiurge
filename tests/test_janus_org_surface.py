@@ -42,6 +42,43 @@ class OrgSurfaceTests(unittest.TestCase):
                 self.assertEqual(result["status"],expected)
                 self.assertEqual(result["head_sha"],oid if expected=="BOUND_PUBLIC_READ_ONLY" else None)
 
+    def test_public_head_transport_fallback_requires_exact_branch_and_oid(self):
+        import subprocess
+        repo = {"full_name": "Hawkar-usls/clawdbot", "owner": {"login": "Hawkar-usls"},
+                "private": False, "default_branch": "main"}
+        for response, expected in [
+            ({"name": "main", "commit": {"sha": "a"*40}}, "BOUND_PUBLIC_READ_ONLY"),
+            ({"name": "other", "commit": {"sha": "a"*40}}, "UNAVAILABLE"),
+            ({"name": "main", "commit": {"sha": "g"*40}}, "UNAVAILABLE"),
+            ({"name": "main", "commit": None}, "UNAVAILABLE"),
+        ]:
+            with self.subTest(response=response), mock.patch.object(
+                osurf.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 12)
+            ), mock.patch.object(osurf, "_request_json", return_value=response) as api:
+                result = osurf._bind_head(repo, 12)
+                self.assertEqual(result["status"], expected)
+                api.assert_called_once_with("https://api.github.com/repos/Hawkar-usls/clawdbot/branches/main", 12)
+                if expected == "BOUND_PUBLIC_READ_ONLY":
+                    self.assertEqual(result["head_sha"], "a"*40)
+                    self.assertEqual(result["head_transport"], "GITHUB_BRANCH_API")
+                    self.assertFalse(result["authority"])
+                else:
+                    self.assertIsNone(result["head_sha"])
+
+    def test_fallback_never_uses_private_or_owner_mismatched_metadata(self):
+        import subprocess
+        for repo in [
+            {"full_name": "Hawkar-usls/A", "owner": {"login": "Hawkar-usls"}, "private": True, "default_branch": "main"},
+            {"full_name": "Other/A", "owner": {"login": "Hawkar-usls"}, "private": False, "default_branch": "main"},
+        ]:
+            with self.subTest(repo=repo), mock.patch.object(
+                osurf.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 12)
+            ), mock.patch.object(osurf, "_request_json") as api:
+                result = osurf._bind_head(repo, 12)
+                self.assertEqual(result["status"], "UNAVAILABLE")
+                self.assertIsNone(result["head_sha"])
+                api.assert_not_called()
+
     def test_unbound_public_repository_degrades_surface(self):
         repos = [{"full_name": "Hawkar-usls/A", "owner": {"login": "Hawkar-usls"}, "default_branch": "main"}]
         with mock.patch.object(osurf, "discover_public_repositories", return_value=repos), mock.patch.object(osurf, "_bind_head", return_value={"repository": "Hawkar-usls/A", "status": "UNBOUND_HEAD"}):
