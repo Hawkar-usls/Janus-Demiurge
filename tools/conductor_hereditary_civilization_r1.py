@@ -23,6 +23,8 @@ ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_R1"
 CANDIDATES = lane.NIMB_FIRST_COHORT
 FORMATION_ROOT = lane.STATE / "HEREDITARY_CIVILIZATION_FORMATION_R1"
 FORMATION_POLICY = "FIT_ONLY_MUTUAL_DIRECTIONAL_COMPLEMENTARITY_R1"
+VERBOSE_ENCODING = "WORKFLOW_JOB_STEP_VERBOSE_R1"
+COMPACT_ENCODING = "WORKFLOW_JOB_STEP_LOSSLESS_COMPACT_R2"
 ARMS = ("OWN", "SELECTIVE_PEER")
 STEPS = 8
 LR = 7.5e-6
@@ -147,7 +149,28 @@ def choose_pair(fit_losses, train, queue, recovery, parent_tensors):
     return result
 
 
-def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
+def encode_feature(workflow, job, step, t, encoding):
+    # Apply the existing leak and secret screening before any representation.
+    original=t.feature(workflow,job,step,None)
+    if original is None:
+        return None,None
+    if encoding==VERBOSE_ENCODING:
+        return original,original
+    need(encoding==COMPACT_ENCODING,"FEATURE_ENCODING")
+    parts=[workflow.rsplit("/",1)[-1],job,step]
+    need(all("\n" not in v and "\r" not in v for v in parts),"FEATURE_DELIMITER")
+    from janus_model import train_registry as n
+    text="\n".join(parts)+"\nS/F:"
+    encoded=n.ByteTokenizer.encode(text,bos=True)
+    # All three original input fields remain present verbatim; no truncation,
+    # target leakage, model-context expansion or synthetic task generation.
+    need(bytes(encoded[1:]).decode("utf-8")==text,"FEATURE_ROUNDTRIP")
+    return encoded,original
+
+
+def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
+                encoding=COMPACT_ENCODING):
+    need(encoding in (VERBOSE_ENCODING,COMPACT_ENCODING),"FEATURE_ENCODING")
     # Reuse full source/job/task verification already used by the native lane.
     from tools.conductor_live_experience_intake_r1 import validate_candidate
     feedback = lane.live_training_feedback()
@@ -161,6 +184,9 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
     t.check(previous)
     old_roots = {v["root"] for v in previous["groups"]} | set(excluded)
     groups = []
+    filtering={k:{"source_rows":0,"leak_or_scrub_rejected":0,"verbose_over_context":0,
+                  "selected_over_context":0,"lossless_rescued":0,
+                  "previous_feature":0,"eligible":0} for k in LABELS}
     for ref in q["roots"]:
         if ref["root"] in old_roots:
             continue
@@ -178,8 +204,22 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
             if task["observed_target"] != label:
                 continue
             i = task["input"]
-            ids = t.feature(ident["workflow"], i["job"], i["step"], context)
-            if ids is not None and lane.digest(ids) not in excluded_features:
+            stats=filtering[label]
+            stats["source_rows"]+=1
+            ids,original=encode_feature(ident["workflow"],i["job"],i["step"],t,encoding)
+            if ids is None:
+                stats["leak_or_scrub_rejected"]+=1
+                continue
+            stats["verbose_over_context"]+=int(len(original)>context)
+            if len(ids)>context:
+                stats["selected_over_context"]+=1
+                continue
+            stats["lossless_rescued"]+=int(len(original)>context)
+            if lane.digest(ids) in excluded_features:
+                stats["previous_feature"]+=1
+                continue
+            stats["eligible"]+=1
+            if ids is not None:
                 rows.append({"root": obj["root"], "receipt": obj["sha256"],
                              "task": task["task_id"], "feature": ids, "target": label,
                              "identity": ident, "feature_sha256": lane.digest(ids)})
@@ -197,9 +237,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
                if any(a != b for a in v["success"] for b in v["failure"])}
     groups = sorted((g for g in groups if g["key"] in matched),
                     key=lambda g: (g["created"], g["root"]))
-    if len(matched) < 2 or len(groups) < 12:
-        print("HEREDITARY_CIVILIZATION HOLD_MATCHED_GROUPS", len(matched), len(groups), flush=True)
-        return None
+    matched_ready=len(matched)>=2 and len(groups)>=12
     # The previous single 2/3 cut plus greedy task choice can reject an
     # otherwise feasible cohort. Search only source metadata and feature
     # identities, NEVER model losses or measured held performance.
@@ -207,7 +245,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
     target = len(groups)*2//3
     cuts = sorted((i for i in range(8,len(groups)-3)
                    if groups[i-1]["created"] < groups[i]["created"]),
-                  key=lambda i:(abs(i-target),i))
+                  key=lambda i:(abs(i-target),i)) if matched_ready else []
     diagnostics=[]
     nodes=0
     limit=50000
@@ -280,13 +318,15 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None):
     audit_root.mkdir(parents=True,exist_ok=True)
     audit={"schema":"janus.hereditary.civilization.cohort.coverage.r1",
            "policy":"BALANCED_DISJOINT_TEMPORAL_FEASIBILITY_R2",
-           "queue":q["sha256"],"context":context,"excluded":sorted(old_roots),
+           "queue":q["sha256"],"context":context,"feature_encoding":encoding,"filtering":filtering,
+           "excluded":sorted(old_roots),
            "excluded_features":sorted(excluded_features),
            "after":after.isoformat() if after is not None else None,
            "eligible_groups":len(groups),"matched_workflows":len(matched),
            "cuts":diagnostics,"nodes":nodes,"node_limit":limit,
            "selected_cut":chosen[0] if chosen else None,
            "status":"COHORT_FOUND" if chosen else
+                    "HOLD_MATCHED_GROUPS" if not matched_ready else
                     "HOLD_SEARCH_BUDGET" if nodes>limit else "HOLD_NO_BALANCED_DISJOINT_COHORT",
            "authority":False,"production_promotion":False,"independent_exam":False}
     audit_key=lane.digest(audit)
@@ -393,6 +433,7 @@ def run():
             "formation": formation["sha256"], "formation_policy": FORMATION_POLICY,
             "candidate_pool":list(CANDIDATES),
             "fit_only_suitability": fit_scores, "train": train, "held": held,
+            "feature_encoding": COMPACT_ENCODING,
             "documents": docs, "steps_per_arm": STEPS, "lr": LR,
             "optimizer_origin": "NEW_ADAMW_EPOCH_ON_EXACT_INHERITED_WEIGHTS",
             "peer_rule": "FROZEN_PEER_LOWER_TASK_NLL_THEN_KL_AT_0_1",
