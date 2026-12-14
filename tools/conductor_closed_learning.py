@@ -213,6 +213,102 @@ def live_training_feedback():
     }
 
 
+# G4 receipt is historical research evidence, not a new production checkpoint.
+COLLECTIVE_G4 = STATE / "EXTERNAL_EVOLUTION_COALITIONS_R4" / "49268339826" / "g4"
+COLLECTIVE_G4_SEAL = "88af47836be5c6cb74fca137af85d2a662bc4d22da778031b403f11a257b8384"
+COLLECTIVE_FEEDBACK = STATE / "COLLECTIVE_LEARNING_FEEDBACK_R1"
+
+
+def collective_feedback():
+    """Select admissible *future research priors*, not production donors.
+
+    A positive gain versus solo is insufficient when the same recipient does
+    better with cold cooperation. Preserve this negative evidence and its
+    exact state lineage, rather than globally blocking an agent or retraining
+    on its already exposed held targets.
+    """
+    if not (COLLECTIVE_G4 / "result.json").is_file():
+        return None
+    r, p = (published(COLLECTIVE_G4 / name) for name in ("result.json", "plan.json"))
+    verify(r)
+    verify(p)
+    require(r["sha256"] == COLLECTIVE_G4_SEAL and r["plan"] == p["sha256"]
+            and r["generation"] == p["generation"] == 4
+            and r["parent"] == p["parent"] and r["protocol"] == p["protocol"]
+            and r["run"] == p["run"] == COLLECTIVE_G4.parent.name
+            and r["commit"] == p["commit"]
+            and r["production_promotion"] is False and r["independent_exam"] is False,
+            "COLLECTIVE_G4_BIND")
+    arms = ("bounded_cold", "bounded_history", "bounded_shuffled")
+    agents = set(p["states"])
+    require(set(r["reports"]) == set(arms) and len(agents) == 3, "COLLECTIVE_SCOPE")
+    def matrix_hash(name, expected):
+        require(re.fullmatch(r"[A-Za-z0-9_.-]+\\.f32", name) and HEX.fullmatch(expected),
+                "COLLECTIVE_MATRIX_PATH")
+        path = COLLECTIVE_G4 / name
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size == 132096,
+                "COLLECTIVE_MATRIX_SIZE")
+        require(hashlib.sha256(path.read_bytes()).hexdigest() == expected, "COLLECTIVE_MATRIX_HASH")
+    for a in sorted(agents):
+        for kind in ("private", "velocity"):
+            matrix_hash(a + "-" + kind + ".f32", p["states"][a][kind])
+    decisions = {}
+    for a in sorted(agents):
+        c, h, s = (r["reports"][arm]["outcomes"][a] for arm in arms)
+        require(c["mean_nll"]["private"] == h["mean_nll"]["private"] == s["mean_nll"]["private"]
+                and all(v["tokens"] == h["tokens"] and len(v["documents"]) == 2 for v in (c,h,s)),
+                "COLLECTIVE_MATCHED")
+        cg, hg, sg = (float(v["paired_gain"]) for v in (c,h,s))
+        require(all(math.isfinite(v) for v in (cg,hg,sg)) and
+                math.isclose(hg-cg,r["inheritance_gain"][a],abs_tol=1e-12)
+                and math.isclose(hg-sg,r["donor_specific_gain"][a],abs_tol=1e-12),
+                "COLLECTIVE_GAIN")
+        require(r["experience"][a] == r["reports"]["bounded_history"]["history"][a],
+                "COLLECTIVE_EXPERIENCE_BIND")
+        useful = hg > max(cg,sg,0.) and min(h["per_document_gain"]) >= 0
+        chosen = "bounded_history" if useful else "bounded_cold"
+        donors = {}
+        for b, ex in r["reports"][chosen]["history"][a].items():
+            require(b in agents-{a} and ex["used"] == sum(ex["counts"])
+                    and len(ex["counts"]) == len(ex["sums"]) == 68
+                    and math.isclose(math.fsum(ex["sums"])/h["tokens"],ex["actual_gain"],abs_tol=1e-12),
+                    "COLLECTIVE_CREDIT")
+            asset = p["arms"][chosen]["bids"][a]["assets"][b]
+            require(asset["mask"] == ex["mask"] and asset["file"] == ex["file"], "COLLECTIVE_MASK_BIND")
+            matrix_hash(ex["file"], ex["mask"])
+            if ex["used"] > 0 and ex["actual_gain"] > 0 and ex["accepted_for_warm_start"] is True:
+                donors[b] = {"file":ex["file"],"mask":ex["mask"],"used":ex["used"],
+                             "gain":ex["actual_gain"],"counts":ex["counts"],"sums":ex["sums"]}
+        decisions[a] = {"private":p["states"][a]["private"],"velocity":p["states"][a]["velocity"],
+                        "history_minus_cold":hg-cg,"history_minus_shuffled":hg-sg,
+                        "research_prior":chosen,"history_rejected":not useful,
+                        "candidate_donors":donors,"must_refit_and_veto_on_fresh_local_data":True}
+    return sealed({"schema":"janus.collective.learning.feedback.r1","source":r["sha256"],
+                   "plan":p["sha256"],"source_run":r["run"],"agents":decisions,
+                   "status":"RECIPIENT_SPECIFIC_RESEARCH_PRIORS__FRESH_LIVE_UTILITY_HOLD",
+                   "next_action":"G5_REQUIRE_NEW_REAL_COALITION_AND_PROSPECTIVE_TASK",
+                   "scope":"G4 associative side-memory matrices only; not general donor or champion admission",
+                   "authority":False,"production_promotion":False,"independent_exam":False,
+                   "gradient_updates_new":0,"complete_cycles_credited":0,"gs_delta":0})
+
+
+def persist_collective_feedback():
+    record = collective_feedback()
+    if record is None:
+        print("COLLECTIVE_FEEDBACK HOLD_NO_G4")
+        return
+    COLLECTIVE_FEEDBACK.mkdir(parents=True, exist_ok=True)
+    path = COLLECTIVE_FEEDBACK / (record["source"] + ".json")
+    if path.exists():
+        require(json.loads(path.read_bytes()) == record, "COLLECTIVE_FEEDBACK_IMMUTABLE")
+    else:
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump(record, stream, sort_keys=True, allow_nan=False)
+            stream.write("\\n")
+    print("COLLECTIVE_FEEDBACK", record["sha256"],
+          {a:v["research_prior"] for a,v in record["agents"].items()}, flush=True)
+
+
 def native_feedback(champion):
     """Bind historical transfer to its parent; route live intake independently."""
     out = None
@@ -240,6 +336,16 @@ def native_feedback(champion):
             out = {"feedback_scope": "LIVE_EXPERIENCE_ONLY__NO_HISTORICAL_TRANSFER_AUTHORITY",
                    "next_action": "REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS"}
         out["live_experience_candidates"] = live
+    try:
+        collective = collective_feedback()
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
+        print("COLLECTIVE_FEEDBACK_HOLD", type(exc).__name__, str(exc)[:120])
+        collective = None
+    if collective is not None:
+        if out is None:
+            out = {"feedback_scope":"COLLECTIVE_RESEARCH_ONLY__NO_TRAINING_AUTHORITY",
+                   "next_action":"REQUIRE_FRESH_INDEPENDENT_TASK_AND_MATCHED_CONTROLS"}
+        out["collective_research_feedback"] = collective
     return out
 
 
@@ -248,6 +354,7 @@ def main():
             and os.environ.get("GITHUB_REF") == "refs/heads/main", "SCOPE")
     run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     require(RUN.fullmatch(run) and RUN.fullmatch(attempt), "RUN_ID")
+    persist_collective_feedback()
     intake = INTAKE / "train-ready.json"
     if not intake.is_file():
         intake = INTAKE / f"{run}-{attempt}.json"
