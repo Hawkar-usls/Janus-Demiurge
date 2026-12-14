@@ -273,6 +273,13 @@ def run(result):
     need(isinstance(meta,dict) and meta.get("sha")==commit, "G2_PUBLICATION_API")
     cutoff = t.utc(meta["commit"]["committer"]["date"])
     forecast_observe(result,t,gh_read)
+    # Shadow coalition ranking uses the existing sealed G3/G4 evidence.
+    # It does not form or authorize teams in production.
+    try:
+        from tools.atlas_coalition_set_r9 import run as coalition_set
+        coalition_set(result)
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        print("ATLAS_COALITION_SET HOLD",type(exc).__name__,str(exc)[:160],flush=True)
     # Optional bounded research lane; failure is recorded, never a successful
     # training event and never an override of the G2 admission gate.
     try:
