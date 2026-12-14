@@ -204,7 +204,7 @@ def collect_repository(contributor: dict, max_bytes: int, work_root: Path, *, ar
         configured=contributor.get("ref") or "main"
         strategy=contributor.get("ref_strategy") or "FIXED"
         if not isinstance(ref,str) or (strategy=="FIXED" and ref!=configured) or (
-                strategy!= "FIXED" and (strategy!=TRUMP_REF_STRATEGY or not TRUMP_BRANCH_RE.fullmatch(ref))):
+                strategy!= "FIXED" and (strategy!=TRUMP_REF_STRATEGY or not re.fullmatch(r"[A-Za-z0-9._/-]+",ref) or not TRUMP_BRANCH_RE.match(ref))):
             raise RuntimeError("KEYMASTER_ARCHIVE_REF")
         ref_resolution={"configured_ref":configured,"resolved_ref":ref,"ref_strategy":strategy,
                         "scope":"ARCHIVE_REPLAY_NOT_ORIGINAL_RESOLVER_RECORD"}
