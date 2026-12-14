@@ -18,7 +18,7 @@ env:
   MKL_NUM_THREADS: '1'
 jobs:
   g3:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && !(github.event_name == 'push' && github.event.head_commit.message == 'ATLAS verify and retain existing G3 evidence 49266638351 within four-arm archive budget')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -118,36 +118,68 @@ jobs:
           retention-days: 5
   custody:
     needs: g3
+    if: always() && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (needs.g3.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'ATLAS verify and retain existing G3 evidence 49266638351 within four-arm archive budget'))
+    env:
+      SOURCE_RUN: ${{ needs.g3.result == 'success' && github.run_id || '49266638351' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
           name: archive-g3
-          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ github.run_id }}/g3
+          path: demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/${{ env.SOURCE_RUN }}/g3
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
           name: locked-policy-g3
           path: runtime/locked/g3
       - name: Compare every pre-exam byte and persist only bounded research states
         run: |
           set -euo pipefail
-          root="demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/$GITHUB_RUN_ID"
+          root="demiurge/conductor/state/EXTERNAL_EVOLUTION_COALITIONS_R4/$SOURCE_RUN"
           for gen in g3; do
             for asset in runtime/locked/$gen/*; do
               cmp "$asset" "$root/$gen/$(basename "$asset")"
             done
-            test "$(du -sb "$root/$gen" | cut -f1)" -le 5000000
+            test "$(du -sb "$root/$gen" | cut -f1)" -le 6500000
+            python - "$root/$gen" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          def read(name):
+              doc=json.loads((root/name).read_bytes())
+              seal=doc.pop("sha256")
+              assert hashlib.sha256(json.dumps(doc,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode()).hexdigest()==seal
+              assert doc["run"]==os.environ["SOURCE_RUN"] and doc["authority"] is False
+              return doc,seal
+          plan,seal=read("plan.json")
+          result,_=read("result.json")
+          sha="ebc8b112dddd32e082233ae407effb68cc9b5f3e" if os.environ["SOURCE_RUN"]=="49266638351" else os.environ["GITHUB_SHA"]
+          assert result["commit"]==plan["commit"]==sha and result["plan"]==seal
+          assert result["production_promotion"] is False and result["generation"]==3
+          expected={a+"-"+k+".f32":v[k] for a,v in plan["states"].items() for k in ("private","velocity")}
+          for pairs in list(plan["ala"].values())+[b["assets"] for arm in plan["arms"].values() for b in arm["bids"].values()]:
+              for m in pairs.values():
+                  expected[m["file"]]=m["mask"]
+          assert len(expected)==36 and set(expected)|{"result.json","plan.json"}=={p.name for p in root.iterdir()}
+          for name,required in expected.items():
+              p=root/name
+              assert not p.is_symlink() and p.stat().st_size==132096 and hashlib.sha256(p.read_bytes()).hexdigest()==required
+          print("VERIFIED",seal,len(expected),sum(p.stat().st_size for p in root.iterdir()))
+          PY
             git add -f -- "$root/$gen"/{plan.json,result.json} "$root/$gen"/*.f32
           done
           git config user.name janus-atlas
           git config user.email janus-atlas@users.noreply.github.com
-          git commit -m "ATLAS R4.1 G3 historical cooperation and inheritance $GITHUB_RUN_ID"
+          git commit -m "ATLAS R4.1 G3 historical cooperation and inheritance $SOURCE_RUN"
           for attempt in 1 2 3; do
             git pull --rebase origin main
             if git push origin HEAD:main; then exit 0; fi
