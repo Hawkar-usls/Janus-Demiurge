@@ -1379,52 +1379,112 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
         print("SURVIVE_"+version.upper(),result["sha256"],{a:v["local_dual_pass"] for a,v in outcomes.items()},flush=True)
 
 
-def key_runtime_retry_admission():
-    """One extra free hosted allocation after an actual same-cycle R5 runtime HOLD.
-    A CPU vendor name is a diagnostic, never proof of compatible arithmetic.
-    """
+# Explicit closed registry: future SURVIVE stages extend this table, not
+# the scheduler or authority membrane. No arbitrary path or callable input.
+KEY_RUNTIME_STAGES=(
+    ("r2","SURVIVE_ADAPTIVE_PLASTICITY_R2",{}),
+    ("r3","SURVIVE_ADAMW_LAYER_R3",{"r3":True}),
+    ("r4","SURVIVE_HOMEOSTASIS_R4",{"r3":True,"r4":True}),
+    ("r5","SURVIVE_GENERALIZATION_R5",{"r3":True,"r4":True,"r5":True}),
+    ("r6","SURVIVE_ADAPTIVE_META_R6",{"r3":True,"r4":True,"r5":True,"r6":True}),
+    ("r6b","SURVIVE_SELECTIVE_META_R6B",{"r3":True,"r4":True,"r5":True,"r6":True,"r6b":True}),
+    ("r6b_control","SURVIVE_FIXED_META_CONTROL_R6B",
+     {"r3":True,"r4":True,"r5":True,"r6":True,"r6b":True,"fixed_control":True}),
+)
+KEY_RUNTIME_RETRY_LIMIT=3
+
+
+def key_runtime_retry_selection(*, published, allow_current_claim=False):
+    """One eligible stage per cycle; identical selection at conductor and worker."""
     import re
+    job="survive-key-runtime-retry" if published else "conduct"
+    run_id=os.environ.get("GITHUB_RUN_ID","")
     need(os.environ.get("GITHUB_ACTIONS")=="true"
          and os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1"
-         and os.environ.get("GITHUB_JOB")=="survive-key-runtime-retry"
-         and re.fullmatch(r"[0-9]{5,}",os.environ.get("GITHUB_RUN_ID","")),
-         "SURVIVE_KEY_RETRY_SCOPE")
+         and os.environ.get("GITHUB_JOB")==job
+         and re.fullmatch(r"[0-9]{5,}",run_id),"SURVIVE_KEY_RETRY_SCOPE")
+    def read(path):
+        need(path.is_file() and not path.is_symlink()
+             and 0<path.stat().st_size<=1_000_000,"SURVIVE_KEY_RETRY_RECEIPT_BOUND")
+        obj=lane.published(path) if published else json.loads(path.read_bytes())
+        lane.verify(obj)
+        return obj
     if not (ROOT/"result.json").is_file():
         return None
-    frozen=lane.published(ROOT/"result.json");lane.verify(frozen)
-    digest=frozen["sha256"]
-    # A frozen R5 already belongs to the ordinary custody continuation.
-    if (lane.STATE/"SURVIVE_GENERALIZATION_R5"/digest/"result.json").exists():
-        return None
+    frozen=read(ROOT/"result.json");digest=frozen["sha256"]
+    need(re.fullmatch(r"[0-9a-f]{64}",digest),"SURVIVE_KEY_RETRY_DIGEST")
     root=lane.STATE/"SURVIVE_PARENT_REPLAY_R1"/digest
-    source=root/("r5-"+os.environ["GITHUB_RUN_ID"]+"-1.json")
-    if not source.is_file():
-        return None
-    hold=lane.published(source);lane.verify(hold)
-    need(hold["source_g2"]==digest and hold["run"]==os.environ["GITHUB_RUN_ID"]
-         and hold["gradient_updates_new"]==0 and hold["exact_optimizer_rng_and_weights"] is True,
-         "SURVIVE_KEY_RETRY_HOLD_BIND")
-    if hold["status"]!="HOLD_NO_EXACT_RUNTIME":
-        return None
-    # Bound additional allocations across cycles, not the ordinary learning loop.
-    previous=list(root.glob("r5-*-1-key-retry.json"))
-    if len(previous)>=3 or (root/("r5-"+os.environ["GITHUB_RUN_ID"]+"-1-key-retry.json")).exists():
-        print("SURVIVE_KEY_RETRY_BUDGET_EXHAUSTED",flush=True)
-        return None
-    parent=lane.published(g1.ROOT/"result.json");lane.verify(parent)
-    need(frozen["parent_result"]==parent["sha256"],"SURVIVE_KEY_RETRY_PARENT")
-    return parent,frozen
+    for version,directory,flags in KEY_RUNTIME_STAGES:
+        result=lane.STATE/directory/digest/"result.json"
+        if result.exists():
+            continue
+        # Only the earliest unfinished stage may be retried.
+        source=root/(version+"-"+run_id+"-1.json")
+        if not source.is_file():
+            return None
+        hold=read(source)
+        need(hold["source_g2"]==digest and hold["run"]==run_id
+             and hold["gradient_updates_new"]==0 and hold["exact_optimizer_rng_and_weights"] is True
+             and hold["authority"] is False and hold["production_promotion"] is False,
+             "SURVIVE_KEY_RETRY_HOLD_BIND")
+        if hold["status"]!="HOLD_NO_EXACT_RUNTIME":
+            return None
+        prefix=version+"-"
+        claims=list(root.glob(prefix+"*-1-key-claim.json"))
+        audits=list(root.glob(prefix+"*-1-key-retry.json"))
+        # Deduplicate the claim and replay audit for a single allocation.
+        attempts={x.name.removesuffix("-key-claim.json").removesuffix("-key-retry.json")
+                  for x in claims+audits
+                  if re.fullmatch(re.escape(prefix)+r"[0-9]+-1-key-(claim|retry)\.json",x.name)}
+        token=prefix+run_id+"-1"
+        claim=root/(token+"-key-claim.json")
+        if token in attempts:
+            if not (allow_current_claim and published and claim.is_file()
+                    and not (root/(token+"-key-retry.json")).exists()):
+                return None
+            # Claim exists only in the current worker's working tree.
+            obj=json.loads(claim.read_bytes());lane.verify(obj)
+            need(obj["source_hold"]==hold["sha256"] and obj["source_g2"]==digest
+                 and obj["run"]==run_id and obj["stage"]==version
+                 and obj["authority"] is False,"SURVIVE_KEY_RETRY_CLAIM_BIND")
+        elif len(attempts)>=KEY_RUNTIME_RETRY_LIMIT:
+            print("SURVIVE_KEY_RETRY_BUDGET_EXHAUSTED",version,flush=True)
+            return None
+        parent=read(g1.ROOT/"result.json")
+        need(frozen["parent_result"]==parent["sha256"],"SURVIVE_KEY_RETRY_PARENT")
+        return parent,frozen,version,flags,claim,hold
+    return None
+
+
+def key_runtime_retry_admission():
+    return key_runtime_retry_selection(published=True)
+
+
+def key_runtime_retry_claim():
+    admission=key_runtime_retry_admission()
+    if admission is None:
+        return False
+    _,frozen,version,_,claim,hold=admission
+    need(not claim.exists(),"SURVIVE_KEY_RETRY_DUPLICATE_CLAIM")
+    g1.save_json(claim,{"schema":"janus.survive.key.runtime.claim.r1",
+        "source_g2":frozen["sha256"],"source_hold":hold["sha256"],"stage":version,
+        "run":os.environ["GITHUB_RUN_ID"],"status":"ONE_HOSTED_ALLOCATION_CLAIMED",
+        "gradient_updates_new":0,"authority":False,"production_promotion":False})
+    print("SURVIVE_KEY_RETRY_CLAIM",version,flush=True)
+    return True
 
 
 def key_runtime_retry():
-    admission=key_runtime_retry_admission()
+    admission=key_runtime_retry_selection(published=True,allow_current_claim=True)
     if admission is None:
         print("SURVIVE_KEY_RETRY_NO_ADMISSION",flush=True)
         return
-    parent,frozen=admission
-    survive_adaptive_research(parent,frozen,r3=True,r4=True,r5=True)
+    parent,frozen,version,flags,claim,_=admission
+    need(claim.is_file(),"SURVIVE_KEY_RETRY_NO_CLAIM")
+    print("SURVIVE_KEY_RETRY_STAGE",version,flush=True)
+    survive_adaptive_research(parent,frozen,**flags)
 
 
 def run(result):
