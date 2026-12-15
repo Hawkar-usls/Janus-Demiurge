@@ -106,3 +106,24 @@ def test_authority_firewall_refuses_launcher_self_crowning():
             assert "authority firewall" in str(exc)
         else:
             raise AssertionError("authority escalation must be refused")
+
+
+def test_paginated_inventory_over_200(monkeypatch):
+    from types import SimpleNamespace
+    rows = [{"id": i, "path": f".github/workflows/w{i}.yml", "state": "active"} for i in range(296)]
+    pages = [{"total_count": len(rows), "workflows": rows[i:i+100]} for i in range(0, len(rows), 100)]
+    def fake(cmd, **kwargs):
+        assert "--paginate" in cmd and "--slurp" in cmd
+        return SimpleNamespace(returncode=0, stdout=json.dumps(pages), stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    assert len(mod.gh_workflow_inventory("Hawkar-usls/Janus-Demiurge")) == 296
+
+
+def test_paginated_inventory_incomplete_is_refused(monkeypatch):
+    from types import SimpleNamespace
+    import pytest
+    pages = [{"total_count": 296, "workflows": [{"id": 1}]}]
+    monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        returncode=0, stdout=json.dumps(pages), stderr=""))
+    with pytest.raises(SystemExit, match="inventory incomplete"):
+        mod.gh_workflow_inventory("Hawkar-usls/Janus-Demiurge")

@@ -60,16 +60,21 @@ def discover_local(workflow_dir: pathlib.Path, self_workflow: str) -> list[dict[
 
 
 def gh_workflow_inventory(repo: str) -> list[dict[str, Any]]:
-    cmd = [
-        "gh", "workflow", "list", "--repo", repo, "--all", "--limit", "200",
-        "--json", "name,path,state",
-    ]
+    # Complete pagination: a hard-coded list limit silently loses modules.
+    cmd = ["gh", "api", "--paginate", "--slurp",
+           f"repos/{repo}/actions/workflows?per_page=100"]
     p = subprocess.run(cmd, text=True, capture_output=True)
     if p.returncode != 0:
         raise SystemExit(f"unable to list GitHub workflows: {p.stderr.strip()}")
-    rows = json.loads(p.stdout or "[]")
-    if not isinstance(rows, list):
-        raise SystemExit("GitHub workflow inventory must be a list")
+    pages = json.loads(p.stdout or "[]")
+    if not isinstance(pages, list) or not pages:
+        raise SystemExit("GitHub workflow inventory must contain pages")
+    counts = {page["total_count"] for page in pages}
+    rows = [row for page in pages for row in page["workflows"]]
+    if len(counts) != 1 or len(rows) != next(iter(counts)):
+        raise SystemExit("workflow inventory incomplete or changed during pagination")
+    if len({row["id"] for row in rows}) != len(rows):
+        raise SystemExit("workflow inventory contains duplicate ids")
     return rows
 
 
