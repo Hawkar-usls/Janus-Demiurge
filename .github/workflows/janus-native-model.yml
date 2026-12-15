@@ -388,6 +388,10 @@ jobs:
           print("R311E_METHOD_ADMISSION",json.dumps(record,sort_keys=True))
           PY
 
+      - name: R65G inspect matched agent evidence before selective native research
+        if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && steps.method_admission.outcome == 'success'
+        run: python -m tools.native_selective_plasticity_r65g
+
       - name: R6.5C protected exploration under production method HOLD
         id: protected_exploration
         if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success' && steps.method_admission.outputs.allow == 'false'
