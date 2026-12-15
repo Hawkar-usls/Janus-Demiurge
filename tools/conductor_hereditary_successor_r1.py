@@ -269,14 +269,115 @@ def survive_adaptive_lr(dot, base_lr):
     return base_lr * (.5 if dot<0 else 1.)
 
 
-def survive_adaptive_research(parent_result, frozen):
+
+def survive_layer_pcgrad(model, refs, gradient, obs):
+    """Symmetric two-objective PCGrad per layer, on train-only gradients."""
+    import torch
+    layers={}
+    with torch.no_grad():
+        for key,items in gradient.groups(model).items():
+            need(all(v.grad is not None for _,v in items),"SURVIVE_R3_GRADIENT")
+            a=[v.grad.detach().clone() for _,v in items]
+            b=[(refs[0][k]+refs[1][k])*.5 for k,_ in items]
+            before=gradient.geometry(a,b)
+            ab=before["dot"];aa=before["new_norm"]**2;bb=before["memory_norm"]**2
+            ca=ab/bb if ab<0 and bb>0 else 0.
+            cb=ab/aa if ab<0 and aa>0 else 0.
+            for (_,v),u,w in zip(items,a,b,strict=True):
+                v.grad.copy_(((u-ca*w)+(w-cb*u))*.5)
+                need(bool(torch.isfinite(v.grad).all()),"SURVIVE_R3_GRADIENT_FINITE")
+            after=gradient.geometry([v.grad for _,v in items],b)
+            layers[key]={"before":before,"after":after,"conflict":ab<0}
+    obs.update(layers=layers,atlas_projection={"policy":"LAYER_PCGRAD_MEAN",
+               "conflict":any(v["conflict"] for v in layers.values())})
+
+
+def survive_project_displacement(delta, refs):
+    """Bounded projection of AdamW displacement onto memory descent halfspaces.
+    No held rows. If residual persists, zero the displacement for this layer.
+    """
+    import torch
+    need(len(refs)==2 and delta.ndim==1
+         and all(r.shape==delta.shape for r in refs)
+         and bool(torch.isfinite(delta).all())
+         and all(bool(torch.isfinite(r).all()) for r in refs),"SURVIVE_R3_DELTA_BIND")
+    x=delta.clone()
+    def valid(v):
+        return all(float(torch.dot(v,r))<=1e-8*float(v.norm()*r.norm()) for r in refs)
+    for _ in range(8):
+        if valid(x):
+            return x,False
+        for r in refs:
+            dot=torch.dot(x,r);norm=torch.dot(r,r)
+            if float(dot)>0 and float(norm)>0:
+                x=x-(dot/norm)*r
+    return (x,False) if valid(x) else (torch.zeros_like(x),True)
+
+
+def survive_guard_displacement(model, before, refs, gradient):
+    """Correct the actual parameter writes, retaining AdamW moments.
+    Recheck the rounded displacement rather than only the proposed projection.
+    """
+    import torch
+    rows={}
+    with torch.no_grad():
+        for key,items in gradient.groups(model).items():
+            def actual():
+                return torch.cat([(v.detach().double()-before[k].double()).reshape(-1)
+                                  for k,v in items])
+            raw=actual()
+            directions=[torch.cat([r[k].detach().double().reshape(-1) for k,_ in items])
+                        for r in refs]
+            projected,fallback=survive_project_displacement(raw,directions)
+            offset=0
+            for k,v in items:
+                size=v.numel()
+                v.copy_(before[k].double()+projected[offset:offset+size].reshape(v.shape))
+                offset+=size
+            final=actual()
+            def dots(x):
+                return [float(torch.dot(x,r)) for r in directions]
+            def admissible(x):
+                return all(d<=1e-6*float(x.norm()*r.norm()) for d,r in zip(dots(x),directions))
+            if not admissible(final) or float(final.norm())>float(raw.norm())*(1+1e-6):
+                for k,v in items:
+                    v.copy_(before[k])
+                fallback=True
+                final=actual()
+            need(admissible(final) and all(bool(torch.isfinite(v).all()) for _,v in items),
+                 "SURVIVE_R3_FINAL_DISPLACEMENT")
+            rows[key]={"raw_norm":float(raw.norm()),"accepted_norm":float(final.norm()),
+                       "raw_class_dots":dots(raw),"accepted_class_dots":dots(final),
+                       "class_order":list(g1.LABELS),"zero_fallback":fallback,
+                       "corrected":not torch.equal(final,raw),
+                       "scope":"ACTUAL_ROUNDED_ADAMW_DISPLACEMENT__TRAIN_ONLY_FIRST_ORDER"}
+    return rows
+
+
+def survive_adaptive_research(parent_result, frozen, *, r3=False):
     """One bounded matched intervention on the rejected G2 cohort.
 
     Reuse exact G1 parents and G2 fit rows; G1/G2 held rows only score
     candidates. Historical G2 OWN is the fixed control, not a new blind exam.
     Nothing in this lane grants production or successor admission.
     """
-    dest=lane.STATE/"SURVIVE_ADAPTIVE_PLASTICITY_R2"/frozen["sha256"]
+    r2_dest=lane.STATE/"SURVIVE_ADAPTIVE_PLASTICITY_R2"/frozen["sha256"]
+    dest=(lane.STATE/"SURVIVE_ADAMW_LAYER_R3"/frozen["sha256"] if r3 else r2_dest)
+    r2=None
+    if r3:
+        if not (r2_dest/"result.json").is_file():
+            print("SURVIVE_R3 HOLD_R2_NOT_PUBLISHED",flush=True)
+            return
+        r2=lane.published(r2_dest/"result.json")
+        lane.verify(r2)
+        need(r2["source_g2"]==frozen["sha256"] and r2["gradient_updates_new"]==16
+             and r2["production_promotion"] is False
+             and r2["independent_exam"] is False,"SURVIVE_R3_R2_BIND")
+        if all(v["local_dual_pass"] for v in r2["agents"].values()):
+            print("SURVIVE_R3 HOLD_R2_ALREADY_PASSED",flush=True)
+            return
+    version="r3" if r3 else "r2"
+    arm="SURVIVE_ADAMW_LAYER_OWN" if r3 else "SURVIVE_ADAPTIVE_OWN"
     if (dest/"result.json").is_file():
         prior=lane.published(dest/"result.json")
         lane.verify(prior)
@@ -365,7 +466,9 @@ def survive_adaptive_research(parent_result, frozen):
                     "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
         stage=work/"publish";stage.mkdir()
         protocol=g1.save_json(stage/"plan.json",{
-            "schema":"janus.survive.adaptive.plasticity.r2.plan",
+            "schema":f"janus.survive.adaptive.plasticity.{version}.plan",
+            **({"source_r2":r2["sha256"],"optimizer_policy":"ADAMW_MOMENTS_ADVANCE__PROJECT_ACTUAL_PARAMETER_DELTA",
+                "ego_policy":"RESEARCH_QUARANTINE__INDEPENDENT_EGO_REQUIRED"} if r3 else {}),
             "source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
             "source_g1_plan":p["sha256"],"source_g2_plan":q["sha256"],
             "source_code":t.git("rev-parse","HEAD").decode().strip(),
@@ -374,10 +477,11 @@ def survive_adaptive_research(parent_result, frozen):
             "retention_probe_sha256":lane.digest(p["held"]),
             "acquisition_probe_sha256":lane.digest(q["held"]),
             "memory_schedule":"ONE_FIXED_G1_FIT_ROW_PER_CLASS_PER_STEP_CYCLIC",
-            "policy":"EXISTING_ATLAS_A_GEM__HALF_LR_ON_NEGATIVE_DOT",
+            "policy":("LAYER_PCGRAD__TWO_CLASS_DISPLACEMENT_CONSTRAINTS" if r3
+                      else "EXISTING_ATLAS_A_GEM__HALF_LR_ON_NEGATIVE_DOT"),
             "control":"FROZEN_G2_OWN__MATCHED_PARENT_AND_CURRENT_FIT_ORDER",
             "steps_per_agent":g1.STEPS,"maximum_updates":16,
-            "maximum_memory_gradient_evaluations":16,"maximum_memory_rows":32,
+            "maximum_memory_gradient_evaluations":32 if r3 else 16,"maximum_memory_rows":32,
             "risk":g1.RISK,"historical_control":True,"fresh_independent_exam":False,
             "authority":False,"production_promotion":False,"independent_exam":False})
         outcomes={}
@@ -428,7 +532,7 @@ def survive_adaptive_research(parent_result, frozen):
             m.train()
             trace=[];observations=[]
             child_ident={"parent":rec["tensor"],"parent_manifest":rec["manifest"],
-                         "agent":a,"arm":"SURVIVE_ADAPTIVE_OWN","plan":protocol["sha256"],
+                         "agent":a,"arm":arm,"plan":protocol["sha256"],
                          "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,"lr":g1.LR,
                          "config":m.config.to_dict()}
             started=time.process_time_ns()
@@ -438,17 +542,28 @@ def survive_adaptive_research(parent_result, frozen):
                 with torch.random.fork_rng(devices=[]):
                     m.eval()
                     try:
-                        mem_loss=sum(objective(m,r) for r in refs)/len(refs)
                         params=list(m.named_parameters())
-                        mem={k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
-                            mem_loss,[v for _,v in params],allow_unused=False),strict=True)}
+                        if r3:
+                            class_refs=[{k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
+                                objective(m,r),[v for _,v in params],allow_unused=False),strict=True)}
+                                for r in refs]
+                        else:
+                            mem_loss=sum(objective(m,r) for r in refs)/len(refs)
+                            mem={k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
+                                mem_loss,[v for _,v in params],allow_unused=False),strict=True)}
                     finally:
                         m.train()
                 x,y=inputs(row)
                 z=logits(m,x);loss=F.cross_entropy(z,y);obs={}
+                if r3:
+                    before_step={k:v.detach().clone() for k,v in m.named_parameters()}
                 def hook(model):
-                    gradient.atlas_global_projection(model,mem,"atlas-agem",obs)
-                    lr=survive_adaptive_lr(obs["global_before"]["dot"],g1.LR)
+                    if r3:
+                        survive_layer_pcgrad(model,class_refs,gradient,obs)
+                        lr=survive_adaptive_lr(-1. if obs["atlas_projection"]["conflict"] else 0.,g1.LR)
+                    else:
+                        gradient.atlas_global_projection(model,mem,"atlas-agem",obs)
+                        lr=survive_adaptive_lr(obs["global_before"]["dot"],g1.LR)
                     opt.param_groups[0]["lr"]=lr
                     obs["lr"]=lr
                 try:
@@ -456,6 +571,8 @@ def survive_adaptive_research(parent_result, frozen):
                                             gradient_transform=hook)
                 finally:
                     opt.param_groups[0]["lr"]=g1.LR
+                if r3:
+                    obs["adamw_displacement"]=survive_guard_displacement(m,before_step,class_refs,gradient)
                 trace.append({"step":i,"batch_sha256":lane.digest(row),"loss_hex":float(val).hex()})
                 observations.append({"step":i,"memory_sha256":lane.digest(refs),**obs})
             cpu=max(1,time.process_time_ns()-started)
@@ -475,9 +592,15 @@ def survive_adaptive_research(parent_result, frozen):
                  and survive_retention(old,evaluate(restored,p["held"]),g1.RISK)==retention
                  and evaluate(restored,q["held"])==score,"SURVIVE_R2_RESTORE")
             packed=gzip.compress((continuity/"latest.json").read_bytes(),compresslevel=6,mtime=0)
-            archive=a+"-SURVIVE_ADAPTIVE_OWN.continuity.json.gz"
+            archive=a+"-"+arm+".continuity.json.gz"
             (stage/archive).write_bytes(packed)
-            outcomes[a]={"gradient_updates":g1.STEPS,"memory_gradient_evaluations":g1.STEPS,
+            outcomes[a]={"gradient_updates":g1.STEPS,"memory_gradient_evaluations":g1.STEPS*(2 if r3 else 1),
+                         **({"r2_control_retention":r2["agents"][a]["retention"],
+                             "r2_control_held":r2["agents"][a]["current_held"],
+                             "gain_vs_r2":r2["agents"][a]["current_held"]["mean"]-score["mean"],
+                             "ego_independent_exam":False,
+                             "corrected_layer_steps":sum(v["corrected"] for o in observations for v in o["adamw_displacement"].values()),
+                             "zero_fallback_layer_steps":sum(v["zero_fallback"] for o in observations for v in o["adamw_displacement"].values())} if r3 else {}),
                          "tensor":final,"archive":archive,"archive_sha256":hashlib.sha256(packed).hexdigest(),
                          "manifest_sha256":receipt["manifest_sha256"],"archive_replay":True,
                          "optimizer_steps":2*g1.STEPS,"parent_tensor":rec["tensor"],
@@ -498,16 +621,18 @@ def survive_adaptive_research(parent_result, frozen):
              and sum((stage/v["archive"]).stat().st_size for v in outcomes.values())<=12*1024*1024,
              "SURVIVE_R2_CUSTODY_BOUND")
         result=g1.save_json(stage/"result.json",{
-            "schema":"janus.survive.adaptive.plasticity.r2.result",
+            "schema":f"janus.survive.adaptive.plasticity.{version}.result",
+            **({"source_r2":r2["sha256"],"ego_independent_exam":False,
+                "optimizer_policy":"MOMENTS_RETAINED_FROM_PCGRAD__PARAMETER_DISPLACEMENT_CORRECTED"} if r3 else {}),
             "source_g2":frozen["sha256"],"source_g1":parent_result["sha256"],
             "plan":protocol["sha256"],"run":os.environ["GITHUB_RUN_ID"],
-            "agents":outcomes,"gradient_updates_new":16,"memory_gradient_evaluations":16,
+            "agents":outcomes,"gradient_updates_new":16,"memory_gradient_evaluations":32 if r3 else 16,
             "protected_corpus_matches_original":docs==q["documents"],
             "protected_corpus_sha256":lane.digest(docs),
             "scope":"HISTORICAL_MATCHED_INTERVENTION__NO_INDEPENDENT_FUTURE_EXAM",
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
         stage.rename(dest)
-        print("SURVIVE_R2",result["sha256"],{a:v["local_dual_pass"] for a,v in outcomes.items()},flush=True)
+        print("SURVIVE_"+version.upper(),result["sha256"],{a:v["local_dual_pass"] for a,v in outcomes.items()},flush=True)
 
 
 def run(result):
@@ -517,6 +642,7 @@ def run(result):
         need(prior["parent_result"] == result["sha256"], "G2_PARENT_BIND")
         print("HEREDITARY_G2 FROZEN", prior["sha256"], flush=True)
         survive_adaptive_research(result,prior)
+        survive_adaptive_research(result,prior,r3=True)
         return
     need(not ROOT.exists(), "G2_PARTIAL_ARCHIVE")
     plan = lane.published(g1.ROOT / "plan.json")
