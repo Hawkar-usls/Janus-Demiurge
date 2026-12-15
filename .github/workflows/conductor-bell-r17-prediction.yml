@@ -1,0 +1,45 @@
+name: BELL R1.7 prospective predictive immunity
+on:
+  pull_request:
+    paths: ['tools/conductor_bell_r17_prediction.py', '.github/workflows/conductor-bell-r17-prediction.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '35 */6 * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bell-r17-prediction
+  cancel-in-progress: false
+jobs:
+  forecast:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      JANUS_BASE_DIR: ${{ runner.temp }}/bell-r17-isolated
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Simptomat
+          ref: 3eef9b178f03802458de70fc3cd4d65d9d451c80
+          path: original-simptomat
+          persist-credentials: false
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Install bounded Tachyon dependency
+        run: python -m pip install --disable-pip-version-check scikit-learn==1.7.2
+      - name: Learn and freeze prospective risk from real workflow history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.conductor_bell_r17_prediction --out runtime/bell-r17 --simptomat original-simptomat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r17-prospective-forecast-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/bell-r17/*.json
+          if-no-files-found: error
+          retention-days: 30
