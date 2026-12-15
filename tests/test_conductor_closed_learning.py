@@ -107,3 +107,48 @@ class ClosedLearningTests(unittest.TestCase):
             result = lane.native_feedback(lane.digest("champion"))
         self.assertEqual(result["live_experience_candidates"], live)
         self.assertNotIn("league_result", result)
+
+
+class AethiopicusCalendarTests(unittest.TestCase):
+    # Mathematical reference cases and exhaustive calendar arithmetic:
+    # never organic experience, neural training or independent skill credit.
+    def test_reference_dates(self):
+        from datetime import date
+        from janus_model.extensions import arcus_aethiopicus as a
+        for g,ec in (("2026-09-11",(2019,1,1)),("2026-12-15",(2019,4,6)),
+                     ("2027-09-11",(2019,13,6)),("2027-09-12",(2020,1,1))):
+            self.assertEqual(a.from_gregorian(date.fromisoformat(g)),ec)
+            self.assertEqual(a.to_gregorian(*ec).isoformat(),g)
+
+    def test_four_year_and_century(self):
+        from janus_model.extensions import arcus_aethiopicus as a
+        for y in (1,1900,2019,2099):
+            self.assertEqual(a.start(y+4)-a.start(y),1461)
+            for j in range(a.start(y),a.start(y+4)):
+                self.assertEqual(a.to_jdn(*a.from_jdn(j)),j)
+        self.assertEqual(a.start(2401)-a.start(2001),146100)
+        self.assertEqual(a.start(2533)-a.start(2001),194313)
+        for ec in ((2018,13,6),(2019,1,31),(0,1,1),(2019,14,1)):
+            with self.assertRaises(ValueError): a.to_jdn(*ec)
+
+    def test_clock_and_utc(self):
+        from janus_model.extensions import arcus_aethiopicus as a
+        for h in range(24):
+            c=a.clock(h,17)
+            self.assertEqual(a.local_hour(c["hour"],c["period"]),h)
+        p=a.project("2026-12-14T21:00:00Z")
+        self.assertEqual(p["ethiopic"],[2019,4,6])
+        self.assertEqual(p["traditional_clock"]["period"],"night")
+        self.assertEqual(p["traditional_clock"]["hour"],6)
+        self.assertFalse(p["training_admitted"])
+        with self.assertRaises(ValueError): a.project("2026-12-15T06:00:00")
+
+    def test_computus_reference(self):
+        from janus_model.extensions import arcus_aethiopicus as a
+        for y,g in ((2017,"2025-04-20"),(2018,"2026-04-12"),(2019,"2027-05-02"),
+                    (2020,"2028-04-16"),(2021,"2029-04-08")):
+            self.assertEqual(a.bahire_hasab(y)["movable"]["fasika"]["gregorian"],g)
+        p=a.bahire_hasab(2019)
+        self.assertEqual((p["wenber"],p["abekte"],p["metqi"]),(13,23,7))
+        self.assertEqual(p["movable"]["nineveh"]["gregorian"],"2027-02-22")
+        self.assertEqual(p["fixed"]["genna"]["gregorian"],"2027-01-07")
