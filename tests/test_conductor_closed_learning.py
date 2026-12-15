@@ -538,3 +538,17 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"R6C_COMMIT_OVERLAP"):
             validate_partitions(memory,old,hist,fit,val,held)
 
+    def test_survive_r6c_mesh_task_identity_and_overlap(self):
+        from tools.conductor_survive_r6c_r1 import task_matrix,overlap_witness
+        agents=["SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03"]
+        jobs=task_matrix(agents)
+        self.assertEqual(len(jobs),6)
+        self.assertEqual(len({(v["agent"],v["arm"]) for v in jobs}),6)
+        with self.assertRaisesRegex(ValueError,"R6C_TASK_AGENT"):
+            task_matrix([agents[0],agents[0]])
+        witness=overlap_witness([{"training_started_ns":1,"training_finished_ns":5},
+                                 {"training_started_ns":2,"training_finished_ns":4},
+                                 {"training_started_ns":5,"training_finished_ns":8}])
+        self.assertEqual(witness["peak_overlapping_worker_intervals"],2)
+        self.assertIsNone(witness["speedup"])
+

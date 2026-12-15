@@ -114,12 +114,12 @@ def version(ident):
          and response.get("path")==ident["workflow"] and isinstance(response.get("sha"),str)
          and HEX.fullmatch(response["sha"]),"WORKFLOW_VERSION_UNVERIFIED")
     return response["sha"]
-def own_streams(work):
-    paths=git("ls-tree","-r","--name-only","HEAD","--","docs","README.md").decode().splitlines()
+def own_streams(work,*,ref="HEAD"):
+    paths=git("ls-tree","-r","--name-only",ref,"--","docs","README.md").decode().splitlines()
     data=[bytearray(),bytearray()];records=[];seen=set()
     for path in sorted(paths):
         if not path.endswith(".md") or corpus.SECRETISH.search(Path(path).name):continue
-        raw=git("show","HEAD:"+path)
+        raw=git("show",ref+":"+path)
         if not 1024<=len(raw)<=150000:continue
         clean=corpus.scrub(raw.decode("utf-8",errors="replace")).encode()
         h=hashlib.sha256(clean).hexdigest()

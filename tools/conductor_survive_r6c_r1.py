@@ -99,13 +99,14 @@ def validate_sources(rows,cutoff,encoding,context,t):
     return times
 
 
-def run(parent_result,frozen):
+def run(parent_result,frozen,*,role="plan",agent=None,arm=None):
     from tools import conductor_live_experience_train_r1 as t
     need(os.environ.get("GITHUB_ACTIONS")=="true"
          and os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1"
-         and os.environ.get("GITHUB_JOB")=="conduct","R6C_EXECUTION_SCOPE")
+         and os.environ.get("GITHUB_JOB")=={"plan":"conduct","admit":"admit","worker":"worker","collect":"collect"}[role],
+         "R6C_EXECUTION_SCOPE")
     inputs=historical_inputs(parent_result,frozen)
     if inputs is None:
         print("SURVIVE_R6C HOLD_HISTORICAL_CUSTODY",flush=True);return
@@ -118,6 +119,8 @@ def run(parent_result,frozen):
     encoding=p.get("feature_encoding",g1.VERBOSE_ENCODING)
     context=q["inherited_context"]
     if not plan_path.is_file():
+        if role!="plan":
+            print("SURVIVE_R6C HOLD_COMMITTED_PLAN",flush=True);return
         data=g1.source_rows(context,t,excluded={r["root"] for r in past},
             excluded_features={r["feature_sha256"] for r in past},after=cutoff,encoding=encoding)
         if data is None:
@@ -158,10 +161,36 @@ def run(parent_result,frozen):
     validate_partitions(p["train"],p["held"],q["train"]+q["held"],fit,validation,held)
     stamps=validate_sources(fit+validation+held,cutoff,encoding,context,t)
     need(max(stamps[:8])<min(stamps[8:]),"R6C_TIME_SPLIT")
-    execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t)
+    jobs=task_matrix(plan["agents"])
+    if role=="plan":
+        print("SURVIVE_R6C HANDOFF_TO_INDEPENDENT_WORKERS",plan["sha256"],flush=True);return
+    workers=directory/"workers"
+    def complete(task):
+        return (workers/(task["agent"]+"-"+task["arm"])/"receipt.json").is_file()
+    missing=[task for task in jobs if not complete(task)]
+    if role=="admit":
+        return {"include":missing,"collect":not missing or bool(missing),"directory":directory.as_posix(),
+                "plan":plan["sha256"]}
+    if role=="worker":
+        need({"agent":agent,"arm":arm} in jobs,"R6C_WORKER_ID")
+        if complete({"agent":agent,"arm":arm}):
+            print("R6C WORKER_ALREADY_COMPLETE",agent,arm,flush=True);return
+        execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,task=(agent,arm))
+        return
+    need(role=="collect","R6C_ROLE")
+    if missing:
+        print("R6C HOLD_MISSING_WORKERS",missing,flush=True);return
+    execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,collect=True)
 
 
-def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
+def task_matrix(agents):
+    need(len(agents)==2 and len(set(agents))==2
+         and set(agents)=={"SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03"},"R6C_TASK_AGENT")
+    return [{"agent":a,"arm":arm} for a in agents for arm in ARMS]
+
+
+def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=False):
+    need((task is not None)!=collect,"R6C_MESH_MODE")
     import torch
     import torch.nn.functional as F
     from janus_model import train_registry as n
@@ -202,7 +231,11 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
             return {"per_group":values,"mean":math.fsum(v["nll"] for v in values)/len(values)}
         def scores(m,rows):
             return [v["nll"] for v in evaluate(m,rows)["per_group"]]
-        own,docs=t.own_streams(work)
+        # Use the historical corpus, not today's changing README/docs.
+        source,_=cutoff_for(s.ROOT/"plan.json",t)
+        own,docs=t.own_streams(work,ref=source)
+        if docs!=q["documents"]:
+            own,docs=t.own_streams(work,ref=source+"^")
         need(docs==q["documents"],"R6C_PROTECTED_CORPUS")
         anchor_tokens=n.tokens(n.DEFAULT_ANCHOR)
         def protected(m):
@@ -284,16 +317,16 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
             if selected:break
         if selected is None:
             print("SURVIVE_R6C HOLD_NO_EXACT_RUNTIME",flush=True);return
-        results={}
-        # Fresh held rows are not evaluated until all six candidates are sealed.
-        for a in q["agents"]:
-            results[a]={}
+        results={a:{} for a in q["agents"]}
+        # Fresh held rows are not evaluated by any worker.
+        for a in (() if collect else (task[0],)):
             directory,ident,rec,method,meta=prepared[a]
             normalized={}
             for kind in ("fisher","mas"):
                 normalized[kind]={k:(v/float(v.mean())).clamp(max=10.) if float(v.mean())>0 else torch.zeros_like(v)
                                   for k,v in method[kind].items()}
-            for arm in ARMS:
+            for arm in (task[1],):
+                wall_started=time.time_ns()
                 started=time.process_time_ns()
                 m,opt,g=restore(a)
                 initial=scores(m,p["train"]);v_initial=scores(m,plan["validation"])
@@ -356,6 +389,53 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
                     "memory_gradient_evaluations":8*STEPS,"cpu_ns":time.process_time_ns()-started,
                     "observations":observations,"archive":custody,"name":name}
                 del m,opt,g
+        if task is not None:
+            a,arm=task
+            row=results[a][arm]
+            need(t.filehash(t.PARENT)==champion,"R6C_NATIVE_UNCHANGED")
+            receipt=g1.save_json(stage/"receipt.json",{"schema":"janus.survive.r6c.worker.v1",
+                "plan":plan["sha256"],"agent":a,"arm":arm,"source_g2":frozen["sha256"],
+                "run":os.environ["GITHUB_RUN_ID"],"runner":os.environ.get("RUNNER_NAME"),
+                "source_code":t.git("rev-parse","HEAD").decode().strip(),
+                "runtime":c.fingerprint(),"runtime_profile":selected,
+                "training_started_ns":wall_started,"training_finished_ns":time.time_ns(),
+                "result":row,"authority":False,"production_promotion":False,
+                "independent_exam":False})
+            target=dest.parent/"workers"/row["name"]
+            publish_directory(stage,target)
+            print("R6C WORKER_COMPLETE",a,arm,receipt["sha256"],flush=True);return
+
+        # Gather separately published immutable archives before any held evaluation.
+        workers=dest.parent/"workers"
+        worker_receipts=[]
+        import shutil
+        for job in task_matrix(q["agents"]):
+            a,arm=job["agent"],job["arm"];name=a+"-"+arm
+            source=workers/name
+            obj=lane.published(source/"receipt.json");lane.verify(obj)
+            need(obj["schema"]=="janus.survive.r6c.worker.v1" and obj["plan"]==plan["sha256"]
+                 and obj["source_g2"]==frozen["sha256"] and obj["agent"]==a and obj["arm"]==arm
+                 and obj["authority"] is False and obj["production_promotion"] is False
+                 and obj["independent_exam"] is False and obj["runtime_profile"]==selected,
+                 "R6C_WORKER_BIND")
+            row=obj["result"]
+            need(row["name"]==name and row["accepted"]+row["rejected"]==STEPS
+                 and row["archive"]["exact_roundtrip"] is True
+                 and row["search_evaluations"]<=STEPS*MAX_SEARCH_EVALS,
+                 "R6C_WORKER_RESULT")
+            for filename in (name+".json",name+".bin.gz"):
+                artifact=source/filename
+                need(not artifact.is_symlink() and 0<artifact.stat().st_size<=16_000_000,
+                     "R6C_WORKER_ARTIFACT")
+                need(t.git("hash-object",str(artifact))==t.git("rev-parse","HEAD:"+str(artifact)),
+                     "R6C_WORKER_COMMITTED")
+                shutil.copy2(artifact,stage/filename)
+            need(t.filehash(stage/(name+".bin.gz"))==row["archive"]["archive_sha256"],
+                 "R6C_WORKER_ARCHIVE_SHA")
+            results[a][arm]=row
+            worker_receipts.append({"agent":a,"arm":arm,"receipt":obj["sha256"],"run":obj["run"],
+                "runner":obj["runner"],"runtime":obj["runtime"],
+                "training_started_ns":obj["training_started_ns"],"training_finished_ns":obj["training_finished_ns"]})
         # Research-only replay of sealed candidates and matched parent on fresh held.
         for a in q["agents"]:
             m,opt,g=restore(a)
@@ -364,8 +444,14 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
                 row=results[a][arm];name=row["name"]
                 meta=json.loads((stage/(name+".json")).read_bytes())
                 raw=gzip.decompress((stage/(name+".bin.gz")).read_bytes())
+                expected_parent=prepared[a][2]
                 need(portable.verify(meta) and meta["sha256"]==row["archive"]["manifest"]
-                     and portable.digest(raw)==meta["payload_sha256"],"R6C_EXAM_ARCHIVE")
+                     and meta["authority"] is False
+                     and meta["identity"]=={"plan":plan["sha256"],"agent":a,"arm":arm,
+                         "parent":expected_parent["tensor"],"parent_manifest":expected_parent["manifest"],
+                         "source_protection_manifest":prepared[a][4]["sha256"]}
+                     and portable.digest(raw)==meta["payload_sha256"]==row["archive"]["payload"],
+                     "R6C_EXAM_ARCHIVE")
                 state=portable.unpack(meta["tree"],raw)
                 child=copy.deepcopy(m);child.load_state_dict(state["model"],strict=True)
                 need(tensors(child)==row["tensor"],"R6C_EXAM_TENSOR")
@@ -381,19 +467,68 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t):
         receipt=g1.save_json(stage/"result.json",{"schema":"janus.survive.r6c.fresh.result.v1",
             "plan":plan["sha256"],"source_g2":frozen["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "runtime":c.fingerprint(),"runtime_profile":selected,"agents":results,
+            "worker_receipts":worker_receipts,
+            "parallelism":overlap_witness(worker_receipts),
             "proposed_optimizer_steps":len(q["agents"])*len(ARMS)*STEPS,
             "gradient_updates_new":sum(v["accepted"] for rows in results.values() for v in rows.values()),
             "scope":"FRESH_SOURCE_BOUND_MATCHED_LOCAL_DIAGNOSTIC__INDEPENDENT_MAAT_REQUIRED",
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
         need(sum(x.stat().st_size for x in stage.iterdir())<=48*1024*1024,"R6C_ARCHIVE_BUDGET")
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        # Atomic directory publish on the repository filesystem, no overwrite.
-        import shutil
-        local=Path(tempfile.mkdtemp(prefix=".r6c-",dir=dest.parent))
-        try:
-            for x in stage.iterdir():shutil.copy2(x,local/x.name)
-            need(not dest.exists(),"R6C_DUPLICATE_RESULT")
-            local.rename(dest)
-        finally:
-            if local.exists():shutil.rmtree(local)
+        publish_directory(stage,dest)
         print("SURVIVE_R6C MATCHED_COMPLETE",receipt["sha256"],flush=True)
+
+
+def overlap_witness(receipts):
+    # Cross-runner wall clocks provide observed overlap, not a speedup benchmark.
+    events=[]
+    for row in receipts:
+        start,end=row["training_started_ns"],row["training_finished_ns"]
+        need(type(start) is int and type(end) is int and 0<start<end,"R6C_WORKER_CLOCK")
+        events.extend(((start,1),(end,-1)))
+    active=peak=0
+    for _,delta in sorted(events):
+        active+=delta;peak=max(peak,active)
+    return {"peak_overlapping_worker_intervals":peak,
+            "clock_scope":"REPORTED_RUNNER_WALL_CLOCKS__NOT_SYNCHRONIZED_PROOF",
+            "worker_count":len(receipts),"speedup":None}
+
+
+def publish_directory(stage,dest):
+    import shutil
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    local=Path(tempfile.mkdtemp(prefix=".r6c-",dir=dest.parent))
+    try:
+        for x in stage.iterdir():shutil.copy2(x,local/x.name)
+        need(not dest.exists(),"R6C_DUPLICATE_RESULT")
+        local.rename(dest)
+    finally:
+        if local.exists():shutil.rmtree(local)
+
+
+def main():
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("role",choices=("admit","worker","collect"))
+    parser.add_argument("--agent")
+    parser.add_argument("--arm")
+    parser.add_argument("--out",type=Path)
+    args=parser.parse_args()
+    if not (g1.ROOT/"result.json").is_file() or not (s.ROOT/"result.json").is_file():
+        result=None
+    else:
+        result=run(lane.published(g1.ROOT/"result.json"),lane.published(s.ROOT/"result.json"),
+                   role=args.role,agent=args.agent,arm=args.arm)
+    if args.role=="admit":
+        need(args.out is not None,"R6C_OUTPUT")
+        args.out.write_text(json.dumps(result or {"include":[],"collect":False}))
+    if args.role=="worker":
+        # Failure/HOLD cannot masquerade as completed worker.
+        need(args.agent in ("SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03") and args.arm in ARMS,"R6C_WORKER_ID")
+        frozen=lane.published(s.ROOT/"result.json")
+        b=lane.published(lane.STATE/"SURVIVE_FIXED_META_CONTROL_R6B"/frozen["sha256"]/"result.json")
+        target=ROOT/frozen["sha256"]/b["sha256"]/"workers"/(args.agent+"-"+args.arm)
+        need((target/"receipt.json").is_file(),"R6C_WORKER_NO_RECEIPT")
+
+
+if __name__=="__main__":
+    main()

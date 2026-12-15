@@ -1,0 +1,142 @@
+name: JANUS SURVIVE R6C Microkernel Mesh
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/conductor_survive_r6c_r1.py'
+      - '.github/workflows/janus-survive-r6c-mesh.yml'
+      - 'demiurge/conductor/state/SURVIVE_PARETO_R6C/**/plan.json'
+  workflow_run:
+    workflows: ["JANUS Demiurge Conductor v1"]
+    types: [completed]
+    branches: [main]
+concurrency:
+  group: janus-survive-r6c-mesh-main
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  admit:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+      collect: ${{ steps.plan.outputs.collect }}
+      snapshot: ${{ steps.plan.outputs.snapshot }}
+      directory: ${{ steps.plan.outputs.directory }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Resolve only committed real cohort and unfinished workers
+        id: plan
+        run: |
+          set -euo pipefail
+          python -m tools.conductor_survive_r6c_r1 admit --out "$RUNNER_TEMP/r6c.json"
+          echo "matrix=$(jq -c '{include:.include}' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq '.include|length' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
+          echo "collect=$(jq -r '.collect' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
+          echo "directory=$(jq -r '.directory // empty' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  worker:
+    needs: admit
+    if: ${{ needs.admit.outputs.count != '0' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.admit.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.admit.outputs.snapshot }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Train independent exact inherited microkernel
+        env:
+          AGENT: ${{ matrix.agent }}
+          ARM: ${{ matrix.arm }}
+        run: |
+          set -euo pipefail
+          python -m tools.conductor_survive_r6c_r1 worker --agent "$AGENT" --arm "$ARM"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Persist only this microkernel's immutable receipt and archive
+        env:
+          AGENT: ${{ matrix.agent }}
+          ARM: ${{ matrix.arm }}
+          DIRECTORY: ${{ needs.admit.outputs.directory }}
+        run: |
+          set -euo pipefail
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/SURVIVE_PARETO_R6C/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          [[ "$AGENT" =~ ^SCOUT_(DEMIHEAD_08|INAIHR_03)$ && "$ARM" =~ ^(FIXED|ADAPTIVE|PARETO)$ ]]
+          target="$DIRECTORY/workers/$AGENT-$ARM"
+          test -f "$target/receipt.json"
+          git add -f -- "$target"
+          git diff --cached --quiet && exit 0
+          git config user.name janus-survive-mesh
+          git config user.email janus-survive-mesh@users.noreply.github.com
+          git commit -m "JANUS SURVIVE R6C worker: $AGENT $ARM $GITHUB_RUN_ID"
+          for i in 1 2 3 4 5 6; do
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push origin HEAD:main && exit 0
+            sleep $((i*2))
+          done
+          exit 1
+  collect:
+    needs: [admit, worker]
+    if: ${{ always() && needs.admit.result == 'success' && needs.admit.outputs.collect == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify custody and compare only after all workers arrive
+        env:
+          SNAPSHOT: ${{ needs.admit.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$SNAPSHOT" HEAD -- tools/conductor_survive_r6c_r1.py tools/survive_pareto_r6c.py tools/conductor_hereditary_successor_r1.py tools/conductor_live_experience_train_r1.py janus_model
+          python -m tools.conductor_survive_r6c_r1 collect
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Persist only final matched research comparison
+        env:
+          DIRECTORY: ${{ needs.admit.outputs.directory }}
+        run: |
+          set -euo pipefail
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/SURVIVE_PARETO_R6C/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          target="$DIRECTORY/comparison"
+          test -f "$target/result.json" || exit 0
+          git add -f -- "$target"
+          git diff --cached --quiet && exit 0
+          git config user.name janus-survive-mesh
+          git config user.email janus-survive-mesh@users.noreply.github.com
+          git commit -m "JANUS SURVIVE R6C matched mesh: $GITHUB_RUN_ID"
+          git pull --rebase origin main
+          git push origin HEAD:main
