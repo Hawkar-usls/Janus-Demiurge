@@ -1,0 +1,140 @@
+name: JANUS SURVIVE R6D Async Knowledge Exchange
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/conductor_survive_r6d_exchange_r1.py'
+      - '.github/workflows/janus-survive-r6d-exchange.yml'
+  workflow_run:
+    workflows: ["JANUS Demiurge Conductor v1", "JANUS SURVIVE R6C Microkernel Mesh"]
+    types: [completed]
+    branches: [main]
+concurrency:
+  group: janus-survive-r6d-exchange-main
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  admit:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      matrix: ${{ steps.admission.outputs.matrix }}
+      count: ${{ steps.admission.outputs.count }}
+      directory: ${{ steps.admission.outputs.directory }}
+      snapshot: ${{ steps.admission.outputs.snapshot }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check for an actual sealed R6C comparison
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          reports=(demiurge/conductor/state/SURVIVE_PARETO_R6C/*/*/comparison/result.json)
+          if (( ${#reports[@]} )); then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "R6D HOLD_R6C_COMPARISON"; fi
+      - uses: actions/setup-python@v5
+        if: steps.source.outputs.ready == 'true' || github.event_name == 'push'
+        with:
+          python-version: '3.11'
+      - name: Verify mailbox and source-isolation contracts (no training)
+        if: steps.source.outputs.ready == 'true' || github.event_name == 'push'
+        run: |
+          python -m py_compile tools/conductor_survive_r6d_exchange_r1.py tools/conductor_hereditary_civilization_r1.py tools/conductor_live_experience_intake_r1.py
+          python -m unittest discover -s tests -p test_survive_r6d_exchange.py -v
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.source.outputs.ready == 'true'
+        with:
+          save-cache: 'false'
+      - name: Run admission or freeze a fresh real cohort
+        id: admission
+        shell: bash
+        env:
+          READY: ${{ steps.source.outputs.ready }}
+        run: |
+          set -euo pipefail
+          if [[ "$READY" != true ]]; then
+            echo 'matrix={"include":[]}' >> "$GITHUB_OUTPUT"
+            echo 'count=0' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python -m tools.conductor_survive_r6d_exchange_r1 admit --out "$RUNNER_TEMP/r6d.json"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+          for path in demiurge/conductor/state/SURVIVE_ASYNC_R6D demiurge/conductor/state/HEREDITARY_CIVILIZATION_COHORT_COVERAGE_R1; do
+            if [[ -d "$path" ]]; then git add -f -- "$path"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git config user.name janus-survive-exchange
+            git config user.email janus-survive-exchange@users.noreply.github.com
+            git commit -m "JANUS R6D fresh exchange admission $GITHUB_RUN_ID"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+          echo "matrix=$(jq -c '{include:.include}' "$RUNNER_TEMP/r6d.json")" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq '.include|length' "$RUNNER_TEMP/r6d.json")" >> "$GITHUB_OUTPUT"
+          echo "directory=$(jq -r '.directory // empty' "$RUNNER_TEMP/r6d.json")" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  worker:
+    needs: admit
+    if: ${{ needs.admit.outputs.count != '0' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.admit.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.admit.outputs.snapshot }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Produce an addressed packet, learn as recipient, or examine sealed results
+        env:
+          KIND: ${{ matrix.kind }}
+          AGENT: ${{ matrix.agent }}
+        run: |
+          set -euo pipefail
+          python -m tools.conductor_survive_r6d_exchange_r1 worker --kind "$KIND" --agent "$AGENT"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Publish only this immutable result
+        env:
+          KIND: ${{ matrix.kind }}
+          AGENT: ${{ matrix.agent }}
+          DIRECTORY: ${{ needs.admit.outputs.directory }}
+        run: |
+          set -euo pipefail
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/SURVIVE_ASYNC_R6D/[a-f0-9]{64}$ ]]
+          case "$KIND:$AGENT" in
+            packet:SCOUT_DEMIHEAD_08|packet:SCOUT_INAIHR_03) target="$DIRECTORY/packets/$AGENT"; test -f "$target/packet.json";;
+            learn:SCOUT_DEMIHEAD_08|learn:SCOUT_INAIHR_03) target="$DIRECTORY/learners/$AGENT"; test -f "$target/receipt.json";;
+            collect:ALL) target="$DIRECTORY/comparison"; test -f "$target/result.json";;
+            *) exit 1;;
+          esac
+          git add -f -- "$target"
+          git diff --cached --quiet && exit 0
+          git config user.name janus-survive-exchange
+          git config user.email janus-survive-exchange@users.noreply.github.com
+          git commit -m "JANUS R6D $KIND $AGENT $GITHUB_RUN_ID"
+          for i in 1 2 3 4 5 6; do
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            git push origin HEAD:main && exit 0
+            sleep $((i*2))
+          done
+          exit 1

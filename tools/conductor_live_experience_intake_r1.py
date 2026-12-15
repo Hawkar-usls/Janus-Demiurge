@@ -354,7 +354,21 @@ def current_intake_cutoff():
          git("rev-parse","HEAD:"+control.as_posix()),"R6B_FROZEN_INTAKE_SOURCE")
     newest=event_time(git("show","-s","--format=%cI",commits[0]))
     need(cutoff is None or newest>=cutoff,"R6B_PUBLICATION_ORDER")
-    return newest
+    # Once R6C is actually published, prefer later real data for the exchange.
+    r6c_root=ROOT.parent/"SURVIVE_PARETO_R6C"/g2["sha256"]/fixed["sha256"]
+    comparison=r6c_root/"comparison/result.json"
+    if not comparison.is_file():return newest
+    result=read(comparison);plan=read(r6c_root/"plan.json")
+    need(result["schema"]=="janus.survive.r6c.fresh.result.v1"
+         and result["source_g2"]==g2["sha256"] and result["plan"]==plan["sha256"]
+         and result["authority"] is False and result["production_promotion"] is False,
+         "R6C_INTAKE_BIND")
+    ids=git("log","--diff-filter=A","--format=%H","HEAD","--",comparison.as_posix()).splitlines()
+    need(len(ids)==1 and git("rev-parse",ids[0]+":"+comparison.as_posix())==
+         git("rev-parse","HEAD:"+comparison.as_posix()),"R6C_INTAKE_FROZEN")
+    later=event_time(git("show","-s","--format=%cI",ids[0]))
+    need(later>=newest,"R6C_PUBLICATION_ORDER")
+    return later
 
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")

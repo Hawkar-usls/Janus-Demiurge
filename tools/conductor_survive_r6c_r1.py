@@ -122,7 +122,8 @@ def run(parent_result,frozen,*,role="plan",agent=None,arm=None):
         if role!="plan":
             print("SURVIVE_R6C HOLD_COMMITTED_PLAN",flush=True);return
         data=g1.source_rows(context,t,excluded={r["root"] for r in past},
-            excluded_features={r["feature_sha256"] for r in past},after=cutoff,encoding=encoding)
+            excluded_features={r["feature_sha256"] for r in past},after=cutoff,encoding=encoding,
+            excluded_heads={(r["identity"]["repository"],r["identity"]["head"]) for r in past})
         if data is None:
             print("SURVIVE_R6C HOLD_FRESH_MATCHED_COHORT",flush=True);return
         queue,train,held=data

@@ -169,7 +169,7 @@ def encode_feature(workflow, job, step, t, encoding):
 
 
 def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
-                encoding=COMPACT_ENCODING):
+                encoding=COMPACT_ENCODING, excluded_heads=()):
     need(encoding in (VERBOSE_ENCODING,COMPACT_ENCODING),"FEATURE_ENCODING")
     # Reuse full source/job/task verification already used by the native lane.
     from tools.conductor_live_experience_intake_r1 import validate_candidate
@@ -183,6 +183,9 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
     previous = lane.published(t.ROOT / "plan.json")
     t.check(previous)
     old_roots = {v["root"] for v in previous["groups"]} | set(excluded)
+    excluded_heads=set(excluded_heads)
+    def head_identity(group):
+        return (group["key"][0],group["head"]) if excluded_heads else (*group["key"],group["head"])
     groups = []
     filtering={k:{"source_rows":0,"leak_or_scrub_rejected":0,"verbose_over_context":0,
                   "selected_over_context":0,"lossless_rescued":0,
@@ -194,6 +197,8 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
         validate_candidate(obj, ref["root"])
         need(obj["sha256"] == ref["receipt_sha256"], "SOURCE_RECEIPT")
         ident = obj["identity"]
+        if (ident["repository"],ident["head"]) in excluded_heads:
+            continue
         if after is not None and t.utc(obj["run_metadata"]["created_at"]) <= after:
             continue
         label = obj["run_metadata"]["conclusion"]
@@ -266,7 +271,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
                 pools[(part,label)]=(quota,rows)
         coverage={part+"_"+label:{"groups":len(rows),
                      "features":len({r["feature_sha256"] for _,rs in rows for r in rs}),
-                     "heads":len({(*g["key"],g["head"]) for g,_ in rows})}
+                     "heads":len({head_identity(g) for g,_ in rows})}
                   for (part,label),(quota,rows) in pools.items()}
         feasible=all(min(coverage[p+"_"+l].values())>=quota
                      for (p,l),(quota,_) in pools.items())
@@ -292,7 +297,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
             remaining=quota-len(picked[key])
             for i in range(offset,len(pool)-remaining+1):
                 group,rows=pool[i]
-                head=(*group["key"],group["head"])
+                head=head_identity(group)
                 if head in used_heads:
                     continue
                 for row in rows:
@@ -321,6 +326,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
            "queue":q["sha256"],"context":context,"feature_encoding":encoding,"filtering":filtering,
            "excluded":sorted(old_roots),
            "excluded_features":sorted(excluded_features),
+           "excluded_heads":sorted(excluded_heads),
            "after":after.isoformat() if after is not None else None,
            "eligible_groups":len(groups),"matched_workflows":len(matched),
            "cuts":diagnostics,"nodes":nodes,"node_limit":limit,
