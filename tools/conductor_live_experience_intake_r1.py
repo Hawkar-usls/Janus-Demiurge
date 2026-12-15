@@ -1,5 +1,5 @@
 """RUBICON live outcome candidate intake. No training, mutation, or exam admission."""
-import json,os,re,subprocess
+import base64,hashlib,json,os,re,subprocess
 from pathlib import Path
 from datetime import datetime, timezone
 from tools.beacon_external_receiver import seal,check,sha
@@ -165,7 +165,7 @@ def source_pool(current):
         add(json.loads(raw))
     return pool
 
-def archive_rows(seen,ledger,read_api=gh_read):
+def archive_rows(seen,ledger,read_api=gh_read,max_reads=ARCHIVE_READ_LIMIT):
     """Bounded archival discovery; references are hints, not labels or admission."""
     if not ARCHIVE.is_file():return [],[],0
     need(not ARCHIVE.is_symlink() and ARCHIVE.stat().st_size<=32768,"ARCHIVE_BOUND")
@@ -180,7 +180,7 @@ def archive_rows(seen,ledger,read_api=gh_read):
         try:
             ident=identity(source);root=sha(ident)
             if root in seen:continue
-            if len(seen)+len(out)>=LIMIT or reads+3>ARCHIVE_READ_LIMIT:break
+            if len(seen)+len(out)>=LIMIT or reads+3>max_reads:break
             need(pairs.get((ident["repository"],ident["workflow"]))=={"success","failure"},"ARCHIVE_MATCHED_CONTROL_REQUIRED")
             need(source.get("source_conclusion")=="failure","ARCHIVE_FAILURE_HINT")
             repo,run,attempt=ident["repository"],ident["run"],ident["attempt"]
@@ -209,6 +209,103 @@ def archive_rows(seen,ledger,read_api=gh_read):
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_run":source.get("run_id"),"reason":"ARCHIVE:"+type(exc).__name__+":"+str(exc)[:100]})
     return out,holds,reads
+
+PAGUME_REPO="Hawkar-usls/janus-meta-registry"
+PAGUME_PATH="data/autonomy_loop/PAGUME_LEARNING_LATEST.json"
+
+def pagume_pair(source, cutoff):
+    """A hint is not a label. Require an explicit distinct-head control."""
+    f=identity(source); control=source.get("control")
+    need(isinstance(control,dict),"PAGUME_CONTROL_MISSING")
+    c=identity(control)
+    need(source.get("source_conclusion")=="failure" and control.get("source_conclusion")=="success"
+         and f["attempt"]==c["attempt"]==1
+         and f["repository"]==c["repository"] and f["workflow"]==c["workflow"]
+         and f["run"]!=c["run"] and f["head"]!=c["head"]
+         and cutoff is not None and event_time(source["created_at"])>cutoff
+         and event_time(control["created_at"])>cutoff,"PAGUME_PAIR_BIND")
+    return f,c,control
+
+def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read):
+    """Read the pinned PAGUME window using the existing archival API budget.
+    Re-read both real runs and the exact jobs; neither hint nor paired
+    discovery confers training admission. One pair max per pass.
+    """
+    out=[];holds=[];probes=[];reads=0;snapshot=None
+    def get(endpoint):
+        nonlocal reads
+        need(reads<ARCHIVE_READ_LIMIT,"PAGUME_READ_BUDGET")
+        reads+=1
+        return read_api(endpoint)
+    if cutoff is None or len(seen)>=LIMIT:return out,holds,reads,probes,snapshot
+    try:
+        head=get(f"repos/{PAGUME_REPO}/commits/main")
+        need(isinstance(head,dict) and re.fullmatch(r"[0-9a-f]{40}",head.get("sha","")),"PAGUME_HEAD")
+        pin=head["sha"]
+        blob=get(f"repos/{PAGUME_REPO}/contents/{PAGUME_PATH}?ref={pin}")
+        need(isinstance(blob,dict) and blob.get("encoding")=="base64" and blob.get("type")=="file"
+             and blob.get("path")==PAGUME_PATH,"PAGUME_FILE")
+        raw=base64.b64decode("".join(blob["content"].split()),validate=True)
+        need(0<len(raw)<=524288 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob.get("sha"),"PAGUME_BLOB")
+        packet=json.loads(raw);check(packet)
+        need(packet.get("schema")=="janus.arcus.pagume.learning_debt.r1"
+             and packet.get("authority") is False and packet.get("training_admitted") is False
+             and packet.get("production_promotion") is False and packet.get("gradient_updates_new")==0
+             and isinstance(packet.get("pending"),list) and len(packet["pending"])<=128,"PAGUME_SCHEMA")
+        snapshot={"commit":pin,"blob":blob["sha"],"sha256":packet["sha256"]}
+        families={}
+        for obj in seen.values():
+            i=obj["identity"]
+            if event_time(obj["run_metadata"]["created_at"])>cutoff:
+                families.setdefault((i["repository"],i["workflow"]),set()).add(obj["run_metadata"]["conclusion"])
+        choices=[]
+        for source in packet["pending"]:
+            try:
+                f,c,control=pagume_pair(source,cutoff)
+                root=sha(f);cr=sha(c)
+                if root in seen and cr in seen:continue
+                missing=int(root not in seen)+int(cr not in seen)
+                cost=3*int(root not in seen)+2*int(cr not in seen)
+                if len(seen)+missing>LIMIT or reads+cost>ARCHIVE_READ_LIMIT:continue
+                key=(f["repository"],f["workflow"])
+                choices.append((root in prior_probes,families.get(key)=={"success","failure"},
+                                source["created_at"],f["run"],root,cr,source,control))
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as exc:
+                holds.append({"source_run":source.get("run_id") if isinstance(source,dict) else None,"reason":"PAGUME_HINT:"+str(exc)[:80]})
+        if not choices:return out,holds,reads,probes,snapshot
+        _,_,_,_,root,cr,source,control=min(choices,key=lambda x:x[:4])
+        probes.append(root)
+        pair=[]
+        # Verify the control first, but publish neither new candidate until
+        # the failure and success are both fully bound.
+        if cr not in seen:
+            cobj=capture(control,ledger,read_api=get)
+            validate_candidate(cobj,cr);pair.append(cobj)
+        if root not in seen:
+            f=identity(source);run=f["run"];attempt=f["attempt"];repo=f["repository"]
+            jobs=get(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=50")
+            need(isinstance(jobs,dict) and isinstance(jobs.get("jobs"),list)
+                 and jobs.get("total_count")==len(jobs["jobs"]) and 0<len(jobs["jobs"])<=50,"PAGUME_JOBS")
+            failures=[]
+            for job in jobs["jobs"]:
+                if job.get("conclusion")!="failure":continue
+                need(job.get("run_id")==run and job.get("status")=="completed","PAGUME_JOB_BIND")
+                for step in job.get("steps") or []:
+                    if step.get("conclusion")=="failure":
+                        need(step.get("status")=="completed","PAGUME_STEP_BIND")
+                        failures.append({"job_id":job["id"],"job":short(job["name"]),"step":short(step["name"])})
+            need(bool(failures),"PAGUME_FAILED_STEPS")
+            row={**source,"job_observation":{"state":"OBSERVED","run_attempt":attempt,"steps":failures[:12]}}
+            provenance={"manifest_sha256":packet["sha256"],
+                        "discovery_reference":f"https://github.com/{PAGUME_REPO}/blob/{pin}/{PAGUME_PATH}",
+                        "first_jobs_observation_sha256":sha(jobs),"rubicon_selected":False,
+                        "control_root":cr}
+            fobj=capture(row,ledger,read_api=get,archive_provenance=provenance)
+            validate_candidate(fobj,root);pair.append(fobj)
+        out=pair
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
+        holds.append({"reason":"PAGUME:"+type(exc).__name__+":"+str(exc)[:100]})
+    return out,holds,reads,probes,snapshot
 
 def event_time(value):
     dt=datetime.fromisoformat(value.replace("Z","+00:00"))
@@ -249,6 +346,16 @@ def main():
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id") if isinstance(row,dict) else None,"reason":type(exc).__name__+":"+str(exc)[:100]})
+    # Reserve the existing archival allowance for one source-bound PAGUME pair
+    # before success-only intake can fill the candidate store.
+    prior_pagume=ROOT/"latest.json"
+    old_probes=read(prior_pagume).get("pagume_probes",[]) if prior_pagume.is_file() else []
+    pagume,pagume_holds,pagume_reads,pagume_probes,pagume_snapshot=pagume_rows(seen,ledger,cutoff,old_probes)
+    holds.extend(pagume_holds);pagume_new=[]
+    for obj in pagume:
+        root=obj["root"]
+        if root in seen:continue
+        put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);pagume_new.append(root)
     # Discover controls for all verified failure families, not just the
     # rotating current RUBICON selection. Prioritize unmatched families and
     # rotate equal-priority probes using the previous durable intake receipt.
@@ -325,7 +432,7 @@ def main():
             new.append(root);success_new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"workflow":list(key),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
-    archive,archive_holds,archive_reads=archive_rows(seen,ledger)
+    archive,archive_holds,archive_reads=archive_rows(seen,ledger,max_reads=ARCHIVE_READ_LIMIT-pagume_reads)
     archive_new=[]
     holds.extend(archive_holds)
     for obj in archive:
@@ -351,7 +458,7 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads,"archive_read_budget_used":archive_reads,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads,"archive_read_budget_used":archive_reads+pagume_reads,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)

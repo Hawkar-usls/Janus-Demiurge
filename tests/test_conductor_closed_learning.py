@@ -152,3 +152,27 @@ class AethiopicusCalendarTests(unittest.TestCase):
         self.assertEqual((p["wenber"],p["abekte"],p["metqi"]),(13,23,7))
         self.assertEqual(p["movable"]["nineveh"]["gregorian"],"2027-02-22")
         self.assertEqual(p["fixed"]["genna"]["gregorian"],"2027-01-07")
+
+
+class PagumePairContractTests(unittest.TestCase):
+    def test_real_discovery_pair_and_rejection(self):
+        from datetime import datetime
+        from tools.conductor_live_experience_intake_r1 import pagume_pair
+        # Real reference metadata from the pinned PAGUME discovery; this is
+        # a structural unit test only, not independently observed training.
+        failure={"repository":"Hawkar-usls/Janus-Demiurge","run_id":49481562620,
+                 "run_attempt":1,"head":"e5ce7009cff384a1c6f50a702bb69893fb3614e7",
+                 "workflow":".github/workflows/janus-demiurge-conductor.yml",
+                 "created_at":"2026-12-15T06:42:44Z","source_conclusion":"failure"}
+        control={**failure,"run_id":49481795405,
+                 "head":"5ff46ea811c38ba63eceee7a805d9160bc99d35d",
+                 "created_at":"2026-12-15T06:44:24Z","source_conclusion":"success"}
+        cutoff=datetime.fromisoformat("2026-12-14T12:31:11+00:00")
+        f,c,_=pagume_pair({**failure,"control":control},cutoff)
+        self.assertEqual((f["run"],c["run"]),(49481562620,49481795405))
+        for bad in (None,{**control,"head":failure["head"]},
+                    {**control,"workflow":".github/workflows/other.yml"},
+                    {**control,"source_conclusion":"failure"},
+                    {**control,"created_at":"2026-12-14T12:00:00Z"}):
+            with self.assertRaises(ValueError):
+                pagume_pair({**failure,"control":bad},cutoff)
