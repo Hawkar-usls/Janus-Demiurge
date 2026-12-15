@@ -1,0 +1,240 @@
+name: KEY R3.6B.18 - credit metabolism teacher
+on:
+  push:
+    branches: [feature/key-r36b18-credit-metabolism]
+    paths: [.github/workflows/key-r36b18-credit-metabolism.yml]
+permissions: {}
+concurrency:
+  group: key-r36b18-single-teacher
+  cancel-in-progress: false
+jobs:
+  reserve:
+    if: github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && github.event.repository.owner.type == 'User'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/key_credit_metabolism_r36b18.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          path: key-original
+          sparse-checkout: |
+            tools
+            protocol
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: rowan-original
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -P tools/key_credit_metabolism_r36b18.py plan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b18-credit-reservation
+          path: credit-metabolism/
+          if-no-files-found: error
+          retention-days: 30
+  teacher:
+    needs: reserve
+    if: github.run_attempt == 1 && needs.reserve.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      copilot-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-credit-reservation
+          path: reservation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate pinned Copilot CLI and isolated one-shot scope
+        run: |
+          set -euo pipefail
+          npm install -g @github/copilot@1.0.124
+          copilot --help > "$RUNNER_TEMP/copilot-help"
+          for flag in --max-ai-credits --output-format --disable-builtin-mcps --no-custom-instructions --no-ask-user --deny-tool --no-auto-update; do
+            grep -q -- "$flag" "$RUNNER_TEMP/copilot-help"
+          done
+          mkdir -p "$RUNNER_TEMP/probe-empty" "$RUNNER_TEMP/probe-home"
+          python - <<'PY'
+          import hashlib,json,os,time
+          from pathlib import Path
+          p=json.loads(Path("reservation/plan.json").read_bytes())
+          body={k:v for k,v in p.items() if k!="sha256"}
+          assert hashlib.sha256(json.dumps(body,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()).hexdigest()==p["sha256"]
+          assert p["run"]==os.environ["GITHUB_RUN_ID"] and p["commit"]==os.environ["GITHUB_SHA"] and p["attempt"]==1 and int(time.time())<p["expiry"]
+          assert p["reserved_credits"]==60 and p["session_cap_soft_credits"]==30 and p["additional_paid_budget_usd"]==0 and p["production_authority"] is False
+          assert p["reservation"]["costs"]=={"copilot-included-credit":60}
+          prompt=p["teacher_prompt"]
+          assert hashlib.sha256(prompt.encode()).hexdigest()==p["prompt_sha256"] and len(prompt)<4000
+          Path(os.environ["RUNNER_TEMP"],"teacher-prompt.txt").write_text(prompt,encoding="utf-8")
+          PY
+      - name: One user-requested teacher session, no repository checkout or tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_HOME: ${{ runner.temp }}/probe-home
+          COPILOT_AUTO_UPDATE: 'false'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/probe-empty"
+          start="$(date +%s%3N)"
+          rc=0
+          timeout 90s copilot --model=claude-haiku-4.5 -p "$(cat "$RUNNER_TEMP/teacher-prompt.txt")" --output-format=json --max-ai-credits=30 --no-auto-update --no-ask-user --disable-builtin-mcps --no-custom-instructions --deny-tool='shell,write,read,url,memory,github' > "$RUNNER_TEMP/probe-stdout" 2> "$RUNNER_TEMP/probe-stderr" || rc=$?
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/probe-rc"
+          printf '%s\n' "$(( $(date +%s%3N)-start ))" > "$RUNNER_TEMP/probe-ms"
+      - name: Admit only bounded question JSON, never raw CLI logs
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,re
+          from pathlib import Path
+          t=Path(os.environ["RUNNER_TEMP"])
+          p=json.loads(Path("reservation/plan.json").read_bytes())
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def bounded(p):
+              if p.is_symlink() or not p.is_file() or p.stat().st_size>2_000_000:return b""
+              return p.read_bytes()
+          def events(raw):
+              out=[]
+              for line in raw.splitlines():
+                  try:x=json.loads(line)
+                  except (ValueError,UnicodeError):continue
+                  if type(x) is dict and type(x.get("data")) is dict:out.append(x)
+              return out
+          raw=bounded(t/"probe-stdout");err=bounded(t/"probe-stderr")
+          stream=events(raw);paths=list((t/"probe-home").glob("session-state/*/events.jsonl"))
+          disk=events(bounded(paths[0])) if len(paths)==1 else []
+          def select(e,typ):return [x["data"] for x in e if x.get("type")==typ]
+          msgs=select(disk,"assistant.message") or select(stream,"assistant.message")
+          texts=[x["content"] for x in msgs if isinstance(x.get("content"),str) and x["content"].strip() and not x.get("toolRequests")]
+          reply=texts[-1] if texts else ""
+          if not reply:
+              try:reply=raw.decode()
+              except UnicodeError:pass
+          def unique(pairs):
+              out={}
+              for k,v in pairs:
+                  if k in out:raise ValueError("DUPLICATE")
+                  out[k]=v
+              return out
+          qs=json.loads(p["teacher_prompt"].split("Training questions: ",1)[1])
+          def parse(x):
+              if len(x)>3000:return None
+              try:d=json.loads(x,object_pairs_hook=unique)
+              except (ValueError,UnicodeError,RecursionError):return None
+              if type(d) is not dict or set(d)!=set(qs):return None
+              for k,v in d.items():
+                  if type(v) is not str or not 10<=len(v)<=80 or not re.fullmatch(r"[A-Za-z0-9 ,.'()?/-]+\?",v) or v==qs[k]:return None
+                  if re.findall(r"\d+",v)!=re.findall(r"\d+",qs[k]):return None
+                  for term in ("ROWAN","BBC1","COUSTEAU","ARGO"):
+                      if term in qs[k] and term not in v:return None
+              return d
+          strict=parse(reply)
+          fenced=re.fullmatch(r'\s*\x60{3}(?:json)?\s*(.*?)\s*\x60{3}\s*',reply,re.S)
+          recovered=strict if strict is not None else parse(fenced.group(1)) if fenced else None
+          usage=select(stream,"assistant.usage") or select(disk,"assistant.usage")
+          shutdown=select(disk,"session.shutdown") or select(stream,"session.shutdown")
+          checkpoints=select(disk,"session.usage_checkpoint") or select(stream,"session.usage_checkpoint")
+          def valid(v):return type(v) is int and 0<=v<10**16
+          nano=None;meter=None
+          if shutdown and isinstance(shutdown[-1].get("accountingSnapshot"),dict):
+              n=shutdown[-1]["accountingSnapshot"].get("totalNanoAiu")
+              if valid(n):nano=n;meter="session.shutdown.accountingSnapshot"
+          if nano is None and checkpoints and valid(checkpoints[-1].get("totalNanoAiu")):
+              nano=checkpoints[-1]["totalNanoAiu"];meter="session.usage_checkpoint"
+          tools=any(x.get("type")=="tool.execution_start" for x in disk+stream) or any(x.get("toolRequests") for x in msgs)
+          rc=int((t/"probe-rc").read_text())
+          if tools or rc!=0:recovered=None
+          r={"schema":"janus.key.copilot.teacher.r36b18","run":os.environ["GITHUB_RUN_ID"],"commit":os.environ["GITHUB_SHA"],"plan_sha":p["sha256"],"prompt_sha":p["prompt_sha256"],"invocations":1,"requested_model":"claude-haiku-4.5","exit_code":rc,"elapsed_ms":int((t/"probe-ms").read_text()),"status":"STRUCTURE_PASS_REVIEW_REQUIRED" if recovered is not None else "HOLD","questions":recovered,"format":"STRICT" if strict is not None else "FENCED" if recovered is not None else "INVALID","response_canonical_sha256":sha(canonical(recovered)) if recovered is not None else None,"response_raw_sha256":sha(reply.encode()),"stdout_sha256":sha(raw),"stderr_sha256":sha(err),"tool_activity":tools,"session_total_nano_aiu":nano,"meter_source":meter,"billing_verified":False}
+          out=Path("teacher-output");out.mkdir()
+          (out/"teacher.json").write_bytes(canonical(r)+b"\n")
+          print(json.dumps({k:v for k,v in r.items() if k!="questions"},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b18-teacher-candidate
+          path: teacher-output/
+          retention-days: 30
+          if-no-files-found: error
+  verify:
+    needs: [reserve,teacher]
+    if: github.run_attempt == 1 && needs.teacher.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/key_credit_metabolism_r36b18.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          path: key-original
+          sparse-checkout: |
+            tools
+            protocol
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 078844f55ab093ed26708e9fb4713d2fd0492d87
+          path: rowan-original
+          sparse-checkout: tools/scavenger_r21_atlas.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-credit-reservation
+          path: credit-metabolism
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b18-teacher-candidate
+          path: teacher-output
+      - run: python -P tools/key_credit_metabolism_r36b18.py verify
+      - name: Immutable teacher packet for later reuse, no repeat external call
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir teacher-cache
+          cp credit-metabolism/{plan,receipt}.json teacher-cache/
+          cp teacher-output/teacher.json teacher-cache/
+          (cd teacher-cache; sha256sum plan.json receipt.json teacher.json > manifest.sha256)
+          key="key-copilot-teacher-r36b18-$(sha256sum teacher-cache/manifest.sha256 | cut -d' ' -f1)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          allowed=false
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$((used+1048576))" -lt 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.allowed == 'true'
+        with:
+          path: teacher-cache/
+          key: ${{ steps.cache.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b18-credit-metabolism-receipt
+          path: teacher-cache/
+          retention-days: 30
+          if-no-files-found: error
