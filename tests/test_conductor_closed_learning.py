@@ -323,3 +323,37 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertIs(survive_select_strength([good,rejected,strong]),strong)
         self.assertIs(survive_select_strength([good,strong,better]),better)
         self.assertIsNone(survive_select_strength([rejected]))
+
+    def test_survive_r6b_layer_pressure_and_reserved_validation(self):
+        from tools.conductor_hereditary_successor_r1 import survive_layer_strength, survive_validation_gate
+        self.assertEqual(survive_layer_strength(1.,.75),2.)
+        self.assertEqual(survive_layer_strength(1.,.1),.5)
+        self.assertEqual(survive_layer_strength(1.,.4),1.)
+        self.assertEqual(survive_layer_strength(4.,1.),4.)
+        self.assertEqual(survive_layer_strength(.125,0.),.125)
+        self.assertTrue(survive_validation_gate([1.,1.],[1.,1.],[.9999,1.0001],.0005))
+        self.assertFalse(survive_validation_gate([1.,1.],[1.,1.],[.5,1.0006],.0005))
+        self.assertFalse(survive_validation_gate([1.,1.],[.9,.9],[.91,.9],.0005))
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R6B_LAYER_STRENGTH"):
+            survive_layer_strength(1.,float("nan"))
+
+    def test_survive_r6b_separate_importance_coefficients(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        from tools.conductor_hereditary_successor_r1 import survive_selective_weights
+        from tools import native_causal_gradient_r60 as gradient
+        model=torch.nn.Linear(2,1,bias=False)
+        with torch.no_grad():
+            model.weight.copy_(torch.tensor([[1.,1.]]))
+        before={"weight":torch.zeros_like(model.weight)}
+        refs=[{"weight":torch.tensor([[1.,-1.]])} for _ in range(8)]
+        normalized={"fisher":{"weight":torch.tensor([[1.,0.]],dtype=torch.float64)},
+                    "mas":{"weight":torch.tensor([[0.,1.]],dtype=torch.float64)}}
+        effective,state,diagnostics=survive_selective_weights(
+            model,before,refs,normalized,{"weight":{"fisher":1.,"mas":1.}},gradient)
+        self.assertEqual(state["weight"],{"fisher":2.,"mas":.5})
+        self.assertTrue(torch.equal(effective["weight"],torch.tensor([[1.,.25]],dtype=torch.float64)))
+        self.assertEqual(diagnostics["weight"]["fisher"]["pressure"],1.)
+        self.assertEqual(diagnostics["weight"]["mas"]["pressure"],0.)
