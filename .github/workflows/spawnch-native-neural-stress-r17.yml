@@ -1,0 +1,99 @@
+name: SPAWNCH R1.7 native neural population stress
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research/stress/native_neural_stress_r17.py'
+      - '.github/workflows/spawnch-native-neural-stress-r17.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: spawnch-native-neural-stress-r17
+  cancel-in-progress: false
+jobs:
+  native:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/spawnch-native-neural-stress-r17'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /janus_model/
+            /scout_swarm/state/agents/
+            /tools/run_memory_admission.sh
+            /tools/demiurge_unified_memory_v2_consumer.py
+            /research/stress/native_neural_stress_r17.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus-Demiurge
+          ref: 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          path: _agent_source
+          persist-credentials: false
+          sparse-checkout: |
+            /janus_genesis/agent.py
+            /janus_genesis/inventory.py
+            /research/ancestral/native_agent_continuity_r11.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install real native CPU runtime
+        run: |
+          python -m pip install --disable-pip-version-check psutil==6.1.1
+          python -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify original promoted model and inherited population
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo '06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          test "$(git -C _agent_source rev-parse HEAD)" = 9c0d8adae171ec91317e33b6a95e3d0de3db9a96
+          gh api repos/Hawkar-usls/Demi_Head/actions/runs/48286984136 --jq '.conclusion' | grep -x success
+          gh run download 48286984136 --repo Hawkar-usls/Demi_Head --name spawnch-continuous-r16 --dir "$RUNNER_TEMP/spawnch-parent"
+      - name: Actual native corpus and existing organ context
+        run: |
+          set -eu
+          mkdir -p runtime
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          git clone --depth 1 --branch janus/native-self-memory-modular-organism-v1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/janus-self-memory
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          python -m janus_model.organs --scout-root scout_swarm/state/agents --module-registry runtime/janus-self-memory/JANUS/MODULES/JANUS-REPOSITORY-MODULE-REGISTRY-v1.0.json --self-memory-root runtime/janus-self-memory/JANUS --pnp-research-context janus_model/state/JANUS_PNP_AUTORESEARCH_CONTEXT.json --out runtime/organ-context.json
+          python - <<'PY'
+          import json
+          x=json.load(open('runtime/organ-context.json'))
+          assert x['status']=='READ_ONLY_MODULAR_ORGAN_CONTEXT' and x['module_count']==17
+          print('NATIVE_ORGAN_CONTEXT', json.dumps({'count':x['module_count'],'status':x['status']}))
+          PY
+      - name: Existing native memory admission lane
+        id: memory_admit
+        run: bash tools/run_memory_admission.sh
+      - name: Real gradient training expansion and contraction
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/spawnch-neural"
+          PY="$(command -v python)"
+          sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+            timeout 1280s "$PY" research/stress/native_neural_stress_r17.py --agent-source _agent_source --parent "$RUNNER_TEMP/spawnch-parent" --out "$RUNNER_TEMP/spawnch-neural"
+      - name: Upload actual weight and optimizer checkpoints and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spawnch-native-neural-stress-r17
+          path: |
+            ${{ runner.temp }}/spawnch-neural/
+            runtime/corpus/corpus_manifest.json
+            runtime/organ-context.json
+            runtime/memory-v2/admission.json
+            runtime/memory-v2/hold.json
+          retention-days: 7
+          if-no-files-found: warn
