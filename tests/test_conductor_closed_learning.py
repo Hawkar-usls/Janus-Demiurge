@@ -451,3 +451,20 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
             result=r.preflight()
         self.assertTrue(result["status"].startswith("HOLD"))
         self.assertFalse(result["authority"])
+
+    def test_r65g_matched_fit_gate_preserves_each_group(self):
+        from tools.native_selective_plasticity_r65g import fit_gate
+        initial={"memory":[1.]*8,"validation":[1.,1.]}
+        previous={"memory":[.99]*8,"validation":[1.,1.]}
+        self.assertTrue(fit_gate(initial,previous,{"memory":[.98]*8,"validation":[.99,1.],"current":.9},1.))
+        self.assertFalse(fit_gate(initial,previous,{"memory":[.1]*7+[.99001],"validation":[.99,1.],"current":.9},1.))
+        self.assertFalse(fit_gate(initial,previous,{"memory":[.98]*8,"validation":[.9,1.0006],"current":.9},1.))
+        self.assertFalse(fit_gate(initial,previous,{"memory":[.98]*8,"validation":[.99,1.],"current":1.},1.))
+
+    def test_r65g_negative_agent_evidence_never_runs_trainer(self):
+        from unittest.mock import patch
+        from tools import native_selective_plasticity_r65g as r
+        with patch.object(r,"preflight",return_value={"status":"HOLD_AGENT_MATCHED_EVIDENCE","authority":False}), \
+             patch.object(r,"run_matched") as train:
+            self.assertEqual(r.execute_if_admitted()["status"],"HOLD_AGENT_MATCHED_EVIDENCE")
+            train.assert_not_called()
