@@ -143,7 +143,7 @@ def live_training_feedback():
     This is a staging contract, not a cohort admission or a gradient update.
     """
     from tools.beacon_external_receiver import check, sha
-    from tools.conductor_live_experience_intake_r1 import validate_candidate, identity
+    from tools.conductor_live_experience_intake_r1 import validate_candidate, identity, LIMIT
     root_dir = STATE / "LIVE_EXPERIENCE_INTAKE_R1"
     try:
         live = published(root_dir / "latest.json")
@@ -153,7 +153,7 @@ def live_training_feedback():
     require(live["schema"] == "janus.live_experience.intake.r1"
             and live["authority"] is False and live["training_admitted"] is False
             and live["independent_exam"] is False
-            and 0 <= live["candidate_groups"] == len(live["roots"]) <= 256
+            and 0 <= live["candidate_groups"] == len(live["roots"]) <= LIMIT
             and live["candidate_tasks"] == sum(x["tasks"] for x in live["roots"]), "LIVE_INTAKE")
     roots, seen, features = set(), set(), {}
     counts = {"success": 0, "failure": 0}

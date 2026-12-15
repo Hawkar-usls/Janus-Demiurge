@@ -10,7 +10,8 @@ ROOT=Path("demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1")
 REPO=re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]{1,100}",re.I)
 HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
-LIMIT=256
+# Bounded capacity extension; historical receipts stay immutable. API budgets unchanged.
+LIMIT=512
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
 HISTORY_LIMIT=8
@@ -322,11 +323,44 @@ def successor_cutoff():
     need(len(commits)==1,"G1_PUBLICATION_TIME")
     return event_time(commits[0])
 
+def current_intake_cutoff():
+    """Prioritize the latest completed, published matched SURVIVE control.
+    
+    G1 remains the fallback for pre-R6B history. This changes discovery
+    priority only; the R6C planner independently enforces publication time.
+    """
+    cutoff=successor_cutoff()
+    g2_path=ROOT.parent/"HEREDITARY_CIVILIZATION_G2_R1"/"result.json"
+    if not g2_path.is_file():
+        return cutoff
+    g2=read(g2_path)
+    need(HEX.fullmatch(g2["sha256"]) and g2["authority"] is False
+         and g2["production_promotion"] is False,"G2_INTAKE_BIND")
+    control=ROOT.parent/"SURVIVE_FIXED_META_CONTROL_R6B"/g2["sha256"]/"result.json"
+    if not control.is_file():
+        return cutoff
+    fixed=read(control)
+    need(fixed["schema"]=="janus.survive.adaptive.plasticity.r6b_control.result"
+         and fixed["source_g2"]==g2["sha256"] and fixed["matched_control"] is True
+         and fixed["authority"] is False and fixed["production_promotion"] is False,
+         "R6B_INTAKE_BIND")
+    commits=subprocess.check_output(
+        ["git","log","--diff-filter=A","--format=%H","HEAD","--",control.as_posix()],
+        timeout=15,text=True).splitlines()
+    need(len(commits)==1,"R6B_PUBLICATION_TIME")
+    def git(*args):
+        return subprocess.check_output(["git",*args],timeout=15,text=True).strip()
+    need(git("rev-parse",commits[0]+":"+control.as_posix())==
+         git("rev-parse","HEAD:"+control.as_posix()),"R6B_FROZEN_INTAKE_SOURCE")
+    newest=event_time(git("show","-s","--format=%cI",commits[0]))
+    need(cutoff is None or newest>=cutoff,"R6B_PUBLICATION_ORDER")
+    return newest
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
     rows=source_pool(ledger)
-    cutoff=successor_cutoff()
+    cutoff=current_intake_cutoff()
     if cutoff is not None:
         rows=sorted(rows,key=lambda item:(event_time(item[0]['created_at'])<=cutoff,
                                          event_time(item[0]['created_at'])))
@@ -439,6 +473,8 @@ def main():
         root=obj["root"]
         if root in seen:continue
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);archive_new.append(root)
+    if len(seen)>=LIMIT:
+        holds.append({"reason":"CANDIDATE_CAPACITY_EXHAUSTED","capacity":LIMIT})
     refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
     freshness={"cutoff":cutoff.isoformat() if cutoff is not None else None,
                "groups":sum(fresh(v["run_metadata"]["created_at"]) for v in seen.values()),
@@ -458,7 +494,7 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads,"archive_read_budget_used":archive_reads+pagume_reads,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads,"archive_read_budget_used":archive_reads+pagume_reads,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
