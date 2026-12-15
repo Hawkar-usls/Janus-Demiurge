@@ -176,3 +176,27 @@ class PagumePairContractTests(unittest.TestCase):
                     {**control,"created_at":"2026-12-14T12:00:00Z"}):
             with self.assertRaises(ValueError):
                 pagume_pair({**failure,"control":bad},cutoff)
+
+
+class SurviveIndividualRetentionTests(unittest.TestCase):
+    def test_mean_gain_does_not_mask_single_regression(self):
+        from tools.conductor_hereditary_successor_r1 import survive_retention
+        before={"per_group":[{"root":"r1","task":"t1","target":"success","nll":1.0},
+                             {"root":"r2","task":"t2","target":"failure","nll":1.0}]}
+        after=copy.deepcopy(before)
+        after["per_group"][0]["nll"]=0.8
+        after["per_group"][1]["nll"]=1.01
+        result=survive_retention(before,after,0.0005)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["regressed_groups"],1)
+        after["per_group"][1]["nll"]=1.0004
+        self.assertTrue(survive_retention(before,after,0.0005)["passed"])
+    def test_probe_identity_and_risk_fail_closed(self):
+        from tools.conductor_hereditary_successor_r1 import survive_retention
+        a={"per_group":[{"root":"r","task":"t","target":"failure","nll":1.0}]}
+        b=copy.deepcopy(a)
+        b["per_group"][0]["task"]="other"
+        with self.assertRaisesRegex(ValueError,"SURVIVE_PROBE_IDENTITY"):
+            survive_retention(a,b,0.0005)
+        with self.assertRaisesRegex(ValueError,"SURVIVE_RISK"):
+            survive_retention(a,a,0.01)

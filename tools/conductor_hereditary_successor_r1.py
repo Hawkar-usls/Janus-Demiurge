@@ -31,6 +31,32 @@ def need(ok, reason):
         raise ValueError(reason)
 
 
+def survive_retention(before, after, risk):
+    """Post-training retention veto on known G1 probes, not an acquisition exam."""
+    need(type(risk) in (int,float) and math.isfinite(risk) and 0<=risk<=g1.RISK,
+         "SURVIVE_RISK")
+    def indexed(value):
+        out={}
+        for row in value["per_group"]:
+            key=tuple(row[k] for k in ("root","task","target"))
+            v=row["nll"]
+            need(key not in out and key[2] in g1.LABELS and
+                 type(v) in (int,float) and math.isfinite(v) and v>=0,"SURVIVE_ROW")
+            out[key]=v
+        need(bool(out),"SURVIVE_EMPTY")
+        return out
+    p,q=indexed(before),indexed(after)
+    need(set(p)==set(q),"SURVIVE_PROBE_IDENTITY")
+    rows=[]
+    for key in sorted(p):
+        old,new=p[key],q[key]
+        rows.append({"root":key[0],"task":key[1],"target":key[2],
+                     "parent_nll":old,"candidate_nll":new,"delta":new-old,
+                     "limit":old*(1+risk),"pass":new<=old*(1+risk)})
+    return {"scope":"PREVIOUS_G1_HELD_RETENTION_ONLY__NOT_FRESH_EXAM",
+            "risk":risk,"rows":rows,"passed":all(v["pass"] for v in rows),
+            "regressed_groups":sum(not v["pass"] for v in rows),"group_count":len(rows)}
+
 def resource_plan(pair, parents, train, result):
     """Allocate extra donor calls from one shared estimated CPU budget.
 
@@ -527,6 +553,8 @@ def run(result):
             return {"own":t.fixed_eval(m,own[1],min(128,context),g1.SEED+1),
                     "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
         before={a:protect(parents[a]["model"]) for a in pair}
+        # Previously published probes are retention-only, never training inputs.
+        old_held={a:evaluate(parents[a]["model"],probe_rows) for a in pair}
         # Same held groups and exact inherited parent, scored before updates.
         # Diagnostic only: never an input to training, donor choice or admission.
         frozen_held={a:evaluate(parents[a]["model"],held) for a in pair}
@@ -544,6 +572,10 @@ def run(result):
             "parents":parent_record,"train":train,"held":held,"documents":docs,
             "steps":g1.STEPS,"lr":g1.LR,"risk":g1.RISK,
             "frozen_parent_held_diagnostic":frozen_held,
+            "survive_retention_protocol":{"version":"PER_GROUP_G1_RETENTION_R1",
+                "risk":g1.RISK,"probe_sha256":lane.digest(probe_rows),
+                "parent_scores":old_held,"training_input":False,
+                "production_promotion":False,"independent_exam":False},
             "efficiency_protocol":"SAME_HELD_PARENT_MINUS_CHILD__TRAIN_LOOP_PROCESS_CPU__NO_GENERATION_ACCELERATION_CLAIM",
             "resource_allocation":allocation,
             "peer_policy":{"version":POLICY,"OWN":0.,"COLD_PEER":PEER_DOSE,
@@ -608,6 +640,7 @@ def run(result):
                 need(final!=parent["tensor"] and all(int(v["step"].item())==2*g1.STEPS for v in opt.state.values()),
                      "G2_NEW_UPDATES")
                 protected=protect(m)
+                retention=survive_retention(old_held[a],evaluate(m,probe_rows),g1.RISK)
                 score=evaluate(m,held)
                 collapse_children[arm][a]=collapse_probe(m,probe_rows,torch)
                 baseline=frozen_held[a]
@@ -631,6 +664,8 @@ def run(result):
                 c.restore(continuity,ident,receipt["manifest_sha256"],restored,ropt,torch.Generator())
                 need(tensors(restored)==final and all(int(v["step"].item())==2*g1.STEPS for v in ropt.state.values()),
                      "G2_CUSTODY_RESTORE")
+                replay=survive_retention(old_held[a],evaluate(restored,probe_rows),g1.RISK)
+                need(replay==retention,"SURVIVE_RESTORED_RETENTION_MISMATCH")
                 raw=(continuity/"latest.json").read_bytes()
                 name=a+"-"+arm+".continuity.json.gz"
                 packed=gzip.compress(raw,compresslevel=6,mtime=0)
@@ -642,6 +677,7 @@ def run(result):
                            "allowed_classes":allowed,"peer_steps_by_class":class_usage,
                            "peer_steps":sum(transfers),"peer_meter":peer_meter,
                            "held":score,"protected":protected,"learning_efficiency":efficiency,
+                            "survive_retention":retention,"survive_archive_replay":True,
                            "protected_no_harm":all(protected[k]<=before[a][k]*(1+g1.RISK) for k in protected)}
             o,cold,h=(rows[k] for k in ARMS)
             # A refusal policy can be useful, but is not proof of successful transfer.
@@ -653,6 +689,7 @@ def run(result):
                          "eligible_for_future_review":bool(different
                              and h["held"]["mean"]<min(o["held"]["mean"],cold["held"]["mean"])
                              and all(v["protected_no_harm"] for v in rows.values())
+                             and h["survive_retention"]["passed"]
                              and all(h["held"]["classes"][k]<=min(o["held"]["classes"][k],cold["held"]["classes"][k])*(1+g1.RISK)
                                      for k in g1.LABELS))}
         need(t.filehash(t.PARENT)==champion and all(tensors(parents[a]["model"])==parents[a]["tensor"] for a in pair),
@@ -676,6 +713,11 @@ def run(result):
             "agents":outcomes,"gradient_updates_new":len(pair)*len(ARMS)*g1.STEPS,
             "scope":"MATCHED_NEW_LIVE_EVENTS__RELATIONSHIP_POLICY_ONLY",
             "relationship_policy":POLICY,
+            "survive_retention_scope":"PER_AGENT_PREVIOUS_G1_PROBE_VETO__NO_TRAINING_ON_PROBES",
+            "survive_retention_summary":{a:{arm:{"passed":v["survive_retention"]["passed"],
+                "regressed_groups":v["survive_retention"]["regressed_groups"],
+                "group_count":v["survive_retention"]["group_count"]}
+                for arm,v in outcomes[a]["arms"].items()} for a in pair},
             "collapse_diagnostic":{"parent":collapse_parent,"arms":collapse_arms,
                 "scope":"DESCRIPTIVE_ONLY__NO_NEW_ADMISSION_OR_COLLAPSE_THRESHOLD"},
             "learning_efficiency_scope":"SAME_PARENT_AND_HELD_GROUPS__NO_CROSS_GENERATION_ACCELERATION_CREDIT",
