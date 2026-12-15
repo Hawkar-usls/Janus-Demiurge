@@ -1,0 +1,35 @@
+name: EGO R1 shadow contract
+on:
+  pull_request:
+    paths:
+      - 'research/ego/**'
+      - '.github/workflows/ego-r1-shadow.yml'
+      - '.github/workflows/ego-r11-dormammu.yml'
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -m unittest discover -s research/ego -p 'test_*.py' -v
+      - name: Real commit graph shadow and identical second observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=$(git rev-parse HEAD)
+          python3 research/ego/journal.py --journal "$RUNNER_TEMP/absent.json" --target "$target" --output "$RUNNER_TEMP/ego.json"
+          python3 research/ego/journal.py --journal "$RUNNER_TEMP/ego.json" --target "$target" --output "$RUNNER_TEMP/recheck.json"
+          cmp "$RUNNER_TEMP/ego.json" "$RUNNER_TEMP/recheck.json"
+      - name: Living critic real repository observation and repair queue
+        run: python3 research/ego/living.py --journal "$RUNNER_TEMP/ego.json" --output "$RUNNER_TEMP/ego-living.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ego-r11-shadow-journal
+          path: |
+            ${{ runner.temp }}/ego.json
+            ${{ runner.temp }}/ego-living.json

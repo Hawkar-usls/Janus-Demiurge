@@ -1,0 +1,52 @@
+name: EGO R1.1 Dormammu witness
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: write
+jobs:
+  witness:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Append exact main commit reviews to dedicated Git ledger
+        shell: bash
+        env:
+          TARGET: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ref=refs/heads/janus/ego-review-history
+          dir=$(mktemp -d)
+          old=
+          if git ls-remote --exit-code origin "$ref" > "$dir/remote"; then
+            git fetch --no-tags origin "$ref"
+            old=$(git rev-parse FETCH_HEAD)
+            git show "$old:journal.json" > "$dir/old.json"
+          else
+            rc=$?
+            test "$rc" -eq 2
+          fi
+          python3 research/ego/journal.py --journal "$dir/old.json" --target "$TARGET" --output "$dir/new.json"
+          if test -n "$old" && cmp -s "$dir/old.json" "$dir/new.json"; then
+            echo "EGO_NOOP"
+            exit 0
+          fi
+          blob=$(git hash-object -w "$dir/new.json")
+          tree=$(printf '100644 blob %s\tjournal.json\n' "$blob" | git mktree)
+          git config user.name 'JANUS EGO'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if test -n "$old"; then
+            commit=$(git commit-tree "$tree" -p "$old" -m "EGO observation $TARGET")
+          else
+            commit=$(git commit-tree "$tree" -m "EGO founding ledger $TARGET")
+          fi
+          git push origin "$commit:$ref"
+          git fetch --no-tags origin "$ref"
+          git merge-base --is-ancestor "$commit" FETCH_HEAD
