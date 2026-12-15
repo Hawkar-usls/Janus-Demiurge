@@ -415,7 +415,10 @@ def survive_restore_protection(root, expected):
     from janus_model.extensions import native_portable as p
     root=Path(root)
     need(not root.is_symlink() and root.is_dir(),"SURVIVE_CAPSULE_ROOT")
-    meta=lane.published(root/"manifest.json")
+    manifest_path=root/"manifest.json"
+    need(not manifest_path.is_symlink() and 0<manifest_path.stat().st_size<=1_000_000,
+         "SURVIVE_CAPSULE_MANIFEST_SIZE")
+    meta=json.loads(manifest_path.read_bytes())
     lane.verify(meta)
     need(meta["sha256"]==expected["manifest"] and meta["identity"]==expected["identity"]
          and meta["schema"]=="janus.survive.protection.capsule.r1"
