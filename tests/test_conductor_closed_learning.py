@@ -244,3 +244,27 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertFalse(survive_homeostasis_accept([1.1]*8,[1.05]*8,initial,1.,.9))
         with self.assertRaisesRegex(ValueError,"SURVIVE_R4_FIT_FINITE"):
             survive_homeostasis_accept(previous,[float("nan")]*8,initial,1.,.9)
+
+    def test_survive_r5_arcus_budget_adapts_without_held_scores(self):
+        from tools.conductor_hereditary_successor_r1 import survive_arcus_ceiling
+        self.assertEqual(survive_arcus_ceiling(.5,True,.5),1.)
+        self.assertEqual(survive_arcus_ceiling(1.,True,.5),.5)
+        self.assertEqual(survive_arcus_ceiling(.125,False,0.),.125)
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R5_ARCUS"):
+            survive_arcus_ceiling(.5,True,1.)
+
+    def test_survive_r5_importance_is_finite_and_bounded(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        from tools.conductor_hereditary_successor_r1 import survive_importance
+        # Mathematical unit contract, never neural training evidence.
+        fit=[{"w":torch.tensor([0.,1.,3.])} for _ in range(8)]
+        mas=[{"w":torch.tensor([0.,2.,4.])} for _ in range(8)]
+        weights,summary=survive_importance(fit,mas)
+        self.assertEqual(float(weights["w"][0]),0.)
+        self.assertGreater(float(weights["w"][2]),float(weights["w"][1]))
+        self.assertLessEqual(summary["w"]["combined_max"],10.)
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R5_IMPORTANCE_ROWS"):
+            survive_importance(fit[:1],mas)
