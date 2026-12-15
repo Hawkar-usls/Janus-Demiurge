@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths: ['tools/conductor_bell_renewal.py', '.github/workflows/conductor-bell-renewal.yml']
   schedule:
-    - cron: '19,49 * * * *'
+    # Observe at most every 15 minutes; the existing 30-minute cooldown,
+    # single-generation claim and admission rules stay unchanged.
+    - cron: '4,19,34,49 * * * *'
   workflow_run:
     workflows: ['JANUS Sentinel Cross-Repository Mesh Guardian', 'JANUS Native Intensive Wake']
     types: [completed]
