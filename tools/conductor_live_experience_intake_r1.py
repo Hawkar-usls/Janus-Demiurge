@@ -227,7 +227,7 @@ def pagume_pair(source, cutoff):
          and event_time(control["created_at"])>cutoff,"PAGUME_PAIR_BIND")
     return f,c,control
 
-def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read):
+def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read,max_reads=ARCHIVE_READ_LIMIT):
     """Read the pinned PAGUME window using the existing archival API budget.
     Re-read both real runs and the exact jobs; neither hint nor paired
     discovery confers training admission. One pair max per pass.
@@ -235,10 +235,10 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read):
     out=[];holds=[];probes=[];reads=0;snapshot=None
     def get(endpoint):
         nonlocal reads
-        need(reads<ARCHIVE_READ_LIMIT,"PAGUME_READ_BUDGET")
+        need(reads<max_reads,"PAGUME_READ_BUDGET")
         reads+=1
         return read_api(endpoint)
-    if cutoff is None or len(seen)>=LIMIT:return out,holds,reads,probes,snapshot
+    if cutoff is None or len(seen)>=LIMIT or max_reads<2:return out,holds,reads,probes,snapshot
     try:
         head=get(f"repos/{PAGUME_REPO}/commits/main")
         need(isinstance(head,dict) and re.fullmatch(r"[0-9a-f]{40}",head.get("sha","")),"PAGUME_HEAD")
@@ -262,12 +262,13 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read):
         choices=[]
         for source in packet["pending"]:
             try:
+                if event_time(source["created_at"])<=cutoff:continue
                 f,c,control=pagume_pair(source,cutoff)
                 root=sha(f);cr=sha(c)
                 if root in seen and cr in seen:continue
                 missing=int(root not in seen)+int(cr not in seen)
                 cost=3*int(root not in seen)+2*int(cr not in seen)
-                if len(seen)+missing>LIMIT or reads+cost>ARCHIVE_READ_LIMIT:continue
+                if len(seen)+missing>LIMIT or reads+cost>max_reads:continue
                 key=(f["repository"],f["workflow"])
                 choices.append((root in prior_probes,families.get(key)=={"success","failure"},
                                 source["created_at"],f["run"],root,cr,source,control))
@@ -307,6 +308,140 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read):
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
         holds.append({"reason":"PAGUME:"+type(exc).__name__+":"+str(exc)[:100]})
     return out,holds,reads,probes,snapshot
+
+DIRECT_REPO="Hawkar-usls/Janus-Demiurge"
+DIRECT_LIMIT=30
+
+def recent_hints(packet,repo,label,cutoff):
+    """Real completed main attempt-one listing rows, not yet candidate evidence."""
+    need(repo==DIRECT_REPO and label in ("success","failure")
+         and isinstance(packet,dict) and isinstance(packet.get("workflow_runs"),list)
+         and len(packet["workflow_runs"])<=DIRECT_LIMIT,"DIRECT_LIST_SCOPE")
+    found=[]
+    for m in packet["workflow_runs"]:
+        if (m.get("head_branch")!="main" or m.get("status")!="completed"
+                or m.get("conclusion")!=label or m.get("run_attempt")!=1
+                or (m.get("repository") or {}).get("full_name")!=repo
+                or (m.get("head_repository") or {}).get("full_name")!=repo
+                or not isinstance(m.get("path"),str) or not m["path"].startswith(".github/workflows/")
+                or event_time(m["created_at"])<=cutoff):
+            continue
+        row={"repository":repo,"run_id":m["id"],"run_attempt":1,"head":m["head_sha"],
+             "workflow":m["path"],"created_at":m["created_at"],"source_conclusion":label}
+        identity(row)
+        found.append(row)
+    return found
+
+def direct_pair_options(failures,successes,seen,cutoff,max_reads):
+    """Metadata-only prioritization of novel heads and uncovered real families."""
+    fresh=[o for o in seen.values() if event_time(o["run_metadata"]["created_at"])>cutoff]
+    known_heads={(o["identity"]["repository"],o["identity"]["head"]) for o in fresh}
+    families={}
+    for o in fresh:
+        i=o["identity"];families.setdefault((i["repository"],i["workflow"]),set()).add(o["run_metadata"]["conclusion"])
+    choices=[]
+    for failure in failures:
+        f=identity(failure);fr=sha(f)
+        if fr in seen or (f["repository"],f["head"]) in known_heads:continue
+        for control in successes:
+            try:
+                _,c,_=pagume_pair({**failure,"control":control},cutoff)
+                cr=sha(c)
+                # A known control verifies family comparability but is not
+                # counted as a new group. Avoid another duplicate source head.
+                if cr not in seen and (c["repository"],c["head"]) in known_heads:continue
+                missing=1+int(cr not in seen)
+                cost=3+2*int(cr not in seen)
+                if len(seen)+missing>LIMIT or cost>max_reads:continue
+                family=(f["repository"],f["workflow"])
+                priority=(families.get(family)=={"success","failure"},cr in seen,
+                          failure["created_at"],failure["run_id"],control["created_at"],control["run_id"])
+                choices.append((priority,failure,control,fr,cr))
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+                continue
+    return sorted(choices,key=lambda x:x[0])
+
+def direct_fresh_pairs(seen,ledger,cutoff,*,max_reads,prior_workflows=(),read_api=gh_read):
+    """Fallback for local fresh outcomes while the external PAGUME source rotates.
+    
+    Use the existing archival read allowance. Capture neither new side of a
+    matched pair until both have been independently re-read and source-bound.
+    No dispatch, retry, induced failures, model updates or training admission.
+    """
+    out=[];holds=[];reads=0;snapshot=None
+    if cutoff is None or max_reads<5 or len(seen)>=LIMIT:return out,holds,reads,snapshot
+    def get(endpoint):
+        nonlocal reads
+        need(reads<max_reads,"DIRECT_READ_BUDGET")
+        reads+=1
+        return read_api(endpoint)
+    try:
+        root=f"repos/{DIRECT_REPO}/actions/runs?branch=main&status="
+        failed=get(root+"failure&per_page="+str(DIRECT_LIMIT))
+        failures=recent_hints(failed,DIRECT_REPO,"failure",cutoff)
+        recent=[o for o in seen.values() if event_time(o["run_metadata"]["created_at"])>cutoff]
+        heads={(o["identity"]["repository"],o["identity"]["head"]) for o in recent}
+        families={}
+        for obj in recent:
+            i=obj["identity"]
+            families.setdefault((i["repository"],i["workflow"]),set()).add(obj["run_metadata"]["conclusion"])
+        failures=[f for f in failures if sha(identity(f)) not in seen
+                  and (f["repository"],f["head"]) not in heads]
+        failures.sort(key=lambda f:(f["workflow"] in prior_workflows,
+                                    families.get((f["repository"],f["workflow"]))=={"success","failure"},
+                                    f["created_at"],f["run_id"]))
+        snapshot={"failure_list_sha256":sha(failed),"novel_failure_hints":len(failures),
+                  "control_lists":[],"unseen_pairs":0,"cutoff":cutoff.isoformat()}
+        choice=None
+        # Probe exact workflow controls, not a repository-wide success page
+        # crowded by unrelated workflows. Reserve five reads for pair custody.
+        probed=set()
+        for failure in failures:
+            if reads+1+3>max_reads or len(snapshot["control_lists"])>=2:break
+            if failure["workflow"] in probed:continue
+            probed.add(failure["workflow"])
+            filename=failure["workflow"].rsplit("/",1)[-1]
+            passed=get(f"repos/{DIRECT_REPO}/actions/workflows/{filename}/runs?branch=main&status=success&per_page={DIRECT_LIMIT}")
+            successes=recent_hints(passed,DIRECT_REPO,"success",cutoff)
+            options=direct_pair_options([f for f in failures if f["workflow"]==failure["workflow"]],
+                                        successes,seen,cutoff,max_reads-reads)
+            snapshot["control_lists"].append({"workflow":failure["workflow"],"sha256":sha(passed),
+                                              "fresh_success_hints":len(successes)})
+            snapshot["unseen_pairs"]+=len(options)
+            if options:
+                choice=options[0];break
+        if choice is None:return out,holds,reads,snapshot
+        _,failure,control,fr,cr=choice
+        snapshot["selected"]={"failure":failure["run_id"],"control":control["run_id"]}
+        pair=[]
+        if cr not in seen:
+            cobj=capture(control,ledger,read_api=get)
+            validate_candidate(cobj,cr);pair.append(cobj)
+        run=failure["run_id"]
+        jobs=get(f"repos/{DIRECT_REPO}/actions/runs/{run}/attempts/1/jobs?per_page=50")
+        need(isinstance(jobs,dict) and isinstance(jobs.get("jobs"),list)
+             and jobs.get("total_count")==len(jobs["jobs"]) and 0<len(jobs["jobs"])<=50,"DIRECT_JOBS")
+        failed_steps=[]
+        for job in jobs["jobs"]:
+            if job.get("conclusion")!="failure":continue
+            need(job.get("run_id")==run and job.get("status")=="completed","DIRECT_JOB_BIND")
+            for step in job.get("steps") or []:
+                if step.get("conclusion")=="failure":
+                    need(step.get("status")=="completed","DIRECT_STEP_BIND")
+                    failed_steps.append({"job_id":job["id"],"job":short(job["name"]),"step":short(step["name"])})
+        need(bool(failed_steps),"DIRECT_NO_FAILED_STEP")
+        row={**failure,"job_observation":{"state":"OBSERVED","run_attempt":1,"steps":failed_steps[:12]}}
+        provenance={"manifest_sha256":sha(snapshot),
+                    "discovery_reference":f"https://github.com/{DIRECT_REPO}/actions/runs/{run}",
+                    "first_jobs_observation_sha256":sha(jobs),"rubicon_selected":False,
+                    "control_root":cr,"policy":"PAGUME_DIRECT_LOCAL_FRESH_FALLBACK_R1"}
+        fobj=capture(row,ledger,read_api=get,archive_provenance=provenance)
+        validate_candidate(fobj,fr);pair.append(fobj)
+        out=pair
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError,
+            subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+        holds.append({"reason":"DIRECT_FRESH:"+type(exc).__name__+":"+str(exc)[:100]})
+    return out,holds,reads,snapshot
 
 def event_time(value):
     dt=datetime.fromisoformat(value.replace("Z","+00:00"))
@@ -394,16 +529,32 @@ def main():
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"source_id":row.get("id") if isinstance(row,dict) else None,"reason":type(exc).__name__+":"+str(exc)[:100]})
-    # Reserve the existing archival allowance for one source-bound PAGUME pair
-    # before success-only intake can fill the candidate store.
-    prior_pagume=ROOT/"latest.json"
-    old_probes=read(prior_pagume).get("pagume_probes",[]) if prior_pagume.is_file() else []
-    pagume,pagume_holds,pagume_reads,pagume_probes,pagume_snapshot=pagume_rows(seen,ledger,cutoff,old_probes)
-    holds.extend(pagume_holds);pagume_new=[]
-    for obj in pagume:
-        root=obj["root"]
-        if root in seen:continue
-        put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);pagume_new.append(root)
+    # Fair composition of existing PAGUME and direct local fallback. Both
+    # share the original eight archival reads, never an extra provider budget.
+    prior_path=ROOT/"latest.json"
+    prior=read(prior_path) if prior_path.is_file() else {}
+    turn=prior.get("fresh_source_next","DIRECT")
+    need(turn in ("DIRECT","PAGUME"),"FRESH_SOURCE_TURN")
+    direct_reads=pagume_reads=0
+    direct_snapshot=pagume_snapshot=None
+    direct_new=[];pagume_new=[];pagume_probes=[]
+    for method in (turn,"PAGUME" if turn=="DIRECT" else "DIRECT"):
+        remaining=ARCHIVE_READ_LIMIT-direct_reads-pagume_reads
+        if method=="DIRECT":
+            candidates,blocked,direct_reads,direct_snapshot=direct_fresh_pairs(
+                seen,ledger,cutoff,max_reads=remaining,prior_workflows={v["workflow"] for v in
+                    (prior.get("direct_fresh_last_probe") or prior.get("direct_fresh_snapshot") or {}).get("control_lists",[])})
+            bucket=direct_new
+        else:
+            candidates,blocked,pagume_reads,pagume_probes,pagume_snapshot=pagume_rows(
+                seen,ledger,cutoff,prior.get("pagume_probes",[]),max_reads=remaining)
+            bucket=pagume_new
+        holds.extend(blocked)
+        for obj in candidates:
+            root=obj["root"]
+            if root in seen:continue
+            put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);bucket.append(root)
+    next_turn="PAGUME" if turn=="DIRECT" else "DIRECT"
     # Discover controls for all verified failure families, not just the
     # rotating current RUBICON selection. Prioritize unmatched families and
     # rotate equal-priority probes using the previous durable intake receipt.
@@ -480,7 +631,7 @@ def main():
             new.append(root);success_new.append(root)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError) as exc:
             holds.append({"workflow":list(key),"reason":"SUCCESS_CONTROL:"+type(exc).__name__+":"+str(exc)[:100]})
-    archive,archive_holds,archive_reads=archive_rows(seen,ledger,max_reads=ARCHIVE_READ_LIMIT-pagume_reads)
+    archive,archive_holds,archive_reads=archive_rows(seen,ledger,max_reads=ARCHIVE_READ_LIMIT-pagume_reads-direct_reads)
     archive_new=[]
     holds.extend(archive_holds)
     for obj in archive:
@@ -508,7 +659,7 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads,"archive_read_budget_used":archive_reads+pagume_reads,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)

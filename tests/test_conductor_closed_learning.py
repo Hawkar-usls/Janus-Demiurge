@@ -552,3 +552,26 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertEqual(witness["peak_overlapping_worker_intervals"],2)
         self.assertIsNone(witness["speedup"])
 
+
+
+class DirectFreshPairTests(unittest.TestCase):
+    def test_direct_metadata_pair_excludes_duplicate_heads_and_uses_existing_budget(self):
+        from tools.conductor_live_experience_intake_r1 import direct_pair_options, event_time, DIRECT_REPO, identity
+        cutoff=event_time("2026-12-15T18:22:41Z")
+        # Actual public run references used only for an offline policy test;
+        # no API observation or training candidate is created by this fixture.
+        def row(run,workflow,head,created,label):
+            return {"repository":DIRECT_REPO,"run_id":run,"run_attempt":1,
+                    "head":head,"workflow":workflow,"created_at":created,"source_conclusion":label}
+        mesh=".github/workflows/janus-survive-r6c-mesh.yml"
+        spine=".github/workflows/janus-research-spine.yml"
+        past=row(49623837168,mesh,"73c412b56024357acaba86226795cd868a64d407","2026-12-15T19:10:05Z","failure")
+        repeat={**past,"run_id":49623820662,"created_at":"2026-12-15T19:10:00Z"}
+        f=row(49614896552,spine,"878ae5961489d94e7d6895c0b5ce49284a44eb55","2026-12-15T18:26:35Z","failure")
+        c=row(49643061030,spine,"b51f63dbb3fe410c213a04b84176f79aff32dbc4","2026-12-15T20:44:26Z","success")
+        seen={lane.digest(identity(past)):{"identity":identity(past),"run_metadata":{"created_at":past["created_at"],"conclusion":"failure"}}}
+        choices=direct_pair_options([repeat,f],[c],seen,cutoff,5)
+        self.assertEqual(len(choices),1)
+        self.assertEqual(choices[0][1]["run_id"],f["run_id"])
+        self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
+        self.assertEqual(direct_pair_options([f],[{**c,"workflow":mesh}],seen,cutoff,5),[])
