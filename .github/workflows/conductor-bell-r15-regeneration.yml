@@ -1,0 +1,57 @@
+name: BELL R1.5 original adaptive regeneration
+on:
+  pull_request:
+    paths: ['tools/conductor_bell_r15_regeneration.py', '.github/workflows/conductor-bell-r15-regeneration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regeneration:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cb2d422d344459495b51b3b9243eb888efddaba
+          path: original-monkey
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48426860106
+          name: monkey-r2-reproduced-48426860106-1
+          path: evidence/source
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48429279857
+          name: monkey-recovery-utility-intake-48429279857-1
+          path: evidence/history
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48429279640
+          name: monkey-r28-neural-exam-48429279640-1
+          path: evidence/neural
+      - name: Replay original MonkeyPatcher measured experience intake
+        run: |
+          set -euo pipefail
+          cd original-monkey
+          python3 tools/monkey_recovery_utility_intake.py --source ../evidence/source --out ../evidence/replayed/intake.json
+      - name: Run original AGAPE and Guardian advisory on actual incident
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime
+          python3 -m tools.conductor_bell_r15_regeneration --history evidence/history --replayed evidence/replayed --neural evidence/neural --out runtime/BELL_R15_REGENERATION.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r15-adaptive-regeneration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/BELL_R15_REGENERATION.json
+          retention-days: 30
+          if-no-files-found: error
