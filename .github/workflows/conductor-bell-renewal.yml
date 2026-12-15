@@ -10,7 +10,15 @@ on:
     # single-generation claim and admission rules stay unchanged.
     - cron: '4,19,34,49 * * * *'
   workflow_run:
-    workflows: ['JANUS Sentinel Cross-Repository Mesh Guardian', 'JANUS Native Intensive Wake']
+    # OUROBOROS: existing organ completions are redundant wake hints.
+    # No upstream artifacts or commands are trusted; BELL re-reads main.
+    workflows:
+      - 'JANUS Sentinel Cross-Repository Mesh Guardian'
+      - 'JANUS Native Intensive Wake'
+      - 'JANUS Demiurge Conductor v1'
+      - 'JANUS Demiurge AURA Rowan Council'
+      - 'JANUS Beetle Memory Receiver'
+      - 'JANUS SENTINEL real GitHub Actions tiny Transformer trainer'
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -22,13 +30,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   observe:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt == 1))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 -m py_compile tools/conductor_bell_renewal.py
       - run: python3 -m tools.conductor_bell_renewal --out runtime/bell-renewal.json
         env:
           GH_TOKEN: ${{ github.token }}

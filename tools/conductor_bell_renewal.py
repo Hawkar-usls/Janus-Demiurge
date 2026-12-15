@@ -1,6 +1,6 @@
 """BELL renewal of an idle, completed Conductor generation, not failure recovery."""
 import argparse,base64,datetime,hashlib,json,os,pathlib,re,subprocess
-from tools.conductor_bell_r12 import verify_cycle,ROOT,STATE,CYCLE
+from tools.conductor_bell_r12 import verify_cycle,digest,ROOT,STATE,CYCLE
 from tools.conductor_organism_observation import gh_read
 from daddy_keymaster import broker
 
@@ -41,21 +41,35 @@ def inspect():
     if rows is None:return {"status":"HOLD_ACTIVE_WORK"}
     last=rows[TARGET]
     if last.get("conclusion")!="success" or last.get("run_attempt")!=1:return {"status":"HOLD_FAILURE_OR_STOP_NEEDS_TASK_ADMISSION"}
-    if datetime.datetime.now(datetime.timezone.utc).timestamp()-epoch(last["updated_at"])<1800:return {"status":"HOLD_COOLDOWN"}
     head=gh_read(f"repos/{ROOT}/commits/main")
     req(isinstance(head,dict) and re.fullmatch("[0-9a-f]{40}",head["sha"]),"MAIN_UNKNOWN")
     state=read_file(STATE,head["sha"]);cid=state["last_cycle_id"]
     req(CYCLE.fullmatch(cid),"CYCLE_ID")
     receipt=read_file(f"demiurge/conductor/runs/{cid}.json",head["sha"])
     evidence=verify_cycle(state,receipt)
+    # OUROBOROS / AUTONOMY LOOP: bind the continuation to the exact
+    # durable predecessor, not to the wake event or a timestamp alone.
+    lineage=receipt.get("lineage") or {}
+    req(lineage.get("run_id")==str(last["id"]) and lineage.get("run_attempt")=="1","PREDECESSOR_RUN_BIND")
     # Bind last completed workflow to its own persisted receipt, rather than just newest state.
     jobs=gh_read(f"repos/{ROOT}/actions/runs/{last['id']}/jobs?per_page=100")
     req(isinstance(jobs,dict),"JOBS_UNKNOWN")
     conduct=[j for j in jobs.get("jobs",[]) if j.get("name")=="conduct"]
     req(len(conduct)==1 and conduct[0].get("conclusion")=="success","CONDUCT_JOB")
     req(epoch(last["created_at"])<=epoch(receipt["created_at"])<=epoch(last["updated_at"]),"RECEIPT_TIME")
-    return {"status":"RENEWAL_CANDIDATE","previous_run_id":last["id"],"cycle_id":cid,
-       "receipt_sha256":evidence["receipt_sha256"],"main_sha":head["sha"],"authority_delta":0}
+    # CHRONOS: the obligation can be reconstructed after runner loss from
+    # the committed state and receipt. A HOLD is not a dispatch or training proof.
+    due=epoch(last["updated_at"])+1800
+    ready=datetime.datetime.now(datetime.timezone.utc).timestamp()>=due
+    obligation={"schema":"janus.ouroboros.continuation.v1",
+       "previous_run_id":last["id"],"cycle_id":cid,
+       "receipt_sha256":evidence["receipt_sha256"],"state_sha256":digest(state),
+       "eligible_after_utc":datetime.datetime.fromtimestamp(due,datetime.timezone.utc).isoformat(),
+       "authority_delta":0}
+    return {"status":"RENEWAL_CANDIDATE" if ready else "HOLD_COOLDOWN",
+       "previous_run_id":last["id"],"cycle_id":cid,
+       "receipt_sha256":evidence["receipt_sha256"],"main_sha":head["sha"],
+       "continuation":obligation,"continuation_sha256":digest(obligation),"authority_delta":0}
 def gh(args):
     return subprocess.run(["gh",*args],capture_output=True,text=True,timeout=30)
 def main():
