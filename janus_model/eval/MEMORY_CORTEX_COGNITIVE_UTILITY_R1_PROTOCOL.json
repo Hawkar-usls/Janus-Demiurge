@@ -1,0 +1,34 @@
+{
+  "id": "MEMORY_CORTEX_COGNITIVE_UTILITY_R1",
+  "status": "ENGINEERING_CANARY_ALLOWED__INDEPENDENT_BLIND_HOLD",
+  "snapshot": {
+    "commit": "59c53db0f4ae5e96438162ec373b86bb955eef88",
+    "generation": 12,
+    "manifest_receipt_sha256": "fd8ccf024bf3c976ee6d61a81023d872c5441b9f038fa2551a8e48f595dd80c9",
+    "documents": 6895,
+    "bytes": 98087626
+  },
+  "checkpoint": {
+    "sha256": "fc767adb812ac3bea54c44cbccfa9680941f95e2c8a77120559b41da044d9463",
+    "context": 128,
+    "max_new": 32,
+    "cpu_threads": 2
+  },
+  "aura": {
+    "commit": "663066655c150301a150c715c428e2d912051438",
+    "blob": "9993659b1cab5878cc9da3769bd87e23068dc65f"
+  },
+  "arms": {
+    "A": "native greedy no memory",
+    "B": "native greedy + FTS5 ranked chunks, bounded prompt",
+    "C": "same FTS5 candidate budget + AURA native information gain lexical hypothesis ranking, bounded prompt",
+    "D": "same C ranking with staged candidate budget 16/64/128, stop on observed lexical coverage and margin; adaptation inspired by Tachyon R6A, not a transferred trained forecast router; native integration remains pending"
+  },
+  "fixed": "All same checkpoint, same question bytes, greedy max32, no target answer, field oracle or label in runtime; same max context. Citation sidecar identifies input only, not proof that model generated citations. Exact generated answer tested separately. No training, no production writes.",
+  "measurement": "index build and verify separately; per-question retrieval and inference time, process CPU seconds, p50/p95 nearest rank, verified source bytes read, materialized candidate bytes/rows, prompt bytes, generated count; cost in CPU seconds, dollars not measured, SQL internal work not inferred from returned rows.",
+  "canary": "Five reused visible R4 development questions, with explicit question text; never independent. All outputs frozen before separate development exact scorer; only metadata, answer hashes, aggregate scores uploaded. No fabricated correctness for no-answer; literal ABSTAIN required.",
+  "blind": "Independent evaluator authors 15 answerable and 5 corpus-unanswerable questions with evidence and rubric, no prior cases or near duplicates; freeze question-only file and salted commitment to private labels before inference; run same harness locally or isolated controlled runner; predictions and source spans frozen before label reveal, independent evaluator adjudicates support, contradictions, abstention; no gold in inference or retrieval. 18/20 incl 5/5 abstentions, valid source support for every correct memory answer, paired improvement over A, exact paired sign/McNemar as descriptive small pilot; publish per-question outcomes, times/cost. Claim C/D advantage only separate comparisons vs B/C, not inference from total.",
+  "authority_delta": 0,
+  "model_weights_updated": false,
+  "independent_qa_passed": false
+}

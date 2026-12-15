@@ -1,0 +1,102 @@
+name: JANUS Memory Cortex R1A model lineage
+on:
+  push:
+    branches: [research/memory-cortex-cognitive-utility-r1-20261130]
+    paths:
+      - 'janus_model/memory_cognitive_utility_r1a.py'
+      - 'janus_model/eval/MEMORY_CORTEX_COGNITIVE_UTILITY_R1A_PROTOCOL.json'
+      - '.github/workflows/memory-cortex-cognitive-utility-r1a.yml'
+permissions:
+  contents: read
+jobs:
+  lineage:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: historical
+            ref: c98910f92395bf2c04ddb9972938777ac1fc2a23
+            blob: 88cad884b437dd0ab655d913b1c83d6a6d669735
+            digest: fc767adb812ac3bea54c44cbccfa9680941f95e2c8a77120559b41da044d9463
+          - id: current
+            ref: 86ecef47d1ceab2c96e0ace2c7a0e83a62b74038
+            blob: ca774f8e440be4aa7277eea89fb9a2b80c8d4f98
+            digest: 06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: ${{ github.workspace }}/aura/tools:${{ github.workspace }}
+      MODEL_ID: ${{ matrix.id }}
+      EXPECTED_SHA: ${{ matrix.digest }}
+      EXPECTED_BLOB: ${{ matrix.blob }}
+      EXPECTED_REF: ${{ matrix.ref }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 59c53db0f4ae5e96438162ec373b86bb955eef88
+          path: _g12
+          sparse-checkout: data/memory-cortex
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: _model
+          sparse-checkout: |
+            janus_model/checkpoints
+            janus_model/state
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 663066655c150301a150c715c428e2d912051438
+          path: aura
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned code and binary model lineage before deserialization
+        run: |
+          set -euo pipefail
+          test "$(git -C _model rev-parse HEAD)" = "$EXPECTED_REF"
+          test "$(git -C _model hash-object janus_model/checkpoints/promoted.pt)" = "$EXPECTED_BLOB"
+          echo "$EXPECTED_SHA  _model/janus_model/checkpoints/promoted.pt" | sha256sum -c -
+          test "$(git -C aura hash-object tools/aura_semantic_predictive_core_v2.py)" = 9993659b1cab5878cc9da3769bd87e23068dc65f
+          test "$(git hash-object janus_model/memory_cortex_growth.py)" = d8ac31d00f4ae24a2cb97a0bfdf83a3be411bdaf
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          state=json.loads(Path("_model/janus_model/state/JANUS_MODEL_STATE.json").read_text())
+          assert state["checkpoint_sha256"]==os.environ["EXPECTED_SHA"]
+          assert state["config"]["context_length"]==128
+          print("R1A_LINEAGE_PIN_PASS",os.environ["MODEL_ID"],os.environ["EXPECTED_SHA"])
+          PY
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run native inference without gold
+        run: |
+          python -m janus_model.memory_cognitive_utility_r1a run \
+            --model-id "$MODEL_ID" --root _g12/data/memory-cortex \
+            --checkpoint _model/janus_model/checkpoints/promoted.pt \
+            --questions janus_model/eval/MEMORY_COGNITIVE_UTILITY_VISIBLE_QUESTIONS.json \
+            --out "$RUNNER_TEMP/predictions.json"
+          sha256sum "$RUNNER_TEMP/predictions.json"
+      - name: Score historical visible fixture only
+        run: |
+          python -m janus_model.memory_cognitive_utility_r1a score \
+            --predictions "$RUNNER_TEMP/predictions.json" \
+            --fixture janus_model/eval/JANUS_MEMORY_512_R4_DEVELOPMENT_QA.json \
+            --out "$RUNNER_TEMP/lineage-receipt.json"
+          test -z "$(git -C _g12 status --porcelain)"
+          test -z "$(git -C _model status --porcelain)"
+          test -z "$(git -C aura status --porcelain)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cognitive-utility-lineage-${{ matrix.id }}
+          path: ${{ runner.temp }}/lineage-receipt.json
+          retention-days: 30
+          if-no-files-found: warn

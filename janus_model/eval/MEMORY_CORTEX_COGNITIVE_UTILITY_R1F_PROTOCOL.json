@@ -1,0 +1,28 @@
+{
+  "id": "MEMORY_CORTEX_R1F_COMPOSITIONAL_GENERALIZATION",
+  "status": "PREREGISTERED_DEVELOPMENT_ONLY__NO_PROMOTION",
+  "parent": {
+    "r1e_run": 46533461374,
+    "r1e_source_blob": "4a4fddc86182acce94f562b00c628dd1c70f2a77",
+    "r1e_receipt_blob": "986c58d9af7b774e87bd7986f5d31ba891462bed",
+    "checkpoint": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662"
+  },
+  "design": {
+    "seeds": [
+      12631,
+      12632
+    ],
+    "baseline": "exact R1E replay_kl adapter retraining with original data/schedule, compare tensor digest with archived result; matched historical fresh cases with key length 4 vs 5, preserve values and templates, examine ON without router confound",
+    "arms": [
+      "R1E_REPLAY_REPRODUCTION",
+      "DYNAMIC_ABSOLUTE",
+      "DYNAMIC_RELATIVE"
+    ],
+    "dynamic": "per-step generated copy examples length1..5, random key lengths 2..9, variable leading notes, distractor key/value before/after target, templates0/1 only. Curriculum first 200 steps lengths1..3, remaining1..5; 1200 steps batch32, AdamW .001, EOS x2, .5 replay CE + KL to frozen parent, same generated schedules across dynamic arms. Reserved test multibyte values excluded explicitly, no trained test keys/templates. Use same 6 historical replay documents, 2 source-disjoint guards.",
+    "position": "matched dynamic adapter architecture single causal attention block, absolute learned embedding vs relative ALiBi fixed slopes without absolute adapter positions. Base retains original positional embeddings. Difference in parameter count recorded. No claim guaranteed position invariance.",
+    "router": "learned causal convolution + cumulative mean classifier, positive answer positions, negative historical windows and matched copy-looking non-copy prompts, threshold .9. Train 360 steps, independent of adapter. Evaluate OFF, ON, ROUTED with free greedy generation; record actual last-position route at each generation, historical token false activation and hard-negative request false activation. No target parsing/extraction at inference.",
+    "exam": "fresh 48 counterfactual pairs (12 familiar single,12 new combinations,12 unseen alphabet,12 unseen templates) with same prompts in lengths4,5, and 10..12 plus variable context. Train excludes all fresh and prior exam multi-byte values; heldout lengths10..12. Exact and EOS required, both swapped values; absent context control reported not abstention claim. Same pairs across arms/seeds, not independent samples. Test position variants paired, target/distractor attention mass on first generation from learned attention, descriptive not causal proof. Negative prompts 48 heldout matching format, non-copy tasks; 2 guard docs and fixed final anchor. No anchor training/tuning. OFF bitwise check and parent tensor/file digest.",
+    "gates": "Routed fresh primary long variable-context: 24/24 single exact EOS, >=20/24 new combinations and >=10/12 pairs; anchor <=1% degradation; hard-negative last position activation <=5%; all on both seeds. Report all failures and historic reproduction separately. No checkpoint promotion/export."
+  },
+  "authority_delta": 0
+}

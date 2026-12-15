@@ -1,0 +1,25 @@
+{
+  "id": "MEMORY_CORTEX_R1C_1_2_NEURAL_LANGUAGE_ACQUISITION",
+  "status": "PREREGISTERED_DEVELOPMENT_ONLY__NO_PROMOTION__BLIND_HOLD",
+  "parent": {
+    "r1b_run": 46389039901,
+    "r1b_receipt_blob": "7e5cc85cfb478bc8e1c37d479ece00a52da2a8da",
+    "checkpoint_commit": "86ecef47d1ceab2c96e0ace2c7a0e83a62b74038",
+    "checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+    "anchor_blob": "63633267137d0130db3c3cde045f91fef895b38f"
+  },
+  "scope": "First symbols and short sequences only, explicit synthetic copy instruction. No G12 growth, no retrieval changes, no real-source answers, no random-future challenge.",
+  "design": {
+    "arms": [
+      "frozen parent",
+      "full response-only supervised copy",
+      "last Transformer block and final norm only"
+    ],
+    "training": "384 paired source-value examples (48 one-character repeated across two training templates, 336 unique multicharacter strings), generated with fixed seed 12601; values drawn from A..M and digits 0..4. Target answer bytes and EOS only supervised. No gold in inference beyond the context being tested; no external answer extraction. Fixed 240 AdamW steps, batch16, lr .0003, weight decay .01, grad clip1; seed12602, same sampled minibatches and dropout seed for both arms. No best-test checkpoint selection.",
+    "exam": "Fixed paired probes: known single symbols (reused alphabet, new field/instance), new multicharacter combinations disjoint from training, unfamiliar characters N..Z and digits5..9, and new templates with disjoint multicharacter combinations. 12 pairs/group, identical field with context value swapped, plus absent-context control. Both models and parent use same free greedy decoding, <=16 generated tokens, EOS termination. Exact decoded answer before EOS (no strip, no hidden correction), prefix diagnostic, EOS, pair success, absent-context reproduction. Each group's values are fixed before training; no claims about unseen single symbols on familiar-symbol group.",
+    "retention": "Frozen original JANUS anchor eval only; identical native eval_loss batches24 batch8 seed1366 (1337+29); compare relative change <=1% as diagnostic hard outer gate, not full admission. No anchor training. Freeze tensor digest and verify unchanged protected parameters in restricted arm, parent file immutable. Training time, CPU, trainable parameter count, inference forwards separately.",
+    "gates": "Per trained arm, familiar-single and novel-combination groups >=20/24 exact and >=10/12 paired correct; unfamiliar and novel-template diagnostic only, retention <=1%; report all failures, no promotion regardless. No training on R1B or R4 visible questions. Future JSON/relations/refusal and actual Memory Cortex transfer separate.",
+    "limits": "Single seed same-author artificial development corpus. Does not establish semantic comprehension or independent utility. No production checkpoint output; metrics only; independent blind exam HOLD."
+  },
+  "authority_delta": 0
+}

@@ -1,0 +1,27 @@
+{
+  "id": "MEMORY_CORTEX_COGNITIVE_UTILITY_R1A_MODEL_LINEAGE",
+  "status": "VISIBLE_REGRESSION_ONLY__BLIND_HOLD",
+  "parent_protocol_blob": "81cad32674ba5565945b1e5be8154c7a36279112",
+  "failed_run": 46386277214,
+  "reason": "R1 expected historical checkpoint but read later canonical promoted file; protection correctly halted before inference",
+  "models": {
+    "historical": {
+      "commit": "c98910f92395bf2c04ddb9972938777ac1fc2a23",
+      "git_blob": "88cad884b437dd0ab655d913b1c83d6a6d669735",
+      "state_blob": "9bc92ff580e7796a2d7ecfdd74ee8b8b715a7ed4",
+      "sha256": "fc767adb812ac3bea54c44cbccfa9680941f95e2c8a77120559b41da044d9463",
+      "promotion_run": 37330951418
+    },
+    "current": {
+      "commit": "86ecef47d1ceab2c96e0ace2c7a0e83a62b74038",
+      "git_blob": "ca774f8e440be4aa7277eea89fb9a2b80c8d4f98",
+      "state_blob": "a923edf07105393f2a4b10f7e76563158b91c688",
+      "sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+      "promotion_run": 44007782464
+    }
+  },
+  "g12": "59c53db0f4ae5e96438162ec373b86bb955eef88",
+  "design": "Same five public R4 questions, four arms per model, same context 128, greedy max32, pinned AURA and corpus. Use noncanonical checkpoint paths, exact SHA and native admission. No label read before inference. Report historical fixture exact-match only, not validated G12 semantic correctness or no-answer ground truth. Measure forward calls and emitted tokens explicitly. Fixed retrieval policies, candidate materialization only, not SQL engine work. No training or promotion.",
+  "gates": "Engineering success requires 40 real generations, both binary hashes, source-span checks, immutable files; no accuracy gate for visible diagnostic. Independent 20-question test remains blocked until external evaluator and labels.",
+  "authority_delta": 0
+}
