@@ -231,3 +231,16 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertTrue(torch.equal(survive_project_displacement(safe,refs)[0],safe))
         with self.assertRaisesRegex(ValueError,"SURVIVE_R3_DELTA_BIND"):
             survive_project_displacement(torch.tensor([float("nan"),0.,0.],dtype=torch.float64),refs)
+
+    def test_survive_r4_no_group_regression_and_current_gain_required(self):
+        from tools.conductor_hereditary_successor_r1 import survive_homeostasis_accept
+        # Unit contract only, not neural training data.
+        initial=[1.]*8
+        previous=[.9]*8
+        self.assertTrue(survive_homeostasis_accept(previous,[.8]*8,initial,1.,.99))
+        # A large aggregate gain cannot conceal one group's regression.
+        self.assertFalse(survive_homeostasis_accept(previous,[.1]*7+[.90001],initial,1.,.99))
+        self.assertFalse(survive_homeostasis_accept(previous,[.8]*8,initial,1.,1.))
+        self.assertFalse(survive_homeostasis_accept([1.1]*8,[1.05]*8,initial,1.,.9))
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R4_FIT_FINITE"):
+            survive_homeostasis_accept(previous,[float("nan")]*8,initial,1.,.9)
