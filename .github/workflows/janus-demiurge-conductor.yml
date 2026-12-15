@@ -1561,6 +1561,66 @@ jobs:
           child=$(gh workflow run janus-demiurge-conductor.yml -R "$GITHUB_REPOSITORY" --ref main -f "relay_remaining=$((RELAY_REMAINING-1))" -f "parent_cycle=$cycle" -f "parent_receipt=$digest" -f "parent_run=$parent_run" -f "parent_state=$state_digest")
           printf 'CONDUCTOR_RELAY_DISPATCH=%s\n' "$child"
 
+  # KEY compatibility recovery: a single extra hosted CPU allocation, only
+  # after this cycle published an exact-replay HOLD. No new scheduler.
+  survive-key-runtime-retry:
+    needs: conduct
+    if: >-
+      success() && github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event.repository.private == false && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: KEY admit only a published same-cycle hardware HOLD
+        id: admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from tools.conductor_hereditary_successor_r1 import key_runtime_retry_admission
+          admitted=key_runtime_retry_admission() is not None
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("admitted="+str(admitted).lower()+"\n")
+          PY
+      - name: Restore admitted KEY CPU runtime
+        if: steps.admission.outputs.admitted == 'true'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Exact replay and bounded R5 continuation
+        if: steps.admission.outputs.admitted == 'true'
+        timeout-minutes: 8
+        run: |
+          python -c 'from tools.conductor_hereditary_successor_r1 import key_runtime_retry; key_runtime_retry()'
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Persist only SURVIVE retry evidence
+        if: always() && steps.admission.outputs.admitted == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'janus-demiurge-conductor'
+          git config user.email 'janus-demiurge-conductor@users.noreply.github.com'
+          for dir in SURVIVE_PARENT_REPLAY_R1 SURVIVE_GENERALIZATION_R5 SURVIVE_PROTECTION_CUSTODY_R6; do
+            path="demiurge/conductor/state/$dir"
+            if [ -d "$path" ]; then git add -f "$path"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "JANUS KEY: preserve SURVIVE runtime retry ${GITHUB_RUN_ID}"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
   # One owner-requested integration exam, plus explicit bounded manual opt-in.
   # No second scheduler and no automatic retraining on unchanged history.
   voice-r29:
