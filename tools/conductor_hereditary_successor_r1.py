@@ -718,7 +718,7 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 "ego_policy":"RESEARCH_QUARANTINE__INDEPENDENT_EGO_REQUIRED"} if r3 else {}),
             **({"source_r3":prior_r3["sha256"],"actual_fit_gate":"EVERY_G1_FIT_GROUP_NONINCREASE_AND_CURRENT_ROW_STRICT_GAIN",
                 "scales":[1.,.5,.25,.125,.0625],"maximum_proposals":16,
-                "maximum_fit_line_search_evaluations":80,
+                "maximum_fit_line_search_evaluations":240 if r6 else 80,
                 "rejected_step":"RESTORE_WEIGHTS_OPTIMIZER_AND_RNG__NO_ACCEPTED_UPDATE",
                 "moment_policy":"RETAIN_PCGRAD_MOMENTS_ONLY_FOR_ACCEPTED_DISPLACEMENT"} if r4 else {}),
             **({"source_r4":prior_r4["sha256"],
