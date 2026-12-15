@@ -1,0 +1,89 @@
+name: GRAF R1.3A causal nutrition matched native task
+on:
+  push:
+    branches: ['research/graf-r13a-causal-nutrition']
+    paths: ['tools/graf_causal_nutrition_r13a.py', '.github/workflows/graf-causal-nutrition-r13a.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-pair:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a6bfca1de055c936142efdc69d07b947f48c0cbd
+          path: runtime/meta-registry
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 217b14b3448b739fbe494ff909c655781343a258
+          path: runtime/demihead-provider
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - name: Original native corpus and verified GRAF memory admission
+        id: prepare
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/graf-r13a runtime/memory-v2
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          cp runtime/corpus/train.txt runtime/graf-r13a/baseline-train.txt
+          cp runtime/corpus/corpus_manifest.json runtime/graf-r13a/baseline-manifest.json
+          ENGINE=runtime/meta-registry/experiments/unified-memory-v2/janus_unified_memory.py
+          python "$ENGINE" build --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/build.json
+          python "$ENGINE" verify --registry-root runtime/meta-registry --db runtime/memory-v2/index.sqlite > runtime/memory-v2/verify.json
+          TOPIC=$(python -c 'import os; from janus_model.memory_admission import choose_topic; print(choose_topic(os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_EVENT_NAME"]))')
+          SOURCE=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_commit"])')
+          MANIFEST=$(python -c 'import json;print(json.load(open("runtime/memory-v2/verify.json"))["source_manifest_sha256"])')
+          python runtime/demihead-provider/tools/unified_memory_v2_bridge.py --index runtime/memory-v2/index.sqlite --query "$TOPIC" --expected-source-commit "$SOURCE" --expected-manifest-sha256 "$MANIFEST" --limit 8 --output runtime/memory-v2/demihead-packet.json
+          python tools/demiurge_unified_memory_v2_consumer.py --packet runtime/memory-v2/demihead-packet.json --expect-source-commit "$SOURCE" --expect-manifest-sha256 "$MANIFEST" --output runtime/memory-v2/demiurge-context.json
+          python -m janus_model.memory_admission --registry runtime/meta-registry --verification runtime/memory-v2/verify.json --packet runtime/memory-v2/demihead-packet.json --context runtime/memory-v2/demiurge-context.json --corpus-dir runtime/corpus --run-id "$GITHUB_RUN_ID" --event "$GITHUB_EVENT_NAME" --output runtime/graf-r13a/admission.json
+          python -m tools.graf_causal_nutrition_r13a prepare
+      - name: Publish pre-outcome commitment
+        uses: actions/upload-artifact@v4
+        with:
+          name: graf-r13a-precommit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/graf-r13a/precommit.json
+            runtime/graf-r13a/admission.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Control original native training
+        if: steps.prepare.outputs.eligible == 'true'
+        run: python -m tools.graf_causal_nutrition_r13a control
+      - name: Matched original native training with optional source
+        if: steps.prepare.outputs.eligible == 'true'
+        run: python -m tools.graf_causal_nutrition_r13a knowledge
+      - name: Compare paired task and retain negative evidence
+        run: python -m tools.graf_causal_nutrition_r13a compare
+      - name: Preserve exam and both isolated candidate weights
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: graf-r13a-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/graf-r13a/precommit.json
+            runtime/graf-r13a/admission.json
+            runtime/graf-r13a/control.json
+            runtime/graf-r13a/knowledge.json
+            runtime/graf-r13a/result.json
+            runtime/graf-r13a/control-candidate.pt
+            runtime/graf-r13a/knowledge-candidate.pt
+          if-no-files-found: warn
+          retention-days: 30
