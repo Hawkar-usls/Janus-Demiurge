@@ -200,3 +200,14 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
             survive_retention(a,b,0.0005)
         with self.assertRaisesRegex(ValueError,"SURVIVE_RISK"):
             survive_retention(a,a,0.01)
+
+    def test_survive_adaptive_learning_rate_is_bounded_and_fail_closed(self):
+        from tools.conductor_hereditary_successor_r1 import survive_adaptive_lr, g1
+        self.assertEqual(survive_adaptive_lr(-1.,g1.LR),g1.LR*.5)
+        self.assertEqual(survive_adaptive_lr(0.,g1.LR),g1.LR)
+        self.assertEqual(survive_adaptive_lr(1.,g1.LR),g1.LR)
+        for value in (float("nan"),float("inf"),True):
+            with self.assertRaisesRegex(ValueError,"SURVIVE_R2_LR"):
+                survive_adaptive_lr(value,g1.LR)
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R2_LR"):
+            survive_adaptive_lr(-1.,g1.LR*2)
