@@ -1,0 +1,23 @@
+name: KEY R5 intellectual alchemy evidence exam
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/key_alchemy_gate.py'
+      - 'tools/test_key_alchemy_gate.py'
+      - '.github/workflows/key-alchemy-r5.yml'
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tools -p test_key_alchemy_gate.py -v
+      - run: python3 tools/key_alchemy_gate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-alchemy-audit
+          path: key-alchemy-audit.json
+          if-no-files-found: error
