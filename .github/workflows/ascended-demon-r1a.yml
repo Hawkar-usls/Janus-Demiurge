@@ -1,0 +1,35 @@
+name: ASCENDED DEMON R1A conservation
+on:
+  pull_request:
+    paths:
+      - 'restored/ascended_demon_conservation.py'
+      - '.github/workflows/ascended-demon-r1a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conservation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: restored
+          persist-credentials: false
+      - name: Fetch pinned actual BEETLE source corpus
+        run: |
+          git init beetle-history
+          git -C beetle-history remote add origin https://github.com/Hawkar-usls/Janus-Demiurge.git
+          git -C beetle-history sparse-checkout init --cone
+          git -C beetle-history sparse-checkout set data/beetle-inbox data/beetle-runtime
+          git -C beetle-history fetch --depth=1 --filter=blob:none origin c9acbd2dc4d5cdf6e576fe05a968cfa64b6db78f
+          git -C beetle-history checkout --detach FETCH_HEAD
+      - name: Measure exact restoration and historical MAXWELL
+        run: python3 -m restored.ascended_demon_conservation --source beetle-history --output runtime/ascended-r1a
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ascended-r1a-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/ascended-r1a/
+          retention-days: 30
+          if-no-files-found: warn
