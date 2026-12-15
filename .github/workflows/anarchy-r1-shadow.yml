@@ -1,0 +1,184 @@
+name: ANARCHY R1 shadow exam
+on:
+  push:
+    branches: [anarchy-r1-shadow]
+  pull_request:
+    paths:
+      - tools/anarchy_r1_shadow.py
+      - tools/anarchy_r11_journal.py
+      - tools/anarchy_r12_adaptive.py
+      - tools/anarchy_r13_prospective.py
+      - tools/anarchy_r14_acquired.py
+      - tools/anarchy_coverage.py
+      - tools/anarchy_r15_homeostasis.py
+      - tools/anarchy_r16_public_witness.py
+      - tools/anarchy_r17_distributed.py
+      - tools/anarchy_r18_adaptation.py
+      - tools/anarchy_r19_predictive.py
+      - protocol/ANARCHY_COVERAGE_SEED-v1.json
+      - .github/workflows/anarchy-r1-shadow.yml
+concurrency:
+  group: anarchy-shadow-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  shadow-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: SNAP shadow self-test
+        run: python3 tools/anarchy_r1_shadow.py
+      - name: SNAP R1.1 transactional journal exam
+        run: python3 tools/anarchy_r11_journal.py
+      - name: SNAP R1.2 adaptive crisis planning exam
+        run: python3 tools/anarchy_r12_adaptive.py
+      - name: SNAP R1.3 prospective forecast exam
+        run: python3 tools/anarchy_r13_prospective.py
+      - name: SNAP R1.4 acquired immunity family holdout
+        run: python3 tools/anarchy_r14_acquired.py
+      - name: SNAP whole-system inventory coverage exam
+        run: python3 tools/anarchy_coverage.py
+      - name: SNAP R1.5 universal homeostasis and autoimmune guard
+        run: python3 tools/anarchy_r15_homeostasis.py
+      - name: SNAP R1.6 public witness boundaries
+        run: python3 tools/anarchy_r16_public_witness.py
+      - name: SNAP R1.7 distributed immune transport
+        run: python3 tools/anarchy_r17_distributed.py
+      - name: SNAP R1.8 organ memory and consensus
+        run: python3 tools/anarchy_r18_adaptation.py
+      - name: SNAP R1.9 predictive continuity
+        run: python3 tools/anarchy_r19_predictive.py
+  public-witness:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read public contour and visible CI receipts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/anarchy_r16_public_witness.py --live --out anarchy-public-witness.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-public-witness
+          path: anarchy-public-witness.json
+          retention-days: 7
+  immune-cells:
+    needs: [public-witness]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix:
+        cell: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anarchy-public-witness
+      - name: Partition source-bound witness packet
+        run: python3 tools/anarchy_r17_distributed.py --report anarchy-public-witness.json --cell ${{ matrix.cell }} --out cell-${{ matrix.cell }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-immune-cell-${{ matrix.cell }}
+          path: cell-${{ matrix.cell }}.json
+          retention-days: 7
+  immune-union:
+    needs: [immune-cells, shadow-exam]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anarchy-public-witness
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: anarchy-immune-cell-*
+          merge-multiple: true
+      - name: Merge witness packets and build full advisory inventory
+        run: python3 tools/anarchy_r17_distributed.py --report anarchy-public-witness.json --packets cell-0.json cell-1.json --out anarchy-immune-union.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-immune-union
+          path: anarchy-immune-union.json
+          retention-days: 7
+  immune-predictive:
+    needs: [immune-union]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: anarchy-public-witness
+          path: current
+      - name: Discover previous successful checkpoint (fail closed on missing history)
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/anarchy-r1-shadow.yml/runs?branch=anarchy-r1-shadow&event=push&per_page=30" > runs.json
+          python -c 'import json,os; r=json.load(open("runs.json")); n=int(os.environ["GITHUB_RUN_NUMBER"]); print("\n".join(str(x["id"]) for x in sorted(r["workflow_runs"],key=lambda x:x["run_number"],reverse=True) if x["run_number"]<n and x["status"]=="completed" and x["conclusion"]=="success"))' > candidates.txt
+          while read -r run; do
+            [ -n "$run" ] || continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > jobs.json
+            if jq -e '.jobs | any(.name == "immune-predictive" and .conclusion == "success")' jobs.json >/dev/null; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=anarchy-predictive-checkpoint" > artifacts.json
+              published=$(jq -er 'if (.artifacts|length)==1 and .artifacts[0].expired==false then .artifacts[0].created_at else error("checkpoint missing or expired") end' artifacts.json)
+              echo "prior_run=$run" >> "$GITHUB_OUTPUT"
+              echo "published_at=$published" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done < candidates.txt
+          if [ "$(jq '.workflow_runs|length' runs.json)" -ge 30 ]; then
+            echo "History search boundary reached; explicit recovery required." >&2
+            exit 1
+          fi
+          echo "prior_run=" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.history.outputs.prior_run != ''
+        with:
+          name: anarchy-predictive-checkpoint
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.history.outputs.prior_run }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        if: steps.history.outputs.prior_run == ''
+        with:
+          name: anarchy-public-witness
+          github-token: ${{ github.token }}
+          run-id: 47860946062
+          path: bootstrap-r17
+      - uses: actions/download-artifact@v4
+        if: steps.history.outputs.prior_run == ''
+        with:
+          name: anarchy-public-witness
+          github-token: ${{ github.token }}
+          run-id: 47866039723
+          path: bootstrap-r18
+      - name: Inherit checkpoint, score published forecasts and register next targets
+        env:
+          PRIOR_RUN: ${{ steps.history.outputs.prior_run }}
+          PUBLISHED_AT: ${{ steps.history.outputs.published_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$PRIOR_RUN" ]; then
+            python -c 'import json,os; assert str(json.load(open("prior/anarchy-predictive-checkpoint.json"))["collector_run"])==os.environ["PRIOR_RUN"]'
+            python tools/anarchy_r19_predictive.py --current current/anarchy-public-witness.json --prior prior/anarchy-predictive-checkpoint.json --published-at "$PUBLISHED_AT" --out anarchy-predictive-checkpoint.json
+          else
+            python tools/anarchy_r19_predictive.py --current current/anarchy-public-witness.json --bootstrap bootstrap-r17/anarchy-public-witness.json bootstrap-r18/anarchy-public-witness.json --out anarchy-predictive-checkpoint.json
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anarchy-predictive-checkpoint
+          path: anarchy-predictive-checkpoint.json
+          retention-days: 90
