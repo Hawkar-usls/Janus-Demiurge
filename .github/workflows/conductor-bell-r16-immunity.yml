@@ -1,0 +1,112 @@
+name: BELL R1.6 acquired immunity memory
+on:
+  pull_request:
+    paths: ['tools/conductor_bell_r16_immunity.py', '.github/workflows/conductor-bell-r16-immunity.yml']
+  push:
+    branches: [main]
+    paths: ['tools/conductor_bell_r16_immunity.py', '.github/workflows/conductor-bell-r16-immunity.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bell-r16-immune-memory
+  cancel-in-progress: false
+jobs:
+  acquire:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48429279857
+          name: monkey-recovery-utility-intake-48429279857-1
+          path: evidence/history
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48432807518
+          name: bell-r15-adaptive-regeneration-48432807518-1
+          path: evidence/regen
+      - run: python3 -m tools.conductor_bell_r16_immunity build --history evidence/history/intake.json --regen evidence/regen/BELL_R15_REGENERATION.json --memory memory/immune.json --out memory/unused.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r16-memory
+          path: memory/immune.json
+          if-no-files-found: error
+          retention-days: 30
+  recall:
+    needs: acquire
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48429279857
+          name: monkey-recovery-utility-intake-48429279857-1
+          path: evidence/history
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48432807518
+          name: bell-r15-adaptive-regeneration-48432807518-1
+          path: evidence/regen
+      - uses: actions/download-artifact@v4
+        with:
+          name: bell-r16-memory
+          path: memory
+      - run: python3 -m tools.conductor_bell_r16_immunity verify --history evidence/history/intake.json --regen evidence/regen/BELL_R15_REGENERATION.json --memory memory/immune.json --out memory/recall.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r16-recall
+          path: memory/recall.json
+          if-no-files-found: error
+          retention-days: 30
+  persist:
+    needs: recall
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.run_attempt == 1
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bell-r16-memory
+          path: ${{ runner.temp }}/bell-memory
+      - uses: actions/download-artifact@v4
+        with:
+          name: bell-r16-recall
+          path: ${{ runner.temp }}/bell-memory
+      - name: Persist immutable verified generation to dedicated Git ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/heads/janus/bell-immune-memory
+          git fetch origin "$ref"
+          parent=$(git rev-parse FETCH_HEAD)
+          git switch --detach "$parent"
+          dst=demiurge/bell/immune/r16
+          mkdir -p "$dst"
+          for f in immune.json recall.json; do
+            src="$RUNNER_TEMP/bell-memory/$f"
+            test -s "$src"
+            if test -e "$dst/$f"; then cmp "$src" "$dst/$f"; else cp "$src" "$dst/$f"; fi
+          done
+          git add -f -- "$dst/immune.json" "$dst/recall.json"
+          if git diff --cached --quiet; then echo BELL_MEMORY_ALREADY_PRESENT; exit 0; fi
+          git -c user.name=janus-bell -c user.email=janus-bell@users.noreply.github.com commit -m 'BELL R1.6 immutable measured immunity generation'
+          test "$(git rev-parse HEAD^)" = "$parent"
+          git push origin "HEAD:$ref"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$(git rev-parse HEAD)"
+          echo BELL_MEMORY_DURABLE_PUBLISHED="$(git rev-parse HEAD)"
