@@ -1440,23 +1440,9 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import os,json
-          from pathlib import Path
-          from tools import conductor_closed_learning as lane
-          root=lane.STATE/"HEREDITARY_CIVILIZATION_G2_R1"/"result.json"
-          allowed=False
-          if root.is_file():
-              frozen=json.loads(root.read_bytes());lane.verify(frozen)
-              digest=frozen["sha256"]
-              audit=lane.STATE/"SURVIVE_PARENT_REPLAY_R1"/digest
-              path=audit/("r5-"+os.environ["GITHUB_RUN_ID"]+"-1.json")
-              result=lane.STATE/"SURVIVE_GENERALIZATION_R5"/digest/"result.json"
-              if path.is_file() and not result.exists():
-                  hold=json.loads(path.read_bytes());lane.verify(hold)
-                  allowed=(hold["source_g2"]==digest and hold["run"]==os.environ["GITHUB_RUN_ID"]
-                           and hold["status"]=="HOLD_NO_EXACT_RUNTIME" and hold["gradient_updates_new"]==0
-                           and hold["exact_optimizer_rng_and_weights"] is True
-                           and len(list(audit.glob("r5-*-1-key-retry.json")))<3)
+          import os
+          from tools.conductor_hereditary_successor_r1 import key_runtime_retry_selection
+          allowed=key_runtime_retry_selection(published=False) is not None
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               out.write("admitted="+str(allowed).lower()+"\n")
           PY
@@ -1620,8 +1606,8 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
-          from tools.conductor_hereditary_successor_r1 import key_runtime_retry_admission
-          admitted=key_runtime_retry_admission() is not None
+          from tools.conductor_hereditary_successor_r1 import key_runtime_retry_claim
+          admitted=key_runtime_retry_claim()
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               out.write("admitted="+str(admitted).lower()+"\n")
           PY
@@ -1630,7 +1616,7 @@ jobs:
         uses: ./.github/actions/key-cpu-runtime
         with:
           save-cache: 'false'
-      - name: Exact replay and bounded R5 continuation
+      - name: Exact replay and bounded eligible SURVIVE continuation
         if: steps.admission.outputs.admitted == 'true'
         timeout-minutes: 8
         run: |
@@ -1643,7 +1629,7 @@ jobs:
           set -euo pipefail
           git config user.name 'janus-demiurge-conductor'
           git config user.email 'janus-demiurge-conductor@users.noreply.github.com'
-          for dir in SURVIVE_PARENT_REPLAY_R1 SURVIVE_GENERALIZATION_R5 SURVIVE_PROTECTION_CUSTODY_R6; do
+          for dir in SURVIVE_PARENT_REPLAY_R1 SURVIVE_ADAPTIVE_PLASTICITY_R2 SURVIVE_ADAMW_LAYER_R3 SURVIVE_HOMEOSTASIS_R4 SURVIVE_GENERALIZATION_R5 SURVIVE_PROTECTION_CUSTODY_R6 SURVIVE_ADAPTIVE_META_R6 SURVIVE_SELECTIVE_META_R6B SURVIVE_FIXED_META_CONTROL_R6B; do
             path="demiurge/conductor/state/$dir"
             if [ -d "$path" ]; then git add -f "$path"; fi
           done
