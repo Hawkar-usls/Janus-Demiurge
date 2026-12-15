@@ -211,3 +211,23 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
                 survive_adaptive_lr(value,g1.LR)
         with self.assertRaisesRegex(ValueError,"SURVIVE_R2_LR"):
             survive_adaptive_lr(-1.,g1.LR*2)
+
+    def test_survive_r3_displacement_two_class_constraints(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        from tools.conductor_hereditary_successor_r1 import survive_project_displacement
+        # Mathematical unit vectors only; never training evidence.
+        refs=[torch.tensor([1.,0.,0.],dtype=torch.float64),
+              torch.tensor([0.,1.,0.],dtype=torch.float64)]
+        raw=torch.tensor([1.,2.,-3.],dtype=torch.float64)
+        final,fallback=survive_project_displacement(raw,refs)
+        self.assertFalse(fallback)
+        self.assertTrue(torch.equal(final,torch.tensor([0.,0.,-3.],dtype=torch.float64)))
+        self.assertTrue(all(float(torch.dot(final,r))<=0 for r in refs))
+        self.assertTrue(float(final.norm())<=float(raw.norm()))
+        safe=torch.tensor([-1.,-2.,3.],dtype=torch.float64)
+        self.assertTrue(torch.equal(survive_project_displacement(safe,refs)[0],safe))
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R3_DELTA_BIND"):
+            survive_project_displacement(torch.tensor([float("nan"),0.,0.],dtype=torch.float64),refs)
