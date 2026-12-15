@@ -410,7 +410,13 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
                 self.assertIsNone(h.propose(p,parent))
 
     def test_r65g_transaction_and_actual_displacement(self):
-        import torch,copy,random
+        # Lightweight EGO contract jobs have no torch; mandatory CPU CI
+        # separately verifies the runtime before executing this test.
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        import copy,random
         from tools.native_selective_plasticity_r65g import actual_step_transaction,p01c_displacement
         model=torch.nn.Linear(2,1,bias=False)
         with torch.no_grad():model.weight.zero_()
