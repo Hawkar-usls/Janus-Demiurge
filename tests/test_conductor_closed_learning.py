@@ -370,3 +370,41 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         with patch.dict("os.environ",{},clear=True):
             with self.assertRaisesRegex(ValueError,"SURVIVE_KEY_RETRY_SCOPE"):
                 key_runtime_retry_selection(published=False)
+
+    def test_r65f_measured_rejection_can_reach_existing_second_dose(self):
+        # Replay the actual archived negative outcome without running a trainer.
+        # Only the new run/corpus identifiers and runtime state are test doubles.
+        import tempfile,shutil
+        from pathlib import Path
+        from unittest.mock import patch
+        from tools import native_learning_homeostasis_r65d as h
+        parent="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+        source=h.ROOT/parent/"slot-1"
+        historical=h.read(Path("janus_model/receipts/training-49078977940.json"))
+        run="99999999999";new_corpus="f"*64
+        p={"run":run,"attempt":"1","parent":parent,"corpus":new_corpus,
+           "phylogenesis_route":{"status":"HOLD_DESCENDANT_METHOD_EVIDENCE"}}
+        original_read=h.read
+        def read(path):
+            if path==h.STATE:return {"checkpoint_sha256":parent}
+            if path==Path("runtime/corpus/corpus_manifest.json"):
+                return {"source_digest":p["corpus"],"anchor_is_training_source":False,
+                        "evaluation_contract_sha256":historical["evaluation_contract_sha256"]}
+            return original_read(path)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            shutil.copytree(source,root/parent/"slot-1")
+            with patch.object(h,"ROOT",root),patch.object(h,"hashfile",return_value=parent),patch.object(h,"read",side_effect=read),patch.dict("os.environ",{
+                    "GITHUB_REPOSITORY":"Hawkar-usls/Janus-Demiurge","GITHUB_REF":"refs/heads/main",
+                    "GITHUB_RUN_ATTEMPT":"1","GITHUB_RUN_ID":run},clear=True):
+                proposal=h.propose(p,parent)
+                self.assertIsNotNone(proposal)
+                self.assertEqual((proposal["slot"],proposal["steps"],proposal["lr"]),(2,6,h.LR))
+                self.assertEqual(proposal["reason"],"R65F_REJECTED_POSITIVE_WITNESS_LOWER_DOSE")
+                self.assertFalse(proposal["promotion_authority"])
+                p["corpus"]=historical["source_digest"]
+                self.assertIsNone(h.propose(p,parent))
+                p["corpus"]=new_corpus
+                used=root/parent/"slot-2/reservation.json"
+                used.parent.mkdir();used.write_text("{}")
+                self.assertIsNone(h.propose(p,parent))
