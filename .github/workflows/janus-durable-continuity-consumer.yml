@@ -1,0 +1,53 @@
+name: JANUS Durable Continuity Consumer R1.7
+on:
+  workflow_run:
+    workflows: ['JANUS Durable Continuity Producer R1.7']
+    types: [completed]
+permissions:
+  contents: read
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  recover:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_HEAD: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 2eedfefa4d3fd089d414321079041c123496829d
+          path: registry
+          sparse-checkout: |
+            data
+            EYE/training
+          persist-credentials: false
+      - name: Fetch durable Git state, not producer artifact
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          git fetch --depth=1 origin refs/heads/janus/durable-continuity-r17
+          COMMIT=$(git rev-parse FETCH_HEAD)
+          mkdir -p transfer
+          for F in latest.json latest-receipt.json reference.json witness.json; do
+            git show "$COMMIT:research/durable_continuity/$SOURCE_RUN/$F" > "transfer/$F"
+          done
+          echo "DURABLE_CONSUMER_SOURCE_COMMIT=$COMMIT"
+          python -m janus_model.extensions.durable_continuity consume --registry registry --transfer transfer --out result --head "$SOURCE_HEAD" --run "$SOURCE_RUN"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: durable-consumer-result
+          path: result/exam.json
