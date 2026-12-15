@@ -392,6 +392,25 @@ jobs:
         if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && steps.method_admission.outcome == 'success'
         run: python -m tools.native_selective_plasticity_r65g
 
+      - name: R65G bounded matched native research after positive agent and plan admission
+        if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success' && steps.method_admission.outputs.allow == 'false'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          python -m tools.native_selective_plasticity_r65g --execute
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/JANUS_MODEL_STATE.json
+          if [ -f runtime/r65g-persist-path.txt ]; then
+            DEST=$(cat runtime/r65g-persist-path.txt)
+            [[ "$DEST" =~ ^janus_model/state/r65g-native-selective/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+            git add -f "$DEST"
+            git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R65G: retain isolated matched research $GITHUB_RUN_ID"
+            git pull --rebase origin main
+            git push origin HEAD:main
+            git fetch origin main
+            for FILE in "$DEST"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
+            echo 'R65G_NIMB_MAIN_READBACK=PASS'
+          fi
+
       - name: R6.5C protected exploration under production method HOLD
         id: protected_exploration
         if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success' && steps.method_admission.outputs.allow == 'false'
