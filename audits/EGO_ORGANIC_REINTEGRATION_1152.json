@@ -1,0 +1,73 @@
+{
+  "schema": "janus.ego.organic-reintegration.v1",
+  "issue": 1152,
+  "pr": 1153,
+  "source_pr": 969,
+  "source_commit": "d3eaa7824c015cc82f51af07b5b39cfa328faed9",
+  "previous_candidate_head": "760486d0343c37f2529fea36565476b33c2ff174",
+  "base_tree": "f8ca9176b6c9a84cd69c13a8bde638eb9f21ca8f",
+  "source_blobs": {
+    "research/ego/critic.py": "940d3cbae91a11a7d59a01aa8113df81740c8e90",
+    "research/ego/incorruptible.py": "4cf792753725b385a72b90cde0f283ce96bc5b7f",
+    "research/ego/journal.py": "cf8c1cbed956251fcc1c7e548bbde76731a15a9b",
+    "research/ego/living.py": "e4d72e177eb13db7c260a27e8ab46bcf97de5129",
+    "research/ego/test_critic.py": "80942d438250821882ce6213d848d27c559d2f86",
+    "research/ego/test_incorruptible.py": "0946036844820d481667d1ad03212a23a1eddfa8",
+    "research/ego/test_journal.py": "ca82fcd092af82cb74a4b60b14cef5bb111bebd3",
+    "research/ego/test_living.py": "1da2aaff7ee0b92bec36b12d2c6cde5e5185c9dc",
+    "research/ego/founding_review.json": "05490689e07e0d8bbc9f396816050dda0142ff13",
+    "research/ego/README.md": "faa526bfc183514b9decd574bf01d7ae903992d2",
+    "research/ego/INCORRUPTIBLE.md": "37ea30ba6493e7315d7b41e8e5ced211b01fb6c5",
+    "research/ego/LIVING.md": "3d86696969b76fa54e3ad1c7d03e08f1edc6ea41"
+  },
+  "scope": "Exact original EGO R1-R1.3 critic, signed intake, journal, federation, original unit tests, founding review and historical docs, at canonical paths; no donor/teacher modules or write-authority workflow imported.",
+  "workflow": "Read-only PR unit tests; bounded journal catch-up remains local-only and is not wired to live NIMB persistence.",
+  "contract_extension": {
+    "schema": "janus.ego.exam_receipt.v2",
+    "tested_commit": "c9fe0f978b20847dbd9b2dd0a40a2b34d05cb6d3",
+    "test_command": "python3 -m unittest discover -s research/ego -p 'test_*.py' -v",
+    "local_result": "62 tests passed",
+    "local_historical_replay": {
+      "target": "c9fe0f978b20847dbd9b2dd0a40a2b34d05cb6d3",
+      "commits": 473,
+      "batch_record_counts": [256, 473],
+      "complete": true,
+      "scope": "Temporary local journal only; no remote CAS or hosted attestation."
+    },
+    "hosted_run": {
+      "run_id": 48668444359,
+      "head_commit": "ce3ca6581c661c8c1b49abdc21ad0fd6c0a2929c",
+      "checkout_target": "023455509e90765ffd9ce146d2284fdcbd75751c",
+      "conclusion": "success",
+      "restored_records": 496,
+      "checkpoint_records": 256,
+      "clean_rebuild_equal": true,
+      "checkpoint_artifact_id": 16465454843,
+      "restored_artifact_id": 16464439796,
+      "scope": "Read-only cross-runner PR artifact transfer; not remote CAS, permanent custody or an independent exam."
+    },
+    "journal": "Ancestor-closed first-parent batches, maximum 256 new commits, externally expected-seal local CAS, generation/parent-seal and atomic readback; no remote CAS."
+  },
+  "status": "HOSTED_CROSS_RUNNER_RESTORE_PASS__CUSTODY_HOLD",
+  "limitations": [
+    "Historical catch-up requires full non-shallow ancestry; a batch that cannot fit to an ancestor-closed first-parent boundary holds.",
+    "Sealed offset replay for a merge closure larger than 256 commits, durable remote recovery and authoritative distributed CAS remain unimplemented. PR artifact restore is temporary.",
+    "Candidate and challenge pins are caller-supplied; checkpoint bytes, freeze provenance, scorer provenance and atomic consumption of exam identities are not independently verified here. Non-test v2 verdicts remain HOLD.",
+    "The exact remote branch ego-review-history was not found by remote ref query or GitHub ref lookup; its ownership and publication authority are unverified. No remote journal was created.",
+    "No actual independent custodian, owner-pinned live trust root, native training, SNAP exam, NIMB persistence or GS gain.",
+    "Local file locking and expected-seal checks are not a remote compare-and-swap, rollback defense or independent durable lineage.",
+    "Historical donor and evolution modules remain on #969; separate compatibility review required.",
+    "Historical docs describe source generation, not current production state."
+  ],
+  "next": [
+    "Review hosted evidence for the current PR head; no previous hosted success proves future runs.",
+    "Obtain owner-approved independent custodian enrollment through the documented process; until then no production key or exam PASS.",
+    "Review AIFC provenance and NIMB ancestry inputs independently before any consumer or CONDUCTOR integration."
+  ],
+  "authority": {
+    "production": false,
+    "training": false,
+    "promotion": false,
+    "gs_delta": 0
+  }
+}
