@@ -408,3 +408,40 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
                 used=root/parent/"slot-2/reservation.json"
                 used.parent.mkdir();used.write_text("{}")
                 self.assertIsNone(h.propose(p,parent))
+
+    def test_r65g_transaction_and_actual_displacement(self):
+        import torch,copy,random
+        from tools.native_selective_plasticity_r65g import actual_step_transaction,p01c_displacement
+        model=torch.nn.Linear(2,1,bias=False)
+        with torch.no_grad():model.weight.zero_()
+        optimizer=torch.optim.AdamW(model.parameters(),lr=.1)
+        generator=torch.Generator().manual_seed(13)
+        state=copy.deepcopy(model.state_dict());opt=copy.deepcopy(optimizer.state_dict())
+        rng=torch.get_rng_state().clone();sampler=generator.get_state().clone();py=random.getstate()
+        def propose():
+            optimizer.zero_grad()
+            model.weight.grad=torch.tensor([[-1.,-1.]])
+            optimizer.step()
+            torch.rand(1);torch.rand(1,generator=generator);random.random()
+        def protect(before):
+            return p01c_displacement(model,before,{"weight":torch.tensor([[1.,0.]])},{"weight"})
+        rejected=actual_step_transaction(model,optimizer,generator,propose,protect,lambda:1.,lambda x:False)
+        self.assertFalse(rejected["accepted"])
+        self.assertTrue(rejected["protection"]["corrected"])
+        self.assertTrue(torch.equal(model.weight,state["weight"]))
+        self.assertEqual(optimizer.state_dict(),opt)
+        self.assertTrue(torch.equal(torch.get_rng_state(),rng))
+        self.assertTrue(torch.equal(generator.get_state(),sampler))
+        self.assertEqual(random.getstate(),py)
+        accepted=actual_step_transaction(model,optimizer,generator,propose,protect,lambda:0.,lambda x:True)
+        self.assertTrue(accepted["accepted"])
+        self.assertLessEqual(float(model.weight[0,0].detach()),1e-7)
+        self.assertGreater(float(model.weight[0,1].detach()),0.)
+
+    def test_r65g_agent_missing_receipt_holds(self):
+        from unittest.mock import patch
+        from tools import native_selective_plasticity_r65g as r
+        with patch.object(r.lane,"published",side_effect=ValueError("missing")):
+            result=r.preflight()
+        self.assertTrue(result["status"].startswith("HOLD"))
+        self.assertFalse(result["authority"])
