@@ -299,3 +299,11 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
                 stream.write(b"x")
             with self.assertRaisesRegex(ValueError,"SURVIVE_CAPSULE_ARCHIVE_HASH"):
                 survive_restore_protection(path,ref)
+
+    def test_survive_key_runtime_retry_rejects_unadmitted_context(self):
+        import os
+        from unittest.mock import patch
+        from tools.conductor_hereditary_successor_r1 import key_runtime_retry_admission
+        with patch.dict(os.environ,{},clear=True):
+            with self.assertRaisesRegex(ValueError,"SURVIVE_KEY_RETRY_SCOPE"):
+                key_runtime_retry_admission()
