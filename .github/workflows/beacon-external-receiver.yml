@@ -7,6 +7,8 @@ on:
       - 'tools/beacon_wake_gate.py'
       - 'tools/beacon_causal_trace.py'
       - 'tools/beacon_sensory_metacognition.py'
+      - 'tools/beacon_adaptive_sensory_trust.py'
+      - 'tests/test_beacon_adaptive_sensory_trust.py'
       - 'tests/test_beacon_sensory_metacognition.py'
       - 'tests/test_beacon_causal_trace.py'
       - 'tests/test_beacon_wake_gate.py'
@@ -89,8 +91,11 @@ jobs:
           python -m unittest discover -v -s tests -p test_beacon_wake_gate.py
           python -m unittest discover -v -s tests -p test_beacon_causal_trace.py
           python -m unittest discover -v -s tests -p test_beacon_sensory_metacognition.py
+          python -m unittest discover -v -s tests -p test_beacon_adaptive_sensory_trust.py
       - name: Read-only metacognition of committed sensor sample
         run: python -m tools.beacon_sensory_metacognition --repo receiver-state
+      - name: Read-only adaptive sensory trust of committed sample
+        run: python -m tools.beacon_adaptive_sensory_trust --repo receiver-state
       - name: Validate mailbox data offline
         run: |
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" -m tools.beacon_external_receiver --mailbox inbox/data/beacon-external-inbox --archive registry/data/witness_importer --state receiver-state/data/beacon-external-receiver/state.json --out "$RUNNER_TEMP/beacon-external"
