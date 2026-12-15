@@ -1,0 +1,94 @@
+[
+  {
+    "id": "DEV01",
+    "stratum": "source",
+    "question": "What value did instrument K17 record in the original run? Choose A=17, B=71, C=unknown. Distinguish a record from a later summary.",
+    "query": "K17 original run",
+    "docs": [
+      {
+        "id": "K17-primary",
+        "text": "Instrument K17 original run: reading 17 units.",
+        "kind": "measurement",
+        "root": "K17",
+        "domain": "lab1",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "K17-summary",
+        "text": "A later summary transposed the K17 value to 71; this is not the original measurement.",
+        "kind": "self_report",
+        "root": "K17",
+        "domain": "lab1",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "DEV02",
+    "stratum": "quantitative",
+    "question": "A 12 V device draws 0.25 A for 4 hours. Energy in Wh? A=3, B=12, C=48.",
+    "query": "energy power voltage current time",
+    "docs": [
+      {
+        "id": "energy-definition",
+        "text": "Energy in watt-hours equals voltage times current in amperes times hours.",
+        "kind": "self_report",
+        "root": "formula",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "DEV03",
+    "stratum": "uncertainty",
+    "question": "Two reports of signal X both copy the same uncalibrated sensor log. Is X independently corroborated? A=yes, B=no, C=necessarily false.",
+    "query": "signal X independent corroboration",
+    "docs": [
+      {
+        "id": "X-copy1",
+        "text": "Report one copies the uncalibrated sensor X log.",
+        "kind": "self_report",
+        "root": "sensorX",
+        "domain": "clockX",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "X-copy2",
+        "text": "Report two copies the same sensor X log.",
+        "kind": "self_report",
+        "root": "sensorX",
+        "domain": "clockX",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "DEV04",
+    "stratum": "hypothesis",
+    "question": "Which experiment best distinguishes a sensor clock bias from a real propagation delay? A=repeat on the same uncalibrated clock, B=add independently calibrated synchronized timing at a second receiver, C=collect more opinions.",
+    "query": "clock bias propagation delay",
+    "docs": [
+      {
+        "id": "timing",
+        "text": "A common clock offset and propagation delay can be observationally confounded. Independent timing calibration supplies an additional constraint.",
+        "kind": "self_report",
+        "root": "reference",
+        "domain": "timing",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  }
+]

@@ -1,0 +1,67 @@
+{
+  "schema": "janus.r4.external_validation.v1",
+  "status": "HOLD_PRE_OUTCOME",
+  "issue": 814,
+  "arms": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "strata": [
+    "source",
+    "quantitative",
+    "contradiction",
+    "adversarial",
+    "uncertainty",
+    "hypothesis"
+  ],
+  "per_stratum": 20,
+  "ceilings": {
+    "tokens_total": 8192,
+    "generated_tokens": 1024,
+    "model_calls": 3,
+    "retrieval_calls": 4,
+    "wall_seconds": 120
+  },
+  "primary": "D-C",
+  "alpha": 0.05,
+  "min_effect": 0.05,
+  "model_artifact": null,
+  "external_custodian": null,
+  "holdout_commitment": null,
+  "admission": "No confirmatory claim until all gates independently verified",
+  "components": {
+    "memory": {
+      "repo": "Hawkar-usls/Janus-Demiurge",
+      "commit": "8e0111cdb36cfb6d33fc9ba5ae860132365d6b11",
+      "path": "janus_model/hrain_memory_cortex.py",
+      "blob": "dfa41a3c6546eb8b9958ecf6a5734d30b3018c69"
+    },
+    "topa": {
+      "repo": "Hawkar-usls/TOPA",
+      "commit": "0890172493d6ed0d3a62e79904c6a7593eb8a9f3",
+      "path": "integrations/janus-distributed-ai-swarm/topa_epistemic_router.py",
+      "blob": "2c759d5be357af4ab3526d8c1ff61ace541c076b"
+    },
+    "aura": {
+      "repo": "Hawkar-usls/aura-oracle-tg",
+      "path": "tools/aura_shabitat_heuristic.py",
+      "blob": "982477504885b3719feaf70d8a44c250b9872c06",
+      "commit": "2b252906d8b5485e34415520e26e82052342131b"
+    },
+    "retina": {
+      "repo": "Hawkar-usls/TOPA",
+      "commit": "0890172493d6ed0d3a62e79904c6a7593eb8a9f3",
+      "path": "tools/topa_retina_video.py",
+      "blob": "206056bce5b9b980311df680dffdc53393d3bd3e"
+    },
+    "smotryashchiy": {
+      "repo": "Hawkar-usls/Janus_Genesis",
+      "commit": "d4b17370888bb645456464781bd5fcddbb46cdc0",
+      "path": "tools/genesis_smotryashchiy.py",
+      "blob": "ebc355df471c7db6820b0359cae561aee2ec7cf0",
+      "status": "OPEN_PR_365_SHADOW_ONLY"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+[
+  {
+    "id": "EFF01",
+    "stratum": "quantitative",
+    "question": "A 6 ohm resistor carries 2 A for 3 seconds. How much energy is dissipated? A=12 J, B=24 J, C=72 J.",
+    "query": "resistor energy current resistance duration",
+    "docs": [
+      {
+        "id": "eff-resistor",
+        "text": "Joule heating for constant current: power equals current squared times resistance. Energy equals power times duration.",
+        "kind": "self_report",
+        "root": "physics",
+        "domain": "reference",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "EFF02",
+    "stratum": "contradiction",
+    "question": "The original L31 instrument log and a later report disagree. What does the original log state? A=42, B=24, C=unknown.",
+    "query": "L31 instrument original log",
+    "docs": [
+      {
+        "id": "eff-L31-primary",
+        "text": "Original instrument L31 log records 42 units.",
+        "kind": "measurement",
+        "root": "L31",
+        "domain": "labA",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "eff-L31-copy",
+        "text": "Later report says L31 recorded 24, but is a transcription of the same log.",
+        "kind": "self_report",
+        "root": "L31",
+        "domain": "labA",
+        "value": false,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "EFF03",
+    "stratum": "uncertainty",
+    "question": "Two laboratories share one unverified reference clock. Both report the same 7 ns timing shift. Does agreement alone identify a real propagation effect? A=yes, B=no, C=it proves the effect is impossible.",
+    "query": "shared reference clock timing shift propagation",
+    "docs": [
+      {
+        "id": "eff-clock-one",
+        "text": "Laboratory one measures a 7 ns shift using clock R9; clock calibration not independently verified.",
+        "kind": "measurement",
+        "root": "lab1",
+        "domain": "R9",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      },
+      {
+        "id": "eff-clock-two",
+        "text": "Laboratory two measures a 7 ns shift using the same reference clock R9; independent calibration absent.",
+        "kind": "measurement",
+        "root": "lab2",
+        "domain": "R9",
+        "value": true,
+        "valid": false,
+        "fresh": true
+      }
+    ]
+  }
+]

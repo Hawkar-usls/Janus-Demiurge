@@ -1,0 +1,26 @@
+name: R4.4 RETINA homeostasis fixture
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/retina_homeostasis.py'
+      - 'research/publication_r4/homeostasis.py'
+      - '.github/workflows/publication-r44-retina.yml'
+permissions:
+  contents: read
+jobs:
+  homeostasis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/homeostasis.py --selftest
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: python research/publication_r4/retina_homeostasis.py | tee retina-homeostasis.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r44-retina-homeostasis
+          path: retina-homeostasis.json

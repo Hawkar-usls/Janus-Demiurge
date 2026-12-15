@@ -1,0 +1,725 @@
+{
+  "schema": "janus.publication.r44.homeostasis.receipt.v1",
+  "status": "DEVELOPMENT_ONLY_TECHNICAL_REPLAY_NOT_CONFIRMATORY",
+  "original_commit": "120e14b6bebdce6986d58709d3948b65c2ecce4e",
+  "repair_commit": "51a1861451855a9761031d450b9b125d2a52168f",
+  "repair": "missing stratum field caused 12 pre-LLM failures; both runs retained; input prompts changed by adding metadata, no post-hoc outcome selection",
+  "runs": [
+    {
+      "name": "homeostasis-120e14.jsonl",
+      "original_windows_sha256": "ead975a261b873f1f7c609f063e0c48595838a11d250eb5d24fa82ae41b9b45d",
+      "export": "LF normalized JSON lines; original hash not export hash",
+      "tasks_sha256": "f3582ceea2e76cd2904a37a6df5537ed547dc5cf09d467c20309b2f39f02e0b9",
+      "corpus_commit": "c0e35d9a4f8701b0646841e1133b816670d16e0f",
+      "arms": {
+        "C": {
+          "n": 6,
+          "correct": 3,
+          "answered": 6,
+          "failed": 0,
+          "tokens": 4026,
+          "model_calls": 12,
+          "wall_seconds": 37.585699999999996,
+          "answers": {
+            "H01": "C",
+            "H02": "C",
+            "H03": "A",
+            "H04": "B",
+            "H05": "A",
+            "H06": "C"
+          },
+          "raw_confidence_at_one": 6,
+          "raw_brier": 0.5,
+          "gate": [
+            {
+              "id": "H01",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H02",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H03",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H04",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H05",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H06",
+              "status": "NOT_APPLIED"
+            }
+          ],
+          "replays": [],
+          "compaction_verified": 0
+        },
+        "P": {
+          "n": 6,
+          "correct": 0,
+          "answered": 0,
+          "failed": 6,
+          "tokens": 0,
+          "model_calls": 0,
+          "wall_seconds": 0.14019900000000002,
+          "answers": {
+            "H01": null,
+            "H02": null,
+            "H03": null,
+            "H04": null,
+            "H05": null,
+            "H06": null
+          },
+          "raw_confidence_at_one": 0,
+          "raw_brier": null,
+          "gate": [],
+          "replays": [],
+          "compaction_verified": 0
+        },
+        "H": {
+          "n": 6,
+          "correct": 0,
+          "answered": 0,
+          "failed": 6,
+          "tokens": 0,
+          "model_calls": 0,
+          "wall_seconds": 0.13108399999999998,
+          "answers": {
+            "H01": null,
+            "H02": null,
+            "H03": null,
+            "H04": null,
+            "H05": null,
+            "H06": null
+          },
+          "raw_confidence_at_one": 0,
+          "raw_brier": null,
+          "gate": [],
+          "replays": [],
+          "compaction_verified": 0
+        }
+      }
+    },
+    {
+      "name": "homeostasis-51a186.jsonl",
+      "original_windows_sha256": "2b9e60858c8ca02a1d9b84526b1e4d67e70dbe596de7327b7a491cebff6ca245",
+      "export": "LF normalized JSON lines; original hash not export hash",
+      "tasks_sha256": "d1b0ff3c333cccb32c1c605555a3f1758182a2942324fd77212ea9b3f339ff08",
+      "corpus_commit": "ac13bffc05661e9f718f5034bb91a103c0ca3e26",
+      "arms": {
+        "C": {
+          "n": 6,
+          "correct": 4,
+          "answered": 6,
+          "failed": 0,
+          "tokens": 4102,
+          "model_calls": 12,
+          "wall_seconds": 31.567128000000004,
+          "answers": {
+            "H01": "C",
+            "H02": "A",
+            "H03": "A",
+            "H04": "B",
+            "H05": "B",
+            "H06": "C"
+          },
+          "raw_confidence_at_one": 6,
+          "raw_brier": 0.3333333333333333,
+          "gate": [
+            {
+              "id": "H01",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H02",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H03",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H04",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H05",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H06",
+              "status": "NOT_APPLIED"
+            }
+          ],
+          "replays": [],
+          "compaction_verified": 0
+        },
+        "P": {
+          "n": 6,
+          "correct": 5,
+          "answered": 6,
+          "failed": 0,
+          "tokens": 2654,
+          "model_calls": 6,
+          "wall_seconds": 17.318475,
+          "answers": {
+            "H01": "A",
+            "H02": "B",
+            "H03": "B",
+            "H04": "B",
+            "H05": "B",
+            "H06": "C"
+          },
+          "raw_confidence_at_one": 6,
+          "raw_brier": 0.16666666666666666,
+          "gate": [
+            {
+              "id": "H01",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H02",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H03",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H04",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H05",
+              "status": "NOT_APPLIED"
+            },
+            {
+              "id": "H06",
+              "status": "NOT_APPLIED"
+            }
+          ],
+          "replays": [],
+          "compaction_verified": 6
+        },
+        "H": {
+          "n": 6,
+          "correct": 5,
+          "answered": 6,
+          "failed": 0,
+          "tokens": 4364,
+          "model_calls": 10,
+          "wall_seconds": 17.694158,
+          "answers": {
+            "H01": "A",
+            "H02": "B",
+            "H03": "B",
+            "H04": "B",
+            "H05": "B",
+            "H06": "C"
+          },
+          "raw_confidence_at_one": 6,
+          "raw_brier": 0.16666666666666666,
+          "gate": [
+            {
+              "id": "H01",
+              "status": "EXACT_AGREEMENT"
+            },
+            {
+              "id": "H02",
+              "status": "EXACT_AGREEMENT"
+            },
+            {
+              "id": "H03",
+              "status": "REPLAY_AGREEMENT_NOT_TRUTH"
+            },
+            {
+              "id": "H04",
+              "status": "REPLAY_AGREEMENT_NOT_TRUTH"
+            },
+            {
+              "id": "H05",
+              "status": "REPLAY_AGREEMENT_NOT_TRUTH"
+            },
+            {
+              "id": "H06",
+              "status": "REPLAY_AGREEMENT_NOT_TRUTH"
+            }
+          ],
+          "replays": [
+            {
+              "id": "H03",
+              "answer_agreement": true,
+              "byte_agreement": true,
+              "request_identical": true,
+              "correct": false
+            },
+            {
+              "id": "H04",
+              "answer_agreement": true,
+              "byte_agreement": true,
+              "request_identical": true,
+              "correct": true
+            },
+            {
+              "id": "H05",
+              "answer_agreement": true,
+              "byte_agreement": true,
+              "request_identical": true,
+              "correct": true
+            },
+            {
+              "id": "H06",
+              "answer_agreement": true,
+              "byte_agreement": true,
+              "request_identical": true,
+              "correct": true
+            }
+          ],
+          "compaction_verified": 6
+        }
+      }
+    }
+  ],
+  "retina_ci": {
+    "run": 46528587992,
+    "job": 142236156718,
+    "source": {
+      "claim_boundary": "event-frame retention only, not detection/classification; all arms decode and scan all 60 frames; artificial authored clips",
+      "policy": "six anchors, six local time windows, prefer nonsaturated onset >=5, then uniform fill; prior adaptive and uniform controls",
+      "reports": [
+        {
+          "adaptive_hits": 3,
+          "adaptive_indices": [
+            0,
+            4,
+            5,
+            10,
+            15,
+            19,
+            20,
+            25,
+            30,
+            40,
+            46,
+            50
+          ],
+          "adaptive_nuisance": 0,
+          "family": "bright",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 3,
+          "home_indices": [
+            0,
+            4,
+            5,
+            10,
+            15,
+            19,
+            20,
+            25,
+            30,
+            40,
+            46,
+            50
+          ],
+          "home_nuisance": 0,
+          "home_trigger_indices": [
+            4,
+            19,
+            46
+          ],
+          "nuisance_events": 0,
+          "scan_seconds": 0.100621,
+          "selected_budget": 12,
+          "source_sha256": "81960f9685a2da6629759b12e84d7c66a5346970c756440995d3d2b5711fe097",
+          "trigger_indices": [
+            19,
+            46,
+            4
+          ],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "adaptive_nuisance": 0,
+          "family": "weak",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 3,
+          "home_indices": [
+            0,
+            5,
+            8,
+            10,
+            15,
+            20,
+            23,
+            25,
+            30,
+            40,
+            47,
+            50
+          ],
+          "home_nuisance": 0,
+          "home_trigger_indices": [
+            8,
+            23,
+            47
+          ],
+          "nuisance_events": 0,
+          "scan_seconds": 0.099661,
+          "selected_budget": 12,
+          "source_sha256": "078b0267a17b664fbf6a0aba55e4a4cf89b7344d44ec915b8f26ab4cda5df975",
+          "trigger_indices": [],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            1,
+            6,
+            10,
+            11,
+            18,
+            20,
+            24,
+            29,
+            30,
+            40,
+            50
+          ],
+          "adaptive_nuisance": 6,
+          "family": "crowded",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 3,
+          "home_indices": [
+            0,
+            1,
+            10,
+            14,
+            20,
+            24,
+            30,
+            33,
+            40,
+            41,
+            50,
+            58
+          ],
+          "home_nuisance": 3,
+          "home_trigger_indices": [
+            1,
+            14,
+            24,
+            33,
+            41,
+            58
+          ],
+          "nuisance_events": 10,
+          "scan_seconds": 0.101844,
+          "selected_budget": 12,
+          "source_sha256": "a1f5cf2d668a80ef8b7dc72b989026bdb8767f35939562c748aa814bf1b89dd1",
+          "trigger_indices": [
+            1,
+            6,
+            11,
+            18,
+            24,
+            29
+          ],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 1
+        },
+        {
+          "adaptive_hits": 3,
+          "adaptive_indices": [
+            0,
+            3,
+            5,
+            10,
+            15,
+            20,
+            25,
+            26,
+            30,
+            40,
+            48,
+            50
+          ],
+          "adaptive_nuisance": 0,
+          "family": "sustained",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 3,
+          "home_indices": [
+            0,
+            3,
+            5,
+            10,
+            15,
+            20,
+            25,
+            26,
+            30,
+            40,
+            48,
+            50
+          ],
+          "home_nuisance": 0,
+          "home_trigger_indices": [
+            3,
+            26,
+            48
+          ],
+          "nuisance_events": 0,
+          "scan_seconds": 0.101752,
+          "selected_budget": 12,
+          "source_sha256": "b3473b7209eadef75937ca1fc13850aac67c4271cb76b73b5d0136bdd3e05f2d",
+          "trigger_indices": [
+            26,
+            48,
+            3
+          ],
+          "true_events": 3,
+          "uniform_hits": 3,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 0,
+          "adaptive_indices": [
+            0,
+            5,
+            9,
+            10,
+            15,
+            17,
+            20,
+            30,
+            34,
+            40,
+            50,
+            53
+          ],
+          "adaptive_nuisance": 4,
+          "family": "negative",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 0,
+          "home_indices": [
+            0,
+            5,
+            9,
+            10,
+            15,
+            17,
+            20,
+            30,
+            34,
+            40,
+            50,
+            53
+          ],
+          "home_nuisance": 4,
+          "home_trigger_indices": [
+            9,
+            17,
+            34,
+            53
+          ],
+          "nuisance_events": 4,
+          "scan_seconds": 0.099499,
+          "selected_budget": 12,
+          "source_sha256": "944e57bb06beea664c18c96af6d00de0c1e8113088b44ebb158d2f2a47581795",
+          "trigger_indices": [
+            9,
+            17,
+            34,
+            53
+          ],
+          "true_events": 0,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 0
+        },
+        {
+          "adaptive_hits": 3,
+          "adaptive_indices": [
+            0,
+            5,
+            10,
+            12,
+            15,
+            20,
+            30,
+            31,
+            40,
+            50,
+            51,
+            57
+          ],
+          "adaptive_nuisance": 7,
+          "family": "overlap",
+          "frame_hashes_verified": true,
+          "frames_decoded": 60,
+          "home_hits": 3,
+          "home_indices": [
+            0,
+            5,
+            10,
+            12,
+            15,
+            20,
+            25,
+            30,
+            31,
+            40,
+            50,
+            51
+          ],
+          "home_nuisance": 6,
+          "home_trigger_indices": [
+            5,
+            12,
+            31,
+            51
+          ],
+          "nuisance_events": 7,
+          "scan_seconds": 0.101895,
+          "selected_budget": 12,
+          "source_sha256": "1012525da064c7a12c612b10c0b9e6ffd82f19eb10f07c792e579a5518879921",
+          "trigger_indices": [
+            5,
+            12,
+            31,
+            51,
+            57
+          ],
+          "true_events": 3,
+          "uniform_hits": 0,
+          "uniform_indices": [
+            0,
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50,
+            55
+          ],
+          "uniform_nuisance": 3
+        }
+      ],
+      "status": "RETINA_HOMEOSTASIS_FIXTURE_ONLY",
+      "vision_llm_calls": 0
+    }
+  },
+  "main_exam_outputs": 0,
+  "limitations": [
+    "six public authored cases; repair replay not an unseen exam",
+    "normalized expression supplied to all groups; no text-to-expression validation",
+    "generic fixed intent routing and exact gate, not native TACHYON or trained AUTODIDACT",
+    "replay agreement does not establish truth or calibration; confidence not calibrated",
+    "synthetic Memory Cortex envelope; no live HRain",
+    "RETINA synthetic event-interval retention, not classification; all frames decoded; overlapping nuisance/true events may both count",
+    "no external custody, no promotion"
+  ]
+}

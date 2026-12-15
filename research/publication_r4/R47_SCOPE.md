@@ -1,0 +1,2 @@
+# Scope record
+An isolated applicability sidecar records rule, origin, scope, required conditions and expected digest. The trusted expected digest is supplied separately; rehashing tampered contents does not authorize them. Context flags are fixture inputs, not independent metrology or proven world truth. No live HRain writes or automatic knowledge promotion. This is a proposed Memory Cortex extension, not native integration.

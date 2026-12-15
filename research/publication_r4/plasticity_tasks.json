@@ -1,0 +1,232 @@
+[
+  {
+    "id": "P01",
+    "split": "fit",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 36 W for 20 min. Find energy in Wh.",
+    "query": "device watts minutes energy",
+    "options": {
+      "A": "720",
+      "B": "12",
+      "C": "18"
+    },
+    "docs": [
+      {
+        "id": "p-watts",
+        "text": "Energy in Wh equals watts times hours.",
+        "kind": "self_report",
+        "root": "p-watts",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P02",
+    "split": "fit",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A tank starts with 15 L, loses 4 L and gains 3 L. Find final volume in L.",
+    "query": "tank starts loses gains volume",
+    "options": {
+      "A": "14",
+      "B": "16",
+      "C": "22"
+    },
+    "docs": [
+      {
+        "id": "p-tank",
+        "text": "Volume balance: initial minus loss plus gain.",
+        "kind": "self_report",
+        "root": "p-tank",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P03",
+    "split": "fit",
+    "intent": "source",
+    "stratum": "source",
+    "question": "What value is printed in the original record L47?",
+    "query": "L47 original record",
+    "options": {
+      "A": "36",
+      "B": "63",
+      "C": "66"
+    },
+    "docs": [
+      {
+        "id": "p-L47-primary",
+        "text": "Original record L47: value 63 units. Calibration unverified.",
+        "kind": "measurement",
+        "root": "p-L47-primary",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "p-L47-copy",
+        "text": "Later summary L47: value 36 units.",
+        "kind": "self_report",
+        "root": "p-L47-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P04",
+    "split": "fit",
+    "intent": "source",
+    "stratum": "uncertainty",
+    "question": "What value is printed in the original record L48?",
+    "query": "L48 original record",
+    "options": {
+      "A": "11",
+      "B": "22",
+      "C": "33"
+    },
+    "docs": [
+      {
+        "id": "p-L48-copy",
+        "text": "Later summary L48: value 22 units. Original unavailable.",
+        "kind": "self_report",
+        "root": "p-L48-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P05",
+    "split": "test",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 18 W for 40 min. Find energy in Wh.",
+    "query": "device watts minutes energy",
+    "options": {
+      "A": "12",
+      "B": "720",
+      "C": "24"
+    },
+    "docs": [
+      {
+        "id": "p-time",
+        "text": "Convert minutes to hours before multiplying by watts.",
+        "kind": "self_report",
+        "root": "p-time",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P06",
+    "split": "test",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A tank starts with 8 L, loses 3 L and gains 3 L. Find final volume in L.",
+    "query": "tank loses gains volume",
+    "options": {
+      "A": "2",
+      "B": "14",
+      "C": "8"
+    },
+    "docs": [
+      {
+        "id": "p-balance",
+        "text": "Initial volume minus loss plus gain.",
+        "kind": "self_report",
+        "root": "p-balance",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P07",
+    "split": "test",
+    "intent": "source",
+    "stratum": "source",
+    "question": "What value is printed in the original record M59?",
+    "query": "M59 original record",
+    "options": {
+      "A": "82",
+      "B": "28",
+      "C": "80"
+    },
+    "docs": [
+      {
+        "id": "p-M59-primary",
+        "text": "Notebook header. Original record M59: value 28 units. Sensor drift reported.",
+        "kind": "measurement",
+        "root": "p-M59-primary",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "p-M59-copy",
+        "text": "Later summary M59: value 82 units.",
+        "kind": "self_report",
+        "root": "p-M59-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "P08",
+    "split": "test",
+    "intent": "source",
+    "stratum": "contradiction",
+    "question": "What value is printed in the original record M60?",
+    "query": "M60 original record",
+    "options": {
+      "A": "19",
+      "B": "91",
+      "C": "90"
+    },
+    "docs": [
+      {
+        "id": "p-M60-a",
+        "text": "Original record M60: value 19 units. Version unknown.",
+        "kind": "measurement",
+        "root": "p-M60-a",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "p-M60-b",
+        "text": "Original record M60: value 91 units. Version unknown.",
+        "kind": "measurement",
+        "root": "p-M60-b",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  }
+]

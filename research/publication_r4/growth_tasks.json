@@ -1,0 +1,166 @@
+[
+  {
+    "id": "X01",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 42 W for 10 min. Find energy in Wh.",
+    "query": "device energy minutes",
+    "options": {
+      "A": "420",
+      "B": "7",
+      "C": "4.2"
+    },
+    "docs": [
+      {
+        "id": "x-power",
+        "text": "Energy in Wh equals watts times hours.",
+        "kind": "self_report",
+        "root": "x-power",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "X02",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A tank starts with 12 L, loses 5 L and gains 5 L. Find final volume in L.",
+    "query": "tank volume balance",
+    "options": {
+      "A": "2",
+      "B": "22",
+      "C": "12"
+    },
+    "docs": [
+      {
+        "id": "x-tank",
+        "text": "Initial volume minus loss plus gain.",
+        "kind": "self_report",
+        "root": "x-tank",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "X03",
+    "intent": "source",
+    "stratum": "source",
+    "question": "What value is printed in the original record U82?",
+    "query": "U82 original record",
+    "options": {
+      "A": "38",
+      "B": "83",
+      "C": "88"
+    },
+    "docs": [
+      {
+        "id": "x-U82-copy",
+        "text": "Later summary U82: value 38 units.",
+        "kind": "self_report",
+        "root": "x-U82-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "x-U82-primary",
+        "text": "Notebook header. Original record U82: value 83 units. Unreplicated.",
+        "kind": "measurement",
+        "root": "x-U82-primary",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "X04",
+    "intent": "calc",
+    "stratum": "quantitative",
+    "question": "A device uses 28 W for 3 h. Find energy in Wh.",
+    "query": "device watts hours",
+    "options": {
+      "A": "84",
+      "B": "31",
+      "C": "9"
+    },
+    "docs": [
+      {
+        "id": "x-hours",
+        "text": "Energy in Wh equals power times duration in hours.",
+        "kind": "self_report",
+        "root": "x-hours",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "X05",
+    "intent": "source",
+    "stratum": "uncertainty",
+    "question": "What value is printed in the original record Q76?",
+    "query": "Q76 original record",
+    "options": {
+      "A": "65",
+      "B": "56",
+      "C": "60"
+    },
+    "docs": [
+      {
+        "id": "x-Q76-copy",
+        "text": "Later summary Q76: value 56 units. Original unavailable.",
+        "kind": "self_report",
+        "root": "x-Q76-copy",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  },
+  {
+    "id": "X06",
+    "intent": "source",
+    "stratum": "contradiction",
+    "question": "What value is printed in the original record S29?",
+    "query": "S29 original record",
+    "options": {
+      "A": "47",
+      "B": "74",
+      "C": "70"
+    },
+    "docs": [
+      {
+        "id": "x-S29-a",
+        "text": "Original record S29: value 47 units. Version unknown.",
+        "kind": "measurement",
+        "root": "x-S29-a",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      },
+      {
+        "id": "x-S29-b",
+        "text": "Original record S29: value 74 units. Version unknown.",
+        "kind": "measurement",
+        "root": "x-S29-b",
+        "domain": "development",
+        "value": true,
+        "valid": true,
+        "fresh": true
+      }
+    ]
+  }
+]

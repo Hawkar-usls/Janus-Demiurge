@@ -1,0 +1,19 @@
+name: R4 publication scorer fixture
+on:
+  pull_request:
+    paths:
+      - 'research/publication_r4/**'
+      - '.github/workflows/publication-r4-scorer.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python research/publication_r4/score.py --self-test
+      - run: python research/publication_r4/component_smoke.py

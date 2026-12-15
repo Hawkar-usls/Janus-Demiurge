@@ -1,0 +1,1103 @@
+{
+  "status": "DEVELOPMENT_FIXTURES_ONLY",
+  "fixture_commit": "cb177a575aac751f78047930a0198b90ec757ea6",
+  "ci_run": 46534764723,
+  "ci_job": 142257664727,
+  "fixture": {
+    "minimal": [
+      {
+        "base_rank": 1,
+        "case": "one_missing",
+        "chosen_indices": [
+          1
+        ],
+        "chosen_rows": [
+          [
+            0,
+            1
+          ]
+        ],
+        "decision": "IDENTIFIABLE_WITH_SELECTED_MEASUREMENTS",
+        "minimum_additional_rows": 1,
+        "unknowns": 2
+      },
+      {
+        "base_rank": 1,
+        "case": "two_missing",
+        "chosen_indices": [
+          1,
+          2
+        ],
+        "chosen_rows": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        "decision": "IDENTIFIABLE_WITH_SELECTED_MEASUREMENTS",
+        "minimum_additional_rows": 2,
+        "unknowns": 3
+      },
+      {
+        "base_rank": 1,
+        "case": "all_redundant",
+        "chosen_indices": null,
+        "chosen_rows": null,
+        "decision": "HOLD_NO_RANK_GAIN",
+        "minimum_additional_rows": null,
+        "unknowns": 2
+      },
+      {
+        "base_rank": 2,
+        "case": "already_identified",
+        "chosen_indices": [],
+        "chosen_rows": [],
+        "decision": "IDENTIFIABLE_WITH_SELECTED_MEASUREMENTS",
+        "minimum_additional_rows": 0,
+        "unknowns": 2
+      }
+    ],
+    "neural": {
+      "gate": "old validation loss <=1, new gain >=8",
+      "gate_pass": {
+        "isolated_branch": true,
+        "naive": false,
+        "projected_adaptive": false,
+        "replay": false
+      },
+      "metrics": {
+        "isolated_branch": {
+          "new_test": 251,
+          "new_validation": 124,
+          "new_weights_sha256": "ed0e638ba4ba25cc6087ac43d177ec5688b223a8fac95749dda870213ab81c9c",
+          "old_test": 255,
+          "old_validation": 128,
+          "old_weights_sha256": "f5a8737b0f0a17e364c08f974f309915ec55e3eba7a739f1d7da89b278f04a29"
+        },
+        "naive": {
+          "new_test": 251,
+          "new_validation": 124,
+          "old_test": 144,
+          "old_validation": 77,
+          "weights_sha256": "ed0e638ba4ba25cc6087ac43d177ec5688b223a8fac95749dda870213ab81c9c"
+        },
+        "parent": {
+          "new_test": 126,
+          "new_validation": 59,
+          "old_test": 255,
+          "old_validation": 128,
+          "weights_sha256": "f5a8737b0f0a17e364c08f974f309915ec55e3eba7a739f1d7da89b278f04a29"
+        },
+        "projected_adaptive": {
+          "new_test": 238,
+          "new_validation": 120,
+          "old_test": 249,
+          "old_validation": 125,
+          "weights_sha256": "c3cd5df9fd5107e0ff1cfefb3770c278f350bd1eb8e7b20319cd5a40b333e623"
+        },
+        "replay": {
+          "new_test": 252,
+          "new_validation": 124,
+          "old_test": 245,
+          "old_validation": 123,
+          "weights_sha256": "11af3380dfa300e8e22872a9fcb407adc59c83896c2cd9315eef7a9d16e33b16"
+        }
+      },
+      "parameters_isolated": 82,
+      "parameters_shared": 41,
+      "protected_trace": {
+        "extra_anchor_gradients": 4144,
+        "new_updates": 1036,
+        "old_updates": 3572,
+        "projections": 511,
+        "replay_history": [
+          {
+            "old_training_loss": 0,
+            "replay_ratio": 0.45,
+            "step": 0
+          },
+          {
+            "old_training_loss": 23,
+            "replay_ratio": 0.55,
+            "step": 128
+          },
+          {
+            "old_training_loss": 20,
+            "replay_ratio": 0.65,
+            "step": 256
+          },
+          {
+            "old_training_loss": 18,
+            "replay_ratio": 0.75,
+            "step": 384
+          },
+          {
+            "old_training_loss": 13,
+            "replay_ratio": 0.8,
+            "step": 512
+          },
+          {
+            "old_training_loss": 10,
+            "replay_ratio": 0.8,
+            "step": 640
+          },
+          {
+            "old_training_loss": 13,
+            "replay_ratio": 0.8,
+            "step": 768
+          },
+          {
+            "old_training_loss": 4,
+            "replay_ratio": 0.8,
+            "step": 896
+          },
+          {
+            "old_training_loss": 7,
+            "replay_ratio": 0.8,
+            "step": 1024
+          },
+          {
+            "old_training_loss": 7,
+            "replay_ratio": 0.8,
+            "step": 1152
+          },
+          {
+            "old_training_loss": 11,
+            "replay_ratio": 0.8,
+            "step": 1280
+          },
+          {
+            "old_training_loss": 15,
+            "replay_ratio": 0.8,
+            "step": 1408
+          },
+          {
+            "old_training_loss": 5,
+            "replay_ratio": 0.8,
+            "step": 1536
+          },
+          {
+            "old_training_loss": 6,
+            "replay_ratio": 0.8,
+            "step": 1664
+          },
+          {
+            "old_training_loss": 2,
+            "replay_ratio": 0.75,
+            "step": 1792
+          },
+          {
+            "old_training_loss": 8,
+            "replay_ratio": 0.8,
+            "step": 1920
+          },
+          {
+            "old_training_loss": 7,
+            "replay_ratio": 0.8,
+            "step": 2048
+          },
+          {
+            "old_training_loss": 11,
+            "replay_ratio": 0.8,
+            "step": 2176
+          },
+          {
+            "old_training_loss": 3,
+            "replay_ratio": 0.8,
+            "step": 2304
+          },
+          {
+            "old_training_loss": 3,
+            "replay_ratio": 0.8,
+            "step": 2432
+          },
+          {
+            "old_training_loss": 3,
+            "replay_ratio": 0.8,
+            "step": 2560
+          },
+          {
+            "old_training_loss": 5,
+            "replay_ratio": 0.8,
+            "step": 2688
+          },
+          {
+            "old_training_loss": 2,
+            "replay_ratio": 0.75,
+            "step": 2816
+          },
+          {
+            "old_training_loss": 4,
+            "replay_ratio": 0.8,
+            "step": 2944
+          },
+          {
+            "old_training_loss": 3,
+            "replay_ratio": 0.8,
+            "step": 3072
+          },
+          {
+            "old_training_loss": 6,
+            "replay_ratio": 0.8,
+            "step": 3200
+          },
+          {
+            "old_training_loss": 3,
+            "replay_ratio": 0.8,
+            "step": 3328
+          },
+          {
+            "old_training_loss": 4,
+            "replay_ratio": 0.8,
+            "step": 3456
+          },
+          {
+            "old_training_loss": 7,
+            "replay_ratio": 0.8,
+            "step": 3584
+          },
+          {
+            "old_training_loss": 5,
+            "replay_ratio": 0.8,
+            "step": 3712
+          },
+          {
+            "old_training_loss": 6,
+            "replay_ratio": 0.8,
+            "step": 3840
+          },
+          {
+            "old_training_loss": 5,
+            "replay_ratio": 0.8,
+            "step": 3968
+          },
+          {
+            "old_training_loss": 4,
+            "replay_ratio": 0.8,
+            "step": 4096
+          },
+          {
+            "old_training_loss": 6,
+            "replay_ratio": 0.8,
+            "step": 4224
+          },
+          {
+            "old_training_loss": 4,
+            "replay_ratio": 0.8,
+            "step": 4352
+          },
+          {
+            "old_training_loss": 9,
+            "replay_ratio": 0.8,
+            "step": 4480
+          }
+        ]
+      },
+      "scope": "toy MLP; oracle task domain for isolated branch, unequal extra gradient compute; no native/Qwen training or general retention claim",
+      "test_n": 256,
+      "updates_each": 4608,
+      "validation_n": 128
+    },
+    "retina": {
+      "ambiguous_cause_pairs": 16,
+      "causal_decision": "HOLD",
+      "pattern_controls": 32,
+      "pattern_distinguishable": 32,
+      "rows": [
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "local",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "global",
+          "motion": 0,
+          "pattern": "GLOBAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 0
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        },
+        {
+          "family": "identical",
+          "motion": 4,
+          "pattern": "LOCAL_PATTERN",
+          "scalar": [
+            0,
+            0,
+            4,
+            4,
+            4,
+            0,
+            0,
+            0
+          ],
+          "spatial_variance": 240
+        }
+      ],
+      "scope": "synthetic 8x8 arrays with exact common-mode reference; no real video, no calibrated spectra; no causal classifier"
+    },
+    "status": "R47_PLASTICITY_FIXTURES"
+  },
+  "scoped_memory": {
+    "status": "R47_SCOPED_MEMORY_FIXTURE",
+    "passed": 9,
+    "execution": "Yaksa process 27132, exit complete",
+    "controls": [
+      "valid",
+      "missing_power_condition",
+      "varying_power",
+      "minutes_not_normalized",
+      "incorrect_unit",
+      "unverified_source",
+      "wrong_scope",
+      "tampered_rule",
+      "rehashed_tamper"
+    ],
+    "record_sha256": "00d4118ddff3c1ca18dc027dd9a24ae82bb985cc60076f656de8fe4d096ed9d4"
+  }
+}

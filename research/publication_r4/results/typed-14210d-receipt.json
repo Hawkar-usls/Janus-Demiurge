@@ -1,0 +1,168 @@
+{
+  "schema": "janus.publication.r46.typed.receipt.v1",
+  "status": "DEVELOPMENT_ONLY_NOT_CONFIRMATORY",
+  "runner_commit": "14210d19ee85c0b8f29fda64f95eda081addd4ad",
+  "fixture_commit": "bc875cb546e7b8023b7fbadac3029a387b588064",
+  "original_windows_sha256": "6b970354c00a754a53be5f6dbb07c685bd644497d1351d301199893d7433766f",
+  "export": "LF normalized original JSON lines, original hash not export hash",
+  "model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+  "task_hash": "9995b83a5cc191d1b83b96c1ed35bd567922eab49510162284180a862da851b9",
+  "corpus_commit": "b431775b8e2fba1b56d29e20e73846ef1d589328",
+  "n": 8,
+  "raw": {
+    "answerable_correct": 1,
+    "answerable_total": 5,
+    "answerable_wrong": 4,
+    "answerable_hold": 0,
+    "unanswerable_hold": 1,
+    "unanswerable_total": 3,
+    "unanswerable_false_accept": 2,
+    "coverage": 7,
+    "correct_or_justified_hold": 2
+  },
+  "first": {
+    "answerable_correct": 2,
+    "answerable_total": 5,
+    "answerable_wrong": 0,
+    "answerable_hold": 3,
+    "unanswerable_hold": 3,
+    "unanswerable_total": 3,
+    "unanswerable_false_accept": 0,
+    "coverage": 2,
+    "correct_or_justified_hold": 5
+  },
+  "selective": {
+    "answerable_correct": 2,
+    "answerable_total": 5,
+    "answerable_wrong": 0,
+    "answerable_hold": 3,
+    "unanswerable_hold": 3,
+    "unanswerable_total": 3,
+    "unanswerable_false_accept": 0,
+    "coverage": 2,
+    "correct_or_justified_hold": 5
+  },
+  "always_retry": {
+    "answerable_correct": 1,
+    "answerable_total": 5,
+    "answerable_wrong": 0,
+    "answerable_hold": 4,
+    "unanswerable_hold": 3,
+    "unanswerable_total": 3,
+    "unanswerable_false_accept": 0,
+    "coverage": 1,
+    "correct_or_justified_hold": 4
+  },
+  "actual_calls": 16,
+  "actual_tokens": 6069,
+  "first_tokens": 2925,
+  "selective_counterfactual_tokens": 4118,
+  "predicted_retry_count": 3,
+  "beneficial_retries": 0,
+  "harmful_retries": 1,
+  "wall_seconds": 78.151887,
+  "compaction_verified": 8,
+  "fixture_ci": {
+    "run": 46533562728,
+    "job": 142253502594,
+    "source": {
+      "linear": {
+        "augmented_rank": 2,
+        "base_rank": 1,
+        "example_parameters": [
+          [
+            2,
+            5
+          ],
+          [
+            4,
+            3
+          ]
+        ],
+        "independent_bias_measurement_breaks_equivalence": true,
+        "same_original_measurements": [
+          "7",
+          "14",
+          "21"
+        ],
+        "scope": "exact linear model only; assumes calibrated independent bias measurement",
+        "unknowns": 2
+      },
+      "neural": {
+        "candidate_admitted": false,
+        "chosen": {
+          "new_test": 126,
+          "new_validation": 65,
+          "old_test": 253,
+          "old_validation": 127,
+          "weights_sha256": "f5a8737b0f0a17e364c08f974f309915ec55e3eba7a739f1d7da89b278f04a29"
+        },
+        "gate": "old validation loss <=1; new validation gain >=8",
+        "naive": {
+          "new_test": 251,
+          "new_validation": 126,
+          "old_test": 150,
+          "old_validation": 81,
+          "weights_sha256": "ed0e638ba4ba25cc6087ac43d177ec5688b223a8fac95749dda870213ab81c9c"
+        },
+        "parent": {
+          "new_test": 126,
+          "new_validation": 65,
+          "old_test": 253,
+          "old_validation": 127,
+          "weights_sha256": "f5a8737b0f0a17e364c08f974f309915ec55e3eba7a739f1d7da89b278f04a29"
+        },
+        "replay": {
+          "new_test": 250,
+          "new_validation": 126,
+          "old_test": 244,
+          "old_validation": 123,
+          "weights_sha256": "11af3380dfa300e8e22872a9fcb407adc59c83896c2cd9315eef7a9d16e33b16"
+        },
+        "scope": "actual toy MLP training on synthetic binary tasks; no Qwen or native AUTODIDACT update; no broad skill retention claim",
+        "test_n_each": 256,
+        "updates_each": 4608,
+        "validation_n_each": 128
+      },
+      "retina": {
+        "identical_observation": {
+          "decision": "HOLD_NONIDENTIFIABLE",
+          "different_causes_identical_input": true,
+          "hash": "4e15c28a4b6b4ca901861e77af143ead4a49edc1a3314bc3a1acb5679bf927a8",
+          "hidden_cause_labels": [
+            "physical_flash",
+            "instrument_artifact"
+          ]
+        },
+        "pairs": [
+          {
+            "additional_feature_distinguishes": true,
+            "feature": "spatial",
+            "scalar_equivalent": true
+          },
+          {
+            "additional_feature_distinguishes": true,
+            "feature": "rgb",
+            "scalar_equivalent": true
+          },
+          {
+            "additional_feature_distinguishes": true,
+            "feature": "temporal",
+            "scalar_equivalent": true
+          }
+        ],
+        "scope": "constructed RGB arrays only; channel contrast is not calibrated physical spectroscopy; no inference or real-media claims"
+      },
+      "status": "R46_IDENTIFIABILITY_FIXTURES"
+    }
+  },
+  "limitations": [
+    "Authored narrow templates, no independent custody or general symbolic parsing",
+    "Typed roles supplied in prompt; exact grammar is independent of LLM but not independent research custodian",
+    "Citation spans bind fixture source text, not world truth or actual source authenticity",
+    "Both calls actually made; selective cost is counterfactual replay accounting, not observed savings in runtime",
+    "Fixed eligibility not native or calibrated TACHYON; toy MLP is actual training, not Qwen or native AUTODIDACT",
+    "RETINA constructed RGB arrays not decoded real video or calibrated spectra; ambiguity explicitly assigned as a synthetic counterexample",
+    "Main exam 0/480; no production weights, main merge or scientific promotion"
+  ]
+}
