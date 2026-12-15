@@ -268,3 +268,34 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertLessEqual(summary["w"]["combined_max"],10.)
         with self.assertRaisesRegex(ValueError,"SURVIVE_R5_IMPORTANCE_ROWS"):
             survive_importance(fit[:1],mas)
+
+    def test_survive_r6_capsule_exact_roundtrip_and_identity_veto(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        import tempfile
+        from pathlib import Path
+        from tools.conductor_hereditary_successor_r1 import (
+            survive_importance, survive_save_protection, survive_restore_protection)
+        # Codec unit contract only, not agent training or experimental evidence.
+        rows=[{"w":torch.tensor([0.,1.,3.])} for _ in range(8)]
+        maps={"fisher":{},"mas":{}}
+        combined,_=survive_importance(rows,rows,maps=maps)
+        anchor={"w":torch.tensor([.5,-.25,1.])}
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"capsule"
+            ref=survive_save_protection(path,{"agent":"unit","child_manifest":"unit"},
+                                        maps,anchor,combined,{"arcus_next_ceiling":.5},
+                                        origin="UNIT_CODEC_ONLY")
+            meta,state=survive_restore_protection(path,ref)
+            self.assertEqual(meta["state"]["arcus_next_ceiling"],.5)
+            self.assertTrue(torch.equal(state["fisher"]["w"],maps["fisher"]["w"]))
+            self.assertTrue(torch.equal(state["mas"]["w"],maps["mas"]["w"]))
+            self.assertTrue(torch.equal(state["anchor"]["w"],anchor["w"]))
+            with self.assertRaisesRegex(ValueError,"SURVIVE_CAPSULE_IDENTITY"):
+                survive_restore_protection(path,{**ref,"identity":{"agent":"other"}})
+            with (path/"fisher.json.gz").open("ab") as stream:
+                stream.write(b"x")
+            with self.assertRaisesRegex(ValueError,"SURVIVE_CAPSULE_ARCHIVE_HASH"):
+                survive_restore_protection(path,ref)
