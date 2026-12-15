@@ -1,0 +1,29 @@
+name: BELL R1.3 exact peer delivery and checkpoint exam
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_bell_r13_intake.py'
+      - '.github/workflows/conductor-bell-r13-intake.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original peer artifacts and incumbent checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.conductor_bell_r13_intake runtime/BELL_R13_INTAKE.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell-r13-intake-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/BELL_R13_INTAKE.json
+          retention-days: 30
+          if-no-files-found: error
