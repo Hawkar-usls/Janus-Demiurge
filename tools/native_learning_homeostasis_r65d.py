@@ -59,16 +59,24 @@ def propose(p,parent):
     root=ROOT/parent;previous=None;reason="LOWER_DOSE_AFTER_MEASURED_ANCHOR_REGRESSION";neutral=None
     # R65F: a single verified positive research arm warrants one conservative
     # native dose on a different corpus, not promotion of research tensors.
-    if positive:
-        if len(positive)!=1 or positive[0][0]["sha256"]!=pairs[-1]["sha256"]:return None
+    # A positive research witness changes admission of slot 1 only. Once
+    # slot 1 has a measured rejection, use the existing R65E second-dose
+    # decision, rather than making the positive-witness branch a permanent HOLD.
+    if positive and (len(positive)!=1 or positive[0][0]["sha256"]!=pairs[-1]["sha256"]):return None
+    if (root/"slot-2/reservation.json").exists():return None
+    if positive and not (root/"slot-1/reservation.json").exists():
         witness,plan=positive[0]
-        if plan["corpus"]==p["corpus"] or (root/"slot-1/reservation.json").exists() or (root/"slot-2/reservation.json").exists():return None
+        if plan["corpus"]==p["corpus"]:return None
         reason="R65F_POSITIVE_RESUMED_RESEARCH_FRESH_CORPUS"
         slot=1;steps=12
     elif (root/"slot-1/reservation.json").exists():
         res=checked(root/"slot-1/reservation.json");out=root/"slot-1/outcome.json"
         if not out.exists() or (root/"slot-2/reservation.json").exists():return None
         previous=checked(out)
+        if positive:
+            need(res.get("positive_research_witness")==positive[0][0]["sha256"]
+                 and res["reason"]=="R65F_POSITIVE_RESUMED_RESEARCH_FRESH_CORPUS"
+                 and res["corpus"]!=positive[0][1]["corpus"],"R65F_PRIOR_WITNESS_BIND")
         need(previous["reservation"]==res["sha256"] and previous["parent"]==parent==res["parent"] and previous["run"]==res["run"] and previous["corpus"]==res["corpus"] and previous["gradient_updates"]==res["steps"]==12 and res["slot"]==1 and res["lr"]==LR and res["authority"] is False and previous["authority"] is False,"R65E_PRIOR_BINDING")
         need(str(previous["run"]).isdigit() and int(previous["run"])<int(p["run"]),"R65E_CHRONOLOGY")
         if previous["status"]!="REJECTED":return None
@@ -78,7 +86,9 @@ def propose(p,parent):
         delta=[rec["candidate_eval_loss"]/rec["incumbent_eval_loss"]-1,rec["candidate_anchor_eval_loss"]/rec["incumbent_anchor_eval_loss"]-1]
         need(delta==previous["relative_losses"] and all(math.isfinite(x) for x in delta) and gate["promote"] is False and gate["nonregression_noise_fraction"]==previous["anchor_limit"] and rec["evaluation_contract_sha256"]==corpus["evaluation_contract_sha256"],"R65E_MEASURED")
         if previous["relative_losses"][1]>previous["anchor_limit"] and previous["corpus"]!=p["corpus"]:
+            if positive and positive[0][1]["corpus"]==p["corpus"]:return None
             steps=6
+            if positive:reason="R65F_REJECTED_POSITIVE_WITNESS_LOWER_DOSE"
         elif gate["reason"]=="CANDIDATE_NO_MEANINGFUL_VERIFIED_GAIN" and gate["adaptive_nonregression"] is True and gate["anchor_nonregression"] is True and gate["meaningful_improvement"] is False and all(-gate["minimum_meaningful_improvement_fraction"]<x<0 for x in delta):
             # One conservative dose increase, not admission of neutral weights.
             # The existing native source retry gate still applies. Repeated
