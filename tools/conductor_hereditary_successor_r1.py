@@ -580,7 +580,7 @@ def survive_validation_gate(initial,previous,after,risk):
             and all(y<=x*(1+risk) for x,y in zip(initial,after,strict=True)))
 
 
-def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=False, r6=False, r6b=False):
+def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=False, r6=False, r6b=False, fixed_control=False):
     """One bounded matched intervention on the rejected G2 cohort.
 
     Reuse exact G1 parents and G2 fit rows; G1/G2 held rows only score
@@ -588,14 +588,23 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
     Nothing in this lane grants production or successor admission.
     """
     r2_dest=lane.STATE/"SURVIVE_ADAPTIVE_PLASTICITY_R2"/frozen["sha256"]
-    need((not r4 or r3) and (not r5 or r4) and (not r6 or r5) and (not r6b or r6),"SURVIVE_R4_MODE")
+    need((not r4 or r3) and (not r5 or r4) and (not r6 or r5) and (not r6b or r6) and (not fixed_control or r6b),"SURVIVE_R4_MODE")
     r3_dest=lane.STATE/"SURVIVE_ADAMW_LAYER_R3"/frozen["sha256"]
     r4_dest=lane.STATE/"SURVIVE_HOMEOSTASIS_R4"/frozen["sha256"]
     r5_dest=lane.STATE/"SURVIVE_GENERALIZATION_R5"/frozen["sha256"]
     r6_dest=lane.STATE/"SURVIVE_ADAPTIVE_META_R6"/frozen["sha256"]
-    dest=(lane.STATE/"SURVIVE_SELECTIVE_META_R6B"/frozen["sha256"] if r6b else r6_dest if r6 else r5_dest if r5
+    r6b_dest=lane.STATE/"SURVIVE_SELECTIVE_META_R6B"/frozen["sha256"]
+    dest=(lane.STATE/"SURVIVE_FIXED_META_CONTROL_R6B"/frozen["sha256"] if fixed_control else r6b_dest if r6b else r6_dest if r6 else r5_dest if r5
           else r4_dest if r4 else r3_dest if r3 else r2_dest)
-    r2=None;prior_r3=None;prior_r4=None;prior_r5=None;prior_r6=None
+    r2=None;prior_r3=None;prior_r4=None;prior_r5=None;prior_r6=None;prior_r6b=None
+    if fixed_control:
+        if not (r6b_dest/"result.json").is_file():
+            print("SURVIVE_R6B_CONTROL HOLD_ADAPTIVE_NOT_PUBLISHED",flush=True)
+            return
+        prior_r6b=lane.published(r6b_dest/"result.json");lane.verify(prior_r6b)
+        need(prior_r6b["source_g2"]==frozen["sha256"]
+             and prior_r6b["production_promotion"] is False
+             and prior_r6b["proposed_optimizer_steps"]==12,"SURVIVE_R6B_CONTROL_BIND")
     if r6b:
         if not (r6_dest/"result.json").is_file():
             print("SURVIVE_R6B HOLD_R6A_NOT_PUBLISHED",flush=True)
@@ -655,8 +664,8 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
         if all(v["local_dual_pass"] for v in r2["agents"].values()):
             print("SURVIVE_R3 HOLD_R2_ALREADY_PASSED",flush=True)
             return
-    version="r6b" if r6b else "r6" if r6 else "r5" if r5 else "r4" if r4 else "r3" if r3 else "r2"
-    arm=("SURVIVE_SELECTIVE_META_OWN" if r6b else "SURVIVE_ADAPTIVE_META_OWN" if r6 else "SURVIVE_GENERALIZATION_OWN" if r5 else "SURVIVE_HOMEOSTASIS_OWN" if r4 else
+    version="r6b_control" if fixed_control else "r6b" if r6b else "r6" if r6 else "r5" if r5 else "r4" if r4 else "r3" if r3 else "r2"
+    arm=("SURVIVE_FIXED_META_CONTROL_OWN" if fixed_control else "SURVIVE_SELECTIVE_META_OWN" if r6b else "SURVIVE_ADAPTIVE_META_OWN" if r6 else "SURVIVE_GENERALIZATION_OWN" if r5 else "SURVIVE_HOMEOSTASIS_OWN" if r4 else
          "SURVIVE_ADAMW_LAYER_OWN" if r3 else "SURVIVE_ADAPTIVE_OWN")
     legacy_r5=None
     if (dest/"result.json").is_file():
@@ -718,6 +727,10 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
     fit_rows=[r for r in q["train"] if r not in validation_rows]
     proposals=len(fit_rows)
     need(not r6b or (proposals==6 and len(validation_rows)==2),"SURVIVE_R6B_SPLIT")
+    if fixed_control:
+        need(prior_r6b["validation_sha256"]==lane.digest(validation_rows)
+             and prior_r6b["optimization_fit_sha256"]==lane.digest(fit_rows),
+             "SURVIVE_R6B_CONTROL_SPLIT")
     memory={k:[r for r in p["train"] if r["target"]==k] for k in g1.LABELS}
     need(all(len(v)==4 for v in memory.values()),"SURVIVE_R2_BALANCE")
     import torch
@@ -797,13 +810,16 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 "importance_source":"EXACT_R5_CAPSULE_MAPS__NO_IMPORTANCE_RECOMPUTE",
                 "admission_comparison_r6":"STRICT_RETENTION__NEW_HELD_GAIN_AT_LEAST_R4_AND_R5"} if r6 else {}),
             **({"source_r6a":prior_r6["sha256"],
-                "strength_policy":"ONE_LAYERWISE_EWC_MAS_PRESSURE_PROPOSAL_PER_ROW",
+                "strength_policy":"FIXED_UNIT_EWC_MAS_PER_LAYER" if fixed_control else "ONE_LAYERWISE_EWC_MAS_PRESSURE_PROPOSAL_PER_ROW",
                 "initial_strength":1.,"maximum_strength_trials":2*proposals,
                 "maximum_total_fit_line_search_evaluations":10*proposals,
                 "validation_policy":"RESERVED_FIRST_ROW_PER_CLASS__NO_GRADIENT__MEAN_NONINCREASE__PER_ROW_ORIGINAL_RISK",
                 "validation_sha256":lane.digest(validation_rows),"optimization_fit_sha256":lane.digest(fit_rows),
                 "validation_scope":"HISTORICAL_TRAIN_ROWS_RESERVED_IN_R6B_ONLY",
                 "comparison_scope":"DIFFERENT_FIT_BUDGET__HISTORICAL_DIAGNOSTIC_ONLY"} if r6b else {}),
+            **({"source_r6b":prior_r6b["sha256"],"matched_control":True,
+                "control_variable":"NO_ADAPTATION__FIXED_UNIT_COEFFICIENTS",
+                "scope_control":"IDENTICAL_PARENT_FIT_VALIDATION_AND_MAX_PROPOSAL_BUDGET"} if fixed_control else {}),
             "source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
             "source_g1_plan":p["sha256"],"source_g2_plan":q["sha256"],
             "source_code":t.git("rev-parse","HEAD").decode().strip(),
@@ -1117,8 +1133,13 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                         return ([v["nll"] for v in evaluate(m,p["train"])["per_group"]],
                                 evaluate(m,[row])["mean"])
                 if r6b:
-                    effective,next_layers,pressure=survive_selective_weights(m,before_step,group_refs,
-                                                                             normalized,layer_state,gradient)
+                    if fixed_control:
+                        effective=importance
+                        next_layers=layer_state
+                        pressure={}
+                    else:
+                        effective,next_layers,pressure=survive_selective_weights(m,before_step,group_refs,
+                                                                                 normalized,layer_state,gradient)
                     survive_importance_displacement(m,before_step,anchor_weights,effective)
                     obs["adamw_displacement"]=survive_guard_displacement(m,before_step,group_refs,gradient)
                     def validation():
@@ -1242,11 +1263,12 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                         state["validation_final"]=[v["nll"] for v in evaluate(m,validation_rows)["per_group"]]
                         state["validation_sha256"]=lane.digest(validation_rows)
                         identity["source_r6a"]=prior_r6["sha256"]
+                        if fixed_control:identity["source_r6b"]=prior_r6b["sha256"]
                     else:
                         state["meta_strength_next"]=strength
                         state["meta_strength_history"]=[o["meta_strength"] for o in observations]
                 capsule=survive_save_protection(stage/(a+"-protection"),identity,importance_maps,
-                                                 anchor_weights,importance,state,origin="INHERITED_R5_MAPS_R6B_LAYER_ADAPTATION" if r6b else "INHERITED_R5_MAPS_R6_ADAPTATION" if r6 else "ORIGINAL_R5_RUNTIME")
+                                                 anchor_weights,importance,state,origin="INHERITED_R5_MAPS_FIXED_R6B_CONTROL" if fixed_control else "INHERITED_R5_MAPS_R6B_LAYER_ADAPTATION" if r6b else "INHERITED_R5_MAPS_R6_ADAPTATION" if r6 else "ORIGINAL_R5_RUNTIME")
             outcomes[a]={"gradient_updates":accepted,"memory_gradient_evaluations":proposals*(8 if r4 else 2 if r3 else 1),
                          **({"r5_control_held":prior_r5["agents"][a]["current_held"],
                              "r5_control_retention":prior_r5["agents"][a]["retention"],
@@ -1330,6 +1352,22 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             **({"source_r6a":prior_r6["sha256"],"validation_sha256":lane.digest(validation_rows),
                 "optimization_fit_sha256":lane.digest(fit_rows),"comparison_scope":"HISTORICAL_DIFFERENT_FIT_BUDGET",
                 "fit_line_search_evaluations":sum(len(o["homeostasis"]["trials"]) for v in outcomes.values() for o in v["observations"])} if r6b else {}),
+            **({"source_r6b":prior_r6b["sha256"],"matched_control":True,
+                "comparison_scope":"MATCHED_HISTORICAL_DIAGNOSTIC__NOT_INDEPENDENT",
+                "matched_comparison":{a:{
+                    "adaptive_held_nll":prior_r6b["agents"][a]["current_held"]["mean"],
+                    "fixed_held_nll":v["current_held"]["mean"],
+                    "adaptive_gain_vs_fixed":v["current_held"]["mean"]-prior_r6b["agents"][a]["current_held"]["mean"],
+                    "adaptive_retention_pass":prior_r6b["agents"][a]["retention"]["passed"],
+                    "fixed_retention_pass":v["retention"]["passed"],
+                    "adaptive_updates":prior_r6b["agents"][a]["gradient_updates"],
+                    "fixed_updates":v["gradient_updates"],
+                    "adaptive_cpu_ns":prior_r6b["agents"][a]["training_cpu_ns"],
+                    "fixed_cpu_ns":v["training_cpu_ns"],
+                    "adaptive_runtime_profile":prior_r6b["runtime_profile"],
+                    "fixed_runtime_profile":selected,
+                    "cpu_comparison_scope":"DIFFERENT_RUNNERS_POSSIBLE__DESCRIPTIVE_ONLY"}
+                    for a,v in outcomes.items()}} if fixed_control else {}),
             "agents":outcomes,"gradient_updates_new":sum(v["gradient_updates"] for v in outcomes.values()),
             "memory_gradient_evaluations":16*proposals if r4 else 32 if r3 else 16,
             "parent_replay_receipt":audit["sha256"],"runtime_profile":selected,
@@ -1408,6 +1446,7 @@ def run(result):
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True,r6b=True)
+            survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True,r6b=True,fixed_control=True)
         finally:
             torch.set_num_threads(saved_profile[0])
             torch.backends.mkldnn.enabled=saved_profile[1]
