@@ -1,0 +1,53 @@
+name: JANUS R2.5C prospective native task admission
+on:
+  push:
+    branches: ['research/agape-simptomat-r25c']
+    paths: ['janus_model/extensions/knowledge_utility_observer.py','.github/workflows/janus-r25c-prospective.yml','.github/workflows/janus-native-model.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-task-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            janus_model
+            tools
+          persist-credentials: false
+      - name: Prepare exact original task index and research context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime/r25c
+          gh api 'repos/Hawkar-usls/janus-meta-registry/contents/JANUS/PATCHES/CANDIDATES/INDEX.json?ref=janus/native-self-memory-modular-organism-v1' > runtime/index-response.json
+          python3 - <<'PY'
+          import hashlib,json,base64
+          from pathlib import Path
+          j=json.load(open('runtime/index-response.json')); raw=base64.b64decode(j['content'])
+          assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==j['sha']
+          i=json.loads(raw); assert i['schema']=='janus.native_repair_candidates.index.v1' and i['candidate_count']==len(i['candidates'])
+          p=Path('runtime/r25c');p.joinpath('index-identity.json').write_text(json.dumps({'blob':j['sha'],'index_sha256':hashlib.sha256(raw).hexdigest()}))
+          Path('runtime/candidates.json').write_text(json.dumps({'schema':'janus.native_repair_candidate_set.v1','status':'BOUNDED_PREVALIDATED_CANDIDATES','candidates':[{'candidate_id':'NO_ACTION','action':'NO_ACTION','score_text':'NO_ACTION'}]+i['candidates']},sort_keys=True))
+          PY
+          CK=$(python3 -c 'import json; print(json.load(open("janus_model/state/JANUS_MODEL_STATE.json"))["checkpoint_sha256"])')
+          python3 -m janus_model.extensions.knowledge_utility_observer freeze --mode READ_ONLY_TARGET_ADMISSION --candidates runtime/candidates.json --research janus_model/state/JANUS_RESEARCH_SPINE.json --outcomes janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json --checkpoint-hash "$CK" --out runtime/r25c/pre.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r25c-pre-task-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r25c/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Observe actual target repository bases after pre-task freeze
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m janus_model.extensions.knowledge_utility_observer target-audit --pre runtime/r25c/pre.json --out runtime/r25c/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r25c-task-admission-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/r25c/
+          if-no-files-found: error
+          retention-days: 30
