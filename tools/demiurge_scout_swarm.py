@@ -451,11 +451,35 @@ def classify_ascent(previous: Optional[Dict[str, Any]], snapshot: Dict[str, Any]
     return "NO_ASCENT"
 
 
-def run_agent(agent_id: str, output: Path) -> None:
+def run_agent(agent_id: str, output: Path, *, replay_snapshot: Optional[Dict[str, Any]] = None) -> None:
     agents = agent_map()
     if agent_id not in agents:
         raise SystemExit(f"UNKNOWN_AGENT:{agent_id}")
     agent = agents[agent_id]
+    if replay_snapshot is not None:
+        destination = output.resolve()
+        if destination == ROOT.resolve() or ROOT.resolve() in destination.parents:
+            raise ValueError("SCOUT_REPLAY_OUTPUT_MUST_BE_ISOLATED")
+        if (not isinstance(replay_snapshot, dict)
+                or replay_snapshot.get("target_repo") != agent["target_repo"]
+                or replay_snapshot.get("target_ref") != agent["target_ref"]
+                or not re.fullmatch(r"[0-9a-f]{40}", str(replay_snapshot.get("target_commit", "")))
+                or "snapshot_error" in replay_snapshot):
+            raise ValueError("SCOUT_REPLAY_SNAPSHOT_INVALID")
+        from demiurge_scout_snapshot_only import build_report
+        report = build_report(agent, None, replay_snapshot, model_status="SKIPPED_POLICY",
+                              token_fp="", failure_reason="protocol_replay")
+        report["status"] = "PROTOCOL_REPLAY_ONLY"
+        report["spiral"]["ascent_status"] = "NOT_EVALUATED_REPLAY"
+        report["evidence_gate"]["repository_observation_bound_to_commit"] = False
+        report["authority"]["demiurge_report_write"] = False
+        report["janus_agent_token"] = None
+        report["replay"] = {"teacher_calls": 0, "external_calls": 0,
+                            "integration": "HOLD_UPSTREAM_ADAPTER",
+                            "forecast_utility": "HOLD_NO_REAL_OUTCOMES"}
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return
     previous = load_previous_agent_state(agent_id)
     spiral_context = inherited_spiral_context(previous)
     session_token = secrets.token_urlsafe(48)
@@ -543,9 +567,11 @@ def run_agent(agent_id: str, output: Path) -> None:
     print(f"{agent_id}={status} spiral_turn={spiral_context['next_turn']} ascent={ascent_status}")
 
 
-def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
+def consolidate(reports_root: Path, run_id: str, sha: str, *, replay_output: Optional[Path] = None) -> None:
     manifest = load_manifest()
     expected = [a["id"] for a in manifest["agents"]]
+    if replay_output is not None and (len(expected) != 17 or len(set(expected)) != 17):
+        raise ValueError("SCOUT_REPLAY_MANIFEST_INVALID")
     reports: Dict[str, Dict[str, Any]] = {}
     manifest_agents = {a["id"]: a for a in manifest["agents"]}
     if reports_root.exists():
@@ -553,11 +579,17 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
             try:
                 obj = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
+                if replay_output is not None:
+                    raise ValueError("SCOUT_REPLAY_REPORT_INVALID") from None
                 continue
             if not isinstance(obj, dict):
+                if replay_output is not None:
+                    raise ValueError("SCOUT_REPLAY_REPORT_INVALID")
                 continue
             aid = obj.get("agent_id")
             if aid not in expected:
+                if replay_output is not None:
+                    raise ValueError("SCOUT_REPLAY_UNKNOWN_AGENT")
                 continue
             expected_target = manifest_agents[aid]
             target = obj.get("target") if isinstance(obj.get("target"), dict) else {}
@@ -570,7 +602,37 @@ def consolidate(reports_root: Path, run_id: str, sha: str) -> None:
                 raise ValueError("SCOUT_REPORT_AUTHORITY_OR_TARGET_MISMATCH:" + str(aid))
             if aid in reports:
                 raise ValueError("SCOUT_DUPLICATE_AGENT_RECEIPT:" + str(aid))
+            if replay_output is not None and (
+                obj.get("status") != "PROTOCOL_REPLAY_ONLY"
+                or obj.get("replay") != {"teacher_calls": 0, "external_calls": 0,
+                                         "integration": "HOLD_UPSTREAM_ADAPTER",
+                                         "forecast_utility": "HOLD_NO_REAL_OUTCOMES"}
+                or authority.get("demiurge_report_write") is not False
+                or evidence.get("repository_observation_bound_to_commit") is not False
+            ):
+                raise ValueError("SCOUT_REPLAY_REPORT_INVALID:" + str(aid))
+            if replay_output is None and (obj.get("status") == "PROTOCOL_REPLAY_ONLY" or "replay" in obj):
+                raise ValueError("SCOUT_REPLAY_CANNOT_UPDATE_LIVE_STATE")
             reports[aid] = obj
+    if replay_output is not None:
+        resolved = replay_output.resolve()
+        if resolved == ROOT.resolve() or ROOT.resolve() in resolved.parents:
+            raise ValueError("SCOUT_REPLAY_OUTPUT_MUST_BE_ISOLATED")
+        summary = {
+            "schema": "janus.demiurge.scout_protocol_replay.v1",
+            "run_id": str(run_id), "control_sha": sha,
+            "status": "HOLD_UPSTREAM_ADAPTER",
+            "forecast_utility": "HOLD_NO_REAL_OUTCOMES",
+            "agents_expected": len(expected), "agents_received": len(reports),
+            "agents_missing": [aid for aid in expected if aid not in reports],
+            "agent_ids": sorted(reports), "teacher_calls": 0, "external_calls": 0,
+            "scientific_authority": False,
+        }
+        replay_output.mkdir(parents=True, exist_ok=True)
+        (replay_output / "SWARM_SUMMARY.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(summary, ensure_ascii=False))
+        return
     run_dir = ROOT / "scout_swarm" / "outbox" / "runs" / str(run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
     state_dir = ROOT / "scout_swarm" / "state" / "agents"
@@ -673,7 +735,13 @@ def main() -> int:
     parser.add_argument("--consolidate")
     parser.add_argument("--run-id")
     parser.add_argument("--sha", default="UNKNOWN")
+    parser.add_argument("--replay-snapshot", type=Path)
+    parser.add_argument("--replay-output", type=Path)
     args = parser.parse_args()
+    if args.replay_snapshot and (not args.run_agent or args.consolidate):
+        parser.error("--replay-snapshot requires --run-agent only")
+    if args.replay_output and (not args.consolidate or args.run_agent):
+        parser.error("--replay-output requires --consolidate only")
     if args.self_test:
         self_test()
         return 0
@@ -684,12 +752,15 @@ def main() -> int:
     if args.run_agent:
         if not args.output:
             raise SystemExit("--output required")
-        run_agent(args.run_agent, Path(args.output))
+        snapshot = json.loads(args.replay_snapshot.read_text(encoding="utf-8")) if args.replay_snapshot else None
+        if args.replay_snapshot and not isinstance(snapshot, dict):
+            parser.error("--replay-snapshot must contain a JSON object")
+        run_agent(args.run_agent, Path(args.output), replay_snapshot=snapshot)
         return 0
     if args.consolidate:
         if not args.run_id:
             raise SystemExit("--run-id required")
-        consolidate(Path(args.consolidate), args.run_id, args.sha)
+        consolidate(Path(args.consolidate), args.run_id, args.sha, replay_output=args.replay_output)
         return 0
     parser.print_help()
     return 2
