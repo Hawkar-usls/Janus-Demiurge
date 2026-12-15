@@ -63,3 +63,57 @@ class Metacognition(unittest.TestCase):
         self.assertEqual(t,diagnose(b,"a"*40));self.assertEqual(b,before)
         self.assertFalse(t["authority"]);self.assertFalse(t["learning_authorized"])
         print("R28D_METACOGNITION_READ_ONLY_PASS",flush=True)
+
+
+class IndependentTrustRecovery(unittest.TestCase):
+    def test_r28f_distinct_collectors_shared_root(self):
+        from tools.beacon_independent_trust_recovery import source_relation
+        self.assertEqual(source_relation(["EXTERNAL_WITNESS","TRUSTED_META_REGISTRY_IMPORTER"]),"SHARED_PRIMARY_SOURCE")
+
+    def test_r28f_unknown_provenance_not_independence(self):
+        from tools.beacon_independent_trust_recovery import source_relation
+        self.assertEqual(source_relation(["EXTERNAL_WITNESS","UNVERIFIED_EXTERNAL"]),"INDEPENDENCE_UNKNOWN")
+        self.assertEqual(source_relation(["EXTERNAL_WITNESS"]*10),"INDEPENDENCE_UNKNOWN")
+
+    def test_r28f_many_receipts_not_many_roots(self):
+        from tools.beacon_independent_trust_recovery import analyze_records
+        rows={}
+        for i in range(1,21):
+            k=f"00000000-0000-0000-0000-{i:012d}"
+            rec=row(k,103000+i*100,103000+i*100,102800)
+            rec["crosscheck"][LINE]["importer_receipt_sha256"]=f"{i:064x}"
+            rows[k]=rec
+        q=analyze_records(rows)
+        self.assertEqual((q["corroboration_records"],q["distinct_line_runs"],q["distinct_importer_receipts"]),(20,1,20))
+        self.assertEqual(len(q["known_primary_domains"]),1)
+        self.assertFalse(q["independent_recovery_admitted"])
+
+    def test_r28f_conflict_not_cleared_by_repetition(self):
+        from tools.beacon_independent_trust_recovery import analyze_records
+        rows={}
+        for i in range(1,8):
+            k=f"00000000-0000-0000-0000-{i:012d}"
+            rec=row(k,103000+i*100,103000+i*100,102800 if i!=2 else 102801)
+            rec["crosscheck"][LINE]["run_id"]=102800
+            rows[k]=rec
+        q=analyze_records(rows)
+        self.assertEqual(q["decision"],"CONFLICT_HOLD")
+        self.assertEqual(len(q["conflicts"]),1)
+        self.assertFalse(q["independent_recovery_admitted"])
+
+    def test_r28f_empty_or_unknown_no_admission(self):
+        from tools.beacon_independent_trust_recovery import analyze_records
+        for rows in ({},{KEY:unknown(KEY)}):
+            q=analyze_records(rows)
+            self.assertEqual(q["distinct_line_runs"],0)
+            self.assertIsNone(q["root_independence_attested"])
+            self.assertFalse(q["independent_recovery_admitted"])
+
+    def test_r28f_report_read_only(self):
+        from tools.beacon_independent_trust_recovery import evaluate
+        b=make({KEY:row(KEY,103000,102000,102800)});before=dict(b)
+        q=evaluate(b,"a"*40)
+        self.assertEqual(q,evaluate(b,"a"*40));self.assertEqual(b,before)
+        self.assertFalse(q["authority"]);self.assertFalse(q["learning_authorized"])
+        self.assertEqual(q["provenance"]["decision"],"INDEPENDENCE_HOLD")
+        print("R28F_SHARED_SOURCE_IMMUNITY_PASS",flush=True)
