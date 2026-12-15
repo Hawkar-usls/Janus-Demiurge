@@ -1,0 +1,31 @@
+name: Mass Entity R1 real Scout A-B
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/demiurge_mass_entity_r1_exam.py'
+      - '.github/workflows/mass-entity-r1-scout-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mass-entity-r1-scout-exam
+  cancel-in-progress: false
+jobs:
+  scoped-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare original Scouts on pinned real repositories
+        run: python3 tools/demiurge_mass_entity_r1_exam.py --output runtime/mass-entity-r1/report.json
+      - name: Preserve report including failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mass-entity-r1-scoped-report
+          path: runtime/mass-entity-r1/report.json
+          if-no-files-found: error
+          retention-days: 14
