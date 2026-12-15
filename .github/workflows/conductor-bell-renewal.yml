@@ -16,6 +16,10 @@ on:
       - 'JANUS Sentinel Cross-Repository Mesh Guardian'
       - 'JANUS Native Intensive Wake'
       - 'JANUS Demiurge Conductor v1'
+      - 'JANUS Research Spine'
+      - 'JANUS Native Model'
+      - 'JANUS Rex Lifecycle v1.2.2'
+      - 'JANUS Verified Outcome Learning'
       - 'JANUS Demiurge AURA Rowan Council'
       - 'JANUS Beetle Memory Receiver'
       - 'JANUS SENTINEL real GitHub Actions tiny Transformer trainer'
@@ -37,6 +41,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check protected workflow completion signal coverage
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          from tools.conductor_bell_renewal import PROTECTED
+          root = pathlib.Path(".github/workflows")
+          bell = (root / "conductor-bell-renewal.yml").read_text()
+          block = bell.split("  workflow_run:", 1)[1].split("    types:", 1)[0]
+          signals = set(re.findall(r"^      - '([^']+)'$", block, re.M))
+          expected = set()
+          for path in PROTECTED:
+              match = re.search(r"^name: (.+)$", (root / path).read_text(), re.M)
+              if not match:
+                  raise SystemExit("PROTECTED_WORKFLOW_NAME_UNKNOWN:" + path)
+              expected.add(match.group(1).strip())
+          if expected - signals:
+              raise SystemExit("BELL_SIGNAL_COVERAGE_MISSING:" + repr(sorted(expected-signals)))
+          print("BELL_PROTECTED_SIGNAL_COVERAGE", len(expected), "/", len(expected))
+          PY
       - run: python3 -m py_compile tools/conductor_bell_renewal.py
       - run: python3 -m tools.conductor_bell_renewal --out runtime/bell-renewal.json
         env:
