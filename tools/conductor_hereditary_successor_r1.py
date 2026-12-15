@@ -814,11 +814,14 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
         # Write diagnostics even on HOLD, without modifying any frozen results.
         audit_root=lane.STATE/"SURVIVE_PARENT_REPLAY_R1"/frozen["sha256"]
         audit_root.mkdir(parents=True,exist_ok=True)
-        audit_path=audit_root/(version+"-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ.get("GITHUB_RUN_ATTEMPT","1")+".json")
+        key_retry=os.environ.get("GITHUB_JOB")=="survive-key-runtime-retry"
+        audit_path=audit_root/(version+"-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ.get("GITHUB_RUN_ATTEMPT","1")+("-key-retry" if key_retry else "")+".json")
+        need(not audit_path.exists(),"SURVIVE_REPLAY_RECEIPT_IMMUTABLE")
         audit=g1.save_json(audit_path,{
             "schema":"janus.survive.parent.replay.r1","source_g1":parent_result["sha256"],
             "source_g2":frozen["sha256"],"source_r2":r2["sha256"] if r3 else None,
             "run":os.environ["GITHUB_RUN_ID"],"runtime":c.fingerprint(),
+            "key_retry":key_retry,"hardware_admission":"EXACT_HISTORICAL_HEX_REPLAY_REQUIRED",
             "matmul_precision":torch.get_float32_matmul_precision(),
             "original_profile":original_profile,"selected_profile":selected,
             "trials":trials,"exact_optimizer_rng_and_weights":True,
@@ -1109,6 +1112,54 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
         stage.rename(dest)
         print("SURVIVE_"+version.upper(),result["sha256"],{a:v["local_dual_pass"] for a,v in outcomes.items()},flush=True)
+
+
+def key_runtime_retry_admission():
+    """One extra free hosted allocation after an actual same-cycle R5 runtime HOLD.
+    A CPU vendor name is a diagnostic, never proof of compatible arithmetic.
+    """
+    import re
+    need(os.environ.get("GITHUB_ACTIONS")=="true"
+         and os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
+         and os.environ.get("GITHUB_REF")=="refs/heads/main"
+         and os.environ.get("GITHUB_RUN_ATTEMPT")=="1"
+         and os.environ.get("GITHUB_JOB")=="survive-key-runtime-retry"
+         and re.fullmatch(r"[0-9]{5,}",os.environ.get("GITHUB_RUN_ID","")),
+         "SURVIVE_KEY_RETRY_SCOPE")
+    if not (ROOT/"result.json").is_file():
+        return None
+    frozen=lane.published(ROOT/"result.json");lane.verify(frozen)
+    digest=frozen["sha256"]
+    # A frozen R5 already belongs to the ordinary custody continuation.
+    if (lane.STATE/"SURVIVE_GENERALIZATION_R5"/digest/"result.json").exists():
+        return None
+    root=lane.STATE/"SURVIVE_PARENT_REPLAY_R1"/digest
+    source=root/("r5-"+os.environ["GITHUB_RUN_ID"]+"-1.json")
+    if not source.is_file():
+        return None
+    hold=lane.published(source);lane.verify(hold)
+    need(hold["source_g2"]==digest and hold["run"]==os.environ["GITHUB_RUN_ID"]
+         and hold["gradient_updates_new"]==0 and hold["exact_optimizer_rng_and_weights"] is True,
+         "SURVIVE_KEY_RETRY_HOLD_BIND")
+    if hold["status"]!="HOLD_NO_EXACT_RUNTIME":
+        return None
+    # Bound additional allocations across cycles, not the ordinary learning loop.
+    previous=list(root.glob("r5-*-1-key-retry.json"))
+    if len(previous)>=3 or (root/("r5-"+os.environ["GITHUB_RUN_ID"]+"-1-key-retry.json")).exists():
+        print("SURVIVE_KEY_RETRY_BUDGET_EXHAUSTED",flush=True)
+        return None
+    parent=lane.published(g1.ROOT/"result.json");lane.verify(parent)
+    need(frozen["parent_result"]==parent["sha256"],"SURVIVE_KEY_RETRY_PARENT")
+    return parent,frozen
+
+
+def key_runtime_retry():
+    admission=key_runtime_retry_admission()
+    if admission is None:
+        print("SURVIVE_KEY_RETRY_NO_ADMISSION",flush=True)
+        return
+    parent,frozen=admission
+    survive_adaptive_research(parent,frozen,r3=True,r4=True,r5=True)
 
 
 def run(result):
