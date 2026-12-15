@@ -8,6 +8,8 @@ on:
       - 'tests/test_*.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
+      - 'tools/native_selective_plasticity_r65g.py'
+      - '.github/actions/key-cpu-runtime/action.yml'
       - '.github/workflows/restoration-probation-ci.yml'
   pull_request:
     paths:
@@ -15,6 +17,8 @@ on:
       - 'tests/test_*.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
+      - 'tools/native_selective_plasticity_r65g.py'
+      - '.github/actions/key-cpu-runtime/action.yml'
       - '.github/workflows/restoration-probation-ci.yml'
 
 permissions:
@@ -67,6 +71,15 @@ jobs:
             tests/test_modules_live_evidence_classifier.py \
             tests/test_monkey_patcher_legacy_custody.py \
             tests/test_memory_graph_query.py
+
+      - name: Restore exact KEY CPU runtime for neural contract tests
+        if: matrix.python-version == '3.11'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify mandatory CPU neural test runtime
+        if: matrix.python-version == '3.11'
+        run: python -c 'import torch; assert torch.__version__ == "2.15.0+cpu" and torch.version.cuda is None'
 
       - name: Verify live experience kernel and real committed queue
         if: matrix.python-version == '3.11'
