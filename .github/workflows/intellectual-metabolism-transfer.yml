@@ -1,0 +1,60 @@
+name: Intellectual Metabolism R1 inherited skill transfer
+on:
+  pull_request:
+    paths:
+      - 'janus_model/intellectual_metabolism_transfer.py'
+      - '.github/workflows/intellectual-metabolism-transfer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-homeostasis-r45-prefix
+          run-id: 47851961520
+          github-token: ${{ github.token }}
+          path: runtime/inherited
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-homeostasis-r45-result
+          run-id: 47851961520
+          github-token: ${{ github.token }}
+          path: runtime/prior-result
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: 5ece9e035d24f8d80d9b5ae2253776a3dadbfe01
+          path: _read_only/atlas
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: 77ea9ea5c28bf30e7333b076b813c34844da42b3
+          path: _read_only/left
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/iNaiHR
+          ref: a39f75cf665284dab14a1581135df21b3ef643bf
+          path: _read_only/right
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m janus_model.intellectual_metabolism_transfer --prefix runtime/inherited --result runtime/prior-result --atlas _read_only/atlas --left _read_only/left --right _read_only/right --out runtime/transfer
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intellectual-metabolism-transfer
+          path: runtime/transfer/
+          retention-days: 7
+          if-no-files-found: warn

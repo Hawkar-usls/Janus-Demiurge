@@ -1,0 +1,45 @@
+name: Virtual Context Admission R4.1 real atlas canary
+on:
+  pull_request:
+    paths:
+      - 'janus_model/virtual_context_admission_r41.py'
+      - 'tests/test_virtual_context_admission_r41.py'
+      - '.github/workflows/virtual-context-admission-r41.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: 5ece9e035d24f8d80d9b5ae2253776a3dadbfe01
+          path: _read_only/hrain
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/iNaiHR
+          ref: df99f6ee02dcd48a5003225fa4a2750f33d4e09c
+          path: _read_only/inaihr
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests -p 'test_virtual_context_admission_r41.py' -v
+      - run: |
+          mkdir -p runtime
+          python -m janus_model.virtual_context_admission_r41 --hrain _read_only/hrain --inaihr _read_only/inaihr --out runtime/virtual-context.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-context-r41-receipt
+          path: runtime/virtual-context.json
+          if-no-files-found: warn
+          retention-days: 7

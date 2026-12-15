@@ -1,0 +1,38 @@
+name: Organism virtual context evidence and coverage review
+on:
+  pull_request:
+    paths:
+      - 'janus_model/organism_virtual_context_review.py'
+      - 'tests/test_organism_virtual_context_review.py'
+      - '.github/workflows/organism-virtual-context-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Janus
+          ref: 86639f53e80ba7ce3c03bcf81e2bd71ce0a93f6f
+          path: _read_only/gateway
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_organism_virtual_context_review.py' -v
+      - run: |
+          mkdir -p runtime
+          python -m janus_model.organism_virtual_context_review --gateway _read_only/gateway --out runtime/organism-review.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: organism-virtual-context-review
+          path: runtime/organism-review.json
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,0 +1,41 @@
+{
+  "id": "SKINGPT_SEMANTIC_HOMEOSTASIS_R4_5",
+  "status": "SHADOW_CROSS_RUNNER_PENDING",
+  "prior": {
+    "r44_run": 47715956240,
+    "r43_learned_semantic": 20,
+    "r43_learned_strict_continuity": 0,
+    "tasks": 48
+  },
+  "experiment": {
+    "train": 512,
+    "calibration": 128,
+    "paired_test_tasks": 64,
+    "pages": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "fault_cases": 32,
+    "max_retry_per_page": 1,
+    "semantic_vs_numeric_identity": true,
+    "isolated_heads": true
+  },
+  "mechanisms": [
+    "contextual and protected embedding heads",
+    "adaptive retry",
+    "hold on unresolved disagreement",
+    "hash-bound cross-job state",
+    "fault injection",
+    "task-specific VCS gate"
+  ],
+  "limits": [
+    "synthetic fixed protocol with known bit positions",
+    "no general semantic reasoning claim",
+    "same checkpoint/input for both channels",
+    "no durable NIMB",
+    "no live graph integration",
+    "no production admission"
+  ]
+}

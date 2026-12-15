@@ -1,0 +1,31 @@
+name: Cognitive Nervous System R4 native routing exam
+on:
+  pull_request:
+    paths:
+      - 'janus_model/cognitive_nervous_system_r4.py'
+      - 'tests/test_cognitive_nervous_system_r4.py'
+      - '.github/workflows/cognitive-nervous-system-r4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests -p 'test_cognitive_nervous_system_r4.py' -v
+      - run: |
+          mkdir -p runtime
+          python -m janus_model.cognitive_nervous_system_r4 --out runtime/nervous-system
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cognitive-nervous-system-r4
+          path: runtime/nervous-system/
+          if-no-files-found: warn
+          retention-days: 7

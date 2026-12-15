@@ -1,0 +1,38 @@
+{
+  "id": "SKINGPT_COGNITIVE_VIRTUAL_MEMORY_R4_2",
+  "status": "SHADOW_PENDING",
+  "exam": {
+    "train_transitions": 768,
+    "pages": [
+      4,
+      8,
+      16
+    ],
+    "counterfactual_pairs_per_length": 16,
+    "arms": [
+      "LEARNED_STATE",
+      "NO_STATE",
+      "BASE_NATIVE",
+      "EXACT"
+    ],
+    "same_last_page": true,
+    "opposite_correct_answers": true,
+    "physical_context": 128
+  },
+  "implementation": [
+    "frozen native activation head",
+    "state transition inference",
+    "bounded page read",
+    "hash-linked route log",
+    "atomic local state checkpoint and replay",
+    "task-specific VCS threshold"
+  ],
+  "limitations": [
+    "synthetic pages",
+    "externally dispatched route",
+    "no live bilateral input",
+    "no durable NIMB",
+    "not production admission",
+    "no general language benefit proved"
+  ]
+}

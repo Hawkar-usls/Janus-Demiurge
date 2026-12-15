@@ -1,0 +1,49 @@
+name: R4.6 real knowledge bridge canary
+on:
+  pull_request:
+    paths:
+      - 'janus_model/real_knowledge_bridge_r46.py'
+      - '.github/workflows/real-knowledge-bridge-r46.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: 5ece9e035d24f8d80d9b5ae2253776a3dadbfe01
+          path: _read_only/atlas
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: 77ea9ea5c28bf30e7333b076b813c34844da42b3
+          path: _read_only/left
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/iNaiHR
+          ref: a39f75cf665284dab14a1581135df21b3ef643bf
+          path: _read_only/right
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - run: |
+          mkdir -p runtime
+          python -m janus_model.real_knowledge_bridge_r46 --atlas _read_only/atlas --left _read_only/left --right _read_only/right --out runtime/real-knowledge.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-knowledge-bridge-r46
+          path: runtime/real-knowledge.json
+          retention-days: 7
+          if-no-files-found: warn
