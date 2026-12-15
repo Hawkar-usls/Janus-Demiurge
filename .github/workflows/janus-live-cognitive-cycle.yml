@@ -1,0 +1,162 @@
+name: JANUS Live Cognitive Cycle
+on:
+  pull_request:
+    paths:
+      - 'tools/live_cognitive_cycle.py'
+      - '.github/workflows/janus-live-cognitive-cycle.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-live-cognitive-cycle.yml'
+      - 'tools/live_cognitive_cycle.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-live-cognitive-cycle-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  real-native-training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Fetch actual registry and native self-memory
+        run: |
+          mkdir -p runtime/live-cycle
+          git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
+          git clone --depth 1 --branch janus/native-self-memory-modular-organism-v1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/janus-self-memory
+      - name: Original EYE and KEYMASTER corpus plus modular context
+        run: |
+          python -m janus_model.corpus --registry runtime/meta-registry --out runtime/corpus --max-train-bytes 2000000 --max-holdout-bytes 300000
+          python -m janus_model.organs --scout-root scout_swarm/state/agents --module-registry runtime/janus-self-memory/JANUS/MODULES/JANUS-REPOSITORY-MODULE-REGISTRY-v1.0.json --self-memory-root runtime/janus-self-memory/JANUS --pnp-research-context janus_model/state/JANUS_PNP_AUTORESEARCH_CONTEXT.json --out runtime/organ-context.json
+          cp runtime/corpus/holdout.txt runtime/live-cycle/holdout-before.txt
+      - name: Original DEMI HEAD memory bridge, no baseline fallback admitted
+        run: |
+          bash tools/run_memory_admission.sh
+          python -m tools.live_cognitive_cycle pretrain
+      - name: Original native training and continuation
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARGS=(--train runtime/corpus/train.txt --holdout runtime/corpus/holdout.txt --corpus-manifest runtime/corpus/corpus_manifest.json --incumbent janus_model/checkpoints/promoted.pt --out runtime/candidate.pt --receipt runtime/training-receipt.json --steps 240 --batch-size 12 --lr 0.0003 --seed 1337 --continuity-dir runtime/native-continuity --continuity-interval 40)
+          set +e
+          python -m janus_model.train_registry "${ARGS[@]}" --stop-after 120
+          RC=$?
+          set -e
+          test "$RC" -eq 75
+          SEAL=$(python -c 'import json;print(json.load(open("runtime/native-continuity/latest-receipt.json"))["manifest_sha256"])')
+          mkdir -p runtime/temporal-first
+          cp runtime/native-continuity/{latest.json,latest-receipt.json} runtime/temporal-first/
+          python -m janus_model.extensions.living_timeline clock runtime/temporal-first/chronos.json
+          set +e
+          python -m janus_model.train_registry "${ARGS[@]}" --resume-seal "$SEAL"
+          RC=$?
+          set -e
+          test "$RC" -eq 0 || test "$RC" -eq 2
+          python -m janus_model.extensions.living_timeline clock runtime/native-continuity/chronos.json
+          python -m janus_model.extensions.living_timeline build --first runtime/temporal-first --final runtime/native-continuity --training runtime/training-receipt.json --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --clock-first runtime/temporal-first/chronos.json --clock-final runtime/native-continuity/chronos.json --out runtime/living-timeline
+          python -m tools.live_cognitive_cycle posttrain
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-cycle-real-training-${{ github.run_id }}
+          path: |
+            runtime/live-cycle/PRETRAIN.json
+            runtime/live-cycle/RESULT.json
+            runtime/training-receipt.json
+            runtime/memory-v2/admission.json
+            runtime/memory-v2/verify.json
+            runtime/organ-context.json
+            runtime/corpus/corpus_manifest.json
+            runtime/temporal-first/
+            runtime/native-continuity/
+            runtime/living-timeline/
+          retention-days: 30
+          if-no-files-found: warn
+  inherited-state-verification:
+    needs: real-native-training
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-cycle-real-training-${{ github.run_id }}
+          path: runtime
+      - name: Decode inherited actual final model and check exact tensors and logits
+        run: python -m tools.live_cognitive_cycle restore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-cycle-restored-${{ github.run_id }}
+          path: |
+            runtime/live-cycle/RESTORE.json
+            runtime/live-cycle/restored-candidate.pt
+            runtime/live-cycle/restored-portable/
+          retention-days: 30
+          if-no-files-found: error
+  durable-nimb:
+    needs: inherited-state-verification
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-cycle-real-training-${{ github.run_id }}
+          path: runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: live-cycle-restored-${{ github.run_id }}
+          path: runtime/live-cycle
+      - name: Original NIMB durable routing and append-only Git commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions.native_portable import verify
+          r=json.loads(Path('runtime/live-cycle/RESULT.json').read_text())
+          s=json.loads(Path('runtime/live-cycle/RESTORE.json').read_text())
+          assert verify(r) and verify(s) and s['cycle']==r['sha256']
+          assert r['status']=='LIVE_INPUT_TO_GRADIENT_BOUND'
+          assert s['status']=='CROSS_RUNNER_RESTORATION_VERIFIED'
+          PY
+          BRANCH=janus/living-timeline-v1
+          git fetch --no-tags origin refs/heads/$BRANCH
+          git worktree add --detach timeline-ledger FETCH_HEAD
+          DEST=timeline-ledger/research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT
+          test ! -e "$DEST"
+          mkdir -p "$DEST"
+          cp runtime/living-timeline/{journal.json,receipt.json,chronos.json} "$DEST/"
+          cp runtime/training-receipt.json "$DEST/training.json"
+          cp runtime/live-cycle/{PRETRAIN,RESULT,RESTORE}.json "$DEST/"
+          python -m janus_model.extensions.nimb_homeostasis --worktree timeline-ledger --dest "$DEST" --first runtime/temporal-first --final runtime/native-continuity
+          git -C timeline-ledger config user.name janus-live-cognitive-cycle
+          git -C timeline-ledger config user.email janus-live-cognitive-cycle@users.noreply.github.com
+          git -C timeline-ledger add -f -- "research/living_timeline/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          SPILL="research/nimb_overflow/r1/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          if [ -d "timeline-ledger/$SPILL" ]; then git -C timeline-ledger add -f -- "$SPILL"; fi
+          git -C timeline-ledger commit -m "Persist live cognitive cycle $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git -C timeline-ledger push origin HEAD:refs/heads/$BRANCH
+          echo "LIVE_NIMB_ARCHIVE=$(git -C timeline-ledger rev-parse HEAD)"

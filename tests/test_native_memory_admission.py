@@ -4,9 +4,10 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha
+from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha, main
 from tools.demiurge_unified_memory_v2_consumer import project
 
 COMMIT = "a"*40
@@ -74,6 +75,31 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.assertEqual(receipt["training_authority"],"CANDIDATE_ONLY_FROZEN_EVAL_GATE_STILL_REQUIRED")
         self.assertFalse(receipt["candidate_promoted"])
         self.assertEqual((self.root/self.path).read_bytes(),self.raw)
+    def test_cli_preserves_exact_baseline_with_mixed_newlines(self):
+        work=Path(self.tmp.name)/"cli"
+        work.mkdir()
+        baseline="historical\r\nпамять\rnext\n".encode("utf-8")
+        (work/"train.txt").write_bytes(baseline)
+        corpus=dict(self.corpus, train_bytes=len(baseline))
+        (work/"corpus_manifest.json").write_text(json.dumps(corpus),encoding="utf-8")
+        for name, obj in (("verify",self.verification),("packet",self.packet),("context",self.context)):
+            (work/(name+".json")).write_text(json.dumps(obj),encoding="utf-8")
+        output=work/"admission.json"
+        argv=["memory_admission","--registry",str(self.root),
+              "--verification",str(work/"verify.json"),"--packet",str(work/"packet.json"),
+              "--context",str(work/"context.json"),"--corpus-dir",str(work),
+              "--run-id","12","--event","schedule","--output",str(output)]
+        with patch("sys.argv",argv):
+            main()
+        actual=(work/"train.txt").read_bytes()
+        receipt=json.loads(output.read_bytes())
+        self.assertTrue(actual.startswith(baseline))
+        suffix=actual[len(baseline):]
+        self.assertGreater(len(suffix),0)
+        self.assertEqual(len(suffix),receipt["supplement_bytes"])
+        self.assertEqual(raw_sha(suffix),receipt["supplement_sha256"])
+        self.assertEqual(json.loads((work/"corpus_manifest.json").read_bytes())["train_bytes"],len(actual))
+
     def test_evaluation_holdout_and_already_trained_are_never_duplicated(self):
         self.corpus["records"]=[{"path":self.path,"split":"holdout"}]
         r,train,m=self.run_admit()

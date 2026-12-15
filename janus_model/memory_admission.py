@@ -228,7 +228,9 @@ def main():
     context=json.loads(Path(a.context).read_text(encoding="utf-8"))
     manifest=json.loads((corpus/"corpus_manifest.json").read_text(encoding="utf-8"))
     train_path=corpus/"train.txt"
-    original_train=train_path.read_text(encoding="utf-8")
+    # Text-mode universal newline conversion would mutate historical corpus bytes.
+    original_bytes=train_path.read_bytes()
+    original_train=original_bytes.decode("utf-8")
     receipt,new_train,new_manifest=admit(Path(a.registry),verification,packet,context,manifest,original_train,run_id=a.run_id,event=a.event)
     dest=Path(a.output)
     if dest.exists():
@@ -239,7 +241,13 @@ def main():
     tmp_manifest=(corpus/"corpus_manifest.json").with_suffix(".v2-staged")
     if tmp_train.exists() or tmp_manifest.exists():
         raise FileExistsError("ADMISSION_STAGING_EXISTS")
-    tmp_train.write_text(new_train,encoding="utf-8")
+    staged_bytes=new_train.encode("utf-8")
+    if not staged_bytes.startswith(original_bytes):
+        raise ValueError("MEMORY_APPEND_ONLY")
+    suffix=staged_bytes[len(original_bytes):]
+    if len(suffix)!=receipt["supplement_bytes"] or (suffix and raw_sha(suffix)!=receipt["supplement_sha256"]):
+        raise ValueError("MEMORY_SUPPLEMENT_BYTES")
+    tmp_train.write_bytes(staged_bytes)
     tmp_manifest.write_text(json.dumps(new_manifest,ensure_ascii=False,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     tmp_train.replace(train_path)
     tmp_manifest.replace(corpus/"corpus_manifest.json")
