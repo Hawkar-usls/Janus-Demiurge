@@ -1,0 +1,23 @@
+name: BEACON transactional sensory proof research
+on:
+  pull_request:
+    paths:
+      - 'tools/beacon_receipt_recovery.py'
+      - 'tests/test_beacon_transactional_proof.py'
+      - '.github/workflows/beacon-transactional-proof-research.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-git-exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Real local Git tests without network
+        run: |
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" -m unittest discover -v -s tests -p test_beacon_transactional_proof.py
