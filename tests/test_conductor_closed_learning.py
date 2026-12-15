@@ -357,3 +357,16 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertTrue(torch.equal(effective["weight"],torch.tensor([[1.,.25]],dtype=torch.float64)))
         self.assertEqual(diagnostics["weight"]["fisher"]["pressure"],1.)
         self.assertEqual(diagnostics["weight"]["mas"]["pressure"],0.)
+
+    def test_survive_key_runtime_registry_all_stages_and_scope(self):
+        from unittest.mock import patch
+        from tools.conductor_hereditary_successor_r1 import (
+            KEY_RUNTIME_STAGES, KEY_RUNTIME_RETRY_LIMIT, key_runtime_retry_selection)
+        self.assertEqual([v[0] for v in KEY_RUNTIME_STAGES],
+                         ["r2","r3","r4","r5","r6","r6b","r6b_control"])
+        self.assertEqual(len({v[1] for v in KEY_RUNTIME_STAGES}),7)
+        self.assertEqual(KEY_RUNTIME_RETRY_LIMIT,3)
+        self.assertTrue(KEY_RUNTIME_STAGES[-1][2]["fixed_control"])
+        with patch.dict("os.environ",{},clear=True):
+            with self.assertRaisesRegex(ValueError,"SURVIVE_KEY_RETRY_SCOPE"):
+                key_runtime_retry_selection(published=False)
