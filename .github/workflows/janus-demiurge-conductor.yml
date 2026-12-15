@@ -709,7 +709,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin main
+          # Read-only transport retry; no retry of writes or dispatches.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           git switch -C main origin/main
           SOURCE_SHA="$(git rev-parse HEAD)"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
@@ -1519,7 +1523,11 @@ jobs:
           [[ "$pending" == 0 ]] || { echo 'CONDUCTOR_RELAY_EXISTING_SUCCESSOR'; exit 0; }
           # Bind the handoff to the exact files independently read from remote main.
           # Never accept merely local output or a mutable artifact name.
-          git fetch origin main
+          # Read-only transport retry; no retry of writes or dispatches.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           parent=$(python - <<'PY'
           import json, os, subprocess
           from pathlib import Path
@@ -1839,11 +1847,19 @@ jobs:
           git config user.name janus-nimb-durability
           git config user.email janus-nimb-durability@users.noreply.github.com
           git commit -m "NIMB YO R1: cold restore phase-guided agents $GITHUB_RUN_ID"
-          git fetch origin main
+          # Read-only transport retry; no retry of writes or dispatches.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           test "$PARENT" = "$(git rev-parse origin/main:janus_model/state/population-r7/head.json)"
           git pull --rebase origin main
           git push origin HEAD:main
-          git fetch origin main
+          # Read-only transport retry; no retry of writes or dispatches.
+          if ! timeout 90s git fetch origin main; then
+            sleep 2
+            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
+          fi
           python - <<'PY'
           import json,subprocess
           from pathlib import Path
