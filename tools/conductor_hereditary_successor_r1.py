@@ -364,7 +364,7 @@ def survive_homeostasis_accept(before, after, initial, new_before, new_after):
             and new_after<new_before)
 
 
-def survive_homeostasis_backtrack(model, before, evaluate_fit, initial, previous, current_before, *, ceiling=1.):
+def survive_homeostasis_backtrack(model, before, evaluate_fit, initial, previous, current_before, *, ceiling=1., validation=None):
     """Test bounded scales of actual post-AdamW displacement, train-only."""
     import torch
     with torch.no_grad():
@@ -377,7 +377,10 @@ def survive_homeostasis_backtrack(model, before, evaluate_fit, initial, previous
             after,current_after=evaluate_fit()
             changed=any(not torch.equal(v,before[k]) for k,v in model.named_parameters())
             passed=changed and survive_homeostasis_accept(previous,after,initial,current_before,current_after)
-            trials.append({"scale":scale,"memory_nll":after,"current_nll":current_after,"pass":passed})
+            extra={}
+            if passed and validation is not None:
+                passed,extra=validation()
+            trials.append({"scale":scale,"memory_nll":after,"current_nll":current_after,"pass":passed,**extra})
             if passed:
                 return {"accepted":True,"scale":scale,"trials":trials}
         for k,v in model.named_parameters():
@@ -532,7 +535,52 @@ def survive_select_strength(trials):
     return min(valid,key=lambda v:(v["trials"][-1]["current_nll"],-v["strength"],v["scale"])) if valid else None
 
 
-def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=False, r6=False):
+def survive_layer_strength(current, pressure):
+    """One bounded coordinate adjustment; pressure is a train-gradient proxy."""
+    need(current in (.125,.25,.5,1.,2.,4.) and math.isfinite(pressure)
+         and 0<=pressure<=1,"SURVIVE_R6B_LAYER_STRENGTH")
+    return min(4.,current*2.) if pressure>.5 else max(.125,current*.5) if pressure<.25 else current
+
+
+def survive_selective_weights(model,before,refs,normalized,previous,gradient):
+    """Separate EWC/MAS scores per layer, no additional backward pass.
+    Pressure = positive predicted memory-loss contributions / absolute
+    contributions, maximized across each of the eight historical fit rows.
+    This is a first-order proxy, not a retention guarantee.
+    """
+    import torch
+    next_state={};effective={};diagnostics={}
+    with torch.no_grad():
+        for layer,items in gradient.groups(model).items():
+            next_state[layer]={};diagnostics[layer]={}
+            for kind in ("fisher","mas"):
+                scores=[]
+                for ref in refs:
+                    positive=0.;absolute=0.
+                    for k,v in items:
+                        product=(v.detach().double()-before[k].double())*ref[k].double()*normalized[kind][k]
+                        positive+=float(product.clamp(min=0).sum())
+                        absolute+=float(product.abs().sum())
+                    if absolute>0:scores.append(min(1.,positive/absolute))
+                pressure=max(scores) if scores else 0.
+                value=survive_layer_strength(previous[layer][kind],pressure)
+                next_state[layer][kind]=value
+                diagnostics[layer][kind]={"pressure":pressure,"before":previous[layer][kind],"proposed":value}
+            for k,_ in items:
+                effective[k]=(normalized["fisher"][k]*next_state[layer]["fisher"]
+                              +normalized["mas"][k]*next_state[layer]["mas"])*.5
+    return effective,next_state,diagnostics
+
+
+def survive_validation_gate(initial,previous,after,risk):
+    need(len(initial)==len(previous)==len(after)==2 and 0<=risk<=g1.RISK
+         and all(math.isfinite(x) and x>=0 for x in (*initial,*previous,*after)),
+         "SURVIVE_R6B_VALIDATION")
+    return (math.fsum(after)<=math.fsum(previous)
+            and all(y<=x*(1+risk) for x,y in zip(initial,after,strict=True)))
+
+
+def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=False, r6=False, r6b=False):
     """One bounded matched intervention on the rejected G2 cohort.
 
     Reuse exact G1 parents and G2 fit rows; G1/G2 held rows only score
@@ -540,13 +588,21 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
     Nothing in this lane grants production or successor admission.
     """
     r2_dest=lane.STATE/"SURVIVE_ADAPTIVE_PLASTICITY_R2"/frozen["sha256"]
-    need((not r4 or r3) and (not r5 or r4) and (not r6 or r5),"SURVIVE_R4_MODE")
+    need((not r4 or r3) and (not r5 or r4) and (not r6 or r5) and (not r6b or r6),"SURVIVE_R4_MODE")
     r3_dest=lane.STATE/"SURVIVE_ADAMW_LAYER_R3"/frozen["sha256"]
     r4_dest=lane.STATE/"SURVIVE_HOMEOSTASIS_R4"/frozen["sha256"]
     r5_dest=lane.STATE/"SURVIVE_GENERALIZATION_R5"/frozen["sha256"]
-    dest=(lane.STATE/"SURVIVE_ADAPTIVE_META_R6"/frozen["sha256"] if r6 else r5_dest if r5
+    r6_dest=lane.STATE/"SURVIVE_ADAPTIVE_META_R6"/frozen["sha256"]
+    dest=(lane.STATE/"SURVIVE_SELECTIVE_META_R6B"/frozen["sha256"] if r6b else r6_dest if r6 else r5_dest if r5
           else r4_dest if r4 else r3_dest if r3 else r2_dest)
-    r2=None;prior_r3=None;prior_r4=None;prior_r5=None
+    r2=None;prior_r3=None;prior_r4=None;prior_r5=None;prior_r6=None
+    if r6b:
+        if not (r6_dest/"result.json").is_file():
+            print("SURVIVE_R6B HOLD_R6A_NOT_PUBLISHED",flush=True)
+            return
+        prior_r6=lane.published(r6_dest/"result.json");lane.verify(prior_r6)
+        need(prior_r6["source_g2"]==frozen["sha256"] and prior_r6["production_promotion"] is False,
+             "SURVIVE_R6B_R6A_BIND")
     if r6:
         if not (r5_dest/"result.json").is_file():
             print("SURVIVE_R6 HOLD_R5_NOT_PUBLISHED",flush=True)
@@ -599,8 +655,8 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
         if all(v["local_dual_pass"] for v in r2["agents"].values()):
             print("SURVIVE_R3 HOLD_R2_ALREADY_PASSED",flush=True)
             return
-    version="r6" if r6 else "r5" if r5 else "r4" if r4 else "r3" if r3 else "r2"
-    arm=("SURVIVE_ADAPTIVE_META_OWN" if r6 else "SURVIVE_GENERALIZATION_OWN" if r5 else "SURVIVE_HOMEOSTASIS_OWN" if r4 else
+    version="r6b" if r6b else "r6" if r6 else "r5" if r5 else "r4" if r4 else "r3" if r3 else "r2"
+    arm=("SURVIVE_SELECTIVE_META_OWN" if r6b else "SURVIVE_ADAPTIVE_META_OWN" if r6 else "SURVIVE_GENERALIZATION_OWN" if r5 else "SURVIVE_HOMEOSTASIS_OWN" if r4 else
          "SURVIVE_ADAMW_LAYER_OWN" if r3 else "SURVIVE_ADAPTIVE_OWN")
     legacy_r5=None
     if (dest/"result.json").is_file():
@@ -656,6 +712,12 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
          and len(p["held"])==len(q["held"])==4,"SURVIVE_R2_COHORT")
     need(q["survive_retention_protocol"]["probe_sha256"]==lane.digest(p["held"]),
          "SURVIVE_R2_PROBE_BIND")
+    # Deterministically reserve the first G2 training row of each class.
+    # These are previously used historical fit data, not a new blind exam.
+    validation_rows=[next(r for r in q["train"] if r["target"]==k) for k in g1.LABELS] if r6b else []
+    fit_rows=[r for r in q["train"] if r not in validation_rows]
+    proposals=len(fit_rows)
+    need(not r6b or (proposals==6 and len(validation_rows)==2),"SURVIVE_R6B_SPLIT")
     memory={k:[r for r in p["train"] if r["target"]==k] for k in g1.LABELS}
     need(all(len(v)==4 for v in memory.values()),"SURVIVE_R2_BALANCE")
     import torch
@@ -717,8 +779,8 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             **({"source_r2":r2["sha256"],"optimizer_policy":"ADAMW_MOMENTS_ADVANCE__PROJECT_ACTUAL_PARAMETER_DELTA",
                 "ego_policy":"RESEARCH_QUARANTINE__INDEPENDENT_EGO_REQUIRED"} if r3 else {}),
             **({"source_r3":prior_r3["sha256"],"actual_fit_gate":"EVERY_G1_FIT_GROUP_NONINCREASE_AND_CURRENT_ROW_STRICT_GAIN",
-                "scales":[1.,.5,.25,.125,.0625],"maximum_proposals":16,
-                "maximum_fit_line_search_evaluations":240 if r6 else 80,
+                "scales":[1.,.5,.25,.125,.0625],"maximum_proposals":2*proposals,
+                "maximum_fit_line_search_evaluations":10*proposals if r6b else 240 if r6 else 80,
                 "rejected_step":"RESTORE_WEIGHTS_OPTIMIZER_AND_RNG__NO_ACCEPTED_UPDATE",
                 "moment_policy":"RETAIN_PCGRAD_MOMENTS_ONLY_FOR_ACCEPTED_DISPLACEMENT"} if r4 else {}),
             **({"source_r4":prior_r4["sha256"],
@@ -734,6 +796,14 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 "maximum_strength_trials":48,"maximum_total_fit_line_search_evaluations":240,
                 "importance_source":"EXACT_R5_CAPSULE_MAPS__NO_IMPORTANCE_RECOMPUTE",
                 "admission_comparison_r6":"STRICT_RETENTION__NEW_HELD_GAIN_AT_LEAST_R4_AND_R5"} if r6 else {}),
+            **({"source_r6a":prior_r6["sha256"],
+                "strength_policy":"ONE_LAYERWISE_EWC_MAS_PRESSURE_PROPOSAL_PER_ROW",
+                "initial_strength":1.,"maximum_strength_trials":2*proposals,
+                "maximum_total_fit_line_search_evaluations":10*proposals,
+                "validation_policy":"RESERVED_FIRST_ROW_PER_CLASS__NO_GRADIENT__MEAN_NONINCREASE__PER_ROW_ORIGINAL_RISK",
+                "validation_sha256":lane.digest(validation_rows),"optimization_fit_sha256":lane.digest(fit_rows),
+                "validation_scope":"HISTORICAL_TRAIN_ROWS_RESERVED_IN_R6B_ONLY",
+                "comparison_scope":"DIFFERENT_FIT_BUDGET__HISTORICAL_DIAGNOSTIC_ONLY"} if r6b else {}),
             "source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
             "source_g1_plan":p["sha256"],"source_g2_plan":q["sha256"],
             "source_code":t.git("rev-parse","HEAD").decode().strip(),
@@ -745,8 +815,8 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             "policy":("INHERITED_EWC_MAS__FIT_ADAPTIVE_STRENGTH__GEM__ARCUS" if r6 else "EWC_MAS_DIAGONAL_PROXIMAL__GEM__HOMEOSTASIS__ARCUS" if r5 else "LAYER_PCGRAD__EIGHT_GROUP_GEM_DISPLACEMENT__ACTUAL_FIT_BACKTRACK" if r4 else "LAYER_PCGRAD__TWO_CLASS_DISPLACEMENT_CONSTRAINTS" if r3
                       else "EXISTING_ATLAS_A_GEM__HALF_LR_ON_NEGATIVE_DOT"),
             "control":"FROZEN_G2_OWN__MATCHED_PARENT_AND_CURRENT_FIT_ORDER",
-            "steps_per_agent":g1.STEPS,"maximum_updates":16,
-            "maximum_memory_gradient_evaluations":128 if r4 else 32 if r3 else 16,"maximum_memory_rows":128 if r4 else 32,
+            "steps_per_agent":proposals,"maximum_updates":2*proposals,
+            "maximum_memory_gradient_evaluations":16*proposals if r4 else 32 if r3 else 16,"maximum_memory_rows":16*proposals if r4 else 32,
             "risk":g1.RISK,"historical_control":True,"fresh_independent_exam":False,
             "runtime_replay_policy":"EXACT_BOTH_AGENTS_ALL_G1_G2_PROBES_TWICE_BEFORE_ANY_UPDATE",
             "authority":False,"production_promotion":False,"independent_exam":False})
@@ -913,6 +983,18 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 importance=method["combined"]
                 importance_summary=previous["importance_summary"]
                 strength=1.
+                if r6b:
+                    # R6A's coefficients did not pass: preserve negative history,
+                    # initialize separate layer coefficients rather than promote them.
+                    normalized={}
+                    for kind in ("fisher","mas"):
+                        normalized[kind]={}
+                        for k,v in importance_maps[kind].items():
+                            mean=float(v.mean())
+                            normalized[kind][k]=(v/mean).clamp(max=10.) if mean>0 else torch.zeros_like(v)
+                    layer_state={key:{"fisher":1.,"mas":1.} for key in gradient.groups(m)}
+                    validation_initial=[v["nll"] for v in evaluate(m,validation_rows)["per_group"]]
+                    m.train()
                 setup_cpu=max(1,time.process_time_ns()-setup_start)
             child_ident={"parent":rec["tensor"],"parent_manifest":rec["manifest"],
                          "agent":a,"arm":arm,"plan":protocol["sha256"],
@@ -974,13 +1056,15 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                                                      origin="RECONSTRUCTED_FROM_EXACT_PARENT__SUMMARY_MATCH__ORIGINAL_MAP_BYTES_UNAVAILABLE")
                 continue
             started=time.process_time_ns()
-            for i,row in enumerate(q["train"],1):
+            for i,row in enumerate(fit_rows,1):
                 refs=p["train"] if r4 else [memory[k][(i-1)%len(memory[k])] for k in g1.LABELS]
                 if r4:
                     pre_opt=copy.deepcopy(opt.state_dict())
                     pre_rng=(random.getstate(),torch.get_rng_state().clone(),g.get_state().clone())
                     previous_fit=[v["nll"] for v in evaluate(m,p["train"])["per_group"]]
                     current_before=evaluate(m,[row])["mean"]
+                    if r6b:
+                        validation_previous=[v["nll"] for v in evaluate(m,validation_rows)["per_group"]]
                     m.train()
                 # No extra RNG consumption from the historical gradient.
                 with torch.random.fork_rng(devices=[]):
@@ -1032,7 +1116,23 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                     def fit_scores():
                         return ([v["nll"] for v in evaluate(m,p["train"])["per_group"]],
                                 evaluate(m,[row])["mean"])
-                if r6:
+                if r6b:
+                    effective,next_layers,pressure=survive_selective_weights(m,before_step,group_refs,
+                                                                             normalized,layer_state,gradient)
+                    survive_importance_displacement(m,before_step,anchor_weights,effective)
+                    obs["adamw_displacement"]=survive_guard_displacement(m,before_step,group_refs,gradient)
+                    def validation():
+                        after=[v["nll"] for v in evaluate(m,validation_rows)["per_group"]]
+                        passed=survive_validation_gate(validation_initial,validation_previous,after,g1.RISK)
+                        return passed,{"validation_nll":after,"validation_pass":passed}
+                    decision=survive_homeostasis_backtrack(m,before_step,fit_scores,initial_fit,
+                                                           previous_fit,current_before,ceiling=ceiling,
+                                                           validation=validation)
+                    obs["layer_meta"]={"pressure":pressure,"before":layer_state,"proposed":next_layers,
+                                       "accepted":decision["accepted"],"validation_before":validation_previous}
+                    if decision["accepted"]:layer_state=next_layers
+                    obs["layer_meta"]["next"]=layer_state
+                elif r6:
                     # One real AdamW proposal; test bounded strength variants of
                     # the same displacement. No optimizer advances during selection.
                     raw_proposal={k:v.detach().clone() for k,v in m.named_parameters()}
@@ -1135,17 +1235,29 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                        "training_cursor":len(observations),"risk":g1.RISK,"fit_only":True,"independent_exam":False}
                 if r6:
                     identity["source_protection_manifest"]=prior_r5["agents"][a]["protection_capsule"]["manifest"]
-                    state["meta_strength_next"]=strength
-                    state["meta_strength_history"]=[o["meta_strength"] for o in observations]
+                    if r6b:
+                        state["layer_strength_next"]=layer_state
+                        state["layer_strength_history"]=[o["layer_meta"] for o in observations]
+                        state["validation_initial"]=validation_initial
+                        state["validation_final"]=[v["nll"] for v in evaluate(m,validation_rows)["per_group"]]
+                        state["validation_sha256"]=lane.digest(validation_rows)
+                        identity["source_r6a"]=prior_r6["sha256"]
+                    else:
+                        state["meta_strength_next"]=strength
+                        state["meta_strength_history"]=[o["meta_strength"] for o in observations]
                 capsule=survive_save_protection(stage/(a+"-protection"),identity,importance_maps,
-                                                 anchor_weights,importance,state,origin="INHERITED_R5_MAPS_R6_ADAPTATION" if r6 else "ORIGINAL_R5_RUNTIME")
-            outcomes[a]={"gradient_updates":accepted,"memory_gradient_evaluations":g1.STEPS*(8 if r4 else 2 if r3 else 1),
+                                                 anchor_weights,importance,state,origin="INHERITED_R5_MAPS_R6B_LAYER_ADAPTATION" if r6b else "INHERITED_R5_MAPS_R6_ADAPTATION" if r6 else "ORIGINAL_R5_RUNTIME")
+            outcomes[a]={"gradient_updates":accepted,"memory_gradient_evaluations":proposals*(8 if r4 else 2 if r3 else 1),
                          **({"r5_control_held":prior_r5["agents"][a]["current_held"],
                              "r5_control_retention":prior_r5["agents"][a]["retention"],
                              "gain_vs_r5":prior_r5["agents"][a]["current_held"]["mean"]-score["mean"],
                              "source_protection_manifest":prior_r5["agents"][a]["protection_capsule"]["manifest"],
-                             "importance_reload_cpu_ns":setup_cpu,"meta_strength_next":strength,
-                             "strength_trials":sum(len(o["meta_strength"]["variants"]) for o in observations),
+                             "importance_reload_cpu_ns":setup_cpu,
+                             **({"layer_strength_next":layer_state,"validation_initial":validation_initial,
+                                 "validation_final":state["validation_final"],"validation_sha256":lane.digest(validation_rows),
+                                 "r6a_control_held":prior_r6["agents"][a]["current_held"],
+                                 "r6a_control_retention":prior_r6["agents"][a]["retention"]} if r6b else {"meta_strength_next":strength}),
+                             "strength_trials":proposals if r6b else sum(len(o["meta_strength"]["variants"]) for o in observations),
                              "no_importance_recompute":True} if r6 else {}),
                          **({"protection_capsule":capsule,"importance_summary":importance_summary,"mas_gradient_evaluations":0 if r6 else 8,
                              "r4_control_held":prior_r4["agents"][a]["current_held"],
@@ -1153,7 +1265,7 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                              "gain_vs_r4":prior_r4["agents"][a]["current_held"]["mean"]-score["mean"],
                              "importance_weighted_drift":sum(float((importance[k]*(v.detach().double()-anchor_weights[k].double()).square()).sum())
                                                              for k,v in m.named_parameters())} if r5 else {}),
-                         **({"proposed_optimizer_steps":g1.STEPS,"rejected_steps":g1.STEPS-accepted,
+                         **({"proposed_optimizer_steps":proposals,"rejected_steps":proposals-accepted,
                              "initial_fit":initial_fit,"final_fit":final_fit,"all_fit_nonincrease":True,
                              "r3_control_retention":prior_r3["agents"][a]["retention"],
                              "r3_control_held":prior_r3["agents"][a]["current_held"],
@@ -1180,7 +1292,8 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                          "local_dual_pass":bool(accepted>0 and retention["passed"] and protection
                                                 and score["mean"]<baseline["mean"]
                                                 and score["mean"]<=(prior_r4["agents"][a]["current_held"]["mean"] if r5 else ctrl["held"]["mean"])
-                                                and (not r6 or score["mean"]<=prior_r5["agents"][a]["current_held"]["mean"])),
+                                                and (not r6 or score["mean"]<=prior_r5["agents"][a]["current_held"]["mean"])
+                                                and (not r6b or score["mean"]<=prior_r6["agents"][a]["current_held"]["mean"])),
                          "eligible_for_production":False}
         if r5:
             need(sum(x.stat().st_size for x in stage.rglob("*") if x.is_file())<=48*1024*1024,
@@ -1206,7 +1319,7 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 "optimizer_policy":"MOMENTS_RETAINED_FROM_PCGRAD__PARAMETER_DISPLACEMENT_CORRECTED"} if r3 else {}),
             "source_g2":frozen["sha256"],"source_g1":parent_result["sha256"],
             "plan":protocol["sha256"],"run":os.environ["GITHUB_RUN_ID"],
-            **({"source_r3":prior_r3["sha256"],"proposed_optimizer_steps":16,
+            **({"source_r3":prior_r3["sha256"],"proposed_optimizer_steps":2*proposals,
                 "rejected_steps":sum(v["rejected_steps"] for v in outcomes.values()),
                 "homeostasis_fit_only":True,"optimizer_policy":"ACCEPTED_PCGRAD_MOMENTS__REJECTED_FULL_ROLLBACK"} if r4 else {}),
             **({"source_r4":prior_r4["sha256"],"mas_gradient_evaluations":0 if r6 else 16,
@@ -1214,8 +1327,11 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             **({"source_r5":prior_r5["sha256"],"method_inheritance":True,
                 "scope_r6":"MATCHED_G1_PARENT_METHOD_REUSE__NO_INDEPENDENT_GENERATIONAL_EXAM",
                 "strength_trials":sum(v["strength_trials"] for v in outcomes.values())} if r6 else {}),
+            **({"source_r6a":prior_r6["sha256"],"validation_sha256":lane.digest(validation_rows),
+                "optimization_fit_sha256":lane.digest(fit_rows),"comparison_scope":"HISTORICAL_DIFFERENT_FIT_BUDGET",
+                "fit_line_search_evaluations":sum(len(o["homeostasis"]["trials"]) for v in outcomes.values() for o in v["observations"])} if r6b else {}),
             "agents":outcomes,"gradient_updates_new":sum(v["gradient_updates"] for v in outcomes.values()),
-            "memory_gradient_evaluations":128 if r4 else 32 if r3 else 16,
+            "memory_gradient_evaluations":16*proposals if r4 else 32 if r3 else 16,
             "parent_replay_receipt":audit["sha256"],"runtime_profile":selected,
             "protected_corpus_matches_original":docs==q["documents"],
             "protected_corpus_sha256":lane.digest(docs),
@@ -1291,6 +1407,7 @@ def run(result):
             survive_adaptive_research(result,prior,r3=True,r4=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True)
+            survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True,r6b=True)
         finally:
             torch.set_num_threads(saved_profile[0])
             torch.backends.mkldnn.enabled=saved_profile[1]
