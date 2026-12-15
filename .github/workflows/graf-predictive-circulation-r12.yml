@@ -1,0 +1,44 @@
+name: GRAF R1.2 predictive addressed knowledge circulation
+on:
+  pull_request:
+    paths: ['tools/graf_predictive_circulation.py', '.github/workflows/graf-predictive-circulation-r12.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  circulation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-lapis
+          ref: c35b9af34ce56a3545a8d60addc01f947997f4e8
+          path: original-beetle
+          sparse-checkout: tools/beetle_memory_receiver.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+      - run: python -m pip install --disable-pip-version-check scikit-learn==1.7.2
+      - name: Train original TACHYON on real chronological routing and prepare addressed packets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JANUS_BASE_DIR: ${{ runner.temp }}/graf-r12-isolated
+        run: python -m tools.graf_predictive_circulation --receiver original-beetle/tools/beetle_memory_receiver.py --out runtime/graf-r12
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graf-r12-prospective-routing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/graf-r12
+          retention-days: 30
+          if-no-files-found: error
