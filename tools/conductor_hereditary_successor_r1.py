@@ -261,12 +261,262 @@ def collapse_summary(profiles,rows,torch):
             "mean_entropy_nats":{a:float(entropy(p).mean()),b:float(entropy(q).mean())},
             "scope":"KNOWN_G1_BYTE_PREDICTION_PROBES__NOT_SEMANTIC_COLLAPSE_PROOF"}
 
+
+def survive_adaptive_lr(dot, base_lr):
+    """Predetermined bounded plasticity; never tune from a held score."""
+    need(type(dot) in (float,int) and math.isfinite(dot) and base_lr==g1.LR,
+         "SURVIVE_R2_LR")
+    return base_lr * (.5 if dot<0 else 1.)
+
+
+def survive_adaptive_research(parent_result, frozen):
+    """One bounded matched intervention on the rejected G2 cohort.
+
+    Reuse exact G1 parents and G2 fit rows; G1/G2 held rows only score
+    candidates. Historical G2 OWN is the fixed control, not a new blind exam.
+    Nothing in this lane grants production or successor admission.
+    """
+    dest=lane.STATE/"SURVIVE_ADAPTIVE_PLASTICITY_R2"/frozen["sha256"]
+    if (dest/"result.json").is_file():
+        prior=lane.published(dest/"result.json")
+        lane.verify(prior)
+        need(prior["source_g2"]==frozen["sha256"],"SURVIVE_R2_FROZEN")
+        return
+    need(not dest.exists(),"SURVIVE_R2_PARTIAL")
+    if not frozen.get("survive_retention_summary"):
+        print("SURVIVE_R2 HOLD_NO_R1_EVIDENCE",flush=True)
+        return
+    p=lane.published(g1.ROOT/"plan.json")
+    q=lane.published(ROOT/"plan.json")
+    for obj in (parent_result,frozen,p,q):
+        lane.verify(obj)
+    need(q["sha256"]==frozen["plan"] and p["sha256"]==q["parent_plan"]
+         and parent_result["sha256"]==q["parent_result"]==frozen["parent_result"]
+         and q["steps"]==p["steps_per_arm"]==g1.STEPS==8
+         and q["lr"]==p["lr"]==g1.LR and q["risk"]==p["risk_veto"]==g1.RISK
+         and len(q["agents"])==2 and set(q["agents"])==set(p["agents"])==set(frozen["agents"])
+         and frozen["gradient_updates_new"]==48,"SURVIVE_R2_SOURCE")
+    if all(frozen["agents"][a]["arms"]["OWN"]["survive_retention"]["passed"] for a in q["agents"]):
+        print("SURVIVE_R2 HOLD_NO_OWN_REGRESSION",flush=True)
+        return
+    cohorts=(p["train"],p["held"],q["train"],q["held"])
+    for key in ("root","task","feature_sha256"):
+        groups=[{r[key] for r in rows} for rows in cohorts]
+        need(all(groups[i].isdisjoint(groups[j]) for i in range(4) for j in range(i)),
+             "SURVIVE_R2_HOLDOUT_FIREWALL")
+    need(len(p["train"])==len(q["train"])==g1.STEPS
+         and len(p["held"])==len(q["held"])==4,"SURVIVE_R2_COHORT")
+    need(q["survive_retention_protocol"]["probe_sha256"]==lane.digest(p["held"]),
+         "SURVIVE_R2_PROBE_BIND")
+    memory={k:[r for r in p["train"] if r["target"]==k] for k in g1.LABELS}
+    need(all(len(v)==4 for v in memory.values()),"SURVIVE_R2_BALANCE")
+    import torch
+    import torch.nn.functional as F
+    from janus_model import train_registry as n
+    from janus_model.extensions import native_continuity as c
+    from tools import conductor_live_experience_train_r1 as t
+    from tools import native_causal_gradient_r60 as gradient
+    from tools.demiurge_agent_r53 import tensors
+    recovery,feedback=g1.published_recovery()
+    need(recovery is not None and recovery["sha256"]==p["recovery"]
+         and feedback["sha256"]==p["g4_feedback"],"SURVIVE_R2_RECOVERY")
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    context=q["inherited_context"]
+    need(all(0<len(r["feature"])<=context for rows in cohorts for r in rows),
+         "SURVIVE_R2_CONTEXT")
+    champion=t.filehash(t.PARENT)
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="survive-r2-",dir=dest.parent) as tmp:
+        work=Path(tmp)
+        bases=g1.historical_models(recovery,work,n)
+        # Recover the exact migrated G1 architecture before reading its archive.
+        elastic=p.get("elastic_context")
+        if elastic is not None:
+            inherited=min(recovery["agents"][a]["configuration"]["context_length"] for a in q["agents"])
+            probe=torch.tensor([p["train"][0]["feature"][:inherited]],dtype=torch.long)
+            for a in q["agents"]:
+                need(tensors(bases[a])==elastic["agents"][a]["historical_tensor"],
+                     "SURVIVE_R2_ELASTIC_PARENT")
+                bases[a],_=t.elastic_parent(bases[a],probe,context)
+                need(tensors(bases[a])==p["parent_tensors"][a]
+                     ==elastic["agents"][a]["candidate_tensor"],"SURVIVE_R2_ELASTIC_BIND")
+        def inputs(r):
+            return (torch.tensor([r["feature"]],dtype=torch.long),
+                    torch.tensor([int(r["target"]=="failure")]))
+        def logits(m,x):
+            z,_=m(x)
+            return z[:,-1,[t.LABEL["success"],t.LABEL["failure"]]]
+        def objective(m,r):
+            x,y=inputs(r)
+            return F.cross_entropy(logits(m,x),y)
+        @torch.no_grad()
+        def evaluate(m,rows):
+            m.eval()
+            out=[{"root":r["root"],"task":r["task"],"target":r["target"],
+                  "nll":float(objective(m,r))} for r in rows]
+            need(all(math.isfinite(v["nll"]) and v["nll"]>=0 for v in out),
+                 "SURVIVE_R2_FINITE")
+            return {"per_group":out,"mean":math.fsum(v["nll"] for v in out)/len(out)}
+        own,docs=t.own_streams(work)
+        anchor=n.tokens(n.DEFAULT_ANCHOR)
+        def protect(m):
+            return {"own":t.fixed_eval(m,own[1],min(128,context),g1.SEED+1),
+                    "anchor":t.fixed_eval(m,anchor,min(128,context),g1.SEED+1)}
+        stage=work/"publish";stage.mkdir()
+        protocol=g1.save_json(stage/"plan.json",{
+            "schema":"janus.survive.adaptive.plasticity.r2.plan",
+            "source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
+            "source_g1_plan":p["sha256"],"source_g2_plan":q["sha256"],
+            "source_code":t.git("rev-parse","HEAD").decode().strip(),
+            "agents":q["agents"],"memory_fit_sha256":lane.digest(p["train"]),
+            "current_fit_sha256":lane.digest(q["train"]),
+            "retention_probe_sha256":lane.digest(p["held"]),
+            "acquisition_probe_sha256":lane.digest(q["held"]),
+            "memory_schedule":"ONE_FIXED_G1_FIT_ROW_PER_CLASS_PER_STEP_CYCLIC",
+            "policy":"EXISTING_ATLAS_A_GEM__HALF_LR_ON_NEGATIVE_DOT",
+            "control":"FROZEN_G2_OWN__MATCHED_PARENT_AND_CURRENT_FIT_ORDER",
+            "steps_per_agent":g1.STEPS,"maximum_updates":16,
+            "maximum_memory_gradient_evaluations":16,"maximum_memory_rows":32,
+            "risk":g1.RISK,"historical_control":True,"fresh_independent_exam":False,
+            "authority":False,"production_promotion":False,"independent_exam":False})
+        outcomes={}
+        for a in q["agents"]:
+            rec=q["parents"][a]
+            original=parent_result["agents"][a]["arms"][rec["arm"]]
+            ctrl=frozen["agents"][a]["arms"]["OWN"]
+            name=a+"-"+rec["arm"]+".continuity.json.gz"
+            path=g1.ROOT/name
+            need(original["archive"]==name and original["restore_verified"] is True
+                 and original["protected_no_harm"] is True
+                 and rec["tensor"]==original["tensor"]
+                 and rec["manifest"]==original["manifest_sha256"]
+                 and rec["archive_sha256"]==original["archive_sha256"]
+                 and original["optimizer_steps"]==g1.STEPS
+                 and not path.is_symlink() and 0<path.stat().st_size<=g1.CAP
+                 and t.git("rev-parse",q["parent_publication"]+":"+str(path))==t.git("rev-parse","HEAD:"+str(path)),
+                 "SURVIVE_R2_ARCHIVE_BIND")
+            need(hashlib.sha256(path.read_bytes()).hexdigest()==rec["archive_sha256"],
+                 "SURVIVE_R2_ARCHIVE_HASH")
+            with gzip.open(path,"rb") as stream:
+                raw=stream.read(c.MAX_FILE+1)
+            need(0<len(raw)<=c.MAX_FILE,"SURVIVE_R2_ARCHIVE_LIMIT")
+            directory=work/(a+"-parent");directory.mkdir()
+            (directory/"latest.json").write_bytes(raw)
+            ident=json.loads(raw)["manifest"]["identity"]
+            m=copy.deepcopy(bases[a])
+            need(ident["agent"]==a and ident["arm"]==rec["arm"]
+                 and ident["plan"]==p["sha256"] and ident["config"]==m.config.to_dict()
+                 and ident["parent"]==p["parent_checkpoints"][a]
+                 and ident["steps"]==g1.STEPS and ident["optimizer_step_offset"]==0,
+                 "SURVIVE_R2_IDENTITY")
+            opt=torch.optim.AdamW(m.parameters(),lr=g1.LR,weight_decay=.01)
+            g=torch.Generator()
+            c.restore(directory,ident,rec["manifest"],m,opt,g)
+            need(tensors(m)==rec["tensor"],"SURVIVE_R2_PARENT_TENSORS")
+            old=evaluate(m,p["held"])
+            old_map={(v["root"],v["task"],v["target"]):v["nll"] for v in old["per_group"]}
+            historical={(v["root"],v["task"],v["target"]):v["parent_nll"]
+                        for v in ctrl["survive_retention"]["rows"]}
+            need(old_map.keys()==historical.keys() and all(math.isclose(v,historical[k],abs_tol=1e-7)
+                 for k,v in old_map.items()),"SURVIVE_R2_PARENT_PROBE_REPLAY")
+            baseline=evaluate(m,q["held"])
+            source_baseline=q["frozen_parent_held_diagnostic"][a]
+            need(baseline["per_group"]==source_baseline["per_group"],
+                 "SURVIVE_R2_CURRENT_PROBE_REPLAY")
+            protected_before=protect(m)
+            m.train()
+            trace=[];observations=[]
+            child_ident={"parent":rec["tensor"],"parent_manifest":rec["manifest"],
+                         "agent":a,"arm":"SURVIVE_ADAPTIVE_OWN","plan":protocol["sha256"],
+                         "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,"lr":g1.LR,
+                         "config":m.config.to_dict()}
+            started=time.process_time_ns()
+            for i,row in enumerate(q["train"],1):
+                refs=[memory[k][(i-1)%len(memory[k])] for k in g1.LABELS]
+                # No extra RNG consumption from the historical gradient.
+                with torch.random.fork_rng(devices=[]):
+                    m.eval()
+                    try:
+                        mem_loss=sum(objective(m,r) for r in refs)/len(refs)
+                        params=list(m.named_parameters())
+                        mem={k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
+                            mem_loss,[v for _,v in params],allow_unused=False),strict=True)}
+                    finally:
+                        m.train()
+                x,y=inputs(row)
+                z=logits(m,x);loss=F.cross_entropy(z,y);obs={}
+                def hook(model):
+                    gradient.atlas_global_projection(model,mem,"atlas-agem",obs)
+                    lr=survive_adaptive_lr(obs["global_before"]["dot"],g1.LR)
+                    opt.param_groups[0]["lr"]=lr
+                    obs["lr"]=lr
+                try:
+                    val=n.maat_guarded_step(m,opt,z,loss,i,training_identity=lane.digest(child_ident),
+                                            gradient_transform=hook)
+                finally:
+                    opt.param_groups[0]["lr"]=g1.LR
+                trace.append({"step":i,"batch_sha256":lane.digest(row),"loss_hex":float(val).hex()})
+                observations.append({"step":i,"memory_sha256":lane.digest(refs),**obs})
+            cpu=max(1,time.process_time_ns()-started)
+            final=tensors(m)
+            need(final!=rec["tensor"] and all(int(v["step"].item())==2*g1.STEPS for v in opt.state.values()),
+                 "SURVIVE_R2_NEW_UPDATES")
+            retention=survive_retention(old,evaluate(m,p["held"]),g1.RISK)
+            score=evaluate(m,q["held"])
+            protected_after=protect(m)
+            protection=all(protected_after[k]<=protected_before[k]*(1+g1.RISK) for k in protected_before)
+            continuity=work/(a+"-adaptive")
+            receipt=c.save(continuity,child_ident,m,opt,g,trace)
+            restored=copy.deepcopy(bases[a])
+            ropt=torch.optim.AdamW(restored.parameters(),lr=g1.LR,weight_decay=.01)
+            c.restore(continuity,child_ident,receipt["manifest_sha256"],restored,ropt,torch.Generator())
+            need(tensors(restored)==final
+                 and survive_retention(old,evaluate(restored,p["held"]),g1.RISK)==retention
+                 and evaluate(restored,q["held"])==score,"SURVIVE_R2_RESTORE")
+            packed=gzip.compress((continuity/"latest.json").read_bytes(),compresslevel=6,mtime=0)
+            archive=a+"-SURVIVE_ADAPTIVE_OWN.continuity.json.gz"
+            (stage/archive).write_bytes(packed)
+            outcomes[a]={"gradient_updates":g1.STEPS,"memory_gradient_evaluations":g1.STEPS,
+                         "tensor":final,"archive":archive,"archive_sha256":hashlib.sha256(packed).hexdigest(),
+                         "manifest_sha256":receipt["manifest_sha256"],"archive_replay":True,
+                         "optimizer_steps":2*g1.STEPS,"parent_tensor":rec["tensor"],
+                         "retention":retention,"control_retention":ctrl["survive_retention"],
+                         "current_held":score,"parent_held":baseline,"control_held":ctrl["held"],
+                         "gain_vs_parent":baseline["mean"]-score["mean"],
+                         "gain_vs_frozen_own":ctrl["held"]["mean"]-score["mean"],
+                         "protected_before":protected_before,"protected_after":protected_after,
+                         "protected_no_harm":protection,"training_cpu_ns":cpu,
+                         "control_training_cpu_ns":ctrl["learning_efficiency"]["training_process_cpu_ns"],
+                         "conflict_steps":sum(v["atlas_projection"]["conflict"] for v in observations),
+                         "observations":observations,
+                         "local_dual_pass":bool(retention["passed"] and protection
+                                                and score["mean"]<baseline["mean"]
+                                                and score["mean"]<=ctrl["held"]["mean"]),
+                         "eligible_for_production":False}
+        need(t.filehash(t.PARENT)==champion and len(outcomes)==2
+             and sum((stage/v["archive"]).stat().st_size for v in outcomes.values())<=12*1024*1024,
+             "SURVIVE_R2_CUSTODY_BOUND")
+        result=g1.save_json(stage/"result.json",{
+            "schema":"janus.survive.adaptive.plasticity.r2.result",
+            "source_g2":frozen["sha256"],"source_g1":parent_result["sha256"],
+            "plan":protocol["sha256"],"run":os.environ["GITHUB_RUN_ID"],
+            "agents":outcomes,"gradient_updates_new":16,"memory_gradient_evaluations":16,
+            "protected_corpus_matches_original":docs==q["documents"],
+            "protected_corpus_sha256":lane.digest(docs),
+            "scope":"HISTORICAL_MATCHED_INTERVENTION__NO_INDEPENDENT_FUTURE_EXAM",
+            "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
+        stage.rename(dest)
+        print("SURVIVE_R2",result["sha256"],{a:v["local_dual_pass"] for a,v in outcomes.items()},flush=True)
+
+
 def run(result):
     if (ROOT / "result.json").is_file():
         prior = lane.published(ROOT / "result.json")
         lane.verify(prior)
         need(prior["parent_result"] == result["sha256"], "G2_PARENT_BIND")
         print("HEREDITARY_G2 FROZEN", prior["sha256"], flush=True)
+        survive_adaptive_research(result,prior)
         return
     need(not ROOT.exists(), "G2_PARTIAL_ARCHIVE")
     plan = lane.published(g1.ROOT / "plan.json")
