@@ -307,3 +307,19 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True):
             with self.assertRaisesRegex(ValueError,"SURVIVE_KEY_RETRY_SCOPE"):
                 key_runtime_retry_admission()
+
+    def test_survive_r6_strength_selection_is_bounded_and_fit_only(self):
+        from tools.conductor_hereditary_successor_r1 import survive_strength_options, survive_select_strength
+        self.assertEqual(survive_strength_options(1.),[1.,.5,2.])
+        self.assertEqual(survive_strength_options(.125),[.125,.25])
+        self.assertEqual(survive_strength_options(4.),[4.,2.])
+        with self.assertRaisesRegex(ValueError,"SURVIVE_R6_STRENGTH"):
+            survive_strength_options(0.)
+        # Unit contract: failed proposals cannot win, even with better current loss.
+        good={"accepted":True,"strength":1.,"scale":.5,"trials":[{"current_nll":.8}]}
+        rejected={"accepted":False,"strength":.5,"scale":0.,"trials":[{"current_nll":.1}]}
+        strong={"accepted":True,"strength":2.,"scale":.5,"trials":[{"current_nll":.8}]}
+        better={"accepted":True,"strength":.5,"scale":.5,"trials":[{"current_nll":.7}]}
+        self.assertIs(survive_select_strength([good,rejected,strong]),strong)
+        self.assertIs(survive_select_strength([good,strong,better]),better)
+        self.assertIsNone(survive_select_strength([rejected]))
