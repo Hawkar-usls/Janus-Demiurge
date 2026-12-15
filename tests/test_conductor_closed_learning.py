@@ -520,3 +520,21 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
         self.assertEqual(result["search_evaluations"],10)
         self.assertTrue(torch.equal(m.weight,before["weight"]))
 
+    def test_survive_r6c_fresh_partition_firewall(self):
+        from tools.conductor_survive_r6c_r1 import validate_partitions
+        def row(n,label):
+            return {"root":str(n),"task":"t"+str(n),"feature_sha256":"f"+str(n),"target":label,
+                    "identity":{"repository":"repo","head":"h"+str(n),"workflow":"a" if n%2 else "b"}}
+        def rows(start,n):
+            return [row(start+i,"success" if i%2 else "failure") for i in range(n)]
+        memory,old,hist=rows(0,8),rows(8,4),rows(12,12)
+        fit,val,held=rows(24,6),rows(30,2),rows(32,4)
+        validate_partitions(memory,old,hist,fit,val,held)
+        held[0]["feature_sha256"]=fit[0]["feature_sha256"]
+        with self.assertRaisesRegex(ValueError,"R6C_PARTITION_OVERLAP"):
+            validate_partitions(memory,old,hist,fit,val,held)
+        held[0]["feature_sha256"]="f32"
+        held[0]["identity"]["head"]=memory[0]["identity"]["head"]
+        with self.assertRaisesRegex(ValueError,"R6C_COMMIT_OVERLAP"):
+            validate_partitions(memory,old,hist,fit,val,held)
+

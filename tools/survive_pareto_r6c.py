@@ -86,12 +86,13 @@ def paired_search(model, before, fixed_direction, adaptive_direction, evaluate_f
 
 def step(model,optimizer,generator,propose,*,anchor,importance,normalized,
          layer_state,group_refs,gradient,evaluate_fit,evaluate_validation,
-         initial,previous,current_before,validation_initial,validation_previous,ceiling):
+         initial,previous,current_before,validation_initial,validation_previous,ceiling,mode="PARETO"):
     """Run one bounded proposal; retain adaptive policy only if committed.
 
     Existing MAAT guarded_step must be supplied by the admitted research runner.
     This kernel cannot grant execution, exam, or checkpoint authority.
     """
+    s.need(mode in ("FIXED","ADAPTIVE","PARETO"),"R6C_ARM")
     next_state=copy.deepcopy(layer_state)
     def protect(before):
         nonlocal next_state
@@ -105,9 +106,20 @@ def step(model,optimizer,generator,propose,*,anchor,importance,normalized,
             s.survive_importance_displacement(model,before,anchor,effective)
             return {"projection":s.survive_guard_displacement(model,before,group_refs,gradient),
                     "pressure":pressure}
-        return paired_search(model,before,fixed,adaptive,evaluate_fit,evaluate_validation,
-                             initial,previous,current_before,validation_initial,
-                             validation_previous,ceiling=ceiling)
+        if mode=="PARETO":
+            return paired_search(model,before,fixed,adaptive,evaluate_fit,evaluate_validation,
+                                 initial,previous,current_before,validation_initial,
+                                 validation_previous,ceiling=ceiling)
+        def validation():
+            after=evaluate_validation()
+            passed=s.survive_validation_gate(validation_initial,validation_previous,after,RISK)
+            return passed,{"validation_nll":after,"validation_pass":passed}
+        diagnostic=(fixed if mode=="FIXED" else adaptive)()
+        decision=s.survive_homeostasis_backtrack(model,before,evaluate_fit,initial,previous,
+            current_before,ceiling=ceiling,validation=validation)
+        return {"selected":mode if decision["accepted"] else None,"scale":decision["scale"],
+                "candidates":[{"direction":mode,"diagnostic":diagnostic,"decision":decision}],
+                "search_evaluations":len(decision["trials"])}
     def measure():
         memory,current=evaluate_fit()
         return {"memory":memory,"current":current,"validation":evaluate_validation()}

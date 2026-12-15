@@ -1507,6 +1507,11 @@ def run(result):
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True,r6b=True)
             survive_adaptive_research(result,prior,r3=True,r4=True,r5=True,r6=True,r6b=True,fixed_control=True)
+            try:
+                from tools.conductor_survive_r6c_r1 import run as survive_r6c
+                survive_r6c(result,prior)
+            except (ValueError,OSError,RuntimeError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                print("SURVIVE_R6C HOLD",type(exc).__name__,str(exc)[:160],flush=True)
         finally:
             torch.set_num_threads(saved_profile[0])
             torch.backends.mkldnn.enabled=saved_profile[1]
