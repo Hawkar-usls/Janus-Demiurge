@@ -3,6 +3,7 @@ name: ESSENCE v1.6 Real JANUS Checkpoint Quantization Research
 on:
   pull_request:
     paths:
+      - 'tools/essence_historical_genome_replay.py'
       - 'tools/essence_v16_real_checkpoint_bench.py'
       - 'tests/test_essence_v16_real_checkpoint_bench.py'
       - 'research/essence/v16/**'
@@ -11,6 +12,10 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: historical-replay
 
 concurrency:
   group: essence-v16-real-checkpoint-${{ github.ref }}
@@ -22,6 +27,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: historical-replay
+          persist-credentials: false
+      - name: Restore exact historical genome and journal in isolated checkout
+        run: python -m tools.essence_historical_genome_replay
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -60,6 +70,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: essence-v16-real-checkpoint-quantization
-          path: runtime/essence_v16/
+          path: |
+            historical-replay/runtime/essence_v16/
+            historical-replay/runtime/genome_identity/receipt.json
           if-no-files-found: warn
           retention-days: 30

@@ -3,6 +3,7 @@ name: ESSENCE v1.6.6 Real GPT Research Shadow Canary
 on:
   pull_request:
     paths:
+      - 'tools/essence_historical_genome_replay.py'
       - 'tools/essence_v166_shadow_canary.py'
       - 'tests/test_essence_v166_shadow_canary.py'
       - 'research/essence/v166/**'
@@ -12,12 +13,21 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: historical-replay
+
 jobs:
   native-int8-shadow-only-fault-injection:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: historical-replay
+          persist-credentials: false
+      - name: Restore exact historical genome and journal in isolated checkout
+        run: python -m tools.essence_historical_genome_replay
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -34,6 +44,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: essence-v166-research-shadow-fallback
-          path: runtime/essence_v166/shadow_canary.json
+          path: |
+            historical-replay/runtime/essence_v166/shadow_canary.json
+            historical-replay/runtime/genome_identity/receipt.json
           if-no-files-found: warn
           retention-days: 30
