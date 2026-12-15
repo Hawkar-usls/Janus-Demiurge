@@ -483,8 +483,9 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False):
             "steps_per_agent":g1.STEPS,"maximum_updates":16,
             "maximum_memory_gradient_evaluations":32 if r3 else 16,"maximum_memory_rows":32,
             "risk":g1.RISK,"historical_control":True,"fresh_independent_exam":False,
+            "runtime_replay_policy":"EXACT_BOTH_AGENTS_ALL_G1_G2_PROBES_TWICE_BEFORE_ANY_UPDATE",
             "authority":False,"production_promotion":False,"independent_exam":False})
-        outcomes={}
+        prepared={}
         for a in q["agents"]:
             rec=q["parents"][a]
             original=parent_result["agents"][a]["arms"][rec["arm"]]
@@ -518,16 +519,101 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False):
             g=torch.Generator()
             c.restore(directory,ident,rec["manifest"],m,opt,g)
             need(tensors(m)==rec["tensor"],"SURVIVE_R2_PARENT_TENSORS")
+            saved,_=c.read(directory,ident,rec["manifest"])
+            actual=opt.state_dict()
+            expected=saved["optimizer"]
+            need(actual["param_groups"]==expected["param_groups"]
+                 and set(actual["state"])==set(expected["state"])
+                 and all(set(actual["state"][i])==set(v)
+                         and all(torch.equal(actual["state"][i][k],value) for k,value in v.items())
+                         for i,v in expected["state"].items())
+                 and torch.equal(torch.get_rng_state(),saved["torch_rng"])
+                 and torch.equal(g.get_state(),saved["batch_rng"])
+                 and random.getstate()==saved["python_rng"],"SURVIVE_PARENT_EXACT_STATE")
+            prepared[a]=(m,opt,g,directory,ident,rec,ctrl)
+        def profile():
+            return {"threads":torch.get_num_threads(),
+                    "mkldnn":bool(torch.backends.mkldnn.enabled),
+                    "mha_fastpath":bool(torch.backends.mha.get_fastpath_enabled())}
+        def apply_profile(v):
+            torch.set_num_threads(v["threads"])
+            torch.backends.mkldnn.enabled=v["mkldnn"]
+            torch.backends.mha.set_fastpath_enabled(v["mha_fastpath"])
+        def indexed(rows):
+            out={(v["root"],v["task"],v["target"]):v["nll"] for v in rows}
+            need(len(out)==len(rows) and all(math.isfinite(x) for x in out.values()),
+                 "SURVIVE_REPLAY_PROBE_IDENTITY")
+            return out
+        def compare_scores(actual,expected):
+            need(actual.keys()==expected.keys(),"SURVIVE_REPLAY_PROBE_IDENTITY")
+            return {"exact":all(actual[k].hex()==expected[k].hex() for k in expected),
+                    "max_abs_delta":max(abs(actual[k]-expected[k]) for k in expected),
+                    "rows":[{"root":k[0],"task":k[1],"target":k[2],
+                             "actual_hex":actual[k].hex(),"expected_hex":expected[k].hex()}
+                            for k in sorted(expected)]}
+        original_profile=profile()
+        profiles=[original_profile]
+        for threads in (2,1):
+            for mkldnn in (True,False):
+                for fast in (True,False):
+                    v={"threads":threads,"mkldnn":mkldnn,"mha_fastpath":fast}
+                    if v not in profiles:profiles.append(v)
+        trials=[];selected=None
+        for settings in profiles:
+            apply_profile(settings)
+            checks={}
+            for a,(m,opt,g,directory,ident,rec,ctrl) in prepared.items():
+                c.restore(directory,ident,rec["manifest"],m,opt,g)
+                historical={(v["root"],v["task"],v["target"]):v["parent_nll"]
+                            for v in ctrl["survive_retention"]["rows"]}
+                expected_fresh=indexed(q["frozen_parent_held_diagnostic"][a]["per_group"])
+                if r3:
+                    need(historical=={(v["root"],v["task"],v["target"]):v["parent_nll"]
+                                     for v in r2["agents"][a]["retention"]["rows"]}
+                         and expected_fresh==indexed(r2["agents"][a]["parent_held"]["per_group"]),
+                         "SURVIVE_REPLAY_R1_R2_REFERENCE_BIND")
+                checks[a]={}
+                for key,rows,expected in (("G1",p["held"],historical),
+                                          ("G2",q["held"],expected_fresh)):
+                    one=indexed(evaluate(m,rows)["per_group"])
+                    two=indexed(evaluate(m,rows)["per_group"])
+                    checks[a][key]={**compare_scores(one,expected),
+                                    "repeat_exact":compare_scores(two,one)["exact"]}
+            passed=all(v["exact"] and v["repeat_exact"] for a in checks.values() for v in a.values())
+            trials.append({"profile":settings,"agents":checks,"exact":passed})
+            if passed:
+                selected=settings
+                break
+        # Write diagnostics even on HOLD, without modifying any frozen results.
+        audit_root=lane.STATE/"SURVIVE_PARENT_REPLAY_R1"/frozen["sha256"]
+        audit_root.mkdir(parents=True,exist_ok=True)
+        audit_path=audit_root/(version+"-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ.get("GITHUB_RUN_ATTEMPT","1")+".json")
+        audit=g1.save_json(audit_path,{
+            "schema":"janus.survive.parent.replay.r1","source_g1":parent_result["sha256"],
+            "source_g2":frozen["sha256"],"source_r2":r2["sha256"] if r3 else None,
+            "run":os.environ["GITHUB_RUN_ID"],"runtime":c.fingerprint(),
+            "matmul_precision":torch.get_float32_matmul_precision(),
+            "original_profile":original_profile,"selected_profile":selected,
+            "trials":trials,"exact_optimizer_rng_and_weights":True,
+            "status":"EXACT_REPLAY" if selected is not None else "HOLD_NO_EXACT_RUNTIME",
+            "gradient_updates_new":0,"authority":False,"production_promotion":False,
+            "independent_exam":False})
+        print("SURVIVE_PARENT_REPLAY",audit["sha256"],audit["status"],flush=True)
+        if selected is None:
+            apply_profile(original_profile)
+            return
+        apply_profile(selected)
+        outcomes={}
+        for a,(m,opt,g,directory,ident,rec,ctrl) in prepared.items():
+            c.restore(directory,ident,rec["manifest"],m,opt,g)
             old=evaluate(m,p["held"])
-            old_map={(v["root"],v["task"],v["target"]):v["nll"] for v in old["per_group"]}
+            baseline=evaluate(m,q["held"])
             historical={(v["root"],v["task"],v["target"]):v["parent_nll"]
                         for v in ctrl["survive_retention"]["rows"]}
-            need(old_map.keys()==historical.keys() and all(math.isclose(v,historical[k],abs_tol=1e-7)
-                 for k,v in old_map.items()),"SURVIVE_R2_PARENT_PROBE_REPLAY")
-            baseline=evaluate(m,q["held"])
-            source_baseline=q["frozen_parent_held_diagnostic"][a]
-            need(baseline["per_group"]==source_baseline["per_group"],
-                 "SURVIVE_R2_CURRENT_PROBE_REPLAY")
+            need(compare_scores(indexed(old["per_group"]),historical)["exact"]
+                 and compare_scores(indexed(baseline["per_group"]),
+                     indexed(q["frozen_parent_held_diagnostic"][a]["per_group"]))["exact"],
+                 "SURVIVE_EXACT_REPLAY_BEFORE_GRADIENT")
             protected_before=protect(m)
             m.train()
             trace=[];observations=[]
@@ -627,6 +713,7 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False):
             "source_g2":frozen["sha256"],"source_g1":parent_result["sha256"],
             "plan":protocol["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "agents":outcomes,"gradient_updates_new":16,"memory_gradient_evaluations":32 if r3 else 16,
+            "parent_replay_receipt":audit["sha256"],"runtime_profile":selected,
             "protected_corpus_matches_original":docs==q["documents"],
             "protected_corpus_sha256":lane.digest(docs),
             "scope":"HISTORICAL_MATCHED_INTERVENTION__NO_INDEPENDENT_FUTURE_EXAM",
@@ -641,8 +728,20 @@ def run(result):
         lane.verify(prior)
         need(prior["parent_result"] == result["sha256"], "G2_PARENT_BIND")
         print("HEREDITARY_G2 FROZEN", prior["sha256"], flush=True)
-        survive_adaptive_research(result,prior)
-        survive_adaptive_research(result,prior,r3=True)
+        # The bounded runtime search must not alter downstream organs.
+        import torch
+        saved_profile=(torch.get_num_threads(),torch.backends.mkldnn.enabled,
+                       torch.backends.mha.get_fastpath_enabled(),
+                       torch.are_deterministic_algorithms_enabled(),
+                       torch.is_deterministic_algorithms_warn_only_enabled())
+        try:
+            survive_adaptive_research(result,prior)
+            survive_adaptive_research(result,prior,r3=True)
+        finally:
+            torch.set_num_threads(saved_profile[0])
+            torch.backends.mkldnn.enabled=saved_profile[1]
+            torch.backends.mha.set_fastpath_enabled(saved_profile[2])
+            torch.use_deterministic_algorithms(saved_profile[3],warn_only=saved_profile[4])
         return
     need(not ROOT.exists(), "G2_PARTIAL_ARCHIVE")
     plan = lane.published(g1.ROOT / "plan.json")
