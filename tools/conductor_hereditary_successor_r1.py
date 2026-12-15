@@ -385,7 +385,7 @@ def survive_homeostasis_backtrack(model, before, evaluate_fit, initial, previous
         return {"accepted":False,"scale":0.,"trials":trials}
 
 
-def survive_importance(fit_grads, function_grads):
+def survive_importance(fit_grads, function_grads, *, maps=None):
     """Empirical Fisher (EWC) and output-sensitivity (MAS) on parent fit only."""
     import torch
     need(len(fit_grads)==len(function_grads)==8,"SURVIVE_R5_IMPORTANCE_ROWS")
@@ -399,10 +399,94 @@ def survive_importance(fit_grads, function_grads):
             mean=float(v.mean())
             return (v/mean).clamp(max=10.) if mean>0 else torch.zeros_like(v)
         weights[k]=(normalized(fisher)+normalized(mas))*.5
+        if maps is not None:
+            maps["fisher"][k]=fisher
+            maps["mas"][k]=mas
         summary[k]={"fisher_mean":float(fisher.mean()),"mas_mean":float(mas.mean()),
                     "combined_mean":float(weights[k].mean()),
                     "combined_max":float(weights[k].max())}
     return weights,summary
+
+
+def survive_restore_protection(root, expected):
+    """Read exact data-only method state bound to the caller's checkpoint identity."""
+    import base64
+    import torch
+    from janus_model.extensions import native_portable as p
+    root=Path(root)
+    need(not root.is_symlink() and root.is_dir(),"SURVIVE_CAPSULE_ROOT")
+    meta=lane.published(root/"manifest.json")
+    lane.verify(meta)
+    need(meta["sha256"]==expected["manifest"] and meta["identity"]==expected["identity"]
+         and meta["schema"]=="janus.survive.protection.capsule.r1"
+         and meta["authority"] is False and meta["production_promotion"] is False,
+         "SURVIVE_CAPSULE_IDENTITY")
+    result={}
+    for key in ("fisher","mas","combined","anchor"):
+        item=meta["maps"][key]
+        path=root/(key+".json.gz")
+        need(not path.is_symlink() and 0<path.stat().st_size<=10*1024*1024,
+             "SURVIVE_CAPSULE_SIZE")
+        packed=path.read_bytes()
+        need(hashlib.sha256(packed).hexdigest()==item["archive_sha256"],"SURVIVE_CAPSULE_ARCHIVE_HASH")
+        with gzip.open(path,"rb") as stream:
+            data=stream.read(16_000_001)
+        need(len(data)<=16_000_000,"SURVIVE_CAPSULE_UNPACK_BOUND")
+        wrapper=json.loads(data)
+        need(set(wrapper)=={"manifest","payload"},"SURVIVE_CAPSULE_WRAPPER")
+        manifest=wrapper["manifest"]
+        raw=base64.b64decode(wrapper["payload"],validate=True)
+        need(p.verify(manifest) and manifest["sha256"]==item["manifest_sha256"]
+             and manifest["kind"]==key and manifest["identity"]==meta["identity"]
+             and len(raw)==manifest["payload_bytes"] and p.digest(raw)==manifest["payload_sha256"],
+             "SURVIVE_CAPSULE_PAYLOAD")
+        state=p.unpack(manifest["tree"],raw)
+        need(type(state) is dict and set(state)==set(meta["parameter_schema"])
+             and all(isinstance(v,torch.Tensor) and list(v.shape)==meta["parameter_schema"][k]["shape"]
+                     and str(v.dtype)==(meta["parameter_schema"][k]["dtype"] if key=="anchor" else "torch.float64")
+                     and (key=="anchor" or bool((v>=0).all())) for k,v in state.items()),
+             "SURVIVE_CAPSULE_MAP_SCHEMA")
+        result[key]=state
+    # Verify that the two source maps really generate the archived combined map.
+    for k,v in result["combined"].items():
+        def norm(x):
+            mean=float(x.mean())
+            return (x/mean).clamp(max=10.) if mean>0 else torch.zeros_like(x)
+        need(torch.equal(v,(norm(result["fisher"][k])+norm(result["mas"][k]))*.5),
+             "SURVIVE_CAPSULE_COMBINED")
+    return meta,result
+
+
+def survive_save_protection(root,identity,maps,anchor,combined,state,*,origin):
+    """Immutable lossless shards using the existing native portable codec."""
+    import base64
+    import torch
+    from janus_model.extensions import native_portable as p
+    root=Path(root);root.mkdir()
+    contents={"fisher":maps["fisher"],"mas":maps["mas"],"combined":combined,"anchor":anchor}
+    records={}
+    for key,values in contents.items():
+        tree,raw=p.pack(values)
+        manifest=p.seal({"schema":"janus.survive.protection.map.r1","kind":key,
+                         "identity":identity,"tree":tree,"payload_sha256":p.digest(raw),
+                         "payload_bytes":len(raw)})
+        wrapper=p.canonical({"manifest":manifest,"payload":base64.b64encode(raw).decode("ascii")})
+        need(len(wrapper)<=16_000_000,"SURVIVE_CAPSULE_WRAPPER_BOUND")
+        packed=gzip.compress(wrapper,compresslevel=6,mtime=0)
+        need(len(packed)<=10*1024*1024,"SURVIVE_CAPSULE_PACK_BOUND")
+        (root/(key+".json.gz")).write_bytes(packed)
+        records[key]={"archive_sha256":hashlib.sha256(packed).hexdigest(),
+                      "manifest_sha256":manifest["sha256"],"payload_bytes":len(raw)}
+    meta=g1.save_json(root/"manifest.json",{
+        "schema":"janus.survive.protection.capsule.r1","identity":identity,"origin":origin,
+        "parameter_schema":{k:{"shape":list(v.shape),"dtype":str(v.dtype)} for k,v in anchor.items()},
+        "maps":records,"state":state,"authority":False,"production_promotion":False})
+    ref={"manifest":meta["sha256"],"identity":identity,"directory":root.name}
+    restored,decoded=survive_restore_protection(root,ref)
+    need(restored==meta and all(torch.equal(v,decoded[key][k])
+                                for key,values in contents.items() for k,v in values.items()),
+         "SURVIVE_CAPSULE_ROUNDTRIP")
+    return {**ref,"exact_map_roundtrip":True,"origin":origin}
 
 
 def survive_importance_displacement(model,before,anchor,weights):
@@ -484,11 +568,33 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
     version="r5" if r5 else "r4" if r4 else "r3" if r3 else "r2"
     arm=("SURVIVE_GENERALIZATION_OWN" if r5 else "SURVIVE_HOMEOSTASIS_OWN" if r4 else
          "SURVIVE_ADAMW_LAYER_OWN" if r3 else "SURVIVE_ADAPTIVE_OWN")
+    legacy_r5=None
     if (dest/"result.json").is_file():
         prior=lane.published(dest/"result.json")
         lane.verify(prior)
         need(prior["source_g2"]==frozen["sha256"],"SURVIVE_R2_FROZEN")
-        return
+        if not r5:
+            return
+        if all("protection_capsule" in v for v in prior["agents"].values()):
+            for a,v in prior["agents"].items():
+                ref=v["protection_capsule"]
+                need(ref["identity"]["agent"]==a and ref["identity"]["child_manifest"]==v["manifest_sha256"]
+                     and ref["identity"]["child_tensor"]==v["tensor"],"SURVIVE_CAPSULE_CHILD")
+                survive_restore_protection(dest/ref["directory"],ref)
+            print("SURVIVE_R5 PROTECTION_CAPSULE_RELOAD",prior["sha256"],flush=True)
+            return
+        legacy_r5=prior
+        dest=lane.STATE/"SURVIVE_PROTECTION_CUSTODY_R6"/prior["sha256"]
+        if (dest/"result.json").is_file():
+            custody=lane.published(dest/"result.json")
+            lane.verify(custody)
+            need(custody["source_r5"]==prior["sha256"],"SURVIVE_CAPSULE_SOURCE")
+            for a,ref in custody["agents"].items():
+                need(ref["identity"]["agent"]==a and ref["identity"]["child_manifest"]==prior["agents"][a]["manifest_sha256"],
+                     "SURVIVE_CAPSULE_CHILD")
+                survive_restore_protection(dest/ref["directory"],ref)
+            print("SURVIVE_R6 PROTECTION_CAPSULE_RELOAD",custody["sha256"],flush=True)
+            return
     need(not dest.exists(),"SURVIVE_R2_PARTIAL")
     if not frozen.get("survive_retention_summary"):
         print("SURVIVE_R2 HOLD_NO_R1_EVIDENCE",flush=True)
@@ -740,10 +846,66 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                 anchor_weights={k:v.detach().clone() for k,v in m.named_parameters()}
                 ceiling=.5
                 importance=None
+                importance_maps={"fisher":{},"mas":{}}
             child_ident={"parent":rec["tensor"],"parent_manifest":rec["manifest"],
                          "agent":a,"arm":arm,"plan":protocol["sha256"],
                          "steps":g1.STEPS,"optimizer_step_offset":g1.STEPS,"lr":g1.LR,
                          "config":m.config.to_dict()}
+            if legacy_r5 is not None:
+                # The old run may have frozen before the custody patch arrived.
+                # Recompute from its exact G1 parent without any optimizer step.
+                with torch.random.fork_rng(devices=[]):
+                    m.eval()
+                    params=list(m.named_parameters())
+                    def grad(value):
+                        return {k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
+                            value,[v for _,v in params],allow_unused=False),strict=True)}
+                    fit_refs=[grad(objective(m,r)) for r in p["train"]]
+                    mas_refs=[grad(logits(m,inputs(r)[0]).square().sum()) for r in p["train"]]
+                    importance,importance_summary=survive_importance(fit_refs,mas_refs,maps=importance_maps)
+                previous=legacy_r5["agents"][a]
+                need(importance_summary==previous["importance_summary"]
+                     and initial_fit==previous["initial_fit"]
+                     and selected==legacy_r5["runtime_profile"],"SURVIVE_LEGACY_IMPORTANCE_REPLAY")
+                old_dir=lane.STATE/"SURVIVE_GENERALIZATION_R5"/frozen["sha256"]
+                old_archive=old_dir/previous["archive"]
+                need(not old_archive.is_symlink() and 0<old_archive.stat().st_size<=g1.CAP
+                     and hashlib.sha256(old_archive.read_bytes()).hexdigest()==previous["archive_sha256"],
+                     "SURVIVE_LEGACY_CHILD_ARCHIVE")
+                with gzip.open(old_archive,"rb") as stream:
+                    raw=stream.read(c.MAX_FILE+1)
+                need(0<len(raw)<=c.MAX_FILE,"SURVIVE_LEGACY_CHILD_BOUND")
+                child_dir=work/(a+"-legacy");child_dir.mkdir()
+                (child_dir/"latest.json").write_bytes(raw)
+                old_ident=json.loads(raw)["manifest"]["identity"]
+                need(old_ident["agent"]==a and old_ident["config"]==m.config.to_dict()
+                     and (old_ident["plan"]==legacy_r5["plan"] if previous["gradient_updates"] else old_ident==ident),
+                     "SURVIVE_LEGACY_CHILD_IDENTITY")
+                c.restore(child_dir,old_ident,previous["manifest_sha256"],m,opt,g)
+                need(tensors(m)==previous["tensor"]
+                     and [v["nll"] for v in evaluate(m,p["train"])["per_group"]]==previous["final_fit"]
+                     and evaluate(m,q["held"])==previous["current_held"]
+                     and survive_retention(old,evaluate(m,p["held"]),g1.RISK)==previous["retention"],
+                     "SURVIVE_LEGACY_CHILD_REPLAY")
+                identity={"agent":a,"source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
+                          "parent_tensor":rec["tensor"],"parent_manifest":rec["manifest"],
+                          "child_tensor":previous["tensor"],"child_manifest":previous["manifest_sha256"],
+                          "child_archive_sha256":previous["archive_sha256"],"plan":legacy_r5["plan"],
+                          "fit_sha256":lane.digest(p["train"]),"config":m.config.to_dict(),
+                          "policy_code":lane.published(old_dir/"plan.json")["source_code"],
+                          "runtime_profile":selected}
+                state={"arcus_next_ceiling":previous["observations"][-1]["arcus"]["next_ceiling"],
+                       "initial_fit":previous["initial_fit"],"final_fit":previous["final_fit"],
+                       "memory_roots":[r["root"] for r in p["train"]],
+                       "method_history":[{"arcus":o["arcus"],"homeostasis":o["homeostasis"]}
+                                         for o in previous["observations"]],
+                       "accepted_updates":previous["gradient_updates"],"optimizer_steps":previous["optimizer_steps"],
+                       "training_cursor":len(previous["observations"]),"risk":g1.RISK,
+                       "fit_only":True,"independent_exam":False}
+                outcomes[a]=survive_save_protection(stage/(a+"-protection"),identity,importance_maps,
+                                                     anchor_weights,importance,state,
+                                                     origin="RECONSTRUCTED_FROM_EXACT_PARENT__SUMMARY_MATCH__ORIGINAL_MAP_BYTES_UNAVAILABLE")
+                continue
             started=time.process_time_ns()
             for i,row in enumerate(q["train"],1):
                 refs=p["train"] if r4 else [memory[k][(i-1)%len(memory[k])] for k in g1.LABELS]
@@ -771,7 +933,7 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                                         functional=logits(m,x).square().sum()
                                         mas_refs.append({k:v.detach() for (k,_),v in zip(params,torch.autograd.grad(
                                             functional,[v for _,v in params],allow_unused=False),strict=True)})
-                                    importance,importance_summary=survive_importance(group_refs,mas_refs)
+                                    importance,importance_summary=survive_importance(group_refs,mas_refs,maps=importance_maps)
                                     del mas_refs
                                 class_refs=[{k:sum(group_refs[j][k] for j,r in enumerate(refs) if r["target"]==label)/4
                                              for k,_ in params} for label in g1.LABELS]
@@ -856,8 +1018,23 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
             packed=gzip.compress((continuity/"latest.json").read_bytes(),compresslevel=6,mtime=0)
             archive=a+"-"+arm+".continuity.json.gz"
             (stage/archive).write_bytes(packed)
+            capsule=None
+            if r5:
+                identity={"agent":a,"source_g1":parent_result["sha256"],"source_g2":frozen["sha256"],
+                          "parent_tensor":rec["tensor"],"parent_manifest":rec["manifest"],
+                          "child_tensor":final,"child_manifest":receipt["manifest_sha256"],
+                          "child_archive_sha256":hashlib.sha256(packed).hexdigest(),"plan":protocol["sha256"],
+                          "fit_sha256":lane.digest(p["train"]),"config":m.config.to_dict(),
+                          "policy_code":protocol["source_code"],"runtime_profile":selected}
+                state={"arcus_next_ceiling":ceiling,"initial_fit":initial_fit,"final_fit":final_fit,
+                       "memory_roots":[r["root"] for r in p["train"]],
+                       "method_history":[{"arcus":o["arcus"],"homeostasis":o["homeostasis"]} for o in observations],
+                       "accepted_updates":accepted,"optimizer_steps":g1.STEPS+accepted,
+                       "training_cursor":len(observations),"risk":g1.RISK,"fit_only":True,"independent_exam":False}
+                capsule=survive_save_protection(stage/(a+"-protection"),identity,importance_maps,
+                                                 anchor_weights,importance,state,origin="ORIGINAL_R5_RUNTIME")
             outcomes[a]={"gradient_updates":accepted,"memory_gradient_evaluations":g1.STEPS*(8 if r4 else 2 if r3 else 1),
-                         **({"importance_summary":importance_summary,"mas_gradient_evaluations":8,
+                         **({"protection_capsule":capsule,"importance_summary":importance_summary,"mas_gradient_evaluations":8,
                              "r4_control_held":prior_r4["agents"][a]["current_held"],
                              "r4_control_retention":prior_r4["agents"][a]["retention"],
                              "gain_vs_r4":prior_r4["agents"][a]["current_held"]["mean"]-score["mean"],
@@ -891,6 +1068,21 @@ def survive_adaptive_research(parent_result, frozen, *, r3=False, r4=False, r5=F
                                                 and score["mean"]<baseline["mean"]
                                                 and score["mean"]<=(prior_r4["agents"][a]["current_held"]["mean"] if r5 else ctrl["held"]["mean"])),
                          "eligible_for_production":False}
+        if r5:
+            need(sum(x.stat().st_size for x in stage.rglob("*") if x.is_file())<=48*1024*1024,
+                 "SURVIVE_CAPSULE_TOTAL_BOUND")
+        if legacy_r5 is not None:
+            need(t.filehash(t.PARENT)==champion and len(outcomes)==2,"SURVIVE_CAPSULE_CUSTODY")
+            result=g1.save_json(stage/"result.json",{
+                "schema":"janus.survive.protection.custody.r6.result",
+                "source_r5":legacy_r5["sha256"],"source_g2":frozen["sha256"],
+                "run":os.environ["GITHUB_RUN_ID"],"parent_replay_receipt":audit["sha256"],
+                "agents":outcomes,"gradient_updates_new":0,"independent_exam":False,
+                "authority":False,"production_promotion":False,"gs_delta":0,
+                "scope":"RECONSTRUCTED_MAPS__NOT_ORIGINAL_BYTE_PROOF__NO_GENERATIONAL_EXAM"})
+            stage.rename(dest)
+            print("SURVIVE_R6 PROTECTION_CUSTODY",result["sha256"],flush=True)
+            return
         need(t.filehash(t.PARENT)==champion and len(outcomes)==2
              and sum((stage/v["archive"]).stat().st_size for v in outcomes.values())<=12*1024*1024,
              "SURVIVE_R2_CUSTODY_BOUND")
