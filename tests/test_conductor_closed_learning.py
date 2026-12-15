@@ -468,3 +468,55 @@ class SurviveIndividualRetentionTests(unittest.TestCase):
              patch.object(r,"run_matched") as train:
             self.assertEqual(r.execute_if_admitted()["status"],"HOLD_AGENT_MATCHED_EVIDENCE")
             train.assert_not_called()
+
+    def test_survive_r6c_direction_selection_and_budget(self):
+        from tools.survive_pareto_r6c import select_direction
+        def candidate(name,loss,memory,passed=True):
+            return {"direction":name,"decision":{"accepted":passed,"trials":[
+                {"pass":passed,"validation_pass":passed,"current_nll":loss,"memory_nll":memory}]}}
+        fixed=candidate("FIXED",.9,[.99]*8)
+        adaptive=candidate("ADAPTIVE",.8,[.98]*8)
+        self.assertIs(select_direction([fixed,adaptive],[1.]*8),adaptive)
+        adaptive["decision"]["trials"][0]["current_nll"]=.9
+        self.assertIs(select_direction([fixed,adaptive],[1.]*8),adaptive)
+        adaptive["decision"]["trials"][0]["memory_nll"]=[.99]*8
+        self.assertIs(select_direction([fixed,adaptive],[1.]*8),fixed)
+        rejected=candidate("ADAPTIVE",.1,[.1]*8,False)
+        self.assertIs(select_direction([fixed,rejected],[1.]*8),fixed)
+        self.assertIsNone(select_direction([candidate("FIXED",.9,[.99]*8,False),rejected],[1.]*8))
+        fixed["decision"]["trials"]*=6
+        with self.assertRaisesRegex(ValueError,"R6C_BUDGET"):
+            select_direction([fixed,adaptive],[1.]*8)
+
+    def test_survive_r6c_paired_search_restores_raw_and_rejects_all(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
+        from tools.survive_pareto_r6c import paired_search
+        m=torch.nn.Linear(1,1,bias=False)
+        with torch.no_grad():m.weight.fill_(1.)
+        before={"weight":torch.zeros_like(m.weight)}
+        seen=[]
+        def direction(scale):
+            def apply():
+                seen.append(float(m.weight.detach().item()))
+                with torch.no_grad():m.weight.mul_(scale)
+                return {"scale":scale}
+            return apply
+        def fit():
+            x=float(m.weight.detach().item())
+            return [1.-x*.1]*8,1.-x*.2
+        result=paired_search(m,before,direction(.5),direction(.75),fit,lambda:[.9,.9],
+            [1.]*8,[1.]*8,1.,[1.,1.],[1.,1.],ceiling=1.)
+        self.assertEqual(seen,[1.,1.])
+        self.assertEqual(result["selected"],"ADAPTIVE")
+        self.assertEqual(result["search_evaluations"],2)
+        self.assertEqual(float(m.weight.detach().item()),.75)
+        with torch.no_grad():m.weight.fill_(1.)
+        result=paired_search(m,before,direction(.5),direction(.75),fit,lambda:[2.,2.],
+            [1.]*8,[1.]*8,1.,[1.,1.],[1.,1.],ceiling=1.)
+        self.assertIsNone(result["selected"])
+        self.assertEqual(result["search_evaluations"],10)
+        self.assertTrue(torch.equal(m.weight,before["weight"]))
+
