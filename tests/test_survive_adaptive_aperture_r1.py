@@ -38,3 +38,21 @@ def test_nonfresh_no_change():
     s = Aperture()
     assert advance(s, arm="REPLAY", evidence_id="source-bound-receipt-0001",
                    fresh=False, acquired=False, retained=True, degraded=False) == s
+
+def test_journal_rejects_duplicate_receipt():
+    from tools.survive_adaptive_aperture_r1 import replay_journal
+    import pytest
+    e = {"evidence_id": "verified-source-0000001", "ordinal": 0,
+         "arm": "REPLAY", "fresh": True, "acquired": False,
+         "retained": True, "degraded": False}
+    with pytest.raises(ValueError, match="REPLAY"):
+        replay_journal([e, {**e, "ordinal": 1}])
+
+def test_shadow_does_not_infer_acquisition():
+    from tools.survive_adaptive_aperture_r1 import shadow_from_worker_receipts
+    result = shadow_from_worker_receipts([
+        {"evidence_id": "verified-source-0000002", "arm": "PARETO",
+         "accepted_steps": 6, "proposed_steps": 6}])
+    assert result["policy"]["research_risk"] == MIN_RISK
+    assert result["mode"] == "SHADOW_UNVERIFIED_OUTCOMES"
+    assert result["production_promotion"] is False
