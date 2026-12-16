@@ -23,14 +23,14 @@ def fresh_plan(rows,documents,r1_exam):
 registry.plan_next=fresh_plan
 base.r2.plan_next=fresh_plan
 # ARTMoney-style tensor-address placement is a research analogy, not a recovered historical module.
-base.ARMS=("CONTROL","POOL_HASH","STRUCTURED_I0_LAPIS_FUNDAMENTUM","ARTMANI_LAYOUT")
+base.ARMS=("CONTROL","POOL_HASH","STRUCTURED_I0_LAPIS_FUNDAMENTUM","ARTMANI_LAYOUT","ARTMONEY_SURVIVE")
 _original_seed=base.seed_tensor
 @torch.no_grad()
 def layout_seed(arm,event,name,tensor):
-    if arm!="ARTMANI_LAYOUT":
+    if arm not in ("ARTMANI_LAYOUT","ARTMONEY_SURVIVE"):
         return _original_seed(arm,event,name,tensor)
     material=bytes.fromhex(event["source_hash"])+hashlib.sha256(base.p.canonical(event["source_context"])).digest()
-    digest=hashlib.sha256(b"JANUS-ARTMANI-LAYOUT-R2C\\0"+material+name.encode()).digest()
+    digest=hashlib.sha256(b"JANUS-ARTMANI-LAYOUT-R2C\\0"+arm.encode()+material+name.encode()).digest()
     gen=torch.Generator().manual_seed(int.from_bytes(digest[:8],"big")&((1<<63)-1))
     values=torch.randn(tensor.numel(),generator=gen,dtype=tensor.dtype)*.02
     # Deterministic address placement: same marginal distribution, different spatial organization.
@@ -46,6 +46,7 @@ def capture_distinct():
         raise ValueError("DUPLICATE_EVENT")
     return event
 prior.capture=capture_distinct
+# Historical observer resolves module globals at call time; patching capture preserves its bounded socket protocol.
 prior.SAFE.add("DUPLICATE_EVENT")
 if __name__=="__main__":
     {"freeze":base.freeze,"observe":prior.observe,"train":base.train,"exam":base.exam}[sys.argv[1]]()
