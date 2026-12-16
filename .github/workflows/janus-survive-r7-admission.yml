@@ -48,17 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           ROOT=demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7
-          mapfile -t PLAN < <({ git ls-files --others --exclude-standard "$ROOT"; git ls-files --others --ignored --exclude-standard "$ROOT"; } | sort -u | grep -E '^demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/[a-f0-9]{64}/[a-f0-9]{64}/plan\.json
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: janus-r7-source-admission-${{ github.run_id }}
-          if-no-files-found: ignore
-          retention-days: 30
-          path: |
-            demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/**/plan.json
-            demiurge/conductor/state/HEREDITARY_CIVILIZATION_COHORT_COVERAGE_R1/*.json
- || true)
+          mapfile -t PLAN < <({ git ls-files --others --exclude-standard "$ROOT"; git ls-files --others --ignored --exclude-standard "$ROOT"; } | sort -u | grep -E '^demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/[a-f0-9]{64}/[a-f0-9]{64}/plan\.json$' || true)
           if [ "${#PLAN[@]}" == 0 ]; then exit 0; fi
           test "${#PLAN[@]}" == 1
           git add -f -- "${PLAN[0]}"
