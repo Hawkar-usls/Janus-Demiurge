@@ -173,7 +173,7 @@ def train():
     cfg={**parent.config.to_dict(),"context_length":256,"ff_mult":5}
     children={};opts={};migration={};hist={a:[] for a in ARMS};trace={a:[] for a in ARMS}
     for arm in ARMS:children[arm],opts[arm],migration[arm]=init_arm(arm,event,parent,old_opt,fit_batches[0][0],cfg)
-    NEED(len({p.digest(p.canonical(migration[a]["initialized"])) for a in ARMS})==3,"DISTINCT_INITIALIZATION")
+    NEED(len({p.digest(p.canonical(migration[a]["initialized"])) for a in ARMS})==len(ARMS),"DISTINCT_INITIALIZATION")
     fit0={a:r2.losses(children[a],fit_batches) for a in ARMS};prev=copy.deepcopy(fit0)
     accepted=0;exposure=[]
     for i,row in enumerate(fresh,1):
@@ -184,6 +184,10 @@ def train():
         rng=g.get_state().clone();results={}
         for arm in ARMS:
             model,opt=children[arm],opts[arm];g.set_state(rng);random.seed(671319+i);torch.manual_seed(671319+i)
+            # Historical ArtMoney-inspired bounded intervention: research-only optimizer control.
+            # No held-out access, no inherited parameter mutation; same proposal/acceptance budget.
+            if arm=="ARTMONEY_SURVIVE":
+                opt.param_groups[0]["lr"]=LR*(0.8 if i>=4 else 1.0)
             before=r2.losses(model,[(x,y,raw),(sx,sy,sem)])
             refs=r3.replay_refs(model,fit_batches); loss_box={}
             def propose():
@@ -268,7 +272,7 @@ def exam():
                         "local_independent_screen_pass":bool(a and retain and gain>=RISK),
                         "functional_acquisition_pass":bool(a and retain and gain>=RISK and sum(free)>sum(base_free))}
     differences={arm:outcomes[arm]["semantic_nll_gain"]-outcomes["CONTROL"]["semantic_nll_gain"] for arm in ARMS if arm!="CONTROL"}
-    save(OUT/"exam.json",{"schema":"janus.hash.crystal.r1.exam","status":"MATCHED_TRIPLET_MEASURED__GENERALIZATION_HOLD" if a else "HOLD_ZERO_JOINT_UPDATES",
+    save(OUT/"exam.json",{"schema":"janus.hash.crystal.r1.exam","status":"MATCHED_MULTIARM_MEASURED__GENERALIZATION_HOLD" if a else "HOLD_ZERO_JOINT_UPDATES",
         "result":result["sha256"],"source_transport":event["transport"],"direct_pool":event["direct_pool"],"accepted_updates_per_arm":a,
         "arms":outcomes,"difference_vs_control":differences,"independent_runner":True,"formal_maat_five_axis_pass":False,
         "independent_future_grade":False,"authority":False,"promotion_count_delta":0})
