@@ -525,6 +525,95 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read):
+    """Reverse control discovery: fresh known success -> actual failure.
+    
+    One exact-family probe per cycle, sharing the existing success-control
+    read allowance. Never induce failures, alter labels or admit training.
+    """
+    out, holds, reads, probe = [], [], 0, None
+    if cutoff is None or max_reads < 4 or len(seen) >= LIMIT:
+        return out, holds, reads, probe
+    families = {}
+    heads = set()
+    for obj in seen.values():
+        i = obj["identity"]
+        if event_time(obj["run_metadata"]["created_at"]) <= cutoff:
+            continue
+        heads.add((i["repository"], i["head"]))
+        if i["attempt"] != 1:
+            continue
+        families.setdefault((i["repository"], i["workflow"]),
+                            {"success": [], "failure": []})[obj["run_metadata"]["conclusion"]].append(obj)
+    choices = [(key, fam) for key, fam in families.items() if fam["success"]]
+    if not choices:
+        return out, holds, reads, probe
+    key, fam = min(choices, key=lambda v: (
+        history.get(v[0], 0), bool(v[1]["failure"]),
+        -len({o["identity"]["head"] for o in v[1]["success"]}), v[0]))
+    repo, workflow = key
+    probe = list(key)
+    def get(endpoint):
+        nonlocal reads
+        need(reads < max_reads, "FRESH_FAILURE_READ_BUDGET")
+        reads += 1
+        return read_api(endpoint)
+    try:
+        filename = workflow.rsplit("/", 1)[-1]
+        listing = get(f"repos/{repo}/actions/workflows/{filename}/runs?branch=main&status=failure&per_page=30")
+        need(isinstance(listing, dict) and isinstance(listing.get("workflow_runs"), list)
+             and len(listing["workflow_runs"]) <= 30, "FRESH_FAILURE_LIST")
+        options = []
+        for m in listing["workflow_runs"]:
+            if (m.get("path") != workflow or m.get("head_branch") != "main"
+                or m.get("status") != "completed" or m.get("conclusion") != "failure"
+                or m.get("run_attempt") != 1 or (m.get("repository") or {}).get("full_name") != repo
+                or (m.get("head_repository") or {}).get("full_name") != repo
+                or event_time(m["created_at"]) <= cutoff):
+                continue
+            row = {"repository": repo, "run_id": m["id"], "run_attempt": 1,
+                   "head": m["head_sha"], "workflow": workflow,
+                   "created_at": m["created_at"], "source_conclusion": "failure"}
+            ident = identity(row)
+            root = sha(ident)
+            if root in seen or (repo, ident["head"]) in heads:
+                continue
+            controls = [o for o in fam["success"] if o["identity"]["head"] != ident["head"]]
+            if controls:
+                control = min(controls, key=lambda o: (o["run_metadata"]["created_at"], o["root"]))
+                options.append((event_time(row["created_at"]), row["run_id"], root, row, control))
+        if not options:
+            return out, holds, reads, probe
+        _, run, root, row, control = min(options, key=lambda v: v[:3])
+        jobs = get(f"repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=50")
+        need(isinstance(jobs, dict) and isinstance(jobs.get("jobs"), list)
+             and jobs.get("total_count") == len(jobs["jobs"]) and 0 < len(jobs["jobs"]) <= 50,
+             "FRESH_FAILURE_JOBS")
+        failed = []
+        for job in jobs["jobs"]:
+            if job.get("conclusion") != "failure":
+                continue
+            need(job.get("run_id") == run and job.get("status") == "completed", "FRESH_FAILURE_JOB")
+            for step in job.get("steps") or []:
+                if step.get("conclusion") == "failure":
+                    need(step.get("status") == "completed", "FRESH_FAILURE_STEP")
+                    failed.append({"job_id": job["id"], "job": short(job["name"]), "step": short(step["name"])})
+        need(bool(failed), "FRESH_FAILURE_NO_STEP")
+        row["job_observation"] = {"state": "OBSERVED", "run_attempt": 1, "steps": failed[:12]}
+        provenance = {"manifest_sha256": sha(listing),
+                      "discovery_reference": f"https://github.com/{repo}/actions/runs/{run}",
+                      "first_jobs_observation_sha256": sha(jobs), "rubicon_selected": False,
+                      "control_root": control["root"], "control_receipt": control["sha256"],
+                      "policy": "FRESH_REVERSE_CONTROL_R1"}
+        obj = capture(row, ledger, read_api=get, archive_provenance=provenance)
+        validate_candidate(obj, root)
+        out.append(obj)
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError,
+            subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        holds.append({"workflow": probe, "reason": "FRESH_REVERSE:" + type(exc).__name__ + ":" + str(exc)[:100]})
+    return out, holds, reads, probe
+
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
@@ -616,6 +705,29 @@ def main():
         old_roots={g["root"] for g in previous_training["groups"]}
     def fresh(value):
         return cutoff is not None and event_time(value)>cutoff
+    # Recover the other direction as well: a fresh success-only workflow may
+    # have an observed failure missing from RUBICON's rotating failure ledger.
+    # Its actual reads are charged to the unchanged SUCCESS_READ_LIMIT.
+    reverse_history={}
+    if prior.get("control_probe_cutoff")==cutoff_text:
+        for rec in prior.get("reverse_control_history",[]):
+            key=tuple(rec["key"]);epoch=rec["epoch"]
+            need(len(key)==2 and key not in reverse_history and type(epoch) is int
+                 and 1<=epoch<probe_epoch,"REVERSE_CONTROL_HISTORY")
+            if key in families:reverse_history[key]=epoch
+    reverse,reverse_holds,reverse_reads,reverse_probe=fresh_failure_controls(
+        seen,ledger,cutoff,max_reads=min(4,SUCCESS_READ_LIMIT),history=reverse_history)
+    success_reads+=reverse_reads
+    holds.extend(reverse_holds)
+    reverse_new=[]
+    if reverse_probe is not None:
+        reverse_history[tuple(reverse_probe)]=probe_epoch
+    for obj in reverse:
+        root=obj["root"]
+        need(root not in seen,"REVERSE_DUPLICATE")
+        put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);reverse_new.append(root)
+        i=obj["identity"];key=(i["repository"],i["workflow"])
+        families[key]["failure"].append(obj)
     for key,fam in sorted(families.items(),key=lambda v:success_probe_priority(v,old_roots,cutoff,last_probed)):
         if not fam["failure"]:continue
         if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
@@ -686,7 +798,7 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R4_FAIR_FRESH_ROTATION","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R5_BIDIRECTIONAL_FRESH_ROTATION","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)

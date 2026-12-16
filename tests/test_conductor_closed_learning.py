@@ -592,3 +592,77 @@ class DirectFreshPairTests(unittest.TestCase):
         self.assertEqual(order({a:5,b:2,c:0})[0][0],b)
         self.assertEqual(order({a:5,b:6,c:0})[0][0],a)
         self.assertEqual(order({a:5,b:6,c:0})[-1][0],c)
+
+
+class DigestionIntakeTests(unittest.TestCase):
+    """Transport policy fixtures only; never produce live training examples."""
+    def test_reverse_control_real_source_contract_and_read_budget(self):
+        from tools import conductor_live_experience_intake_r1 as intake
+        repo="Hawkar-usls/janus-meta-registry"
+        workflow=".github/workflows/janus-cross-organ-source-witness.yml"
+        cutoff=intake.event_time("2026-12-15T18:22:41Z")
+        control_ident={"repository":repo,"workflow":workflow,"head":"a"*40,"run":1,"attempt":1}
+        control_root=intake.sha(control_ident)
+        known={control_root:{"root":control_root,"identity":control_ident,"sha256":"b"*64,
+                             "run_metadata":{"created_at":"2026-12-16T01:00:00Z","conclusion":"success"}}}
+        m={"id":2,"run_attempt":1,"head_sha":"c"*40,"path":workflow,"head_branch":"main",
+           "status":"completed","conclusion":"failure","created_at":"2026-12-16T02:00:00Z",
+           "updated_at":"2026-12-16T02:01:00Z","event":"push",
+           "repository":{"full_name":repo},"head_repository":{"full_name":repo}}
+        jobs={"total_count":1,"jobs":[{"id":3,"run_id":2,"name":"test","status":"completed",
+             "conclusion":"failure","steps":[{"number":1,"name":"prepare","status":"completed","conclusion":"success"},
+                                               {"number":2,"name":"verify","status":"completed","conclusion":"failure"}]}]}
+        call=[]
+        def api(endpoint):
+            call.append(endpoint)
+            if "workflows/" in endpoint:return {"workflow_runs":[m]}
+            if "/jobs?" in endpoint:return jobs
+            return m
+        out,holds,reads,probe=intake.fresh_failure_controls(known,{"sha256":"d"*64},cutoff,
+                                                           max_reads=4,history={},read_api=api)
+        self.assertEqual((len(out),holds,reads,len(call)),(1,[],4,4))
+        self.assertEqual(probe,[repo,workflow])
+        self.assertFalse(out[0]["training_admitted"])
+        self.assertFalse(out[0]["authority"])
+        self.assertEqual(out[0]["archive_discovery"]["control_root"],control_root)
+        self.assertEqual(out[0]["run_metadata"]["conclusion"],"failure")
+        self.assertEqual(intake.fresh_failure_controls(known,{},cutoff,max_reads=3,history={},read_api=api)[2],0)
+        m["head_sha"]=control_ident["head"]
+        out,holds,reads,_=intake.fresh_failure_controls(known,{},cutoff,max_reads=4,history={},read_api=api)
+        self.assertEqual((out,holds,reads),([],[],1))
+        m["head_sha"]="c"*40;m["created_at"]="2026-12-15T17:00:00Z"
+        out,holds,reads,_=intake.fresh_failure_controls(known,{},cutoff,max_reads=4,history={},read_api=api)
+        self.assertEqual((out,holds,reads),([],[],1))
+
+    def test_reverse_control_rotates_without_reprobing_first_family(self):
+        from tools import conductor_live_experience_intake_r1 as intake
+        cutoff=intake.event_time("2026-12-15T18:22:41Z")
+        repo="Hawkar-usls/janus-meta-registry"
+        keys=[(repo,".github/workflows/"+w+".yml") for w in ("a","b")]
+        rows={}
+        for i,key in enumerate(keys):
+            ident={"repository":repo,"workflow":key[1],"head":str(i)*40,"run":i+1,"attempt":1}
+            root=intake.sha(ident)
+            rows[root]={"root":root,"identity":ident,"sha256":"a"*64,
+                        "run_metadata":{"created_at":"2026-12-16T00:00:00Z","conclusion":"success"}}
+        empty=lambda _:{"workflow_runs":[]}
+        args=dict(max_reads=4,read_api=empty)
+        self.assertEqual(intake.fresh_failure_controls(rows,{},cutoff,history={},**args)[3],list(keys[0]))
+        self.assertEqual(intake.fresh_failure_controls(rows,{},cutoff,history={keys[0]:1},**args)[3],list(keys[1]))
+
+    def test_acquisition_does_not_confuse_lower_loss_with_new_correct_decisions(self):
+        from tools.conductor_survive_r6c_r1 import task_acquisition
+        def score(offset,labels,predictions):
+            return {"per_group":[{"root":str(offset+i),"task":str(offset+i),"target":label,
+                                  "prediction":prediction,"nll":.1}
+                                 for i,(label,prediction) in enumerate(zip(labels,predictions))]}
+        labels=["success","failure"]
+        before=score(0,labels,["success","success"])
+        better=score(0,labels,labels)
+        old=score(2,labels,labels)
+        report=task_acquisition(before,better,old,old)
+        self.assertTrue(report["functional_gain_local"])
+        self.assertEqual((report["new_correct"],report["lost_previous"]),(1,0))
+        self.assertFalse(report["independent_exam"])
+        self.assertFalse(task_acquisition(before,before,old,old)["functional_gain_local"])
+        self.assertFalse(task_acquisition(before,better,old,score(2,labels,["success","success"]))["functional_gain_local"])
