@@ -614,6 +614,92 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     return out, holds, reads, probe
 
 
+def fresh_control_candidate(options, failures, *, cutoff, old_roots, seen_heads):
+    """Select only source-bound fresh controls for a live successor.
+    
+    A November success cannot satisfy a December prospective split.
+    Neither outcomes nor scores are invented; no change to the learning gate.
+    """
+    if cutoff is None:
+        return None
+    eligible=[v for v in failures if v["root"] not in old_roots
+              and event_time(v["run_metadata"]["created_at"])>cutoff]
+    if not eligible:
+        return None
+    heads={v["identity"]["head"] for v in eligible}
+    earliest=min(event_time(v["run_metadata"]["created_at"]) for v in eligible)
+    fresh=[]
+    for v in options:
+        ident=identity(v)
+        need(v.get("source_conclusion")=="success","FRESH_CONTROL_LABEL")
+        stamp=event_time(v["created_at"])
+        if (stamp>cutoff and (ident["repository"],ident["head"]) not in seen_heads
+            and any(h!=ident["head"] for h in heads)):
+            fresh.append((stamp>=earliest,stamp,ident["run"],v))
+    return min(fresh,key=lambda a:a[:3])[3] if fresh else None
+
+
+def r6c_fresh_failure_feasibility(seen, cutoff):
+    """Use *the trainer's original encoder* to target missing real controls.
+
+    No representation change, extra gradient, or selection by model loss.
+    Do not let already excluded feature/parent roots occupy live control reads.
+    None means there is no unresolved R6C plan and normal prior policy applies.
+    """
+    if cutoff is None:
+        return None
+    g2_path=ROOT.parent/"HEREDITARY_CIVILIZATION_G2_R1"/"result.json"
+    if not g2_path.is_file():
+        return None
+    g2=read(g2_path)
+    fixed_path=ROOT.parent/"SURVIVE_FIXED_META_CONTROL_R6B"/g2["sha256"]/"result.json"
+    if not fixed_path.is_file():
+        return None
+    fixed=read(fixed_path)
+    root=ROOT.parent/"SURVIVE_PARETO_R6C"/g2["sha256"]/fixed["sha256"]
+    if (root/"plan.json").is_file():
+        return None
+    from tools import conductor_hereditary_civilization_r1 as g1
+    from tools import conductor_live_experience_train_r1 as t
+    p=read(g1.ROOT/"plan.json")
+    q=read(g2_path.parent/"plan.json")
+    old=read(t.ROOT/"plan.json")
+    need(q["sha256"]==g2["plan"] and p["sha256"]==q["parent_plan"]
+         and fixed["source_g2"]==g2["sha256"] and fixed["matched_control"] is True,
+         "FRESH_FEASIBILITY_LINEAGE")
+    past=[*p["train"],*p["held"],*q["train"],*q["held"]]
+    roots={r["root"] for r in past}|{r["root"] for r in old["groups"]}
+    features={r["feature_sha256"] for r in past}
+    heads={(r["identity"]["repository"],r["identity"]["head"]) for r in past}
+    encoding=p.get("feature_encoding",g1.VERBOSE_ENCODING)
+    context=q["inherited_context"]
+    result={}
+    excluded={"old_source":0,"leak_or_scrub":0,"over_context":0,"old_feature":0}
+    for obj in seen.values():
+        if obj["run_metadata"]["conclusion"]!="failure" or event_time(obj["run_metadata"]["created_at"])<=cutoff:
+            continue
+        i=obj["identity"];family=(i["repository"],i["workflow"])
+        if obj["root"] in roots or (i["repository"],i["head"]) in heads:
+            excluded["old_source"]+=1
+            continue
+        for task in obj["tasks"]:
+            if task["observed_target"]!="failure":continue
+            z=task["input"]
+            ids,_=g1.encode_feature(i["workflow"],z["job"],z["step"],t,encoding)
+            if ids is None:
+                excluded["leak_or_scrub"]+=1;continue
+            if len(ids)>context:
+                excluded["over_context"]+=1;continue
+            digest=g1.lane.digest(ids)
+            if digest in features:
+                excluded["old_feature"]+=1;continue
+            entry=result.setdefault(family,{"heads":set(),"features":set(),"roots":set()})
+            entry["heads"].add(i["head"]);entry["features"].add(digest);entry["roots"].add(obj["root"])
+    return {"families":{k:{field:len(values) for field,values in v.items()} for k,v in result.items()},
+            "excluded":excluded,"encoding":encoding,"context":context,
+            "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
+
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
@@ -728,8 +814,18 @@ def main():
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);reverse_new.append(root)
         i=obj["identity"];key=(i["repository"],i["workflow"])
         families[key]["failure"].append(obj)
-    for key,fam in sorted(families.items(),key=lambda v:success_probe_priority(v,old_roots,cutoff,last_probed)):
+    feasibility=r6c_fresh_failure_feasibility(seen,cutoff)
+    fresh_only=feasibility is not None
+    viable_families=feasibility["families"] if fresh_only else {}
+    fresh_control_misses=[];deferred_families=[]
+    def control_priority(item):
+        key,_=item
+        return (fresh_only and key not in viable_families,
+                *success_probe_priority(item,old_roots,cutoff,last_probed))
+    for key,fam in sorted(families.items(),key=control_priority):
         if not fam["failure"]:continue
+        if fresh_only and key not in viable_families:
+            deferred_families.append(list(key));continue
         if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
         try:
             control_probes.append(list(key))
@@ -749,6 +845,18 @@ def main():
             options=[v for v in success_rows(row) if sha(identity(v)) not in seen
                      and v["head"] not in used_heads
                      and any(h!=v["head"] for h in failure_heads)]
+            if fresh_only:
+                seen_heads={(o["identity"]["repository"],o["identity"]["head"]) for o in seen.values()
+                            if fresh(o["run_metadata"]["created_at"])}
+                candidate=fresh_control_candidate(options,fam["failure"],cutoff=cutoff,
+                                                   old_roots=old_roots,seen_heads=seen_heads)
+                if candidate is None:
+                    fresh_control_misses.append(list(key))
+                    continue
+                root=sha(identity(candidate));success_reads+=2
+                obj=capture(candidate,ledger);validate_candidate(obj,root)
+                put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);success_new.append(root)
+                continue
             if not options:continue
             # Prefer a genuine success before the earliest unused failure:
             # recent success-only queues cannot repair temporal imbalance.
@@ -798,7 +906,13 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R5_BIDIRECTIONAL_FRESH_ROTATION","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    feasibility_report=None
+    if feasibility is not None:
+        feasibility_report={**feasibility,"families":[{"key":list(k),**v}
+                            for k,v in sorted(feasibility["families"].items())]}
+    report=seal({"fresh_control_only":fresh_only,"fresh_control_misses":fresh_control_misses,
+                 "historical_control_deferred_families":deferred_families,
+                 "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R6_ENCODER_FEASIBILITY","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
