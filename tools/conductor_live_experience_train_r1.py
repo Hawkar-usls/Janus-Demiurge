@@ -227,6 +227,27 @@ def cohort(parent_context):
     if (len(groups)<MIN_GROUPS or counts["failure"]<MIN_FAILURE_FEATURES or counts["success"]<MIN_FAILURE_FEATURES
         or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
     return queue["sha256"],groups,rows,decision
+def historical_method_context():
+    """Bind verified registry audit as method provenance, never training labels."""
+    path=Path("runtime/meta-registry-experience-audit.json")
+    if not path.is_file():
+        return {"status":"REGISTRY_AUDIT_NOT_PRESENT","training_rows":0}
+    need(not path.is_symlink() and path.stat().st_size<=2_000_000,"REGISTRY_AUDIT_FILE_BOUND")
+    audit=json.loads(path.read_bytes())
+    need(audit.get("schema")=="janus.meta_registry.experience_intake.audit.r1"
+         and audit.get("registry_repository")=="Hawkar-usls/janus-meta-registry"
+         and audit.get("native_trainer_admitted_rows")==0
+         and audit.get("gradient_updates")==0
+         and audit.get("production_promotion") is False
+         and audit.get("authority") is False,"REGISTRY_AUDIT_POLICY")
+    return {"status":"HISTORICAL_METHOD_PROVENANCE_ONLY",
+            "audit_sha256":filehash(path),
+            "registry_commit":audit["registry_commit"],
+            "verified_primary_runs":audit["primary_runs_verified"],
+            "source_identities_reconstructed":audit["source_identities_reconstructed"],
+            "training_rows":0,
+            "policy":"METHOD_SELECTION_EVIDENCE_ONLY__NO_ARCHIVE_LABELS_OR_EXAM_LEAKAGE"}
+
 def train():
     global ROOT
     canonical=ROOT
@@ -310,6 +331,7 @@ def train():
                              "demand_decision":decision,
                              "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
                              "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
+          "historical_method_context":historical_method_context(),
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
     write(work/"plan.json",plan)
