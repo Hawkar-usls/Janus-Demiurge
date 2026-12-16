@@ -934,6 +934,24 @@ class Generation67ProofTests(unittest.TestCase):
         self.assertFalse(mismatch["candidate_bound"])
         self.assertFalse(mismatch["development_proven"])
 
+    def test_protocol_reservation_accepts_only_bound_local_candidate(self):
+        from janus_model.extensions import generation67_proof as g
+        from janus_model.extensions import g67_candidate_custody as custody
+        p=g.load_protocol()
+        b=p["baseline"]
+        f=p["frozen_contracts"]
+        receipt={"status":"PROMOTED","parent_checkpoint_sha256":b["checkpoint_sha256"],
+                 "candidate_checkpoint_sha256":"a"*64,"config":b["configuration"],
+                 "evaluation_contract_sha256":f["evaluation_contract_sha256"],"anchor_sha256":f["anchor_sha256"]}
+        proof={"baseline_bound":True,"candidate_bound":True,"candidate_checkpoint_sha256":"a"*64}
+        self.assertTrue(custody.local_input_eligible(p,receipt,proof,"123","1"))
+        self.assertFalse(custody.local_input_eligible(p,receipt,proof,"123","2"))
+        self.assertFalse(custody.local_input_eligible(p,{**receipt,"status":"REJECTED"},proof,"123","1"))
+        self.assertFalse(custody.local_input_eligible(p,{**receipt,"parent_checkpoint_sha256":"b"*64},proof,"123","1"))
+        self.assertFalse(custody.local_input_eligible(p,receipt,{**proof,"candidate_bound":False},"123","1"))
+        self.assertIn(g.PROTOCOL_BLOB,str(custody.DEST))
+        self.assertNotIn("/candidates/",str(custody.DEST))
+
     def test_frozen_protocol_rejects_tampering(self):
         from janus_model.extensions import generation67_proof as g
         with tempfile.TemporaryDirectory() as tmp:

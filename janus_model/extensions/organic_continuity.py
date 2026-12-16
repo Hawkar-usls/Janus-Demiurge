@@ -128,7 +128,19 @@ def review_native():
     proof=g67.runtime_status(receipt=receipt,receipt_sha256=c.filehash("runtime/training-receipt.json"))
     write(g67.STATUS,proof)
     print("GENERATION67_PROOF",json.dumps(proof,sort_keys=True),flush=True)
-    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"generation67_proof":proof,"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"candidate_custody":custody,"working_checkpoint_preserved":True})
+    # Historical rejected research archives may occupy every ordinary parent
+    # slot. Reserve a distinct preregistered G67 local input without deleting
+    # those archives or claiming that the producer selected the successor.
+    reserved={"status":"HOLD_NO_VALID_G67_LOCAL_INPUT","archive":None,"production_authority":False,"successor_selected":False}
+    if local=="PROMOTED" and proof["candidate_bound"] and checks["HEREDITY"]["status"]!="FAIL":
+        from janus_model.extensions import g67_candidate_custody
+        try:
+            reserved=g67_candidate_custody.reserve(g67.load_protocol(),receipt,proof,s,m,rec)
+        except Exception as exc:
+            reserved={"status":"HOLD_G67_INPUT_CUSTODY_ERROR","error":type(exc).__name__,
+                      "detail":str(exc)[:180],"archive":None,"production_authority":False,"successor_selected":False}
+    print("GENERATION67_INPUT_CUSTODY",json.dumps(reserved,sort_keys=True),flush=True)
+    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"generation67_proof":proof,"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"candidate_custody":custody,"generation67_input_custody":reserved,"working_checkpoint_preserved":True})
     write(OUT/"native-admission.json",result)
     dest=Path("janus_model/state/organic-continuity")/(str(os.environ["GITHUB_RUN_ID"])+"-"+str(os.environ["GITHUB_RUN_ATTEMPT"])+".json")
     need(not dest.exists(),"ORGANIC_REPLAY")
