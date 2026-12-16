@@ -1,0 +1,49 @@
+name: JANUS SURVIVE R6C Retention Diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/survive_r6c_retention_diagnostic.py'
+      - '.github/workflows/janus-survive-r6c-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-r6c-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify published historical R6C retention evidence without training
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.survive_r6c_retention_diagnostic import diagnose
+          paths = sorted(Path("demiurge/conductor/state/SURVIVE_PARETO_R6C").glob("*/" + "*/comparison/result.json"))
+          assert paths, "NO_COMMITTED_R6C_COMPARISON"
+          matched = []
+          for path in paths:
+              data = json.loads(path.read_text())
+              if data.get("schema") != "janus.survive.r6c.fresh.result.v1":
+                  continue
+              if "SCOUT_DEMIHEAD_08" not in data.get("agents", {}):
+                  continue
+              report = diagnose(data)
+              matched.append((path, report))
+          assert matched, "NO_MATCHED_DEMIHEAD_R6C_RESULT"
+          for path, report in matched:
+              print(json.dumps({"path": str(path), "report": report}, sort_keys=True))
+              assert report["authority"] is False and report["independent_exam"] is False
+          PY
