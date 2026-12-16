@@ -84,6 +84,43 @@ def paired_search(model, before, fixed_direction, adaptive_direction, evaluate_f
         raise
 
 
+
+def protect_replay_conflicts(model, before, group_refs, gradient):
+    """Fit-only replay conflict governor on the *actual* AdamW displacement.
+
+    The existing historical training rows supply group_refs. For each layer,
+    shrink a displacement when it points against a replay gradient. No held
+    labels, exam scores, optimizer resets or extra trainable model are used.
+    The subsequent SURVIVE projection and transactional gate remain binding.
+    """
+    import torch
+    diagnostics = {}
+    with torch.no_grad():
+        for layer, items in gradient.groups(model).items():
+            displacement = torch.cat([
+                (v.detach().double() - before[k].double()).reshape(-1)
+                for k, v in items
+            ])
+            norm = float(displacement.norm())
+            refs = [torch.cat([ref[k].detach().double().reshape(-1)
+                               for k, _ in items]) for ref in group_refs]
+            s.need(bool(refs) and all(bool(torch.isfinite(ref).all()) for ref in refs)
+                   and bool(torch.isfinite(displacement).all()), "R6C_REPLAY_FINITE")
+            # A positive dot means that this displacement raises replay loss.
+            pressure = max((max(0., float(torch.dot(displacement, ref))) /
+                            (norm * float(ref.norm()) + 1e-30)
+                            for ref in refs), default=0.)
+            pressure = min(1., pressure)
+            scale = 1. - pressure
+            for k, value in items:
+                value.copy_(before[k].double() +
+                            scale * (value.detach().double() - before[k].double()))
+            diagnostics[layer] = {"replay_pressure": pressure,
+                                  "displacement_scale": scale,
+                                  "reference_rows": len(refs)}
+    return diagnostics
+
+
 def step(model,optimizer,generator,propose,*,anchor,importance,normalized,
          layer_state,group_refs,gradient,evaluate_fit,evaluate_validation,
          initial,previous,current_before,validation_initial,validation_previous,ceiling,mode="PARETO"):
@@ -104,8 +141,9 @@ def step(model,optimizer,generator,propose,*,anchor,importance,normalized,
             effective,next_state,pressure=s.survive_selective_weights(
                 model,before,group_refs,normalized,layer_state,gradient)
             s.survive_importance_displacement(model,before,anchor,effective)
+            replay = protect_replay_conflicts(model,before,group_refs,gradient)
             return {"projection":s.survive_guard_displacement(model,before,group_refs,gradient),
-                    "pressure":pressure}
+                    "pressure":pressure,"replay":replay}
         if mode=="PARETO":
             return paired_search(model,before,fixed,adaptive,evaluate_fit,evaluate_validation,
                                  initial,previous,current_before,validation_initial,
