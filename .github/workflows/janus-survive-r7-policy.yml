@@ -1,0 +1,38 @@
+name: JANUS SURVIVE R7 Adaptive Policy CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/survive_adaptive_aperture_r1.py'
+      - 'tools/survive_fresh_paired_r7.py'
+      - 'tests/test_survive_adaptive_aperture_r1.py'
+      - 'tests/test_survive_fresh_paired_r7.py'
+      - '.github/workflows/janus-survive-r7-policy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-survive-r7-policy-main
+  cancel-in-progress: false
+jobs:
+  policy:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore KEY CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Compile and test adaptive admission without changing native weights
+        run: |
+          set -euo pipefail
+          . .key-runtime-venv/bin/activate
+          python -m compileall -q tools/survive_adaptive_aperture_r1.py tools/survive_fresh_paired_r7.py
+          python -m pip install pytest
+          python -m pytest -q tests/test_survive_adaptive_aperture_r1.py tests/test_survive_fresh_paired_r7.py
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
