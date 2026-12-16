@@ -3,6 +3,7 @@
 No production promotion, no new scheduler. The prospective evaluator is a
 separate invocation on a subsequent checkout; its result requires MAAT review.
 """
+import ast
 import copy
 import hashlib
 import json
@@ -272,43 +273,156 @@ def historical_method_context():
             "training_rows":0,
             "policy":"METHOD_SELECTION_EVIDENCE_ONLY__NO_ARCHIVE_LABELS_OR_EXAM_LEAKAGE"}
 
+# Inherit the append-only method-memory and cost discipline from META REGISTRY.
+ECONOMY_HERITAGE={
+    "AUTODIDACT_R43":"78b97cdc071fbf74c2bfe408497fdd0a6d87c457",
+    "EPISTEMIC_ECONOMY_R38":"1afa1ff235fae74ca0a200795848e47c900170ba",
+    "LIVE_PROSPECTIVE_ADMISSION":"15bf4c37d3e570dab5601ca9b3d31472dd7f72be",
+}
+ARMS=("OWN","EXPERIENCE","REPLAY_BALANCED")
+METHOD_COMPARISON={"OWN":"protected own-corpus control",
+    "EXPERIENCE":"alternating own/live updates",
+    "REPLAY_BALANCED":"two own updates per live update; balanced outcome replay",
+    "same_parent":True,"same_cohort":True,"same_optimizer":True,
+    "same_total_steps":STEPS,"method_claim":"PROSPECTIVE_EXAM_REQUIRED"}
+
+def training_recipe(ref):
+    """Compare actual optimizer implementation, not queue, source head or method name."""
+    source=git("show",ref+":tools/conductor_live_experience_train_r1.py").decode()
+    nodes=ast.parse(source).body
+    functions={node.name:ast.dump(node,include_attributes=False)
+               for node in nodes if isinstance(node,ast.FunctionDef)}
+    constants={target.id:ast.dump(node,include_attributes=False) for node in nodes
+               if isinstance(node,ast.Assign) for target in node.targets
+               if isinstance(target,ast.Name) and target.id in ("LABEL","ELASTIC_SEED","LEAK","HEX")}
+    # The original training/evaluation loop remains unchanged by this admission guard.
+    loop=source.split("\n    # Same inherited tensors",1)[1].split("\n    need(filehash(PARENT)==parent",1)[0]
+    dependencies=("janus_model/train_registry.py","janus_model/model.py",
+                  "janus_model/eval_contract.py","janus_model/checkpoint_admission.py",
+                  "janus_model/corpus.py","janus_model/extensions/native_continuity.py",
+                  "janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt")
+    return sha({"scope":"MATCHED_NATIVE_TRAINING_RECIPE_R1","loop":loop,
+                "functions":{name:functions[name] for name in ("feature","elastic_parent","fixed_eval","own_streams")},
+                "constants":constants,
+                "dependencies":{path:git("rev-parse",ref+":"+path).decode().strip() for path in dependencies}})
+
+def live_schedule(rows,steps=STEPS):
+    """Ordered actual learner inputs; origin run IDs are provenance, not tokens."""
+    pools={c:sorted((r for r in rows if r["target"]==c),
+                    key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
+    need(all(pools.values()),"ECONOMY_EMPTY_CLASS")
+    schedule={}
+    for arm in ARMS:
+        used=[]
+        for j in range(steps):
+            if ((arm=="EXPERIENCE" and j%2) or (arm=="REPLAY_BALANCED" and j%3==2)):
+                c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
+                used.append([j+1,sha(item["feature"]),item["target"]])
+        schedule[arm]=used
+    return schedule
+
+def experiment_key(plan,schedule,recipe):
+    elastic=plan["elastic_context"]
+    return sha({"schema":"janus.live_experience.economy.identity.r1",
+                "parent":plan["parent"],"steps":plan["steps_per_arm"],
+                "seed":plan["seed"],"lr":plan["lr"],"optimizer":plan["optimizer_origin"],
+                "documents":plan["own_documents"],"methods":plan["method_comparison"],
+                "context":[elastic[k] for k in ("parent_context","candidate_context","protected_context")],
+                "recipe":recipe,"live_schedule":schedule})
+
+def historical_rows(plan):
+    """Reconstruct only the exact previously frozen train rows; no new labels."""
+    rows=[];seen=set();context=plan["elastic_context"]["candidate_context"]
+    for g in plan["groups"]:
+        obj=lane.published(intake.ROOT/"candidates"/(g["root"]+".json"))
+        intake.validate_candidate(obj,g["root"])
+        need(obj["sha256"]==g["receipt"] and obj["identity"]==g["identity"],"ECONOMY_SOURCE_BIND")
+        i=g["identity"]
+        for task in obj["tasks"]:
+            q=task["input"];ids=feature(i["workflow"],q["job"],q["step"],context)
+            target=task["observed_target"]
+            if ids is None:continue
+            key=sha([ids,target])
+            if key in seen:continue
+            seen.add(key)
+            rows.append({"root":g["root"],"feature":ids,"target":target,
+                         "workflow":i["workflow"],"job":q["job"],"step":q["step"]})
+    need(sha(rows)==plan["rows_sha256"],"ECONOMY_HISTORICAL_ROWS_BIND")
+    return rows
+
+def witnessed_schedule(result,rows,steps):
+    by_example={sha(row):row for row in rows};out={}
+    need(set(result["arms"])==set(ARMS) and set(result["traces"])==set(ARMS)
+         and result["gradient_updates_new"]==len(ARMS)*steps,"ECONOMY_COMPLETED_ARMS")
+    for arm in ARMS:
+        traces=result["traces"][arm]
+        need(len(traces)==steps and result["arms"][arm]["updates"]==steps,"ECONOMY_COMPLETED_STEPS")
+        used=[]
+        for ordinal,trace in enumerate(traces,1):
+            need(trace["ordinal"]==ordinal and trace["source"] in ("OWN","LIVE"),"ECONOMY_TRACE_ORDER")
+            if trace["source"]=="LIVE":
+                row=by_example[trace["example"]]
+                used.append([ordinal,sha(row["feature"]),row["target"]])
+            else:
+                need(isinstance(trace["batch"],str) and HEX.fullmatch(trace["batch"]),"ECONOMY_OWN_BATCH")
+        out[arm]=used
+    need(out==live_schedule(rows,steps),"ECONOMY_TRACE_SCHEDULE")
+    return out
+
+def published_experiment(canonical,plan,schedule,recipe):
+    """Use completed, immutable Git receipts. Worktree-only candidates never qualify."""
+    successors=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"
+    paths=git("ls-tree","-r","--name-only","HEAD","--",canonical,successors).decode().splitlines()
+    key=experiment_key(plan,schedule,recipe)
+    # Compare cheap method coordinates before reconstructing historical inputs.
+    base=experiment_key(plan,{},recipe)
+    for path in paths:
+        p=Path(path)
+        if p.name!="plan.json" or not (p.parent==canonical or p.parent.parent==successors):
+            continue
+        result_path=p.parent/"result.json"
+        if result_path.as_posix() not in paths:continue
+        try:
+            prior=lane.published(p);check(prior)
+            if prior["parent"]!=plan["parent"] or prior.get("method_comparison")!=METHOD_COMPARISON:
+                continue
+            if experiment_key(prior,{},recipe)!=base or training_recipe(prior["source_head"])!=recipe:
+                continue
+            if prior.get("economic_input_key") not in (None,key):continue
+            prior_rows=historical_rows(prior)
+            if experiment_key(prior,live_schedule(prior_rows),recipe)!=key:continue
+            result=lane.published(result_path);check(result)
+            need(result["plan"]==prior["sha256"] and result["parent"]==plan["parent"]
+                 and result["producer_run"]==prior["producer_run"]
+                 and result["authority"] is False and result["production_promotion"] is False
+                 and result["status"]=="MATCHED_TRAINING_COMPLETE__PROSPECTIVE_EXAM_HOLD"
+                 and witnessed_schedule(result,prior_rows,STEPS)==schedule,"ECONOMY_RESULT_BIND")
+            # A receipt without recoverable candidate bytes does not justify skipping.
+            for arm in ARMS:
+                need(hashlib.sha256(git("show","HEAD:"+str(p.parent/(arm+".pt")))).hexdigest()
+                     ==result["arms"][arm]["checkpoint"],"ECONOMY_CHECKPOINT_BIND")
+            need(hashlib.sha256(git("show","HEAD:"+str(p.parent/"frozen-parent.pt"))).hexdigest()
+                 ==plan["parent"],"ECONOMY_FROZEN_PARENT_BIND")
+            return {"plan":prior["sha256"],"result":result["sha256"],
+                    "producer_run":result["producer_run"],"path":p.parent.as_posix(),
+                    "historical_gradient_updates":result["gradient_updates_new"],
+                    "historical_arm_cpu_ns":sum(a["arm_cpu_ns"] for a in result["arms"].values()),
+                    "shared_roots":len({g["root"] for g in prior["groups"]}&{g["root"] for g in plan["groups"]})}
+        except (ValueError,KeyError,TypeError,IndexError,OSError,subprocess.SubprocessError) as exc:
+            print("LIVE_ECONOMY_UNVERIFIED_HISTORY",str(p),type(exc).__name__,str(exc)[:100],flush=True)
+    return None
+
 def train():
     global ROOT
     canonical=ROOT
+    # An old publication is immutable, but its parent and source are not the
+    # identity of all future experiments. Only compare published inputs below.
+    old_plan=None
     if (canonical/"result.json").exists():
-        # Historical result and its plan are immutable. Successors are separate
-        # source-addressed research generations, never production checkpoints.
-        prior=read(canonical/"result.json")
-        need(prior["schema"]=="janus.live_experience.native_matched.result.v1",
-             "LIVE_TRAIN_HISTORICAL_RECEIPT")
-        old_plan=read(canonical/"plan.json")
-        need(prior["plan"]==old_plan["sha256"],"LIVE_TRAIN_HISTORICAL_PLAN_BIND")
-        queue_path=intake.ROOT/"latest.json"
-        if not queue_path.is_file():
-            print("LIVE_NATIVE_TRAIN HOLD_NO_PUBLISHED_SUCCESSOR_COHORT",flush=True)
-            return
-        fresh=read(queue_path)
-        if fresh["sha256"]==old_plan["source"]:
-            print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay",flush=True)
-            return
-        ROOT=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(
-            old_plan["sha256"][:16]+"-"+fresh["sha256"][:16])
-        if (ROOT/"result.json").exists():
-            successor=read(ROOT/"result.json")
-            successor_plan=read(ROOT/"plan.json")
-            need(successor["plan"]==successor_plan["sha256"] and
-                 successor_plan["source"]==fresh["sha256"] and
-                 successor_plan["parent"]==old_plan["parent"],
-                 "SUCCESSOR_SOURCE_PARENT_BIND")
-            print("LIVE_NATIVE_TRAIN existing immutable successor; no replay",flush=True)
-            return
-        need(not ROOT.exists(),"SUCCESSOR_PARTIAL_HOLD")
-        print("LIVE_NATIVE_TRAIN SUCCESSOR_RESEARCH_PLAN",
-              json.dumps({"previous_plan":old_plan["sha256"],
-                          "new_source":fresh["sha256"],
-                          "successor_path":str(ROOT),
-                          "historical_result_immutable":True,
-                          "production_promotion":False},sort_keys=True),flush=True)
+        prior=lane.published(canonical/"result.json");check(prior)
+        old_plan=lane.published(canonical/"plan.json");check(old_plan)
+        need(prior["schema"]=="janus.live_experience.native_matched.result.v1" and
+             prior["plan"]==old_plan["sha256"],"LIVE_TRAIN_HISTORICAL_PLAN_BIND")
     else:
         need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
     state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
@@ -327,7 +441,7 @@ def train():
                     "required_matched_workflows":MIN_MATCHED_WORKFLOWS,
                     "required_failure_features":MIN_FAILURE_FEATURES}
         if queue_path.is_file():
-            receipt=read(queue_path)
+            receipt=lane.published(queue_path);check(receipt)
             diagnostic["published_groups"]=receipt.get("candidate_groups")
             diagnostic["published_tasks"]=receipt.get("candidate_tasks")
             diagnostic["published_success_groups"]=receipt.get("success_groups")
@@ -335,35 +449,63 @@ def train():
         print("LIVE_NATIVE_TRAIN",json.dumps(diagnostic,sort_keys=True),flush=True)
         return
     queue,groups,rows,decision=data
-    # Test exact positional inheritance before the first update.
-    probe_context=min(model.config.context_length,int(anchor.numel()))
-    model,migration=elastic_parent(model,anchor[:probe_context].reshape(1,-1),decision["chosen"])
-    print("LIVE_ELASTIC_INHERITANCE",json.dumps(migration,sort_keys=True),flush=True)
+    # The intake step may have written a newer worktree receipt. The cohort
+    # and the experiment must use the same committed receipt, not that file.
+    published_queue=lane.published(intake.ROOT/"latest.json");check(published_queue)
+    need(queue==published_queue["sha256"],"ECONOMY_PUBLISHED_SOURCE_BIND")
     work=Path("runtime/live-experience-train-r1")
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
     frequency=defaultdict(Counter)
     for row in rows:frequency[sha(row["feature"])][row["target"]]+=1
+    source_head=git("rev-parse","HEAD").decode().strip()
     plan={"schema":"janus.live_experience.native_matched.plan.v1","source":queue,
-          "parent":parent,"source_head":git("rev-parse","HEAD").decode().strip(),
+          "parent":parent,"source_head":source_head,
           "producer_run":os.environ["GITHUB_RUN_ID"],"groups":groups,
           "rows_sha256":sha(rows),"row_counts":dict(Counter(x["target"] for x in rows)),
           "own_documents":documents,"train_feature_frequencies":{k:dict(v) for k,v in frequency.items()},"steps_per_arm":STEPS,"experience_steps":STEPS//2,
           "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
-          "elastic_context":{**migration,"protected_context":protected_context,
+          "elastic_context":{"parent_context":model.config.context_length,"candidate_context":decision["chosen"],
+                             "protected_context":protected_context},
+          "method_comparison":METHOD_COMPARISON,
+          "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
+          "authority":False}
+    recipe=training_recipe(source_head)
+    schedule=live_schedule(rows)
+    identity=experiment_key(plan,schedule,recipe)
+    previous=published_experiment(canonical,plan,schedule,recipe)
+    if previous is not None:
+        work.rmdir()
+        diagnostic={"schema":"janus.live_experience.economy.receipt.r1",
+                    "run":os.environ["GITHUB_RUN_ID"],"source":queue,"parent":parent,
+                    "economic_input_key":identity,"recipe":recipe,
+                    "status":"REUSE_PUBLISHED_MATCHED_EXPERIMENT","prior":previous,
+                    "heritage":ECONOMY_HERITAGE,"groups":len(groups),
+                    "feature_target_pairs":sum(len(v) for v in frequency.values()),
+                    "gradient_updates_new":0,"planned_updates_not_repeated":len(ARMS)*STEPS,
+                    "training_executed":False,"candidate_replaced":False,
+                    "production_promotion":False,"independent_exam":False,"authority":False,
+                    "gs_delta":0,"measured_net_cpu_saving_ns":None}
+        write(canonical/("economy-reuse-"+os.environ["GITHUB_RUN_ID"]+".json"),diagnostic)
+        print("LIVE_NATIVE_ECONOMY",json.dumps(diagnostic,sort_keys=True),flush=True)
+        return
+    if old_plan is not None:
+        ROOT=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+identity[:16])
+        need(not ROOT.exists(),"ECONOMY_SUCCESSOR_PARTIAL_OR_UNVERIFIED_HOLD")
+        print("LIVE_NATIVE_TRAIN NOVEL_SEMANTIC_EXPERIMENT",identity,str(ROOT),flush=True)
+    # Test exact positional inheritance before the first update.
+    probe_context=min(model.config.context_length,int(anchor.numel()))
+    model,migration=elastic_parent(model,anchor[:probe_context].reshape(1,-1),decision["chosen"])
+    print("LIVE_ELASTIC_INHERITANCE",json.dumps(migration,sort_keys=True),flush=True)
+    plan.update({"elastic_context":{**migration,"protected_context":protected_context,
                              "policy":"FULL_ACTUAL_LENGTH_UP_TO_DEMAND_TIER__NO_PADDING_OR_TRUNCATION_IN_EXPERIENCE",
                              "demand_decision":decision,
                              "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
                              "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
-          "historical_method_context":historical_method_context(),
-          "retrospective_causal_context":retrospective_causal_context(queue,groups,rows),
-          "method_comparison":{"OWN":"protected own-corpus control",
-              "EXPERIENCE":"alternating own/live updates",
-              "REPLAY_BALANCED":"two own updates per live update; balanced outcome replay",
-              "same_parent":True,"same_cohort":True,"same_optimizer":True,
-              "same_total_steps":STEPS,"method_claim":"PROSPECTIVE_EXAM_REQUIRED"},
-          "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
-          "authority":False}
+                 "historical_method_context":historical_method_context(),
+                 "retrospective_causal_context":retrospective_causal_context(queue,groups,rows),
+                 "economic_input_key":identity,"economic_recipe":recipe,
+                 "economic_heritage":ECONOMY_HERITAGE})
     write(work/"plan.json",plan)
     plan=read(work/"plan.json")
     # Same inherited tensors, own corpus, update count, learning rate and RNG
@@ -417,6 +559,8 @@ def train():
                    "resource_scope":"LINUX_PROCESS_HIGH_WATER_NOT_ARM_ISOLATED"}
         traces[arm]=trace
     need(filehash(PARENT)==parent,"PARENT_MUTATION")
+    need(witnessed_schedule({"arms":arms,"traces":traces,"gradient_updates_new":len(ARMS)*STEPS},
+                            rows,STEPS)==schedule,"ECONOMY_EXECUTED_SCHEDULE_BIND")
     shutil.copyfile(PARENT,work/"frozen-parent.pt")
     need(filehash(work/"frozen-parent.pt")==parent,"FROZEN_PARENT_CUSTODY")
     write(work/"result.json",{"schema":"janus.live_experience.native_matched.result.v1","plan":plan["sha256"],

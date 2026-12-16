@@ -49,3 +49,38 @@ class ElasticBudgetPolicyTests(unittest.TestCase):
         self.assertEqual(self.decide(self.rows(),rss=2**21)["recommended_cap"],256)
     def test_duplicates_do_not_satisfy_evidence(self):
         self.assertEqual(self.decide(self.rows()[:2]*20)["status"],"HOLD_INSUFFICIENT_PAIRED_EVIDENCE")
+
+
+class LiveExperienceEconomyTests(unittest.TestCase):
+    # Original published experiments: read-only contract checks, no gradients.
+    def test_semantic_duplicate_from_two_real_completed_experiments(self):
+        from pathlib import Path
+        from tools import conductor_live_experience_train_r1 as t
+        root=Path("demiurge/conductor/state/LIVE_EXPERIENCE_SUCCESSORS_R1")
+        paths=[root/"a9d4722f3408f710-a0d5365d30410e55",
+               root/"a9d4722f3408f710-71bcf9d42778b380"]
+        plans=[t.read(path/"plan.json") for path in paths]
+        results=[t.read(path/"result.json") for path in paths]
+        rows=[t.historical_rows(plan) for plan in plans]
+        schedules=[t.witnessed_schedule(result,cohort,t.STEPS)
+                   for result,cohort in zip(results,rows)]
+        self.assertNotEqual(plans[0]["source"],plans[1]["source"])
+        self.assertNotEqual(plans[0]["rows_sha256"],plans[1]["rows_sha256"])
+        self.assertEqual(plans[0]["train_feature_frequencies"],plans[1]["train_feature_frequencies"])
+        self.assertEqual(schedules[0],schedules[1])
+        recipe=t.training_recipe("HEAD")
+        self.assertEqual(t.experiment_key(plans[0],schedules[0],recipe),
+                         t.experiment_key(plans[1],schedules[1],recipe))
+        self.assertEqual(len(schedules[0]["OWN"]),0)
+        self.assertEqual(len(schedules[0]["EXPERIENCE"]),12)
+        self.assertEqual(len(schedules[0]["REPLAY_BALANCED"]),8)
+        # Changes to actual selected live input, parent, recipe or corpus must
+        # not be suppressed by the duplicate gate.
+        import copy
+        key=t.experiment_key(plans[0],schedules[0],recipe)
+        changed=copy.deepcopy(schedules[0])
+        changed["EXPERIENCE"][0][2]="success" if changed["EXPERIENCE"][0][2]=="failure" else "failure"
+        self.assertNotEqual(key,t.experiment_key(plans[0],changed,recipe))
+        self.assertNotEqual(key,t.experiment_key(dict(plans[0],parent="changed"),schedules[0],recipe))
+        self.assertNotEqual(key,t.experiment_key(plans[0],schedules[0],"changed"))
+        self.assertNotEqual(key,t.experiment_key(dict(plans[0],own_documents=[]),schedules[0],recipe))
