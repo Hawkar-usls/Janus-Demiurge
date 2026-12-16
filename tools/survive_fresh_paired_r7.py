@@ -9,6 +9,23 @@ from tools import conductor_survive_r6c_r1 as r6c
 from tools import conductor_closed_learning as lane
 
 ARMS = ("FIXED", "ADAPTIVE")
+METHOD = "FIT_ONLY_PAIRED_SMOOTH_WORST_CLASS_NLL_V1"
+
+
+def paired_schedule(fit):
+    """Six distinct fit-only pairs: equal class participation, no held targets."""
+    by_class = {label: [r for r in fit if r["target"] == label] for label in g1.LABELS}
+    r6c.need(len(fit) == 6 and all(len(v) == 3 for v in by_class.values())
+             and len({r["root"] for r in fit}) == 6, "R7_PAIR_BALANCE")
+    positions = {r["root"]: i for rows in by_class.values() for i, r in enumerate(rows)}
+    pairs = []
+    for row in fit:
+        other = next(label for label in g1.LABELS if label != row["target"])
+        shift = int(row["target"] == "failure")
+        pairs.append([row, by_class[other][(positions[row["root"]] + shift) % 3]])
+    r6c.need(len({frozenset(x["root"] for x in pair) for pair in pairs}) == 6,
+             "R7_PAIR_DUPLICATION")
+    return pairs
 
 def plan_fresh(context, intake, historical_rows, cutoff, encoding):
     """Return a new balanced time-separated cohort or HOLD.
@@ -39,6 +56,7 @@ def plan_fresh(context, intake, historical_rows, cutoff, encoding):
             "queue": queue, "fit": fit, "validation": validation,
             "held": held, "arms": list(ARMS),
             "risk": r6c.RISK, "source_cutoff": cutoff.isoformat(),
+            "method": METHOD, "paired_fit_roots": [[r["root"] for r in pair] for pair in paired_schedule(fit)],
             "authority": False, "production_promotion": False,
             "independent_exam": False}
 
