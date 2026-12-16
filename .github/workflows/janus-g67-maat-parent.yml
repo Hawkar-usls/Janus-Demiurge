@@ -1,0 +1,46 @@
+name: JANUS G67 MAAT Parent Custody R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/maat_g67_parent_r1.py'
+      - '.github/workflows/janus-g67-maat-parent.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-g67-maat-parent-custody
+  cancel-in-progress: false
+jobs:
+  independent-parent:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore existing KEY CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Read exact original NIMB generation 66 archived inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Independently restore exact baseline tensors, optimizer and RNG (no updates)
+        run: python -m tools.maat_g67_parent_r1
+      - name: Save independent parent custody receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g67-maat-parent-custody-${{ github.run_id }}
+          path: runtime/g67-parent-custody/parent-custody.json
+          if-no-files-found: error
+          retention-days: 14
