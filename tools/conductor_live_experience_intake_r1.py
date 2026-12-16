@@ -640,7 +640,7 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
-def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read):
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=()):
     """Reverse control discovery: fresh known success -> actual failure.
     
     One exact-family probe per cycle, sharing the existing success-control
@@ -660,7 +660,8 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
             continue
         families.setdefault((i["repository"], i["workflow"]),
                             {"success": [], "failure": []})[obj["run_metadata"]["conclusion"]].append(obj)
-    choices = [(key, fam) for key, fam in families.items() if fam["success"]]
+    skipped = set(skip_probes)
+    choices = [(key, fam) for key, fam in families.items() if fam["success"] and key not in skipped]
     if not choices:
         return out, holds, reads, probe
     key, fam = min(choices, key=lambda v: (
@@ -854,6 +855,76 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
             "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
 
 
+def reverse_probe_allowance(feasibility, budget):
+    """Redistribute, never enlarge, the shared success/control read budget.
+
+    A failure capture needs one list, one first-attempt jobs read and two
+    custody reads. Use as many complete capture opportunities as the
+    verified *necessary-condition* deficit warrants; keep forward room
+    when successful controls are themselves deficient. A bound is not a
+    pass or a guarantee of temporal feasibility.
+    """
+    need(type(budget) is int and 0 <= budget <= SUCCESS_READ_LIMIT, "REVERSE_SHARED_BUDGET")
+    baseline = min(4, budget)
+    if feasibility is None:
+        return baseline
+    bound = feasibility["balance_bound"]
+    failure = bound["failure"]["at_least_missing"]
+    success = bound["success"]["at_least_missing"]
+    need(type(failure) is int and type(success) is int and
+         0 <= failure <= 6 and 0 <= success <= 6, "REVERSE_DEFICIT")
+    if failure <= success:
+        return baseline
+    # A forward success capture costs three reads. Retain that opportunity
+    # if successes are scarce or fewer than two workflows are matched.
+    reserve = 3 if success or bound["matched_workflows"] < 2 else 0
+    return max(baseline, min(budget - reserve, 4 * failure))
+
+
+def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
+                              budget=SUCCESS_READ_LIMIT, read_api=gh_read,
+                              assess=None):
+    """Rotate across distinct real workflow families using actual read cost.
+
+    The working view only deduplicates candidates within this intake.
+    Original receipt persistence and all training gates stay in main().
+    No failed run is manufactured, and no model loss guides discovery.
+    """
+    if assess is None:
+        assess = r6c_fresh_failure_feasibility
+    allowance = reverse_probe_allowance(feasibility, budget)
+    working = dict(seen)
+    outputs, holds, probes = [], [], []
+    reads = 0
+    current = feasibility
+    while allowance - reads >= 4:
+        out, blocked, used, probe = fresh_failure_controls(
+            working, ledger, cutoff, max_reads=min(4, allowance - reads),
+            history=history, read_api=read_api, skip_probes={tuple(x) for x in probes})
+        need(type(used) is int and 0 <= used <= 4 and reads + used <= allowance,
+             "REVERSE_SWEEP_READ_BUDGET")
+        reads += used
+        holds.extend(blocked)
+        if probe is None:
+            need(not out and used == 0, "REVERSE_SWEEP_NO_PROBE")
+            break
+        need(tuple(probe) not in {tuple(x) for x in probes}, "REVERSE_SWEEP_DUPLICATE_PROBE")
+        probes.append(probe)
+        for obj in out:
+            root = obj["root"]
+            need(root not in working and len(working) < LIMIT, "REVERSE_SWEEP_DUPLICATE_OR_CAPACITY")
+            working[root] = obj
+            outputs.append(obj)
+        # Reassess only when intake actually changed. As soon as the
+        # imbalance closes, spend the remaining shared budget forward.
+        if out and current is not None:
+            current = assess(working, cutoff)
+            if current is None or (current["balance_bound"]["failure"]["at_least_missing"]
+                                   <= current["balance_bound"]["success"]["at_least_missing"]):
+                break
+    return outputs, holds, reads, probes, allowance
+
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
@@ -966,13 +1037,18 @@ def main():
             need(len(key)==2 and key not in reverse_history and type(epoch) is int
                  and 1<=epoch<probe_epoch,"REVERSE_CONTROL_HISTORY")
             if key in families:reverse_history[key]=epoch
-    reverse,reverse_holds,reverse_reads,reverse_probe=fresh_failure_controls(
-        seen,ledger,cutoff,max_reads=min(4,SUCCESS_READ_LIMIT),history=reverse_history)
+    # Reuse the precise existing encoder and source gates before assigning
+    # the shared control budget. Failed control deficit, not queue size,
+    # determines the reverse search aperture.
+    reverse_before=r6c_fresh_failure_feasibility(seen,cutoff)
+    reverse,reverse_holds,reverse_reads,reverse_probes,reverse_allowance=adaptive_reverse_controls(
+        seen,ledger,cutoff,history=reverse_history,feasibility=reverse_before)
     success_reads+=reverse_reads
     holds.extend(reverse_holds)
     reverse_new=[]
-    if reverse_probe is not None:
-        reverse_history[tuple(reverse_probe)]=probe_epoch
+    reverse_probe=reverse_probes[-1] if reverse_probes else None
+    for probe in reverse_probes:
+        reverse_history[tuple(probe)]=probe_epoch
     for obj in reverse:
         root=obj["root"]
         need(root not in seen,"REVERSE_DUPLICATE")
@@ -1081,7 +1157,7 @@ def main():
     report=seal({"fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
                  "fresh_control_only":fresh_only,"fresh_control_misses":fresh_control_misses,
                  "historical_control_deferred_families":deferred_families,
-                 "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R7_PAGUME_FLEET","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+                 "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_probes":reverse_probes,"reverse_control_budget_allocated":reverse_allowance,"reverse_control_balance_before":reverse_before["balance_bound"] if reverse_before is not None else None,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R8_ADAPTIVE_REVERSE_APERTURE","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)

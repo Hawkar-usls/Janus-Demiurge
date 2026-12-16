@@ -650,6 +650,57 @@ class DigestionIntakeTests(unittest.TestCase):
         self.assertEqual(intake.fresh_failure_controls(rows,{},cutoff,history={},**args)[3],list(keys[0]))
         self.assertEqual(intake.fresh_failure_controls(rows,{},cutoff,history={keys[0]:1},**args)[3],list(keys[1]))
 
+    def test_reverse_budget_adapts_to_necessary_condition_deficits(self):
+        from tools import conductor_live_experience_intake_r1 as intake
+        def bounds(failure,success,matched=3):
+            return {"balance_bound":{"failure":{"at_least_missing":failure},
+                                     "success":{"at_least_missing":success},
+                                     "matched_workflows":matched}}
+        self.assertEqual(intake.reverse_probe_allowance(None,12),4)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(3,0),12),12)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(3,1),12),9)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(3,0,1),12),9)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(1,0),12),4)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(0,3),12),4)
+        self.assertEqual(intake.reverse_probe_allowance(bounds(3,0),3),3)
+
+    def test_adaptive_reverse_sweep_rotates_and_spends_only_actual_reads(self):
+        from tools import conductor_live_experience_intake_r1 as intake
+        repo="Hawkar-usls/janus-meta-registry"
+        cutoff=intake.event_time("2026-12-15T18:22:41Z")
+        rows={}
+        keys=[(repo,".github/workflows/"+v+".yml") for v in ("a","b","c","d")]
+        for j,key in enumerate(keys):
+            ident={"repository":repo,"workflow":key[1],"head":str(j)*40,"run":j+1,"attempt":1}
+            root=intake.sha(ident)
+            rows[root]={"root":root,"identity":ident,"sha256":"a"*64,
+                        "run_metadata":{"created_at":"2026-12-16T00:00:00Z","conclusion":"success"}}
+        calls=[]
+        def empty(endpoint):
+            calls.append(endpoint)
+            return {"workflow_runs":[]}
+        bound={"balance_bound":{"failure":{"at_least_missing":3},
+                               "success":{"at_least_missing":0},"matched_workflows":3}}
+        out,holds,used,probes,allowance=intake.adaptive_reverse_controls(
+            rows,{},cutoff,history={},feasibility=bound,read_api=empty)
+        self.assertEqual((out,holds,used,allowance),([],[],4,12))
+        self.assertEqual(probes,[list(k) for k in keys])
+        self.assertEqual(len(set(calls)),4)
+        self.assertEqual(len(rows),4)
+
+    def test_adaptive_reverse_sweep_stops_when_deficit_closes(self):
+        from tools import conductor_live_experience_intake_r1 as intake
+        def bounds(failure,success):
+            return {"balance_bound":{"failure":{"at_least_missing":failure},
+                                     "success":{"at_least_missing":success},"matched_workflows":3}}
+        # Transport test doubles only: no training or admission.
+        with patch.object(intake,"fresh_failure_controls",
+                          return_value=([{"root":"new"}],[],4,["repo","workflow"])) as probe:
+            out,holds,used,probes,allowance=intake.adaptive_reverse_controls(
+                {},{},None,history={},feasibility=bounds(3,0),
+                assess=lambda view,cutoff: bounds(0,0))
+        self.assertEqual((len(out),holds,used,allowance,probe.call_count),(1,[],4,12))
+
     def test_acquisition_does_not_confuse_lower_loss_with_new_correct_decisions(self):
         from tools.conductor_survive_r6c_r1 import task_acquisition
         def score(offset,labels,predictions):
