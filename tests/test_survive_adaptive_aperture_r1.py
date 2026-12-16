@@ -56,3 +56,16 @@ def test_shadow_does_not_infer_acquisition():
     assert result["policy"]["research_risk"] == MIN_RISK
     assert result["mode"] == "SHADOW_UNVERIFIED_OUTCOMES"
     assert result["production_promotion"] is False
+
+def test_adaptive_weights_are_observable_and_normalized():
+    from tools.survive_adaptive_aperture_r1 import verified_policy
+    journal = []
+    for i in range(8):
+        journal.append({"evidence_id": f"verified-experiment-{i:05d}",
+                        "ordinal": i, "arm": "REPLAY", "fresh": True,
+                        "acquired": False, "retained": True, "degraded": False})
+    result = verified_policy(journal)
+    assert abs(sum(result["weights"].values()) - 1.0) < 1e-12
+    assert MIN_RISK < result["research_risk"] <= MAX_RESEARCH_RISK
+    assert result["maat_threshold_unchanged"] == MIN_RISK
+    assert result["production_promotion"] is False
