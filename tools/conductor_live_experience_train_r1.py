@@ -236,7 +236,7 @@ def train():
              "LIVE_TRAIN_HISTORICAL_RECEIPT")
         old_plan=read(ROOT/"plan.json")
         need(prior["plan"]==old_plan["sha256"],"LIVE_TRAIN_HISTORICAL_PLAN_BIND")
-        queue_path=intake.ROOT/"queue.json"
+        queue_path=intake.ROOT/"latest.json"
         if queue_path.is_file():
             fresh=read(queue_path)
             if fresh["sha256"]!=old_plan["source"]:
