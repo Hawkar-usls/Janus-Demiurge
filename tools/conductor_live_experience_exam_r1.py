@@ -59,11 +59,13 @@ def main():
     t.need(isinstance(meta,dict) and meta.get("sha")==publication,"PUBLICATION_API")
     cutoff=t.utc(meta["commit"]["committer"]["date"])
     # Guard both the frozen plan and weights against post-publication changes.
-    for path in (t.ROOT/"plan.json",result_path,t.ROOT/"OWN.pt",t.ROOT/"EXPERIENCE.pt",t.ROOT/"frozen-parent.pt"):
+    arm_names=tuple(sorted(result["arms"]))
+    t.need({"OWN","EXPERIENCE"}.issubset(arm_names) and set(arm_names).issubset({"OWN","EXPERIENCE","REPLAY_BALANCED"}),"EXAM_ARM_POLICY")
+    for path in (t.ROOT/"plan.json",result_path,*(t.ROOT/(a+".pt") for a in arm_names),t.ROOT/"frozen-parent.pt"):
         t.need(t.git("rev-parse",f"{publication}:{path}")==t.git("rev-parse",f"HEAD:{path}"),"FROZEN_BLOB_CHANGED")
     models={}
     torch.set_num_threads(2)
-    for arm in ("OWN","EXPERIENCE"):
+    for arm in arm_names:
         path=t.ROOT/(arm+".pt")
         m,_=n.load_checkpoint(path,expected_sha256=result["arms"][arm]["checkpoint"])
         t.need(tensors(m)==result["arms"][arm]["tensor"],"EXAM_TENSOR")
@@ -81,7 +83,7 @@ def main():
     ctx=models["FROZEN"].config.context_length
     if elastic is not None:
         ctx=elastic["candidate_context"]
-        t.need(type(ctx) is int and 128<=ctx<=t.ELASTIC_CHECKPOINT_LIMIT and all(models[a].config.context_length==ctx for a in ("OWN","EXPERIENCE")),
+        t.need(type(ctx) is int and 128<=ctx<=t.ELASTIC_CHECKPOINT_LIMIT and all(models[a].config.context_length==ctx for a in arm_names),
                "ELASTIC_EXAM_CONTEXT_BIND")
         if "demand_decision" in elastic:
             decision=elastic["demand_decision"]
@@ -207,7 +209,7 @@ def main():
                                "full_cpu_ns":values["full"][1],"fixed_cpu_ns":values["fixed"][1],
                                "full_wall_ns":values["full"][2],"fixed_wall_ns":values["fixed"][2]})
             r["EXPERIENCE_FIXED_WINDOW"]=predict(model,r["feature"][-elastic["protected_context"]:])
-    keys=["OWN","EXPERIENCE","FROZEN","MAJORITY","FREQUENCY"]
+    keys=[*arm_names,"FROZEN","MAJORITY","FREQUENCY"]
     if elastic is not None:keys.append("EXPERIENCE_FIXED_WINDOW")
     metrics={key:metric(rows,key) for key in keys}
     long_rows=[r for r in rows if elastic is not None and len(r["feature"])>elastic["protected_context"]]
