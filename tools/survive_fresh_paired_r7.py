@@ -28,8 +28,9 @@ def plan_fresh(context, intake, historical_rows, cutoff, encoding):
     validation = [next(r for r in train if r["target"] == label)
                   for label in g1.LABELS]
     fit = [r for r in train if r not in validation]
-    r6c.validate_partitions(historical_rows[:8], historical_rows[8:],
-                            [], fit, validation, held)
+    r6c.need(len(historical_rows) >= 12, "R7_HISTORICAL_CUSTODY")
+    r6c.validate_partitions(historical_rows[:8], historical_rows[8:12],
+                            historical_rows[12:], fit, validation, held)
     stamps = r6c.validate_sources(fit + validation + held,
                                    cutoff, encoding, context, intake)
     r6c.need(max(stamps[:8]) < min(stamps[8:]), "R7_TIME_SPLIT")
