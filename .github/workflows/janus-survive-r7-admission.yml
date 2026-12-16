@@ -18,7 +18,7 @@ concurrency:
   group: janus-survive-r7-admission-main
   cancel-in-progress: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   admit:
     if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
@@ -29,7 +29,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -40,10 +40,44 @@ jobs:
         run: |
           set -euo pipefail
           . .key-runtime-venv/bin/activate
+          python -m pytest -q tests/test_survive_fresh_paired_r7.py
           python -m tools.conductor_survive_r7_admit
-          # A source-only candidate is not a committed admission. Keep the
-          # full verified plan as a run artifact for independent inspection.
+          # Source plans only; the existing mesh restores and trains agents later.
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Commit only a newly sealed source plan for the existing mesh
+        run: |
+          set -euo pipefail
+          ROOT=demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7
+          mapfile -t PLAN < <({ git ls-files --others --exclude-standard "$ROOT"; git ls-files --others --ignored --exclude-standard "$ROOT"; } | sort -u | grep -E '^demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/[a-f0-9]{64}/[a-f0-9]{64}/plan\.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-r7-source-admission-${{ github.run_id }}
+          if-no-files-found: ignore
+          retention-days: 30
+          path: |
+            demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/**/plan.json
+            demiurge/conductor/state/HEREDITARY_CIVILIZATION_COHORT_COVERAGE_R1/*.json
+ || true)
+          if [ "${#PLAN[@]}" == 0 ]; then exit 0; fi
+          test "${#PLAN[@]}" == 1
+          git add -f -- "${PLAN[0]}"
+          git diff --cached --quiet && exit 0
+          git config user.name janus-survive-mesh
+          git config user.email janus-survive-mesh@users.noreply.github.com
+          git commit -m "JANUS SURVIVE R7: precommit fresh paired source plan $GITHUB_RUN_ID"
+          for i in 1 2 3; do
+            git fetch origin main
+            if ! git rebase origin/main; then git rebase --abort; exit 1; fi
+            if git push origin HEAD:main; then
+              git fetch origin main
+              git show "origin/main:${PLAN[0]}" | cmp - "${PLAN[0]}"
+              echo R7_COMMITTED_PLAN_READBACK=PASS
+              exit 0
+            fi
+            sleep "$i"
+          done
+          exit 1
       - name: Preserve immutable candidate admission receipt
         if: always()
         uses: actions/upload-artifact@v4
