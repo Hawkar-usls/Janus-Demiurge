@@ -70,6 +70,31 @@ def verify_primary(doc):
         return {"status": "SOURCE_UNVERIFIED", "error_type": type(exc).__name__}
 
 
+def reconstruct_source_receipt(doc, primary):
+    """Reconstruct source identity from GitHub; never forge native candidate seals."""
+    if primary["status"] != "PRIMARY_RUN_VERIFIED":
+        return {"status": "PRIMARY_NOT_VERIFIED", "native_candidate_admitted": False}
+    source = doc["source"]
+    repo, run_id, commit = source["repo"], primary["run"], primary["commit"]
+    run = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id))
+    workflow = run.get("path")
+    assert isinstance(workflow, str) and workflow.startswith(".github/workflows/")
+    assert workflow.endswith((".yml", ".yaml"))
+    assert run["repository"]["full_name"] == repo and run["head_sha"] == commit
+    attempt = run.get("run_attempt")
+    assert type(attempt) is int and attempt > 0
+    original = get("https://api.github.com/repos/" + repo + "/contents/" + workflow + "?ref=" + commit)
+    assert original["type"] == "file" and original["path"] == workflow
+    return {"status": "SOURCE_IDENTITY_RECONSTRUCTED",
+            "identity": {"repository": repo, "run": run_id,
+                         "attempt": attempt, "head": commit, "workflow": workflow},
+            "workflow_blob_sha": original["sha"],
+            "source_conclusion": run["conclusion"],
+            "source_created_at": run["created_at"],
+            "native_candidate_admitted": False,
+            "reason": "NATIVE_TASK_RECEIPTS_AND_CAUSAL_LABELS_NOT_ATTESTED"}
+
+
 def trainer_compatibility(doc, primary):
     """Check real source job steps against the native leak-screened feature contract.
 
@@ -138,7 +163,9 @@ def main():
         doc, digest = read_blob(path, head)
         primary = verify_primary(doc)
         entries.append({"path": path, "sha256": digest, **classify(doc),
-                        "primary": primary, "trainer_probe": trainer_compatibility(doc, primary)})
+                        "primary": primary,
+                        "source_receipt": reconstruct_source_receipt(doc, primary),
+                        "trainer_probe": trainer_compatibility(doc, primary)})
     probe_steps = sum(x["trainer_probe"].get("candidate_steps", 0) for x in entries)
     replay = [{"path": x["path"], "sha256": x["sha256"],
                "source_run": x["primary"]["run"], "source_commit": x["primary"]["commit"],
@@ -156,6 +183,8 @@ def main():
         "replay_prepared": len(replay),
         "historical_feature_precheck_steps": probe_steps,
         "native_trainer_admitted_rows": 0,
+        "source_identities_reconstructed": sum(x["source_receipt"]["status"] ==
+            "SOURCE_IDENTITY_RECONSTRUCTED" for x in entries),
         "trainer_input_ready": False,
         "trainer_input_reason": "REGISTRY_RECORDS_ARE_MEASUREMENTS_NOT_VERIFIED_TASK_FEATURES",
         "primary_runs_verified": sum(x["primary"]["status"] == "PRIMARY_RUN_VERIFIED" for x in entries),
