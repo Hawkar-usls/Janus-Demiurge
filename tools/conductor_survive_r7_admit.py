@@ -34,10 +34,11 @@ def main():
                                    p.get("feature_encoding", g1.VERBOSE_ENCODING),
                                    q["inherited_context"], intake)
     latest = max(stamps)
+    print("R7 FRESH_CUTOFF", latest.isoformat(), "R6C_HISTORICAL_ROWS", len(historical), flush=True)
     plan = r7.plan_fresh(q["inherited_context"], intake, historical,
                          latest, p.get("feature_encoding", g1.VERBOSE_ENCODING))
     if plan is None:
-        print("R7 HOLD_FRESH_MATCHED_COHORT")
+        print("R7 HOLD_FRESH_MATCHED_COHORT; awaiting existing real-experience intake", flush=True)
         return
     plan.update({"source_g2": frozen["sha256"],
                  "source_r6c": previous["sha256"],
