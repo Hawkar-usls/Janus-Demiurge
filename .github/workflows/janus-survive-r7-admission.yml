@@ -1,0 +1,40 @@
+name: JANUS SURVIVE R7 Fresh Admission
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/conductor_survive_r7_admit.py'
+      - '.github/workflows/janus-survive-r7-admission.yml'
+  workflow_run:
+    workflows: ["JANUS Demiurge Conductor v1"]
+    types: [completed]
+    branches: [main]
+concurrency:
+  group: janus-survive-r7-admission-main
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  admit:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify fresh source cohort without changing weights
+        run: |
+          set -euo pipefail
+          . .key-runtime-venv/bin/activate
+          python -m tools.conductor_survive_r7_admit
+          git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
