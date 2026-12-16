@@ -187,23 +187,32 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
     def head_identity(group):
         return (group["key"][0],group["head"]) if excluded_heads else (*group["key"],group["head"])
     groups = []
+    source_exclusions={"queue_roots":len(q["roots"]),"historical_or_previous_root":0,
+                       "historical_head":0,"before_or_at_cutoff":0,
+                       "unsupported_outcome":0,"candidate_groups_after_source_gates":0,
+                       "candidate_groups_with_eligible_features":0}
     filtering={k:{"source_rows":0,"leak_or_scrub_rejected":0,"verbose_over_context":0,
                   "selected_over_context":0,"lossless_rescued":0,
                   "previous_feature":0,"eligible":0} for k in LABELS}
     for ref in q["roots"]:
         if ref["root"] in old_roots:
+            source_exclusions["historical_or_previous_root"]+=1
             continue
         obj = lane.published(base / "candidates" / (ref["root"] + ".json"))
         validate_candidate(obj, ref["root"])
         need(obj["sha256"] == ref["receipt_sha256"], "SOURCE_RECEIPT")
         ident = obj["identity"]
         if (ident["repository"],ident["head"]) in excluded_heads:
+            source_exclusions["historical_head"]+=1
             continue
         if after is not None and t.utc(obj["run_metadata"]["created_at"]) <= after:
+            source_exclusions["before_or_at_cutoff"]+=1
             continue
         label = obj["run_metadata"]["conclusion"]
         if label not in LABELS:
+            source_exclusions["unsupported_outcome"]+=1
             continue
+        source_exclusions["candidate_groups_after_source_gates"]+=1
         rows = []
         for task in obj["tasks"]:
             if task["observed_target"] != label:
@@ -229,6 +238,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
                              "task": task["task_id"], "feature": ids, "target": label,
                              "identity": ident, "feature_sha256": lane.digest(ids)})
         if rows:
+            source_exclusions["candidate_groups_with_eligible_features"]+=1
             groups.append({"created": t.utc(obj["run_metadata"]["created_at"]),
                            "root": obj["root"], "label": label,
                            "key": (ident["repository"], ident["workflow"]),
@@ -336,6 +346,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
     audit={"schema":"janus.hereditary.civilization.cohort.coverage.r1",
            "policy":"BALANCED_DISJOINT_TEMPORAL_FEASIBILITY_R2",
            "queue":q["sha256"],"context":context,"feature_encoding":encoding,"filtering":filtering,
+           "source_exclusions":source_exclusions,
            "excluded":sorted(old_roots),
            "excluded_features":sorted(excluded_features),
            "excluded_heads":[list(x) for x in sorted(excluded_heads)],
@@ -353,6 +364,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
         save_json(audit_path,audit)
     else:
         need(json.loads(audit_path.read_bytes())==lane.sealed(audit),"COHORT_AUDIT_REPLAY")
+    print("HEREDITARY_SOURCE_EXCLUSIONS",json.dumps(source_exclusions,sort_keys=True),flush=True)
     print("HEREDITARY_COHORT_COVERAGE",audit["status"],len(groups),len(matched),
           len(diagnostics),nodes,audit_key,flush=True)
     if chosen is None:
