@@ -1,6 +1,5 @@
 """R7 source-only admission. Publish no weights and never repeat R6C."""
 import os
-from pathlib import Path
 from tools import conductor_closed_learning as lane
 from tools import conductor_hereditary_civilization_r1 as g1
 from tools import conductor_hereditary_successor_r1 as g2
@@ -29,9 +28,6 @@ def main():
     historical = [*p["train"], *p["held"], *q["train"], *q["held"],
                   *previous["fit"], *previous["validation"], *previous["held"]]
     _, cutoff = r6c.cutoff_for(fixed_path, intake)
-    from datetime import datetime, timezone
-    latest = max(intake.utc(r["run_metadata"]["created_at"])
-                 for r in []) if False else cutoff
     # Every R7 sample must be newer than the historical R6C cohort.
     stamps = r6c.validate_sources(previous["fit"] + previous["validation"] +
                                    previous["held"], cutoff,
