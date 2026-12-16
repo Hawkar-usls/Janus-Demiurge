@@ -68,6 +68,12 @@ def audit_population():
         checks["CONTINUITY"]=exam("HOLD","CURRENT_AUDIT_LOCAL_RESTORE_NOT_SEPARATE_RUNNER_ATTESTATION")
     except Exception as e:
         checks["HEREDITY"]=exam("FAIL","POPULATION_CUSTODY_AUDIT_ERROR",error=type(e).__name__,detail=str(e)[:180])
+    # The new generation proof is reported separately; no historical agent audit grants native promotion.
+    from janus_model.extensions import generation67_proof as g67
+    proof=g67.runtime_status()
+    write(g67.STATUS,proof)
+    obs["generation67_proof"]={"status":proof["status"],"sha256":proof["sha256"],"baseline_bound":proof["baseline_bound"],"development_proven":False}
+    print("GENERATION67_PROOF",json.dumps(proof,sort_keys=True),flush=True)
     result=finish("HISTORICAL_R7_WORKING_POPULATION_AUDIT",checks,obs)
     write(OUT/"population-audit.json",result)
     print("ORGANIC_POPULATION_AUDIT",json.dumps({"status":result["status"],"exams":{k:v["status"] for k,v in checks.items()},"sha256":result["sha256"],"observations":obs},sort_keys=True),flush=True)
@@ -118,7 +124,11 @@ def review_native():
     checks["AUTONOMY"]=exam("HOLD","NO_AGENT_REFUSAL_EXAM")
     checks["INDEPENDENCE"]=exam("HOLD","LOCAL_TRAINING_IS_NOT_INDEPENDENT_ABILITY_EXAM",external_teacher_used=receipt["claim_ceiling"]["external_llm_used_for_training_or_inference"])
     checks["CONTINUITY"]=exam("HOLD","NO_CANDIDATE_BOUND_INDEPENDENT_RUNNER_RESTORE")
-    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"candidate_custody":custody,"working_checkpoint_preserved":True})
+    from janus_model.extensions import generation67_proof as g67
+    proof=g67.runtime_status(receipt=receipt,receipt_sha256=c.filehash("runtime/training-receipt.json"))
+    write(g67.STATUS,proof)
+    print("GENERATION67_PROOF",json.dumps(proof,sort_keys=True),flush=True)
+    result=finish("NATIVE_PRODUCTION_ADMISSION",checks,{"generation67_proof":proof,"parent":observed_parent,"candidate":receipt.get("candidate_checkpoint_sha256"),"training_receipt_sha256":c.filehash("runtime/training-receipt.json"),"local_training_status":local,"steps":receipt["steps"],"candidate_custody":custody,"working_checkpoint_preserved":True})
     write(OUT/"native-admission.json",result)
     dest=Path("janus_model/state/organic-continuity")/(str(os.environ["GITHUB_RUN_ID"])+"-"+str(os.environ["GITHUB_RUN_ATTEMPT"])+".json")
     need(not dest.exists(),"ORGANIC_REPLAY")
