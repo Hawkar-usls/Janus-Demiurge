@@ -332,6 +332,11 @@ def train():
                              "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
                              "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
           "historical_method_context":historical_method_context(),
+          "method_comparison":{"OWN":"protected own-corpus control",
+              "EXPERIENCE":"alternating own/live updates",
+              "REPLAY_BALANCED":"two own updates per live update; balanced outcome replay",
+              "same_parent":True,"same_cohort":True,"same_optimizer":True,
+              "same_total_steps":STEPS,"method_claim":"PROSPECTIVE_EXAM_REQUIRED"},
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
     write(work/"plan.json",plan)
@@ -347,14 +352,14 @@ def train():
     pools={c:sorted((r for r in rows if r["target"]==c),
                     key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
     traces={};arms={}
-    for arm in ("OWN","EXPERIENCE"):
+    for arm in ("OWN","EXPERIENCE","REPLAY_BALANCED"):
         wall_start=time.perf_counter_ns();cpu_start=time.process_time_ns()
         child=copy.deepcopy(model).train()
         opt=torch.optim.AdamW(child.parameters(),lr=LR,weight_decay=.01)
         trace=[]
         for j,(x,y) in enumerate(batches):
             n.seed_everything(SEED+j)
-            if arm=="EXPERIENCE" and j%2:
+            if ((arm=="EXPERIENCE" and j%2) or (arm=="REPLAY_BALANCED" and j%3==2)):
                 c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
                 inp=torch.tensor([item["feature"]],dtype=torch.long)
                 logits,_=child(inp)
@@ -391,7 +396,7 @@ def train():
     need(filehash(work/"frozen-parent.pt")==parent,"FROZEN_PARENT_CUSTODY")
     write(work/"result.json",{"schema":"janus.live_experience.native_matched.result.v1","plan":plan["sha256"],
           "producer_run":os.environ["GITHUB_RUN_ID"],"parent":parent,"base":base,"arms":arms,"traces":traces,
-          "gradient_updates_new":2*STEPS,"status":"MATCHED_TRAINING_COMPLETE__PROSPECTIVE_EXAM_HOLD",
+          "gradient_updates_new":3*STEPS,"status":"MATCHED_TRAINING_COMPLETE__PROSPECTIVE_EXAM_HOLD",
           "independent_exam":False,"production_promotion":False,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     ROOT.parent.mkdir(parents=True,exist_ok=True)
     work.rename(ROOT)
