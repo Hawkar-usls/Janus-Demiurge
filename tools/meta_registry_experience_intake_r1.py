@@ -34,6 +34,39 @@ def read_blob(path, commit):
     assert git_hash == obj["sha"], "REGISTRY_BLOB_MISMATCH"
     return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
+def verify_primary(doc):
+    source = doc.get("source", {})
+    if not isinstance(source, dict):
+        return {"status": "NO_SOURCE"}
+    repo, commit = source.get("repo"), source.get("commit")
+    if not (isinstance(repo, str) and repo.startswith("Hawkar-usls/")
+            and isinstance(commit, str) and len(commit) == 40
+            and all(c in "0123456789abcdef" for c in commit)):
+        return {"status": "NO_PINNED_COMMIT"}
+    try:
+        original = get("https://api.github.com/repos/" + repo + "/commits/" + commit)
+        assert original["sha"] == commit, "SOURCE_COMMIT_MISMATCH"
+        run_id = source.get("run")
+        if run_id is None:
+            return {"status": "COMMIT_VERIFIED_NO_RUN", "commit": commit}
+        assert str(run_id).isdigit(), "INVALID_RUN_ID"
+        run = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id))
+        assert run["id"] == int(run_id) and run["head_sha"] == commit, "SOURCE_RUN_COMMIT_MISMATCH"
+        assert run["status"] == "completed", "SOURCE_RUN_INCOMPLETE"
+        expected_jobs = source.get("jobs", [])
+        if expected_jobs:
+            jobs = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id) + "/jobs?per_page=100")
+            actual = {j["id"]: j for j in jobs.get("jobs", [])}
+            for item in expected_jobs:
+                job = actual[item["id"]]
+                assert job["name"] == item["name"] and job["conclusion"] == item["conclusion"], "SOURCE_JOB_MISMATCH"
+        return {"status": "PRIMARY_RUN_VERIFIED", "commit": commit,
+                "run": int(run_id), "conclusion": run["conclusion"],
+                "jobs_checked": len(expected_jobs)}
+    except Exception as exc:
+        return {"status": "SOURCE_UNVERIFIED", "error_type": type(exc).__name__}
+
+
 def classify(doc):
     assert isinstance(doc, dict) and isinstance(doc.get("schema"), str)
     source = doc.get("source", {})
@@ -58,7 +91,8 @@ def main():
     entries = []
     for path in PATHS:
         doc, digest = read_blob(path, head)
-        entries.append({"path": path, "sha256": digest, **classify(doc)})
+        entries.append({"path": path, "sha256": digest, **classify(doc),
+                        "primary": verify_primary(doc)})
     result = {
         "schema": "janus.meta_registry.experience_intake.audit.r1",
         "registry_commit": head,
@@ -66,6 +100,7 @@ def main():
         "records": entries,
         "scanned": len(entries),
         "replay_candidates": sum(x["historical_replay_candidate"] for x in entries),
+        "primary_runs_verified": sum(x["primary"]["status"] == "PRIMARY_RUN_VERIFIED" for x in entries),
         "fresh_r7_admitted": 0,
         "gradient_updates": 0,
         "production_promotion": False,
