@@ -117,3 +117,29 @@ def shadow_from_worker_receipts(receipts):
             "mode": "SHADOW_UNVERIFIED_OUTCOMES",
             "source_arm_semantics": "R6C_ARMS_NOT_BANDIT_ARMS__NO_REWARD_UPDATE",
             "authority": False, "production_promotion": False}
+
+def adaptive_weights(state):
+    """Observable normalized bandit weights from *verified* research receipts."""
+    if len(state.samples) != len(ARMS) or len(state.rewards) != len(ARMS):
+        raise ValueError("INVALID_STATE")
+    if any(type(n) is not int or n < 0 for n in state.samples):
+        raise ValueError("INVALID_COUNTS")
+    if any(not math.isfinite(float(v)) for v in state.rewards):
+        raise ValueError("INVALID_REWARDS")
+    total = sum(state.samples)
+    scores = []
+    for n, reward in zip(state.samples, state.rewards):
+        # Prior prevents zero evidence from appearing as a proven winner.
+        mean = reward / n if n else 0.0
+        exploration = math.sqrt(2.0 * math.log(total + 1) / (n + 1))
+        scores.append(mean + exploration)
+    shift = max(scores)
+    exp = [math.exp(v - shift) for v in scores]
+    denominator = math.fsum(exp)
+    return {arm: weight / denominator for arm, weight in zip(ARMS, exp)}
+
+def verified_policy(journal):
+    """Recompute weights and research aperture from immutable event history."""
+    state = replay_journal(journal)
+    return {"weights": adaptive_weights(state), **proposal(state),
+            "source_events": state.epoch, "research_only": True}
