@@ -100,6 +100,15 @@ def trainer_compatibility(doc, primary):
     return {"status": "FEATURE_PRECHECK_ONLY", "steps_examined": examined,
             "candidate_steps": len(accepted), "screen_rejected": rejected,
             "features": accepted[:32], "admitted_rows": 0,
+            "native_receipt_contract": {"required": ["identity.repository", "identity.run",
+                "identity.attempt", "identity.head", "identity.workflow", "root",
+                "run_metadata.conclusion", "tasks[].input.job", "tasks[].input.step",
+                "tasks[].observed_target"],
+                "present_from_registry": ["identity.repository", "identity.run",
+                    "identity.head"],
+                "missing": ["identity.attempt", "identity.workflow", "root",
+                    "run_metadata.conclusion", "tasks[].observed_target",
+                    "independently_validated_candidate_receipt"]},
             "reason": "MISSING_NATIVE_SOURCE_RECEIPTS_AND_MATCHED_TRAINING_COHORT"}
 
 
