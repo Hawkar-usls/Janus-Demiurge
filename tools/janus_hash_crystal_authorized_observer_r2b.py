@@ -8,7 +8,7 @@ base=r2.base
 base.OUT=Path("runtime/hash-crystal-r2b-authorized")
 base.PROTOCOL=Path("protocol/JANUS_HASH_CRYSTAL_MATCHED_R2B_AUTHORIZED.json")
 NEED=base.NEED
-DIAG={"identity_verified":False,"tcp_connected":False,"subscription_accepted":False,"authorization_accepted":False,"notify_seen":False,"wire_messages_sent":0}
+DIAG={"identity_verified":False,"tcp_connected":False,"subscription_accepted":False,"authorization_accepted":False,"notify_seen":False,"wire_messages_sent":0,"difficulty_requested":300,"difficulty_suggestion_sent":False,"difficulty_server":None,"difficulty_confirmed":False}
 SAFE={"FIRMWARE_BLOB","HISTORICAL_ACCOUNT_MISMATCH","HISTORICAL_POOL_MISMATCH","HTTP_BOUND","STRATUM_BOUND","STRATUM_COUNT","SUBSCRIBE_REJECTED","AUTHORIZE_REJECTED","NOTIFY","NOTIFY_LENGTH","HEX","HEX_SIZE","NO_AUTHORIZED_NOTIFY","SOCKET_CLOSED"}
 def capture():
     user=r2.identity().rsplit(".",1)[0]+".JANUS-CrystalObserverR2B"
@@ -38,6 +38,15 @@ def capture():
                 elif obj.get("id")==2:
                     NEED(obj.get("error") is None and obj.get("result") is True,"AUTHORIZE_REJECTED")
                     DIAG["authorization_accepted"]=True
+                    suggestion={"id":3,"method":"mining.suggest_difficulty","params":[300]}
+                    sock.sendall(json.dumps(suggestion,separators=(",",":")).encode()+b"\r\n")
+                    DIAG["wire_messages_sent"]+=1
+                    DIAG["difficulty_suggestion_sent"]=True
+                elif obj.get("method")=="mining.set_difficulty":
+                    params=obj.get("params")
+                    if isinstance(params,list) and params and isinstance(params[0],(int,float)) and not isinstance(params[0],bool):
+                        DIAG["difficulty_server"]=params[0]
+                        DIAG["difficulty_confirmed"]=params[0]==300
                 elif obj.get("method")=="mining.notify" and notify is None:
                     DIAG["notify_seen"]=True
                     j=obj.get("params");NEED(isinstance(j,list) and 9<=len(j)<=12,"NOTIFY_LENGTH")
