@@ -1,0 +1,150 @@
+name: JANUS Registry Assimilation Continuation R2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/registry_assimilation_continuation_r2.py'
+      - '.github/workflows/janus-registry-assimilation-continuation-r2.yml'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['JANUS Demiurge Conductor v1']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-registry-assimilation-continuation
+  cancel-in-progress: false
+jobs:
+  continuation:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Gate existing CONDUCTOR terminal receipt and duplicate study
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,re
+          from pathlib import Path
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          state=Path("demiurge/conductor/state")
+          lane=state/"REGISTRY_ASSIMILATION_R2"
+          reason="INITIAL_OWNER_RESEARCH"
+          permitted=True
+          if os.environ["GITHUB_EVENT_NAME"]=="workflow_run":
+              run=event["workflow_run"]
+              s=json.loads((state/"JANUS_CONDUCTOR_STATE.json").read_text())
+              cycle=s["last_cycle_id"]
+              if not re.fullmatch(r"demiurge-[A-Za-z0-9-]+",cycle):
+                  raise ValueError("CONDUCTOR_CYCLE_ID")
+              q=json.loads((state.parent/"runs"/(cycle+".json")).read_text())
+              digest=hashlib.sha256(json.dumps(q,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+              permitted=(q["repository"]==os.environ["GITHUB_REPOSITORY"] and
+                  q["cycle_id"]==cycle and digest==s["last_receipt_sha256"] and
+                  q["source_sha"]==s["last_source_sha"]==run["head_sha"] and
+                  str(q["lineage"]["run_id"])==str(run["id"]) and
+                  str(q["lineage"]["run_attempt"])==str(run["run_attempt"]) and
+                  q["final_phase"]==s["last_final_phase"]=="COMPLETE" and
+                  q["terminal_reason"]==s["last_terminal_reason"]=="JANUS_SELECTED_COMPLETE" and
+                  bool(q["child_runs"]) and all(z["conclusion"]=="success" for z in q["child_runs"]))
+              reason="VERIFIED_CONDUCTOR_COMPLETION" if permitted else "HOLD_CONDUCTOR_RECEIPT_NOT_BOUND"
+          if (lane/"ledger.json").exists():
+              # Do not spin on failed or merely local candidates. Future
+              # source-window admission must use independent MAAT + NIMB custody.
+              permitted=False
+              reason="HOLD_PREVIOUS_STUDY_RECORDED__INDEPENDENT_ADMISSION_OR_REPAIR_REQUIRED"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("run="+str(permitted).lower()+"\n")
+          print("REGISTRY_CONTINUATION_GATE",reason,flush=True)
+          PY
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - name: Restore original free KEY CPU runtime
+        if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify pinned R1 archive and recover original G66 custody
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-assimilation-prior runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17045813680" > runtime/r1-artifact-api.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("runtime/r1-artifact-api.json").read_text())
+          assert a["id"]==17045813680 and a["name"]=="janus-registry-assimilation-r1-49897877222-1"
+          assert a["digest"]=="sha256:ac76ad007b8bd1bcb93c8a751e347cc02383520d4eebcbb6c12fe2e84c2014ce"
+          assert a["workflow_run"]["id"]==49897877222 and a["expired"] is False
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17045813680/zip" > runtime/r1.zip
+          echo "ac76ad007b8bd1bcb93c8a751e347cc02383520d4eebcbb6c12fe2e84c2014ce  runtime/r1.zip" | sha256sum -c -
+          unzip -q runtime/r1.zip -d runtime/registry-assimilation-prior
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Freeze original real registry source
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Reverify R1 and execute bounded protected R2 proposals
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          python -m py_compile tools/registry_assimilation_continuation_r2.py
+          python -m tools.registry_assimilation_continuation_r2
+      - name: Preserve sealed research result and continuation state
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-registry-assimilation-r2-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/registry-assimilation-r2/
+            demiurge/conductor/state/REGISTRY_ASSIMILATION_R2/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish only verified document ledger and research receipts to main
+        if: always() && steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R2
+          if [[ ! -f "$S/ledger.json" ]]; then
+            echo "HOLD_NO_VERIFIED_LEDGER"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for f in ledger.json r1-verification.json r1-result.json r1-exposure.json r2-plan.json r2-exposure.json result.json; do
+            if [[ -f "$S/$f" ]]; then git add -f "$S/$f"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "P0 REGISTRY: persist exact document exposure and protected research receipt"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
