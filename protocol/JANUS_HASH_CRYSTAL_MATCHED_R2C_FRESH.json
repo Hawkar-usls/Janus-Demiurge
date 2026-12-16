@@ -15,7 +15,8 @@
   "arms": [
     "CONTROL",
     "POOL_HASH",
-    "STRUCTURED_I0_LAPIS_FUNDAMENTUM"
+    "STRUCTURED_I0_LAPIS_FUNDAMENTUM",
+    "ARTMANI_LAYOUT"
   ],
   "design": {
     "proposals": 8,
@@ -26,7 +27,7 @@
     "control_seed": 671319,
     "matching": "same real fresh/replay/semantic batches, common dropout RNG, same inherited AdamW; commit update to all arms only if all independently pass fit gate, else roll all back; equal actual accepted updates",
     "exam": "separate runner blinded to fit choices; protected held-out rows, anchor, semantic held-out and greedy recall; no promotion",
-    "scope_note": "Fresh registry snapshot and disjoint previously used fresh samples; no G66 production writes. A repeated source hash is a HOLD. Replication only, not evidence of generalization without independent exam."
+    "scope_note": "Four-arm equal-update comparison on fresh real registry split. ARTMANI_LAYOUT is an explicitly new ArtMoney-inspired deterministic tensor-address permutation, not an identified historical implementation. No working G66 writes. Held-out exams remain independent."
   },
   "source": {
     "primary": "pool.nerdminers.org:3333, owner-authorized public account from pinned BUZZ/ZIM, unique observer worker JANUS-CrystalObserverR2B. Historical BUZZ pipelined subscribe then authorize over CRLF; client tag NerdMinerV2/JANUS-CrystalObserverR2B identifies observation rather than falsely claiming a live firmware worker.",
@@ -49,7 +50,8 @@
     "dist": "normal std .02, each tensor independent deterministic torch.Generator",
     "control": "SHA256(domain CONTROL, fixed seed, tensor name)",
     "pool_hash": "SHA256(domain POOL_HASH, source hash bytes, tensor name)",
-    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules"
+    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules",
+    "artmani_layout": "SHA256(domain, real Stratum prevhash and context, tensor name) seeds Gaussian values and deterministic tensor-address permutation; identical marginal distribution, matched new parameter count; tests spatial arrangement only."
   },
   "limits": {
     "github_actions_only": true,
