@@ -46,6 +46,41 @@ def validate_partitions(memory,old_held,historical,fit,validation,held):
          "R6C_WORKFLOW_DIVERSITY")
 
 
+def task_acquisition(baseline, candidate, old, retained):
+    """Source-free local task diagnostic, separate from NLL and MAAT.
+    
+    Report actual decision correctness by class and individually lost skills.
+    This same-author held split is NOT a prospective independent exam.
+    """
+    def indexed(score):
+        result={}
+        for row in score["per_group"]:
+            key=(row["root"],row["task"],row["target"])
+            need(key not in result and key[2] in g1.LABELS
+                 and row["prediction"] in g1.LABELS,"R6C_DECISION_IDENTITY")
+            result[key]=row["prediction"]==key[2]
+        return result
+    b,c,o,r=map(indexed,(baseline,candidate,old,retained))
+    need(set(b)==set(c) and set(o)==set(r) and bool(b) and bool(o)
+         and not set(b)&set(o),"R6C_DECISION_PARTITION")
+    classes={}
+    for label in g1.LABELS:
+        keys=[k for k in b if k[2]==label]
+        need(bool(keys),"R6C_DECISION_CLASS")
+        classes[label]={"total":len(keys),"parent_correct":sum(b[k] for k in keys),
+                        "candidate_correct":sum(c[k] for k in keys)}
+    gained=sum(not b[k] and c[k] for k in b)
+    lost_fresh=sum(b[k] and not c[k] for k in b)
+    lost_old=sum(o[k] and not r[k] for k in o)
+    return {"scope":"SOURCE_FREE_LOCAL_DECISION_DIAGNOSTIC__NOT_INDEPENDENT_MAAT",
+            "parent_correct":sum(b.values()),"candidate_correct":sum(c.values()),
+            "held_total":len(b),"new_correct":gained,"lost_held":lost_fresh,
+            "lost_previous":lost_old,"classes":classes,
+            "functional_gain_local":bool(gained>0 and lost_fresh==0 and lost_old==0
+                                         and all(v["candidate_correct"]>0 for v in classes.values())),
+            "independent_exam":False}
+
+
 def historical_inputs(parent_result,frozen):
     p=lane.published(g1.ROOT/"plan.json")
     q=lane.published(s.ROOT/"plan.json")
@@ -226,8 +261,12 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
         @torch.no_grad()
         def evaluate(m,rows):
             m.eval()
-            values=[{"root":r["root"],"task":r["task"],"target":r["target"],
-                     "nll":float(objective(m,r)[1])} for r in rows]
+            values=[]
+            for r in rows:
+                logits,loss=objective(m,r)
+                prediction=("success","failure")[int(logits.argmax(dim=-1).item())]
+                values.append({"root":r["root"],"task":r["task"],"target":r["target"],
+                               "nll":float(loss),"prediction":prediction})
             need(all(math.isfinite(v["nll"]) and v["nll"]>=0 for v in values),"R6C_NLL")
             return {"per_group":values,"mean":math.fsum(v["nll"] for v in values)/len(values)}
         def scores(m,rows):
@@ -456,10 +495,13 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                 state=portable.unpack(meta["tree"],raw)
                 child=copy.deepcopy(m);child.load_state_dict(state["model"],strict=True)
                 need(tensors(child)==row["tensor"],"R6C_EXAM_TENSOR")
-                score=evaluate(child,plan["held"]);retention=s.survive_retention(old,evaluate(child,p["held"]),RISK)
+                score=evaluate(child,plan["held"]);old_after=evaluate(child,p["held"])
+                retention=s.survive_retention(old,old_after,RISK)
+                acquisition=task_acquisition(baseline,score,old,old_after)
                 after=protected(child);no_harm=all(after[k]<=protection[k]*(1+RISK) for k in protection)
                 row.update(parent_held=baseline,current_held=score,retention=retention,
                            protected_before=protection,protected_after=after,protected_no_harm=no_harm,
+                           task_acquisition=acquisition,
                            local_dual_pass=bool(row["accepted"]>0 and retention["passed"] and no_harm
                                                 and score["mean"]<baseline["mean"]))
             for arm in ARMS:
