@@ -13,8 +13,9 @@ on:
       - 'tools/conductor_survive_r6c_r1.py'
       - '.github/workflows/janus-survive-r6c-mesh.yml'
       - 'demiurge/conductor/state/SURVIVE_PARETO_R6C/**/plan.json'
+      - 'demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/**/plan.json'
   workflow_run:
-    workflows: ["JANUS Demiurge Conductor v1"]
+    workflows: ["JANUS Demiurge Conductor v1", "JANUS SURVIVE R7 Fresh Admission"]
     types: [completed]
     branches: [main]
 concurrency:
@@ -33,6 +34,7 @@ jobs:
       collect: ${{ steps.plan.outputs.collect }}
       snapshot: ${{ steps.plan.outputs.snapshot }}
       directory: ${{ steps.plan.outputs.directory }}
+      experiment: ${{ steps.plan.outputs.experiment }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,11 +52,13 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
+          python -m pytest -q tests/test_survive_fresh_paired_r7.py
           python -m tools.conductor_survive_r6c_r1 admit --out "$RUNNER_TEMP/r6c.json"
           echo "matrix=$(jq -c '{include:.include}' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
           echo "count=$(jq '.include|length' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
           echo "collect=$(jq -r '.collect' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
           echo "directory=$(jq -r '.directory // empty' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
+          echo "experiment=$(jq -r '.experiment // "R6C"' "$RUNNER_TEMP/r6c.json")" >> "$GITHUB_OUTPUT"
           echo "snapshot=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   worker:
     needs: admit
@@ -84,9 +88,10 @@ jobs:
           R6C_KEY_RECOVERY: '1'
           AGENT: ${{ matrix.agent }}
           ARM: ${{ matrix.arm }}
+          EXPERIMENT: ${{ needs.admit.outputs.experiment }}
         run: |
           set -euo pipefail
-          python -m tools.conductor_survive_r6c_r1 worker --agent "$AGENT" --arm "$ARM"
+          python -m tools.conductor_survive_r6c_r1 worker --agent "$AGENT" --arm "$ARM" --experiment "$EXPERIMENT"
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Persist only this microkernel's immutable receipt and archive
         if: steps.train.outputs.runtime_hold != 'true'
@@ -96,7 +101,7 @@ jobs:
           DIRECTORY: ${{ needs.admit.outputs.directory }}
         run: |
           set -euo pipefail
-          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/SURVIVE_PARETO_R6C/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
           [[ "$AGENT" =~ ^SCOUT_(DEMIHEAD_08|INAIHR_03)$ && "$ARM" =~ ^(FIXED|ADAPTIVE|PARETO)$ ]]
           target="$DIRECTORY/workers/$AGENT-$ARM"
           test -f "$target/receipt.json"
@@ -137,10 +142,11 @@ jobs:
         env:
           R6C_KEY_RECOVERY: '1'
           SNAPSHOT: ${{ needs.admit.outputs.snapshot }}
+          EXPERIMENT: ${{ needs.admit.outputs.experiment }}
         run: |
           set -euo pipefail
-          git diff --exit-code "$SNAPSHOT" HEAD -- tools/conductor_survive_r6c_r1.py tools/survive_pareto_r6c.py tools/conductor_hereditary_successor_r1.py tools/conductor_live_experience_train_r1.py janus_model
-          python -m tools.conductor_survive_r6c_r1 collect
+          git diff --exit-code "$SNAPSHOT" HEAD -- tools/conductor_survive_r6c_r1.py tools/conductor_survive_r7_admit.py tools/survive_fresh_paired_r7.py tools/survive_pareto_r6c.py tools/conductor_hereditary_successor_r1.py tools/conductor_live_experience_train_r1.py janus_model
+          python -m tools.conductor_survive_r6c_r1 collect --experiment "$EXPERIMENT"
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Persist only final matched research comparison
         if: steps.compare.outputs.runtime_hold != 'true'
@@ -148,7 +154,7 @@ jobs:
           DIRECTORY: ${{ needs.admit.outputs.directory }}
         run: |
           set -euo pipefail
-          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/SURVIVE_PARETO_R6C/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
           target="$DIRECTORY/comparison"
           test -f "$target/result.json" || exit 0
           git add -f -- "$target"
