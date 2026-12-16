@@ -666,3 +666,51 @@ class DigestionIntakeTests(unittest.TestCase):
         self.assertFalse(report["independent_exam"])
         self.assertFalse(task_acquisition(before,before,old,old)["functional_gain_local"])
         self.assertFalse(task_acquisition(before,better,old,score(2,labels,["success","success"]))["functional_gain_local"])
+
+
+class FreshDeficitPriorityTests(unittest.TestCase):
+    def test_fresh_control_never_spends_capture_on_historical_or_seen_head(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        repo="Hawkar-usls/Janus-Demiurge"
+        workflow=".github/workflows/janus-survive-r6c-mesh.yml"
+        cutoff=i.event_time("2026-12-15T18:22:41Z")
+        failure={"root":"prior-negative","identity":{"head":"a"*40},
+                 "run_metadata":{"created_at":"2026-12-16T01:00:00Z"}}
+        def row(run,head,stamp):
+            return {"repository":repo,"workflow":workflow,"run_attempt":1,
+                    "run_id":run,"head":head,"created_at":stamp,"source_conclusion":"success"}
+        old=row(1,"b"*40,"2026-11-30T01:00:00Z")
+        same=row(2,"a"*40,"2026-12-16T00:00:00Z")
+        seen=row(3,"c"*40,"2026-12-16T00:00:00Z")
+        early=row(4,"d"*40,"2026-12-15T23:00:00Z")
+        late=row(5,"e"*40,"2026-12-16T02:00:00Z")
+        args=dict(cutoff=cutoff,old_roots=set(),seen_heads={(repo,"c"*40)})
+        self.assertIsNone(i.fresh_control_candidate([old,same,seen],[failure],**args))
+        self.assertEqual(i.fresh_control_candidate([old,late,early],[failure],**args),early)
+        self.assertIsNone(i.fresh_control_candidate([late],[failure],
+            cutoff=cutoff,old_roots={"prior-negative"},seen_heads=set()))
+
+    def test_real_committed_fresh_feasibility_audit_is_source_only(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        queue=i.ROOT/"latest.json"
+        if not queue.is_file():
+            self.skipTest("real committed queue required")
+        report=i.read(queue)
+        cutoff=i.event_time(report["freshness"]["cutoff"]) if report["freshness"]["cutoff"] else None
+        if cutoff is None:
+            self.skipTest("fresh successor cutoff not established")
+        source={}
+        for row in report["roots"]:
+            root=row["root"]
+            obj=i.read(i.ROOT/"candidates"/(root+".json"))
+            i.validate_candidate(obj,root)
+            self.assertEqual(obj["sha256"],row["receipt_sha256"])
+            if i.event_time(obj["run_metadata"]["created_at"])>cutoff:
+                source[root]=obj
+        result=i.r6c_fresh_failure_feasibility(source,cutoff)
+        if result is None:
+            self.skipTest("R6C predecessor or unresolved plan not available")
+        self.assertEqual(result["scope"],"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION")
+        self.assertGreater(result["context"],0)
+        self.assertTrue(all(all(v>0 for v in item.values()) for item in result["families"].values()))
+        self.assertTrue(all(v>=0 for v in result["excluded"].values()))
