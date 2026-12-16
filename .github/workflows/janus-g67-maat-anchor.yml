@@ -1,0 +1,97 @@
+name: JANUS G67 MAAT Independent Anchor R1
+
+on:
+  workflow_run:
+    workflows: ["JANUS Native Model"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'tools/maat_g67_anchor_r1.py'
+      - '.github/workflows/janus-g67-maat-anchor.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: g67-maat-anchor-${{ github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.maat_g67_anchor_r1 self-test
+
+  independent-anchor:
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify immutable producer run and committed local input
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          SOURCE_HEAD: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          mkdir -p runtime/g67-maat
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > runtime/g67-maat/source-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" > runtime/g67-maat/source-jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > runtime/g67-maat/source-artifacts.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/janus_model/contracts/JANUS_GENERATION_67_PROTOCOL_R1.json?ref=$SOURCE_HEAD" --jq .sha > runtime/g67-maat/source-protocol-blob.txt || true
+          python -m tools.maat_g67_anchor_r1 gate
+      - name: Download original eligible candidate evidence
+        if: steps.gate.outputs.evaluate == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: janus-native-model-${{ github.event.workflow_run.id }}
+          path: runtime/g67-maat/producer
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Restore existing KEY CPU runtime
+        if: steps.gate.outputs.evaluate == 'true'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Independent frozen anchor reexecution (no training or promotion)
+        if: steps.gate.outputs.evaluate == 'true'
+        run: python -m tools.maat_g67_anchor_r1 evaluate
+      - name: Preserve original binding and independent measurement receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g67-maat-anchor-${{ github.event.workflow_run.id }}-${{ github.run_id }}
+          path: |
+            runtime/g67-maat/gate.json
+            runtime/g67-maat/anchor-replay.json
+            runtime/g67-maat/source-run.json
+            runtime/g67-maat/source-jobs.json
+            runtime/g67-maat/source-artifacts.json
+            runtime/g67-maat/source-protocol-blob.txt
+          if-no-files-found: error
+          retention-days: 14
