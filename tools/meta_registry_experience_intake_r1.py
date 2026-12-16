@@ -1,0 +1,82 @@
+"""Read-only, source-bound META REGISTRY experience intake experiment.
+
+Registry claims are NOT training labels. Preserve independent R7 freshness and MAAT gates.
+"""
+import base64
+import hashlib
+import json
+import os
+import urllib.request
+
+REPO = "Hawkar-usls/janus-meta-registry"
+PATHS = (
+    "data/AGAPE_R33_SELECTIVE_PREDICTIVE_PLASTICITY_EVIDENCE_20261210.json",
+    "data/AGAPE_R35_FUNDAMENTAL_KNOWLEDGE_PLASTICITY_EVIDENCE_20261210.json",
+    "data/AGAPE_R37_CAUSAL_ORGANIC_METABOLISM_CONDUCTOR_EVIDENCE_20261210.json",
+)
+MAX_BYTES = 262144
+
+def get(url):
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "janus-registry-experience-r1",
+        **({"Authorization": "Bearer " + os.environ["GH_TOKEN"]} if os.getenv("GH_TOKEN") else {}),
+    })
+    with urllib.request.urlopen(req, timeout=20) as response:
+        return json.load(response)
+
+def read_blob(path, commit):
+    obj = get("https://api.github.com/repos/" + REPO + "/contents/" + path + "?ref=" + commit)
+    assert obj["type"] == "file" and obj["path"] == path and obj["encoding"] == "base64"
+    raw = base64.b64decode(obj["content"], validate=False)
+    assert 0 < len(raw) <= MAX_BYTES
+    git_hash = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+    assert git_hash == obj["sha"], "REGISTRY_BLOB_MISMATCH"
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+def classify(doc):
+    assert isinstance(doc, dict) and isinstance(doc.get("schema"), str)
+    source = doc.get("source", {})
+    runs = source.get("run") if isinstance(source, dict) else None
+    source_repo = source.get("repo") if isinstance(source, dict) else None
+    evidence = bool(isinstance(source_repo, str) and source_repo.startswith("Hawkar-usls/")
+                    and (isinstance(runs, int) or (isinstance(runs, str) and runs.isdigit())))
+    return {
+        "schema": doc["schema"],
+        "source_run_reference": evidence,
+        "independent_source_reverification": False,
+        "training_eligible": False,
+        "historical_replay_candidate": evidence,
+        "reason": "SOURCE_RUN_REQUIRES_INDEPENDENT_REVERIFICATION" if evidence else "NO_VERIFIABLE_RUN_REFERENCE",
+    }
+
+def main():
+    assert os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
+    assert os.getenv("GITHUB_REF") == "refs/heads/main"
+    head = get("https://api.github.com/repos/" + REPO + "/commits/main")["sha"]
+    assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
+    entries = []
+    for path in PATHS:
+        doc, digest = read_blob(path, head)
+        entries.append({"path": path, "sha256": digest, **classify(doc)})
+    result = {
+        "schema": "janus.meta_registry.experience_intake.audit.r1",
+        "registry_commit": head,
+        "registry_repository": REPO,
+        "records": entries,
+        "scanned": len(entries),
+        "replay_candidates": sum(x["historical_replay_candidate"] for x in entries),
+        "fresh_r7_admitted": 0,
+        "gradient_updates": 0,
+        "production_promotion": False,
+        "authority": False,
+    }
+    target = "runtime/meta-registry-experience-audit.json"
+    os.makedirs("runtime", exist_ok=True)
+    with open(target, "w", encoding="utf-8") as stream:
+        json.dump(result, stream, ensure_ascii=False, sort_keys=True, indent=2)
+        stream.write("\\n")
+    print("META_REGISTRY_EXPERIENCE", json.dumps(result, sort_keys=True), flush=True)
+
+if __name__ == "__main__":
+    main()
