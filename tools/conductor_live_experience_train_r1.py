@@ -228,29 +228,44 @@ def cohort(parent_context):
         or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
     return queue["sha256"],groups,rows,decision
 def train():
-    if (ROOT/"result.json").exists():
-        # An immutable historical result is never an authorization to rerun
-        # training or to silently treat a new intake as already learned.
-        prior=read(ROOT/"result.json")
+    global ROOT
+    canonical=ROOT
+    if (canonical/"result.json").exists():
+        # Historical result and its plan are immutable. Successors are separate
+        # source-addressed research generations, never production checkpoints.
+        prior=read(canonical/"result.json")
         need(prior["schema"]=="janus.live_experience.native_matched.result.v1",
              "LIVE_TRAIN_HISTORICAL_RECEIPT")
-        old_plan=read(ROOT/"plan.json")
+        old_plan=read(canonical/"plan.json")
         need(prior["plan"]==old_plan["sha256"],"LIVE_TRAIN_HISTORICAL_PLAN_BIND")
         queue_path=intake.ROOT/"latest.json"
-        if queue_path.is_file():
-            fresh=read(queue_path)
-            if fresh["sha256"]!=old_plan["source"]:
-                print("LIVE_NATIVE_TRAIN HOLD_NEW_COHORT_REQUIRES_SUCCESSOR_PLAN",
-                      json.dumps({"previous_plan":old_plan["sha256"],
-                                  "previous_source":old_plan["source"],
-                                  "new_source":fresh["sha256"],
-                                  "historical_result_immutable":True,
-                                  "training_executed":False,
-                                  "independent_exam":False,
-                                  "production_promotion":False},sort_keys=True),flush=True)
-                return
-        print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay");return
-    need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
+        if not queue_path.is_file():
+            print("LIVE_NATIVE_TRAIN HOLD_NO_PUBLISHED_SUCCESSOR_COHORT",flush=True)
+            return
+        fresh=read(queue_path)
+        if fresh["sha256"]==old_plan["source"]:
+            print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay",flush=True)
+            return
+        ROOT=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(
+            old_plan["sha256"][:16]+"-"+fresh["sha256"][:16])
+        if (ROOT/"result.json").exists():
+            successor=read(ROOT/"result.json")
+            successor_plan=read(ROOT/"plan.json")
+            need(successor["plan"]==successor_plan["sha256"] and
+                 successor_plan["source"]==fresh["sha256"] and
+                 successor_plan["parent"]==old_plan["parent"],
+                 "SUCCESSOR_SOURCE_PARENT_BIND")
+            print("LIVE_NATIVE_TRAIN existing immutable successor; no replay",flush=True)
+            return
+        need(not ROOT.exists(),"SUCCESSOR_PARTIAL_HOLD")
+        print("LIVE_NATIVE_TRAIN SUCCESSOR_RESEARCH_PLAN",
+              json.dumps({"previous_plan":old_plan["sha256"],
+                          "new_source":fresh["sha256"],
+                          "successor_path":str(ROOT),
+                          "historical_result_immutable":True,
+                          "production_promotion":False},sort_keys=True),flush=True)
+    else:
+        need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
     state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
     parent=state["checkpoint_sha256"];need(filehash(PARENT)==parent,"PARENT_BIND")
     model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
