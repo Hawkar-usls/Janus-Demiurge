@@ -188,6 +188,24 @@ def main():
                            "native_rows": 0, "gradient_updates": 0,
                            "exam": "INPUT_PROVENANCE_ONLY",
                            "efficacy_comparison": "NOT_RUN"})
+    # Native intake requires independently observed main-branch runs.
+    # Historical AGAPE branch experiments cannot be laundered into R7 tasks.
+    native_eligibility = []
+    for item in entries:
+        receipt = item["source_receipt"]
+        if receipt["status"] != "SOURCE_IDENTITY_RECONSTRUCTED":
+            continue
+        ident = receipt["identity"]
+        run = get("https://api.github.com/repos/" + ident["repository"] +
+                  "/actions/runs/" + str(ident["run"]))
+        native_eligibility.append({
+            "source_run": ident["run"], "source_branch": run.get("head_branch"),
+            "main_branch_required": True,
+            "main_branch_verified": run.get("head_branch") == "main",
+            "native_receipt_sealed": False, "native_candidate_admitted": False,
+            "status": "HOLD_HISTORICAL_BRANCH_NOT_NATIVE_R7"
+                if run.get("head_branch") != "main" else "HOLD_NO_NATIVE_SEALED_CANDIDATE",
+        })
     paired_by_path = {}
     for item in paired:
         paired_by_path.setdefault(item["source_path"], []).append(item)
@@ -197,6 +215,7 @@ def main():
                     x["candidate_steps_precheck"]) for x in pair}) == 1
     result = {
         "replay_preparation": replay,
+        "native_intake_eligibility": native_eligibility,
         "fixed_adaptive_research": {"schema": "janus.fixed_adaptive.provenance_exam.r1",
             "arms": paired, "paired_sources": len(paired_by_path),
             "identical_source_provenance": True, "gradient_updates": 0,
