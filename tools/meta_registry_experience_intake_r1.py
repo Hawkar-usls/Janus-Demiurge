@@ -30,7 +30,7 @@ def read_blob(path, commit):
     assert obj["type"] == "file" and obj["path"] == path and obj["encoding"] == "base64"
     raw = base64.b64decode(obj["content"], validate=False)
     assert 0 < len(raw) <= MAX_BYTES
-    git_hash = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+    git_hash = hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest()
     assert git_hash == obj["sha"], "REGISTRY_BLOB_MISMATCH"
     return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
@@ -75,7 +75,7 @@ def main():
     os.makedirs("runtime", exist_ok=True)
     with open(target, "w", encoding="utf-8") as stream:
         json.dump(result, stream, ensure_ascii=False, sort_keys=True, indent=2)
-        stream.write("\\n")
+        stream.write(chr(10))
     print("META_REGISTRY_EXPERIENCE", json.dumps(result, sort_keys=True), flush=True)
 
 if __name__ == "__main__":
