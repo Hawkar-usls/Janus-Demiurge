@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/registry_assimilation_continuation_r2.py'
       - 'tools/registry_proportional_growth_r3.py'
+      - 'tools/registry_assimilation_matched_r3.py'
       - '.github/workflows/janus-registry-assimilation-continuation-r2.yml'
   workflow_dispatch:
   workflow_run:
@@ -165,6 +166,90 @@ jobs:
           done
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "P0 REGISTRY: persist exact document exposure and protected research receipt"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+
+  matched-r3:
+    needs: continuation
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Admit one bounded matched study only
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          P=demiurge/conductor/state/REGISTRY_ASSIMILATION_R2
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R3
+          if [[ -f "$P/result.json" && -f "$P/r3-growth-diagnostic.json" && ! -f "$S/plan.json" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "HOLD_R3_DUPLICATE_OR_PREDECESSOR_MISSING"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - name: Restore original free KEY CPU runtime
+        if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Recover exact G66 NIMB parent
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Freeze real source snapshot
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Run real matched protected learning from identical inherited state
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          python -m py_compile tools/registry_assimilation_matched_r3.py
+          python -m tools.registry_assimilation_matched_r3
+      - name: Preserve actual matched candidate archives
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-registry-assimilation-r3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/registry-assimilation-r3/
+            demiurge/conductor/state/REGISTRY_ASSIMILATION_R3/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish only matched research evidence to main
+        if: always() && steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R3
+          if [[ ! -f "$S/plan.json" ]]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for f in plan.json exposure.json ledger.json result.json; do
+            if [[ -f "$S/$f" ]]; then git add -f "$S/$f"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "P0 REGISTRY R3: preserve matched growth trial and source ledger"
           git fetch origin main
           git rebase origin/main
           git push origin HEAD:main
