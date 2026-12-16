@@ -260,7 +260,20 @@ def train():
     torch.set_num_threads(2)
     data=cohort(model.config.context_length)
     if data is None:
-        print("LIVE_NATIVE_TRAIN HOLD_INCOMPLETE_PUBLISHED_MATCHED_COHORT");return
+        queue_path=intake.ROOT/"latest.json"
+        diagnostic={"status":"HOLD_INCOMPLETE_PUBLISHED_MATCHED_COHORT",
+                    "training_executed":False,"champion_modified":False,
+                    "required_groups":MIN_GROUPS,
+                    "required_matched_workflows":MIN_MATCHED_WORKFLOWS,
+                    "required_failure_features":MIN_FAILURE_FEATURES}
+        if queue_path.is_file():
+            receipt=read(queue_path)
+            diagnostic["published_groups"]=receipt.get("candidate_groups")
+            diagnostic["published_tasks"]=receipt.get("candidate_tasks")
+            diagnostic["published_success_groups"]=receipt.get("success_groups")
+            diagnostic["published_failure_groups"]=receipt.get("failure_groups")
+        print("LIVE_NATIVE_TRAIN",json.dumps(diagnostic,sort_keys=True),flush=True)
+        return
     queue,groups,rows,decision=data
     # Test exact positional inheritance before the first update.
     probe_context=min(model.config.context_length,int(anchor.numel()))
