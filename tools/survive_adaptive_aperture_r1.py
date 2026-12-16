@@ -67,3 +67,52 @@ def proposal(state):
             "epoch": state.epoch, "authority": False,
             "production_promotion": False, "independent_exam": False,
             "maat_threshold_unchanged": MIN_RISK}
+
+def replay_journal(observations):
+    """Reconstruct research policy from durable, unique, source-bound events.
+
+    Observations are chronologically ordered development receipts. Duplicate
+    IDs and out-of-order ordinals fail closed. No heldout metrics are accepted.
+    """
+    seen = set()
+    state = Aperture()
+    previous = -1
+    for event in observations:
+        if set(event) != {"evidence_id", "ordinal", "arm", "fresh",
+                          "acquired", "retained", "degraded"}:
+            raise ValueError("UNEXPECTED_EVIDENCE_FIELDS")
+        identity = event["evidence_id"]
+        ordinal = event["ordinal"]
+        if identity in seen or type(ordinal) is not int or ordinal <= previous:
+            raise ValueError("REPLAY_OR_OUT_OF_ORDER_EVIDENCE")
+        seen.add(identity)
+        previous = ordinal
+        state = advance(state, **{k: v for k, v in event.items()
+                                   if k != "ordinal"})
+    return state
+
+
+def shadow_from_worker_receipts(receipts):
+    """Conservative retrospective diagnostics from existing R6C worker receipts.
+
+    Worker fit-only acceptance is NOT proof of acquisition or retention.
+    Consequently it must not enlarge the aperture. This is a shadow witness,
+    not a learning decision or an independent MAAT result.
+    """
+    records = []
+    for ordinal, row in enumerate(receipts):
+        if set(row) != {"evidence_id", "arm", "accepted_steps", "proposed_steps"}:
+            raise ValueError("UNEXPECTED_WORKER_FIELDS")
+        if row["arm"] not in ARMS:
+            raise ValueError("UNKNOWN_RESEARCH_ARM")
+        accepted, proposed = row["accepted_steps"], row["proposed_steps"]
+        if type(accepted) is not int or type(proposed) is not int or not 0 <= accepted <= proposed:
+            raise ValueError("INVALID_WORKER_COUNTS")
+        # Neither acquisition nor retention can be inferred from fit acceptance.
+        records.append({"evidence_id": row["evidence_id"], "ordinal": ordinal,
+                        "arm": row["arm"], "fresh": False,
+                        "acquired": False, "retained": True, "degraded": False})
+    state = replay_journal(records)
+    return {"observations": records, "policy": proposal(state),
+            "mode": "SHADOW_UNVERIFIED_OUTCOMES",
+            "authority": False, "production_promotion": False}
