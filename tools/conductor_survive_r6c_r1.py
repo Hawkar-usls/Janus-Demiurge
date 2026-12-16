@@ -557,8 +557,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
         # Immutable research-only shadow journal in the same sealed comparison.
         # R6C held outcomes cannot train the aperture; record provenance only.
         from tools import survive_adaptive_aperture_r1 as aperture
-        shadow_inputs=[{"evidence_id":v["receipt"],"arm":
-                        "PARETO" if v["arm"]=="PARETO" else "EWC_MAS",
+        shadow_inputs=[{"evidence_id":v["receipt"],"arm":v["arm"],
                         "accepted_steps":results[v["agent"]][v["arm"]]["accepted"],
                         "proposed_steps":STEPS} for v in worker_receipts]
         shadow=aperture.shadow_from_worker_receipts(shadow_inputs)
