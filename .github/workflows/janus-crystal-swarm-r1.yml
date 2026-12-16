@@ -1,0 +1,137 @@
+name: JANUS Crystal Swarm R1
+# One bounded, repository-scoped witness. No schedule, no new self-wake,
+# no external secrets or production writes. Artifacts expire after 2 days.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/conductor_janus_crystal_swarm_r1.py'
+      - '.github/workflows/janus-crystal-swarm-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-crystal-swarm-r1
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: [SCOUT_GENESIS_17, SCOUT_HRAIN_02]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/
+            janus_model/*.py
+            janus_model/extensions/
+            demiurge/conductor/state/ORGANIC_CANDIDATE_R12/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/6b8d02589f51b23901722a67de899619734f3bea15eeeae14073435300b53644/2/
+            .github/actions/key-cpu-runtime/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore original agent and publish verified own crystal
+        run: |
+          python -m py_compile tools/conductor_janus_crystal_swarm_r1.py
+          python -m tools.conductor_janus_crystal_swarm_r1 seed ${{ matrix.agent }} runtime/crystal/seed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-seed-${{ matrix.agent }}
+          path: runtime/crystal/seed/
+          if-no-files-found: error
+          retention-days: 2
+  exchange:
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - agent: SCOUT_GENESIS_17
+            peer: SCOUT_HRAIN_02
+          - agent: SCOUT_HRAIN_02
+            peer: SCOUT_GENESIS_17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/
+            janus_model/*.py
+            janus_model/extensions/
+            demiurge/conductor/state/ORGANIC_CANDIDATE_R12/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/6b8d02589f51b23901722a67de899619734f3bea15eeeae14073435300b53644/2/
+            .github/actions/key-cpu-runtime/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-seed-${{ matrix.peer }}
+          path: runtime/crystal/input
+      - name: Recover foreign weights and verify own identity, then re-seed
+        run: python -m tools.conductor_janus_crystal_swarm_r1 receive ${{ matrix.agent }} runtime/crystal/input runtime/crystal/reseed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-reseed-${{ matrix.agent }}
+          path: runtime/crystal/reseed/
+          if-no-files-found: error
+          retention-days: 2
+  witness:
+    needs: exchange
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/
+            janus_model/*.py
+            janus_model/extensions/
+            demiurge/conductor/state/ORGANIC_CANDIDATE_R12/c315d70804548b8c3e5dbb07d678fdf7eb52407b1c39cfbcaba8d3e6dbf0422b/6b8d02589f51b23901722a67de899619734f3bea15eeeae14073435300b53644/2/
+            .github/actions/key-cpu-runtime/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-seed-SCOUT_GENESIS_17
+          path: runtime/crystal/witness/seed-SCOUT_GENESIS_17
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-seed-SCOUT_HRAIN_02
+          path: runtime/crystal/witness/seed-SCOUT_HRAIN_02
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-reseed-SCOUT_GENESIS_17
+          path: runtime/crystal/witness/reseed-SCOUT_GENESIS_17
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-r1-${{ github.run_attempt }}-reseed-SCOUT_HRAIN_02
+          path: runtime/crystal/witness/reseed-SCOUT_HRAIN_02
+      - name: Independently recover both re-seeded objects on a new runner
+        run: python -m tools.conductor_janus_crystal_swarm_r1 witness runtime/crystal/witness runtime/crystal/result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-crystal-swarm-r1-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/crystal/result.json
+          if-no-files-found: error
+          retention-days: 30
