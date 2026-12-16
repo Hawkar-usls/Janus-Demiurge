@@ -699,7 +699,7 @@ class DigestionIntakeTests(unittest.TestCase):
             out,holds,used,probes,allowance=intake.adaptive_reverse_controls(
                 {},{},None,history={},feasibility=bounds(3,0),
                 assess=lambda view,cutoff: bounds(0,0))
-        self.assertEqual((len(out),holds,used,allowance,probe.call_count),(1,[],4,12))
+        self.assertEqual((len(out),holds,used,allowance,probe.call_count),(1,[],4,12,1))
 
     def test_acquisition_does_not_confuse_lower_loss_with_new_correct_decisions(self):
         from tools.conductor_survive_r6c_r1 import task_acquisition
