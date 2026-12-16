@@ -1,6 +1,12 @@
 name: JANUS SURVIVE R6C Microkernel Mesh
 on:
   workflow_dispatch:
+    inputs:
+      key_retry:
+        description: 'Bounded KEY CPU recovery depth'
+        type: choice
+        default: '0'
+        options: ['0', '1', '2', '3']
   push:
     branches: [main]
     paths:
@@ -73,7 +79,9 @@ jobs:
         with:
           save-cache: 'false'
       - name: Train independent exact inherited microkernel
+        id: train
         env:
+          R6C_KEY_RECOVERY: '1'
           AGENT: ${{ matrix.agent }}
           ARM: ${{ matrix.arm }}
         run: |
@@ -81,6 +89,7 @@ jobs:
           python -m tools.conductor_survive_r6c_r1 worker --agent "$AGENT" --arm "$ARM"
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Persist only this microkernel's immutable receipt and archive
+        if: steps.train.outputs.runtime_hold != 'true'
         env:
           AGENT: ${{ matrix.agent }}
           ARM: ${{ matrix.arm }}
@@ -105,6 +114,8 @@ jobs:
           exit 1
   collect:
     needs: [admit, worker]
+    outputs:
+      runtime_hold: ${{ steps.compare.outputs.runtime_hold }}
     if: ${{ always() && needs.admit.result == 'success' && needs.admit.outputs.collect == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -122,7 +133,9 @@ jobs:
         with:
           save-cache: 'false'
       - name: Verify custody and compare only after all workers arrive
+        id: compare
         env:
+          R6C_KEY_RECOVERY: '1'
           SNAPSHOT: ${{ needs.admit.outputs.snapshot }}
         run: |
           set -euo pipefail
@@ -130,6 +143,7 @@ jobs:
           python -m tools.conductor_survive_r6c_r1 collect
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Persist only final matched research comparison
+        if: steps.compare.outputs.runtime_hold != 'true'
         env:
           DIRECTORY: ${{ needs.admit.outputs.directory }}
         run: |
@@ -144,3 +158,28 @@ jobs:
           git commit -m "JANUS SURVIVE R6C matched mesh: $GITHUB_RUN_ID"
           git pull --rebase origin main
           git push origin HEAD:main
+  key-recovery:
+    needs: [admit, worker, collect]
+    if: >-
+      ${{ always() && !cancelled() && needs.admit.result == 'success' &&
+          (needs.worker.result == 'success' || needs.worker.result == 'skipped') &&
+          needs.collect.result == 'success' && needs.collect.outputs.runtime_hold == 'true' &&
+          github.run_attempt == 1 && github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+          github.ref == 'refs/heads/main' && github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Request only the remaining KEY work on fresh runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPTH: ${{ inputs.key_retry || '0' }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPTH" =~ ^[0123]$ ]] || exit 1
+          if [[ "$DEPTH" == 3 ]]; then
+            echo "::warning::HOLD_NO_EXACT_RUNTIME — KEY retry limit reached"
+            exit 0
+          fi
+          gh workflow run janus-survive-r6c-mesh.yml --repo "$GITHUB_REPOSITORY" --ref main -f "key_retry=$((DEPTH+1))"

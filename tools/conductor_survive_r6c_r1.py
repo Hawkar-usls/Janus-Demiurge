@@ -245,12 +245,12 @@ def run(parent_result,frozen,*,role="plan",agent=None,arm=None):
         need({"agent":agent,"arm":arm} in jobs,"R6C_WORKER_ID")
         if complete({"agent":agent,"arm":arm}):
             print("R6C WORKER_ALREADY_COMPLETE",agent,arm,flush=True);return
-        execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,task=(agent,arm))
-        return
+        return execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,task=(agent,arm))
     need(role=="collect","R6C_ROLE")
     if missing:
-        print("R6C HOLD_MISSING_WORKERS",missing,flush=True);return
-    execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,collect=True)
+        print("R6C HOLD_MISSING_WORKERS",missing,flush=True)
+        return "HOLD_MISSING_WORKERS"
+    return execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,collect=True)
 
 
 def task_matrix(agents):
@@ -390,7 +390,8 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                 if selected:break
             if selected:break
         if selected is None:
-            print("SURVIVE_R6C HOLD_NO_EXACT_RUNTIME",flush=True);return
+            print("SURVIVE_R6C HOLD_NO_EXACT_RUNTIME",c.fingerprint()["cpu"].get("model name"),flush=True)
+            return "HOLD_NO_EXACT_RUNTIME"
         results={a:{} for a in q["agents"]}
         # Fresh held rows are not evaluated by any worker.
         for a in (() if collect else (task[0],)):
@@ -598,6 +599,15 @@ def main():
     if args.role=="admit":
         need(args.out is not None,"R6C_OUTPUT")
         args.out.write_text(json.dumps(result or {"include":[],"collect":False}))
+    if (args.role in ("worker","collect") and result=="HOLD_NO_EXACT_RUNTIME"
+            or args.role=="collect" and result=="HOLD_MISSING_WORKERS"):
+        # Signal a checked hold only to the explicit KEY recovery path.
+        # Errors and missing receipts without these exact causes still fail.
+        if os.environ.get("R6C_KEY_RECOVERY")=="1" and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+                print("runtime_hold=true",file=out)
+            print("::warning::SURVIVE R6C "+result+"; no completed result credited")
+            return
     if args.role=="worker":
         # Failure/HOLD cannot masquerade as completed worker.
         need(args.agent in ("SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03") and args.arm in ARMS,"R6C_WORKER_ID")
