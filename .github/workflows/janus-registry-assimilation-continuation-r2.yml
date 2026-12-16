@@ -6,6 +6,7 @@ on:
       - 'tools/registry_assimilation_continuation_r2.py'
       - 'tools/registry_proportional_growth_r3.py'
       - 'tools/registry_assimilation_matched_r3.py'
+      - 'tools/registry_assimilation_frozen_exam_r3.py'
       - '.github/workflows/janus-registry-assimilation-continuation-r2.yml'
   workflow_dispatch:
   workflow_run:
@@ -250,6 +251,96 @@ jobs:
           done
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "P0 REGISTRY R3: preserve matched growth trial and source ledger"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+
+  frozen-exam-r3:
+    needs: matched-r3
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Admit frozen producer exactly once
+        id: gate
+        run: |
+          set -euo pipefail
+          P=demiurge/conductor/state/REGISTRY_ASSIMILATION_R3
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R3_EXAM
+          if [[ -f "$P/result.json" && ! -f "$S/plan.json" ]]; then
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads(Path("demiurge/conductor/state/REGISTRY_ASSIMILATION_R3/result.json").read_text())
+          ok=r["sha256"]=="3429f93a8cb211e6aea14cb3de3818e1f90179ba8e1c12a625f1513e4456c3cb" and r["preferred_research_arm"]=="context_control"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("run="+str(ok).lower()+"\n")
+          PY
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - name: Restore original free KEY CPU runtime
+        if: steps.gate.outputs.run == 'true'
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Independently recover immutable producer archive and original G66
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/registry-r3-exam-artifact runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17045859651" > runtime/r3-artifact-api.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("runtime/r3-artifact-api.json").read_text())
+          assert a["id"]==17045859651 and a["workflow_run"]["id"]==49901244951 and a["expired"] is False
+          assert a["digest"]=="sha256:d25e46703add0acf973c9a933a03c4b18ab51867638687f6bb0657230f2839f8"
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17045859651/zip" > runtime/r3-exam.zip
+          echo "d25e46703add0acf973c9a933a03c4b18ab51867638687f6bb0657230f2839f8  runtime/r3-exam.zip" | sha256sum -c -
+          unzip -q runtime/r3-exam.zip -d runtime/registry-r3-exam-artifact
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Freeze exact source snapshot
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Fresh frozen exam (no gradients and no promotion)
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          python -m py_compile tools/registry_assimilation_frozen_exam_r3.py
+          python -m tools.registry_assimilation_frozen_exam_r3
+      - name: Publish sealed exam evidence only
+        if: always() && steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R3_EXAM
+          if [[ ! -f "$S/plan.json" ]]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for f in plan.json result.json; do
+            if [[ -f "$S/$f" ]]; then git add -f "$S/$f"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "P0 MAAT registry R3: preserve separate frozen candidate exam"
           git fetch origin main
           git rebase origin/main
           git push origin HEAD:main
