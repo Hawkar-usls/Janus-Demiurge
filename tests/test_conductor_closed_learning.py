@@ -719,3 +719,79 @@ class FreshDeficitPriorityTests(unittest.TestCase):
         self.assertGreater(result["context"],0)
         self.assertTrue(all(all(v>0 for v in item.values()) for item in result["families"].values()))
         self.assertTrue(all(v>=0 for v in result["excluded"].values()))
+
+        balance=result["balance_bound"]
+        self.assertEqual(balance["scope"],"UPPER_BOUND_ONLY__NO_ADMISSION")
+        for label in ("success","failure"):
+            part=balance[label]
+            self.assertEqual(part["at_least_missing"],
+                             max(0, 6-min(part["features"],part["heads"],part["roots"])))
+
+    def test_pagume_roster_requires_same_manifest_and_bounded_names(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        manifest="9413382530ec51ac09009d01adf5a36f600a621e"
+        ledger={"manifest_sha":manifest}
+        packet={"manifest":{"commit":manifest},"admitted_repositories":["Simptomat","Janus-Demiurge"]}
+        self.assertEqual(i.pagume_members(packet,ledger),["Hawkar-usls/Simptomat"])
+        self.assertFalse(i.pagume_members(packet,{}))
+        for bad in ([".."],["a/b"],["x","X"],[None],[],["a"]*129):
+            self.assertFalse(i.pagume_members({**packet,"admitted_repositories":bad},ledger))
+
+    def test_pagume_residual_budget_and_rotation(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T18:22:41Z")
+        repos=["Hawkar-usls/Simptomat",i.PAGUME_REPO]
+        calls=[]
+        def empty(endpoint):
+            calls.append(endpoint)
+            return {"workflow_runs":[]}
+        def check(previous, budget):
+            return i.fleet_failures({}, {}, cutoff, {"members":repos}, previous,
+                                    max_reads=budget,read_api=empty)[1]
+        self.assertEqual(check({},3)["reads"],0)
+        first=check({},4)
+        second=check(first,4)
+        self.assertEqual(first["reads"]+second["reads"],len(calls))
+        self.assertCountEqual(first["probes"]+second["probes"],repos)
+        self.assertFalse(second["new_roots"])
+
+    def test_pagume_failure_replays_committed_attempt_and_rejects_drift(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        root="2745b3dbaf33edc1ba9e8fabc0b661e0a5b5568f729e6c63b8ecbc8e911befdb"
+        path=i.ROOT/"candidates"/(root+".json")
+        if not path.is_file():
+            self.skipTest("committed Simptomat attempt required")
+        source=i.read(path)
+        i.validate_candidate(source,root)
+        ident=source["identity"]
+        repo=ident["repository"]
+        run=ident["run"]
+        listing={**source["run_metadata"],"id":run,"run_attempt":ident["attempt"],
+                 "head_sha":ident["head"],"path":ident["workflow"],"head_branch":"main",
+                 "status":"completed","repository":{"full_name":repo},"head_repository":{"full_name":repo}}
+        job=source["observed_jobs"][0]
+        jobs={"total_count":1,"jobs":[{**job,"status":"completed","run_id":run,"conclusion":"failure",
+              "steps":[{**s,"status":"completed","conclusion":s["outcome"]} for s in job["steps"]]}]}
+        snapshot={"members":[repo],"sha256":"783df06f3a56c7644ba3a3c61b85f301bbe632f6680935fc9990e9b03cb8ae27",
+                  "commit":"023aad7def6a07ffab55263250272bfc4e6297ac"}
+        ledger={"manifest_sha":"9413382530ec51ac09009d01adf5a36f600a621e","sha256":source["rubicon_receipt"]}
+        calls=[]
+        def api(endpoint):
+            calls.append(endpoint)
+            if "status=failure" in endpoint:return {"workflow_runs":[listing]}
+            if "/jobs?" in endpoint:return jobs
+            return listing
+        def replay(seen):
+            return i.fleet_failures(seen,ledger,i.event_time("2026-12-15T18:22:41Z"),
+                                    snapshot,{},max_reads=4,read_api=api)
+        # Test transport only. Real encoder checks run against the full queue above.
+        with patch.object(i,"r6c_fresh_failure_feasibility",return_value={"families":{repo:1}}):
+            rows,audit=replay({})
+            self.assertEqual((audit["reads"],len(calls),audit["new_roots"]),(4,4,[root]))
+            self.assertEqual(rows[0]["tasks"],source["tasks"])
+            self.assertFalse(rows[0]["training_admitted"] or rows[0]["authority"])
+            self.assertEqual(replay({root:source})[1]["reads"],1)
+            jobs["jobs"][0]["run_id"]+=1
+            rows,audit=replay({})
+            self.assertFalse(rows)
+            self.assertIn("FLEET_JOB",audit["holds"][0]["reason"])
