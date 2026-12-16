@@ -41,7 +41,7 @@ def verify_primary(doc):
     repo, commit = source.get("repo"), source.get("commit")
     if not (isinstance(repo, str) and repo.startswith("Hawkar-usls/")):
         return {"status": "NO_SOURCE_REPOSITORY"}
-    if not (isinstance(commit, str) and len(commit) == 40
+    if not (isinstance(commit, str) and len(commit) in (40, 64)
             and all(c in "0123456789abcdef" for c in commit)):
         return {"status": "INVALID_GIT_COMMIT_REFERENCE",
                 "source_commit_length": len(commit) if isinstance(commit, str) else None}
@@ -55,6 +55,7 @@ def verify_primary(doc):
         run = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id))
         assert run["id"] == int(run_id) and run["head_sha"] == commit, "SOURCE_RUN_COMMIT_MISMATCH"
         assert run["status"] == "completed", "SOURCE_RUN_INCOMPLETE"
+        assert run["conclusion"] == "success", "SOURCE_RUN_NOT_SUCCESS"
         expected_jobs = source.get("jobs", [])
         if expected_jobs:
             jobs = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id) + "/jobs?per_page=100")
