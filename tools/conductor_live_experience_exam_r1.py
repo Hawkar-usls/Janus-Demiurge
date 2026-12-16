@@ -41,20 +41,32 @@ def main():
     t.need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
-    # Select a previously published, source-addressed successor first.
-    # Do not examine a candidate produced in this same checkout/run.
+    # Prefer the newest *published* successor by Git ancestry, not lexicographic
+    # directory name. Ignore worktree-only candidates from the current run.
     successor_root=t.ROOT.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"
+    eligible=[]
     if successor_root.is_dir():
-        for candidate in sorted(successor_root.iterdir()):
+        for candidate in successor_root.iterdir():
             if not candidate.is_dir() or candidate.is_symlink() or not (candidate/"result.json").is_file() or (candidate/"exam.json").exists():
                 continue
+            result_file=candidate/"result.json"
             try:
-                t.git("show","HEAD:"+str(candidate/"result.json"))
-            except Exception:
+                published=t.git("log","-1","--format=%H","HEAD","--",result_file).decode().strip()
+                if not published or t.git("show","HEAD:"+str(result_file))!=result_file.read_bytes():
+                    continue
+                record=t.read(result_file)
+                if record.get("producer_run")==os.environ["GITHUB_RUN_ID"]:
+                    continue
+                eligible.append((published,candidate))
+            except (ValueError,KeyError,OSError):
                 continue
-            t.ROOT=candidate
-            print("LIVE_EXAM SUCCESSOR_SELECTED",str(candidate),flush=True)
-            break
+    if eligible:
+        # git log walks newest reachable commits first; tie-break by path.
+        recent=t.git("log","--format=%H","HEAD").decode().splitlines()
+        rank={commit:i for i,commit in enumerate(recent)}
+        eligible.sort(key=lambda item:(rank.get(item[0],len(rank)),str(item[1])))
+        t.ROOT=eligible[0][1]
+        print("LIVE_EXAM SUCCESSOR_SELECTED",str(t.ROOT),"publication",eligible[0][0],flush=True)
     result_path=t.ROOT/"result.json"
     if not result_path.is_file() or (t.ROOT/"exam.json").exists():return
     # Only a checkout that actually contains a durable earlier result may examine.
