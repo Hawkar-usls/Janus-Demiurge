@@ -554,6 +554,22 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
             "gradient_updates_new":sum(v["accepted"] for rows in results.values() for v in rows.values()),
             "scope":"FRESH_SOURCE_BOUND_MATCHED_LOCAL_DIAGNOSTIC__INDEPENDENT_MAAT_REQUIRED",
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
+        # Immutable research-only shadow journal in the same sealed comparison.
+        # R6C held outcomes cannot train the aperture; record provenance only.
+        from tools import survive_adaptive_aperture_r1 as aperture
+        shadow_inputs=[{"evidence_id":v["receipt"],"arm":
+                        "PARETO" if v["arm"]=="PARETO" else "EWC_MAS",
+                        "accepted_steps":results[v["agent"]][v["arm"]]["accepted"],
+                        "proposed_steps":STEPS} for v in worker_receipts]
+        shadow=aperture.shadow_from_worker_receipts(shadow_inputs)
+        g1.save_json(stage/"adaptive_aperture_shadow.json",{
+            "schema":"janus.survive.adaptive.aperture.shadow.v1",
+            "source_result":receipt["sha256"],
+            "source_plan":plan["sha256"],
+            "source_worker_receipts":worker_receipts,
+            "shadow":shadow,
+            "authority":False,"production_promotion":False,
+            "independent_exam":False,"gs_delta":0})
         need(sum(x.stat().st_size for x in stage.iterdir())<=48*1024*1024,"R6C_ARCHIVE_BUDGET")
         publish_directory(stage,dest)
         print("SURVIVE_R6C MATCHED_COMPLETE",receipt["sha256"],flush=True)
