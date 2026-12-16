@@ -43,14 +43,44 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Cheap eligibility preflight (no checkout or CPU runtime)
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          EVIDENCE="$RUNNER_TEMP/g67-maat"
+          mkdir -p "$EVIDENCE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" > "$EVIDENCE/source-jobs.json"
+          if ! jq -e '[.jobs[] | select(.name=="native" and .conclusion=="success") | .steps[] | select(.name=="Train native candidate" and .conclusion=="success")] | length == 1' "$EVIDENCE/source-jobs.json" > /dev/null; then
+            echo 'evaluate=false' >> "$GITHUB_OUTPUT"
+            echo 'MAAT HOLD: no successful native training step; no checkout, download or torch'
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/janus_model/receipts/training-$SOURCE_RUN.json?ref=$GITHUB_SHA" --jq .content | base64 --decode > "$EVIDENCE/receipt.json"; then
+            echo 'evaluate=false' >> "$GITHUB_OUTPUT"
+            echo 'MAAT HOLD: original receipt not available at independent run commit'
+            exit 0
+          fi
+          if ! jq -e '.status=="PROMOTED" and (.candidate_checkpoint_sha256 | type=="string")' "$EVIDENCE/receipt.json" > /dev/null; then
+            echo 'evaluate=false' >> "$GITHUB_OUTPUT"
+            echo 'MAAT HOLD: local candidate not eligible; no checkout, download or torch'
+            exit 0
+          fi
+          echo 'evaluate=true' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.preflight.outputs.evaluate == 'true'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.evaluate == 'true'
         with:
           python-version: '3.11'
       - name: Verify immutable producer run and committed local input
+        if: steps.preflight.outputs.evaluate == 'true'
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,8 +90,8 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$SOURCE_HEAD" =~ ^[0-9a-f]{40}$ ]]
           mkdir -p runtime/g67-maat
+          cp "$RUNNER_TEMP/g67-maat/source-jobs.json" runtime/g67-maat/
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > runtime/g67-maat/source-run.json
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" > runtime/g67-maat/source-jobs.json
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > runtime/g67-maat/source-artifacts.json
           gh api "repos/$GITHUB_REPOSITORY/contents/janus_model/contracts/JANUS_GENERATION_67_PROTOCOL_R1.json?ref=$SOURCE_HEAD" --jq .sha > runtime/g67-maat/source-protocol-blob.txt || true
           python -m tools.maat_g67_anchor_r1 gate
@@ -82,7 +112,7 @@ jobs:
         if: steps.gate.outputs.evaluate == 'true'
         run: python -m tools.maat_g67_anchor_r1 evaluate
       - name: Preserve original binding and independent measurement receipts
-        if: always()
+        if: always() && steps.preflight.outputs.evaluate == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: g67-maat-anchor-${{ github.event.workflow_run.id }}-${{ github.run_id }}
