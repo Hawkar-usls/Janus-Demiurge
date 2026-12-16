@@ -2,7 +2,7 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_AURA_ORACLE_01",
   "role": "ORACLE_LIAISON",
-  "created_at_utc": "2026-12-16T02:41:11Z",
+  "created_at_utc": "2026-12-16T11:56:15Z",
   "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/aura-oracle-tg",
@@ -12,7 +12,7 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/aura-oracle-tg",
     "target_ref": "main",
-    "target_commit": "c3535a3c3433084415ae8a11f758552925f89790",
+    "target_commit": "936f40a53d5c9cb9582c74604da5f0d58078ba1c",
     "file_count": 128,
     "top_level": [
       ".github",
@@ -34,6 +34,8 @@
       "tools"
     ],
     "recent_commits": [
+      "936f40a53d5c9cb9582c74604da5f0d58078ba1c\t2026-12-16T08:20:08Z\tReceipt: Aura full Meta Registry gate v2",
+      "68eefd11ec9c84415e5e93dd4ca49694bcaad512\t2026-12-16T03:21:28Z\tReceipt: Aura full Meta Registry gate v3",
       "c3535a3c3433084415ae8a11f758552925f89790\t2026-12-15T17:08:28Z\tReceipt: Aura full Meta Registry gate v2",
       "2fb37dbe190dd129975cc14e6ec05f69a379a4f2\t2026-12-15T07:21:26Z\tReceipt: Aura full Meta Registry gate v3",
       "1cd987e962e3f6ebe7e5785272bb96bc7b46223a\t2026-12-15T05:35:31Z\t[aura] Refresh Rowan hypothesis-only falsifier packet",
@@ -41,9 +43,7 @@
       "643f88d603ec4d9510eebb69c597f6967b7b3f0f\t2026-12-14T09:24:27Z\tReceipt: Aura full Meta Registry gate v3",
       "5f9a3bb485c2e5ae88bda602afaf1b967139079e\t2026-12-14T08:12:57Z\t[aura] Refresh Rowan hypothesis-only falsifier packet",
       "6a1f5b8167643cdbbc530c6b9c6d446f2f560d8a\t2026-12-14T05:15:22Z\tReceipt: Aura full Meta Registry gate v2",
-      "032b9fd5aeaac5f163c10cf75a28246e7a6be70c\t2026-12-13T20:45:27Z\tReceipt: Aura full Meta Registry gate v3",
-      "8f4fd22c57809a4e0a66f123dc21cbdedac6e7ef\t2026-12-13T18:20:52Z\t[aura] Refresh Rowan hypothesis-only falsifier packet",
-      "78e73a1b33e129e4e51f3f97e8b999c760d3c859\t2026-12-13T13:49:41Z\tReceipt: Aura full Meta Registry gate v2"
+      "032b9fd5aeaac5f163c10cf75a28246e7a6be70c\t2026-12-13T20:45:27Z\tReceipt: Aura full Meta Registry gate v3"
     ],
     "selected_sources": [
       {
@@ -100,7 +100,7 @@
       "schema": "janus.osiris.fragment_inventory.v1",
       "target_repo": "Hawkar-usls/aura-oracle-tg",
       "target_ref": "main",
-      "target_commit": "c3535a3c3433084415ae8a11f758552925f89790",
+      "target_commit": "936f40a53d5c9cb9582c74604da5f0d58078ba1c",
       "tracked_regular_blob_count": 128,
       "categories": {
         "weights": {
@@ -114,11 +114,11 @@
           "fragments": [
             {
               "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V2_LATEST.json",
-              "git_blob": "b7fbc87336611b966fb7dd89f69f3e032a977a1f"
+              "git_blob": "db0fc814f1b158330bbc0b79129e4619ae1db3fa"
             },
             {
               "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V3_LATEST.json",
-              "git_blob": "4ab75e869d3fd266bb4f705cf2924620868c6eda"
+              "git_blob": "46128887ee832ac9981be0fc4249095db3eb859d"
             },
             {
               "path": "receipts/AURA_V2_OWNER_SMOKE_LATEST.json",
@@ -237,8 +237,21 @@
       },
       "expected": [],
       "previous_target_commit": "c3535a3c3433084415ae8a11f758552925f89790",
-      "previous_inventory_sha256": "cd615097e5f3e2815842e118942cc5ac533a713b67a4520d6122b412a04ce1fb",
-      "previous_sample_changes": [],
+      "previous_inventory_sha256": "362b9f9594cb97fdfcf8b9e2511953a5f3cd8e2a672875bc7fee309dbae0e763",
+      "previous_sample_changes": [
+        {
+          "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V2_LATEST.json",
+          "previous_blob": "b7fbc87336611b966fb7dd89f69f3e032a977a1f",
+          "current_blob": "db0fc814f1b158330bbc0b79129e4619ae1db3fa",
+          "status": "CHANGED_BLOB"
+        },
+        {
+          "path": "receipts/AURA_SEMANTIC_PREDICTIVE_V3_LATEST.json",
+          "previous_blob": "4ab75e869d3fd266bb4f705cf2924620868c6eda",
+          "current_blob": "46128887ee832ac9981be0fc4249095db3eb859d",
+          "status": "CHANGED_BLOB"
+        }
+      ],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
       "compatibility_verified": false,
@@ -258,8 +271,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 384,
-    "parent_report_sha256": "b821ae0aa660e54ee61e334e2a7e4b9ae202d0bfe762497a540c4089a427932e",
+    "turn": 385,
+    "parent_report_sha256": "d34c3f919bdc7227812bf00d3a793c285fe683be8402d328fd0ef39bea3dc3db",
     "previous_target_commit": "c3535a3c3433084415ae8a11f758552925f89790",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -310,7 +323,7 @@
     "new_lessons": [
       "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
-    "ascent_status": "NO_ASCENT",
+    "ascent_status": "ASCENDED_NEW_EVIDENCE",
     "logical_ring": false
   },
   "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
@@ -324,7 +337,7 @@
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "8d55ae14fad8ae1d",
+    "fingerprint": "51c7323e5c51f372",
     "raw_token_persisted": false
   },
   "evidence_gate": {
