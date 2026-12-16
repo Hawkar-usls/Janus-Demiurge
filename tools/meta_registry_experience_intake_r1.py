@@ -93,13 +93,20 @@ def main():
         doc, digest = read_blob(path, head)
         entries.append({"path": path, "sha256": digest, **classify(doc),
                         "primary": verify_primary(doc)})
+    replay = [{"path": x["path"], "sha256": x["sha256"],
+               "source_run": x["primary"]["run"], "source_commit": x["primary"]["commit"],
+               "role": "historical_replay_only", "arms": ["FIXED", "ADAPTIVE"],
+               "held_out": False, "gradient_updates_authorized": False}
+              for x in entries if x["primary"]["status"] == "PRIMARY_RUN_VERIFIED"]
     result = {
+        "replay_preparation": replay,
         "schema": "janus.meta_registry.experience_intake.audit.r1",
         "registry_commit": head,
         "registry_repository": REPO,
         "records": entries,
         "scanned": len(entries),
         "replay_candidates": sum(x["historical_replay_candidate"] for x in entries),
+        "replay_prepared": len(replay),
         "primary_runs_verified": sum(x["primary"]["status"] == "PRIMARY_RUN_VERIFIED" for x in entries),
         "fresh_r7_admitted": 0,
         "gradient_updates": 0,
