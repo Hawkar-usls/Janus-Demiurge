@@ -92,13 +92,12 @@ def exam():
         need(row["sha256"]==z["sha256"] and len(row["raw"])==z["bytes"],"EXAM_RECALL_SOURCE")
         if row["fact"] and len(b"".join(row["fact"]))-1<=old:
             recall.append(row)
-    need(len(recall)>=4,"EXAM_RECALL_COHORT")
     exam_plan=p.seal({"schema":"janus.registry.r3.frozen.exam.plan.v1","candidate":CHECKPOINT,
         "producer":RESULT,"source_commit":r2.REGISTRY_COMMIT,"excluded_ledger":ledger["sha256"],
         "held":[{"path":z["path"],"sha256":z["sha256"]} for z in held],
         "semantic_held":[{"path":z["path"],"sha256":z["sha256"]} for z in facts],
         "recall_seen_source_hashes":[z["sha256"] for z in recall],
-        "risk":RISK,"min_semantic_gain":RISK,"min_new_exact_recall":1,
+        "risk":RISK,"min_semantic_gain":RISK,"min_new_exact_recall":1,"min_recall_comparable_sources":4,
         "source_scope":"FRESH_HELDOUT_AND_SEEN_FACT_FREE_RECALL_SEPARATE","production_authority":False})
     r1.write(STATE/"plan.json",exam_plan)
     ag=torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
@@ -121,7 +120,7 @@ def exam():
     gained=sum(not x["parent_exact"] and x["candidate_exact"] for x in outcomes)
     lost=sum(x["parent_exact"] and not x["candidate_exact"] for x in outcomes)
     exams={"HEREDITY":True,"FRESH_RETENTION":retain,"FRESH_SEMANTIC_GAIN":sg>=RISK,
-           "FREE_RECALL_ACQUISITION":gained>=1 and lost==0,"FROZEN_INDEPENDENCE":True}
+           "FREE_RECALL_ACQUISITION":len(recall)>=4 and gained>=1 and lost==0,"FROZEN_INDEPENDENCE":True}
     # No score tuning or promotion authority in this examiner. A formal
     # generation-67 admission and durable NIMB custody are a separate contract.
     report=p.seal({"schema":"janus.registry.r3.frozen.exam.result.v1",
