@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'tools/survive_r6c_retention_diagnostic.py'
+      - 'tools/survive_r6c_selective_research.py'
       - '.github/workflows/janus-survive-r6c-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -24,6 +25,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Test fit-only selective layer research kernel
+        run: python -m tools.survive_r6c_selective_research
       - name: Verify published historical R6C retention evidence without training
         run: |
           set -euo pipefail
