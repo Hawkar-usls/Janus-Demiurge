@@ -47,6 +47,7 @@ def capture():
         deadline=time.monotonic()+30;buf=b"";auth_sent=False;auth_ok=False;notify=None;count=0
         while time.monotonic()<deadline and count<40:
             sock.settimeout(max(.1,min(5,deadline-time.monotonic())))
+            auth_sent_before_recv=auth_sent
             try:part=sock.recv(8192)
             except socket.timeout:continue
             if not part:break
@@ -62,7 +63,7 @@ def capture():
                 elif obj.get("id")==2:
                     NEED(auth_sent and obj.get("error") is None and obj.get("result") is True,"AUTHORIZE_REJECTED")
                     auth_ok=True
-                elif obj.get("method")=="mining.notify" and auth_sent and notify is None:
+                elif obj.get("method")=="mining.notify" and auth_sent_before_recv and notify is None:
                     notify=job(obj.get("params"),line)
                 if auth_ok and notify is not None:
                     return {**notify,"subscription_accepted":True,"authorization_accepted":True,
