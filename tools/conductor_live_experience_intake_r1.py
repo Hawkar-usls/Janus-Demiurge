@@ -772,7 +772,8 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
 
     No representation change, extra gradient, or selection by model loss.
     Do not let already excluded feature/parent roots occupy live control reads.
-    None means there is no unresolved R6C plan and normal prior policy applies.
+    Continue exact source feasibility after R6C into the unresolved R7 plan.
+    None means there is no unresolved fresh-cohort target.
     """
     if cutoff is None:
         return None
@@ -785,8 +786,19 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
         return None
     fixed=read(fixed_path)
     root=ROOT.parent/"SURVIVE_PARETO_R6C"/g2["sha256"]/fixed["sha256"]
+    phase="R6C"; spent=[]
     if (root/"plan.json").is_file():
-        return None
+        comparison_path=root/"comparison/result.json"
+        if not comparison_path.is_file():return None
+        previous=read(root/"plan.json");comparison=read(comparison_path)
+        need(comparison["schema"]=="janus.survive.r6c.fresh.result.v1"
+             and comparison["plan"]==previous["sha256"] and comparison["source_g2"]==g2["sha256"]
+             and comparison["authority"] is False and comparison["production_promotion"] is False,
+             "FRESH_R7_PREDECESSOR")
+        r7=ROOT.parent/"SURVIVE_FRESH_PAIRED_R7"/g2["sha256"]/previous["sha256"]
+        if (r7/"plan.json").is_file():return None
+        spent=[*previous["fit"],*previous["validation"],*previous["held"]]
+        phase="R7"
     from tools import conductor_hereditary_civilization_r1 as g1
     from tools import conductor_live_experience_train_r1 as t
     p=read(g1.ROOT/"plan.json")
@@ -795,7 +807,7 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
     need(q["sha256"]==g2["plan"] and p["sha256"]==q["parent_plan"]
          and fixed["source_g2"]==g2["sha256"] and fixed["matched_control"] is True,
          "FRESH_FEASIBILITY_LINEAGE")
-    past=[*p["train"],*p["held"],*q["train"],*q["held"]]
+    past=[*p["train"],*p["held"],*q["train"],*q["held"],*spent]
     roots={r["root"] for r in past}|{r["root"] for r in old["groups"]}
     features={r["feature_sha256"] for r in past}
     heads={(r["identity"]["repository"],r["identity"]["head"]) for r in past}
@@ -838,7 +850,7 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
             entry["heads"].add(i["head"]);entry["features"].add(digest);entry["roots"].add(obj["root"])
     return {"families":{k:{field:len(values) for field,values in v.items()} for k,v in result.items()},
             "balance_bound":r6c_balance_bound(groups),
-            "excluded":excluded,"encoding":encoding,"context":context,
+            "excluded":excluded,"encoding":encoding,"context":context,"target_phase":phase,
             "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
 
 
