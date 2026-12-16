@@ -12,7 +12,6 @@ import math
 import os
 import random
 import subprocess
-from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -143,7 +142,7 @@ def source_data():
         if held:
             if len(protected) < 24:
                 protected.append(row)
-            if row["fact"] and len(semantic_holdout) < 12:
+            if row["fact"] and sum(map(len,row["fact"]))-1 <= 128 and len(semantic_holdout) < 12:
                 semantic_holdout.append(row)
         elif h in offered:
             if len(replay) < 24:
@@ -285,7 +284,7 @@ def run():
         # Select only actually present short fields; do not truncate the targets.
         raise ValueError("ASSIMILATION_SHORT_SEMANTIC_EXAM_HOLD")
     anchor_stream=n.tokens(n.DEFAULT_ANCHOR)
-    anchor_gen=torch.Generator().manual_seed(n.EVAL_ANCHOR_SEED if hasattr(n,"EVAL_ANCHOR_SEED") else 1366)
+    anchor_gen=torch.Generator().manual_seed(int(plan["frozen_contracts"].get("anchor_seed",1366)))
     anchor_batches=[n.batch_from(anchor_stream,8,old_context,anchor_gen) for _ in range(24)]
     before=measure(parent,protected_batch,semantic_batch,anchor_batches)
     initial=measure(child,protected_batch,semantic_batch,anchor_batches)
