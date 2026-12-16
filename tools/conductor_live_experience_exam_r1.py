@@ -41,6 +41,20 @@ def main():
     t.need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge"
          and os.environ.get("GITHUB_REF")=="refs/heads/main"
          and os.environ.get("GITHUB_RUN_ATTEMPT")=="1","SCOPE")
+    # Select a previously published, source-addressed successor first.
+    # Do not examine a candidate produced in this same checkout/run.
+    successor_root=t.ROOT.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"
+    if successor_root.is_dir():
+        for candidate in sorted(successor_root.iterdir()):
+            if not candidate.is_dir() or candidate.is_symlink() or not (candidate/"result.json").is_file() or (candidate/"exam.json").exists():
+                continue
+            try:
+                t.git("show","HEAD:"+str(candidate/"result.json"))
+            except Exception:
+                continue
+            t.ROOT=candidate
+            print("LIVE_EXAM SUCCESSOR_SELECTED",str(candidate),flush=True)
+            break
     result_path=t.ROOT/"result.json"
     if not result_path.is_file() or (t.ROOT/"exam.json").exists():return
     # Only a checkout that actually contains a durable earlier result may examine.
