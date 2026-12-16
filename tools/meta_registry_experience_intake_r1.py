@@ -130,6 +130,7 @@ def main():
         primary = verify_primary(doc)
         entries.append({"path": path, "sha256": digest, **classify(doc),
                         "primary": primary, "trainer_probe": trainer_compatibility(doc, primary)})
+    probe_steps = sum(x["trainer_probe"].get("candidate_steps", 0) for x in entries)
     replay = [{"path": x["path"], "sha256": x["sha256"],
                "source_run": x["primary"]["run"], "source_commit": x["primary"]["commit"],
                "role": "historical_replay_only", "arms": ["FIXED", "ADAPTIVE"],
@@ -144,6 +145,8 @@ def main():
         "scanned": len(entries),
         "replay_candidates": sum(x["historical_replay_candidate"] for x in entries),
         "replay_prepared": len(replay),
+        "historical_feature_precheck_steps": probe_steps,
+        "native_trainer_admitted_rows": 0,
         "trainer_input_ready": False,
         "trainer_input_reason": "REGISTRY_RECORDS_ARE_MEASUREMENTS_NOT_VERIFIED_TASK_FEATURES",
         "primary_runs_verified": sum(x["primary"]["status"] == "PRIMARY_RUN_VERIFIED" for x in entries),
