@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'tools/registry_assimilation_continuation_r2.py'
+      - 'tools/registry_proportional_growth_r3.py'
       - '.github/workflows/janus-registry-assimilation-continuation-r2.yml'
   workflow_dispatch:
   workflow_run:
@@ -72,6 +73,25 @@ jobs:
               f.write("run="+str(permitted).lower()+"\n")
           print("REGISTRY_CONTINUATION_GATE",reason,flush=True)
           PY
+      - name: ARCUS R3 proportional capacity diagnostic on real R2 workload
+        if: github.event_name != 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          S=demiurge/conductor/state/REGISTRY_ASSIMILATION_R2
+          if [[ ! -f "$S/result.json" || -f "$S/r3-growth-diagnostic.json" ]]; then
+            echo "R3_DIAGNOSTIC_NOT_REQUIRED"
+            exit 0
+          fi
+          python -m py_compile tools/registry_proportional_growth_r3.py
+          python -m tools.registry_proportional_growth_r3
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f "$S/r3-growth-diagnostic.json"
+          git commit -m "P0 ARCUS R3: persist real-workload proportional capacity diagnostic"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
       - uses: actions/setup-python@v5
         if: steps.gate.outputs.run == 'true'
         with:
