@@ -81,6 +81,40 @@ def task_acquisition(baseline, candidate, old, retained):
             "independent_exam":False}
 
 
+def matched_effects(results):
+    """Per-agent evidence only after all held evaluations. Never selects a child."""
+    report={}
+    for agent,arms in results.items():
+        control=arms["FIXED"]
+        parent=control["parent_held"]
+        fixed=control["current_held"]
+        def keys(score):
+            return [(v["root"],v["task"],v["target"]) for v in score["per_group"]]
+        expected=keys(parent)
+        need(len(expected)==len(set(expected))==4 and
+             all(sum(k[2]==label for k in expected)==2 for label in g1.LABELS),
+             "R6C_EFFECT_COHORT")
+        report[agent]={}
+        for arm in ARMS:
+            row=arms[arm]
+            score=row["current_held"]
+            need(row["parent_held"]==parent and keys(score)==expected,
+                 "R6C_EFFECT_PAIR")
+            acquisition=row["task_acquisition"]
+            report[agent][arm]={
+                "nll_gain_vs_parent":parent["mean"]-score["mean"],
+                "nll_gain_vs_fixed":fixed["mean"]-score["mean"],
+                "held_groups_improved_vs_parent":sum(
+                    c["nll"]<p["nll"] for c,p in zip(score["per_group"],parent["per_group"],strict=True)),
+                "local_dual_pass":row["local_dual_pass"],
+                "functional_gain_local":acquisition["functional_gain_local"],
+                "new_correct":acquisition["new_correct"],
+                "lost_held":acquisition["lost_held"],
+                "lost_previous":acquisition["lost_previous"]}
+    return {"scope":"PAIRED_LOCAL_DIAGNOSTIC_ONLY","agents":report,
+            "independent_exam":False,"production_promotion":False,"authority":False}
+
+
 def historical_inputs(parent_result,frozen):
     p=lane.published(g1.ROOT/"plan.json")
     q=lane.published(s.ROOT/"plan.json")
@@ -510,7 +544,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
         receipt=g1.save_json(stage/"result.json",{"schema":"janus.survive.r6c.fresh.result.v1",
             "plan":plan["sha256"],"source_g2":frozen["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "runtime":c.fingerprint(),"runtime_profile":selected,"agents":results,
-            "worker_receipts":worker_receipts,
+            "worker_receipts":worker_receipts,"matched_effects":matched_effects(results),
             "parallelism":overlap_witness(worker_receipts),
             "proposed_optimizer_steps":len(q["agents"])*len(ARMS)*STEPS,
             "gradient_updates_new":sum(v["accepted"] for rows in results.values() for v in rows.values()),
