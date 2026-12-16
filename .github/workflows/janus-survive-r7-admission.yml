@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: write
+  actions: write
 jobs:
   admit:
     if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
@@ -45,6 +46,8 @@ jobs:
           # Source plans only; the existing mesh restores and trains agents later.
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Commit only a newly sealed source plan for the existing mesh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ROOT=demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7
@@ -63,6 +66,7 @@ jobs:
               git fetch origin main
               git show "origin/main:${PLAN[0]}" | cmp - "${PLAN[0]}"
               echo R7_COMMITTED_PLAN_READBACK=PASS
+              gh workflow run janus-survive-r6c-mesh.yml --repo "$GITHUB_REPOSITORY" --ref main
               exit 0
             fi
             sleep "$i"
