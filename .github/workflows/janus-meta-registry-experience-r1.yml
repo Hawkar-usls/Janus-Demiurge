@@ -1,0 +1,46 @@
+name: JANUS META REGISTRY Experience Intake R1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/meta_registry_experience_intake_r1.py'
+      - '.github/workflows/janus-meta-registry-experience-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-meta-registry-experience-r1
+  cancel-in-progress: false
+jobs:
+  registry-audit:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned real registry JSON and audit candidate experience
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m tools.meta_registry_experience_intake_r1
+          python - <<'PY'
+          import json
+          x=json.load(open("runtime/meta-registry-experience-audit.json"))
+          assert x["scanned"] == 3
+          assert x["fresh_r7_admitted"] == 0 and x["gradient_updates"] == 0
+          assert x["production_promotion"] is False
+          print("REGISTRY_INTAKE_AUDIT_PASS", x["replay_candidates"])
+          PY
+      - name: Preserve source-bound audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-meta-registry-experience-${{ github.run_id }}
+          if-no-files-found: ignore
+          path: runtime/meta-registry-experience-audit.json
