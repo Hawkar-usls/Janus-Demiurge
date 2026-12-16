@@ -1,5 +1,6 @@
 """Fresh, disjoint R2C research replication. G66 is immutable; no promotion."""
-import json, sys
+import json, sys, hashlib
+import torch
 from pathlib import Path
 from tools import janus_hash_crystal_authorized_observer_r2b as prior
 from tools import registry_assimilation_continuation_r2 as registry
@@ -21,6 +22,22 @@ def fresh_plan(rows,documents,r1_exam):
     return fresh,fit,held,facts
 registry.plan_next=fresh_plan
 base.r2.plan_next=fresh_plan
+# ARTMoney-style tensor-address placement is a research analogy, not a recovered historical module.
+base.ARMS=("CONTROL","POOL_HASH","STRUCTURED_I0_LAPIS_FUNDAMENTUM","ARTMANI_LAYOUT")
+_original_seed=base.seed_tensor
+@torch.no_grad()
+def layout_seed(arm,event,name,tensor):
+    if arm!="ARTMANI_LAYOUT":
+        return _original_seed(arm,event,name,tensor)
+    material=bytes.fromhex(event["source_hash"])+hashlib.sha256(base.p.canonical(event["source_context"])).digest()
+    digest=hashlib.sha256(b"JANUS-ARTMANI-LAYOUT-R2C\\0"+material+name.encode()).digest()
+    gen=torch.Generator().manual_seed(int.from_bytes(digest[:8],"big")&((1<<63)-1))
+    values=torch.randn(tensor.numel(),generator=gen,dtype=tensor.dtype)*.02
+    # Deterministic address placement: same marginal distribution, different spatial organization.
+    order=torch.randperm(tensor.numel(),generator=gen)
+    tensor.copy_(values[order].reshape(tensor.shape))
+    return digest.hex()
+base.seed_tensor=layout_seed
 old_capture=prior.capture
 def capture_distinct():
     event=old_capture()
