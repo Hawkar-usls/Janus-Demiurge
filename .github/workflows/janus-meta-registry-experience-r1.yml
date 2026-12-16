@@ -33,6 +33,15 @@ jobs:
           import json
           x=json.load(open("runtime/meta-registry-experience-audit.json"))
           assert x["scanned"] == 3
+          assert x["primary_runs_verified"] == 2
+          assert x["source_identities_reconstructed"] == 2
+          assert x["historical_feature_precheck_steps"] == 28
+          assert x["native_trainer_admitted_rows"] == 0
+          exam=x["fixed_adaptive_research"]
+          assert exam["paired_sources"] == 2 and len(exam["arms"]) == 4
+          assert exam["identical_source_provenance"] is True
+          assert exam["gradient_updates"] == 0 and exam["model_weights_modified"] is False
+          assert exam["efficacy_comparison"] == "NOT_RUN"
           assert x["fresh_r7_admitted"] == 0 and x["gradient_updates"] == 0
           assert x["production_promotion"] is False
           print("REGISTRY_INTAKE_AUDIT_PASS", x["replay_candidates"])
