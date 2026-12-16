@@ -1,0 +1,51 @@
+name: JANUS SURVIVE R6C bounded readout
+on:
+  push:
+    branches: [main]
+    paths: ['tools/survive_r6c_readout.py', '.github/workflows/janus-survive-r6c-readout.yml']
+permissions:
+  contents: read
+concurrency:
+  group: janus-r6c-readout
+  cancel-in-progress: false
+jobs:
+  readout:
+    if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      RESULT: demiurge/conductor/state/SURVIVE_R6C_READOUT/d4e8e8580a5d89abd57dda495407df2425e6dec28ef11ad30e285d715eb9aaee/result.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - id: check
+        run: |
+          if [[ ! -e "$RESULT" ]]; then echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.needed == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.check.outputs.needed == 'true'
+        with:
+          save-cache: 'false'
+      - name: Fit and audit two readouts on immutable parents
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          python -m tools.survive_r6c_readout
+          git diff --exit-code -- janus_model demiurge/conductor/state
+          test -s "$RESULT"
+      - name: Save only the immutable diagnostic on the source commit
+        if: steps.check.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$RESULT" \
+            -f branch=main -f message="JANUS R6C: record retrospective readout $GITHUB_RUN_ID" \
+            -f content="$(base64 -w0 "$RESULT")" --jq .commit.sha
