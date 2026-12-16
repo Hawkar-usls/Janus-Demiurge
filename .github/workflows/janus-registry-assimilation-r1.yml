@@ -1,0 +1,58 @@
+name: JANUS Registry Assimilation R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/registry_assimilation_r1.py'
+      - '.github/workflows/janus-registry-assimilation-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-registry-assimilation-r1
+  cancel-in-progress: false
+jobs:
+  assimilation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore original free KEY CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Compile the bounded continuation
+        run: python -m py_compile tools/registry_assimilation_r1.py
+      - name: Read exact original NIMB G66 hereditary capsule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Freeze real META REGISTRY source
+        run: |
+          set -euo pipefail
+          SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Continue native G66 with ARCUS growth, exact-source batches and protected replay
+        run: python -m tools.registry_assimilation_r1
+      - name: Preserve immutable research candidate, actual exposure and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-registry-assimilation-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/registry-assimilation-r1/
+          if-no-files-found: warn
+          retention-days: 14
