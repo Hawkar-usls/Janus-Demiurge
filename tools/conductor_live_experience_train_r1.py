@@ -229,6 +229,26 @@ def cohort(parent_context):
     return queue["sha256"],groups,rows,decision
 def train():
     if (ROOT/"result.json").exists():
+        # An immutable historical result is never an authorization to rerun
+        # training or to silently treat a new intake as already learned.
+        prior=read(ROOT/"result.json")
+        need(prior["schema"]=="janus.live_experience.native_matched.result.v1",
+             "LIVE_TRAIN_HISTORICAL_RECEIPT")
+        old_plan=read(ROOT/"plan.json")
+        need(prior["plan"]==old_plan["sha256"],"LIVE_TRAIN_HISTORICAL_PLAN_BIND")
+        queue_path=intake.ROOT/"queue.json"
+        if queue_path.is_file():
+            fresh=read(queue_path)
+            if fresh["sha256"]!=old_plan["source"]:
+                print("LIVE_NATIVE_TRAIN HOLD_NEW_COHORT_REQUIRES_SUCCESSOR_PLAN",
+                      json.dumps({"previous_plan":old_plan["sha256"],
+                                  "previous_source":old_plan["source"],
+                                  "new_source":fresh["sha256"],
+                                  "historical_result_immutable":True,
+                                  "training_executed":False,
+                                  "independent_exam":False,
+                                  "production_promotion":False},sort_keys=True),flush=True)
+                return
         print("LIVE_NATIVE_TRAIN existing frozen candidate; no replay");return
     need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
     state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
