@@ -81,7 +81,7 @@ def task_acquisition(baseline, candidate, old, retained):
             "independent_exam":False}
 
 
-def matched_effects(results):
+def matched_effects(results, arms_to_compare=ARMS):
     """Per-agent evidence only after all held evaluations. Never selects a child."""
     report={}
     for agent,arms in results.items():
@@ -95,7 +95,7 @@ def matched_effects(results):
              all(sum(k[2]==label for k in expected)==2 for label in g1.LABELS),
              "R6C_EFFECT_COHORT")
         report[agent]={}
-        for arm in ARMS:
+        for arm in arms_to_compare:
             row=arms[arm]
             score=row["current_held"]
             need(row["parent_held"]==parent and keys(score)==expected,
@@ -253,14 +253,26 @@ def run(parent_result,frozen,*,role="plan",agent=None,arm=None):
     return execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,collect=True)
 
 
-def task_matrix(agents):
+def task_matrix(agents, arms=ARMS):
     need(len(agents)==2 and len(set(agents))==2
          and set(agents)=={"SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03"},"R6C_TASK_AGENT")
-    return [{"agent":a,"arm":arm} for a in agents for arm in ARMS]
+    need(tuple(arms) in (ARMS, ("FIXED","ADAPTIVE")),"SURVIVE_TASK_ARMS")
+    return [{"agent":a,"arm":arm} for a in agents for arm in arms]
 
 
-def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=False):
+def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=False,experiment="R6C"):
     need((task is not None)!=collect,"R6C_MESH_MODE")
+    need(experiment in ("R6C","R7"),"SURVIVE_EXPERIMENT")
+    fresh_pair=experiment=="R7"
+    arms=("FIXED","ADAPTIVE") if fresh_pair else ARMS
+    need(tuple(plan["arms"])==arms,"SURVIVE_PLAN_ARMS")
+    if fresh_pair:
+        from tools import survive_fresh_paired_r7 as r7
+        need(plan["method"]==r7.METHOD,"R7_CLASS_OBJECTIVE_BIND")
+        paired=r7.paired_schedule(plan["fit"])
+        need(plan["paired_fit_roots"]==[[row["root"] for row in pair] for pair in paired],"R7_PAIR_EXECUTION_BIND")
+    worker_schema="janus.survive.r7.worker.v1" if fresh_pair else "janus.survive.r6c.worker.v1"
+    result_schema="janus.survive.r7.fresh.result.v1" if fresh_pair else "janus.survive.r6c.fresh.result.v1"
     import torch
     import torch.nn.functional as F
     from janus_model import train_registry as n
@@ -292,6 +304,16 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
             z,_=m(x)
             logits=z[:,-1,[t.LABEL["success"],t.LABEL["failure"]]]
             return logits,F.cross_entropy(logits,y)
+        def pair_objective(m,rows):
+            values=[objective(m,x) for x in rows]
+            logits=torch.cat([z for z,_ in values],dim=0)
+            losses=torch.stack([loss for _,loss in values])
+            # Smooth worst-class NLL; both arms use the same fit-only objective.
+            return logits,torch.logsumexp(losses,dim=0)-math.log(len(rows))
+        @torch.no_grad()
+        def pair_score(m,rows):
+            m.eval()
+            return float(pair_objective(m,rows)[1])
         @torch.no_grad()
         def evaluate(m,rows):
             m.eval()
@@ -409,7 +431,8 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                 layers={k:{"fisher":1.,"mas":1.} for k in gradient.groups(m)}
                 ceiling=.5;trace=[];observations=[]
                 for i,row in enumerate(plan["fit"],1):
-                    previous=scores(m,p["train"]);current=evaluate(m,[row])["mean"]
+                    pair=paired[i-1] if fresh_pair else None
+                    previous=scores(m,p["train"]);current=pair_score(m,pair) if fresh_pair else evaluate(m,[row])["mean"]
                     v_previous=scores(m,plan["validation"])
                     with torch.random.fork_rng(devices=[]):
                         m.eval();params=list(m.named_parameters())
@@ -420,7 +443,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                     obs={}
                     def propose():
                         m.train()
-                        z,loss=objective(m,row)
+                        z,loss=pair_objective(m,pair) if fresh_pair else objective(m,row)
                         def hook(model):
                             s.survive_layer_pcgrad(model,class_refs,gradient,obs)
                             opt.param_groups[0]["lr"]=s.survive_adaptive_lr(
@@ -431,7 +454,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                                 gradient_transform=hook))
                         finally:opt.param_groups[0]["lr"]=g1.LR
                     def fit_scores():
-                        return scores(m,p["train"]),evaluate(m,[row])["mean"]
+                        return scores(m,p["train"]),pair_score(m,pair) if fresh_pair else evaluate(m,[row])["mean"]
                     # Equal per-ordinal stochastic stream across arms; rejected steps
                     # restore the sampler, AdamW, model and Python/PyTorch RNG.
                     with torch.random.fork_rng(devices=[]):
@@ -444,8 +467,8 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                     layers=out["layer_state_next"];ceiling=out["ceiling_next"]
                     need(out["protection"]["search_evaluations"]<=MAX_SEARCH_EVALS,"R6C_SEARCH_BOUND")
                     if out["accepted"]:
-                        trace.append({"step":len(trace)+1,"batch_sha256":lane.digest(row),"loss_hex":obs["loss"].hex()})
-                    observations.append({"ordinal":i,"root":row["root"],"proposal":obs,"outcome":out})
+                        trace.append({"step":len(trace)+1,"batch_sha256":lane.digest(pair if fresh_pair else row),"loss_hex":obs["loss"].hex()})
+                    observations.append({"ordinal":i,"root":row["root"],"proposal":obs,"outcome":out,**({"fit_pair_roots":[x["root"] for x in pair]} if fresh_pair else {})})
                 final=scores(m,p["train"])
                 accepted=len(trace)
                 need(all(y<=x for x,y in zip(initial,final,strict=True))
@@ -471,7 +494,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
             # Read-only aperture witness. No R6C arm, threshold or optimizer changes.
             from tools import survive_adaptive_aperture_r1 as aperture
             shadow=aperture.proposal(aperture.Aperture())
-            receipt=g1.save_json(stage/"receipt.json",{"schema":"janus.survive.r6c.worker.v1",
+            receipt=g1.save_json(stage/"receipt.json",{"schema":worker_schema,
                 "plan":plan["sha256"],"agent":a,"arm":arm,"source_g2":frozen["sha256"],
                 "run":os.environ["GITHUB_RUN_ID"],"runner":os.environ.get("RUNNER_NAME"),
                 "source_code":t.git("rev-parse","HEAD").decode().strip(),
@@ -481,17 +504,17 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                 "independent_exam":False})
             target=dest.parent/"workers"/row["name"]
             publish_directory(stage,target)
-            print("R6C WORKER_COMPLETE",a,arm,receipt["sha256"],flush=True);return
+            print("SURVIVE_"+experiment+" WORKER_COMPLETE",a,arm,receipt["sha256"],flush=True);return
 
         # Gather separately published immutable archives before any held evaluation.
         workers=dest.parent/"workers"
         worker_receipts=[]
         import shutil
-        for job in task_matrix(q["agents"]):
+        for job in task_matrix(q["agents"],arms):
             a,arm=job["agent"],job["arm"];name=a+"-"+arm
             source=workers/name
             obj=lane.published(source/"receipt.json");lane.verify(obj)
-            need(obj["schema"]=="janus.survive.r6c.worker.v1" and obj["plan"]==plan["sha256"]
+            need(obj["schema"]==worker_schema and obj["plan"]==plan["sha256"]
                  and obj["source_g2"]==frozen["sha256"] and obj["agent"]==a and obj["arm"]==arm
                  and obj["authority"] is False and obj["production_promotion"] is False
                  and obj["independent_exam"] is False and obj["runtime_profile"]==selected,
@@ -518,7 +541,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
         for a in q["agents"]:
             m,opt,g=restore(a)
             baseline=evaluate(m,plan["held"]);old=evaluate(m,p["held"]);protection=protected(m)
-            for arm in ARMS:
+            for arm in arms:
                 row=results[a][arm];name=row["name"]
                 meta=json.loads((stage/(name+".json")).read_bytes())
                 raw=gzip.decompress((stage/(name+".bin.gz")).read_bytes())
@@ -542,15 +565,15 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
                            task_acquisition=acquisition,
                            local_dual_pass=bool(row["accepted"]>0 and retention["passed"] and no_harm
                                                 and score["mean"]<baseline["mean"]))
-            for arm in ARMS:
+            for arm in arms:
                 results[a][arm]["gain_vs_fixed"]=results[a]["FIXED"]["current_held"]["mean"]-results[a][arm]["current_held"]["mean"]
         need(t.filehash(t.PARENT)==champion,"R6C_NATIVE_UNCHANGED")
-        receipt=g1.save_json(stage/"result.json",{"schema":"janus.survive.r6c.fresh.result.v1",
+        receipt=g1.save_json(stage/"result.json",{"schema":result_schema,
             "plan":plan["sha256"],"source_g2":frozen["sha256"],"run":os.environ["GITHUB_RUN_ID"],
             "runtime":c.fingerprint(),"runtime_profile":selected,"agents":results,
-            "worker_receipts":worker_receipts,"matched_effects":matched_effects(results),
+            "worker_receipts":worker_receipts,"matched_effects":matched_effects(results,arms),
             "parallelism":overlap_witness(worker_receipts),
-            "proposed_optimizer_steps":len(q["agents"])*len(ARMS)*STEPS,
+            "proposed_optimizer_steps":len(q["agents"])*len(arms)*STEPS,
             "gradient_updates_new":sum(v["accepted"] for rows in results.values() for v in rows.values()),
             "scope":"FRESH_SOURCE_BOUND_MATCHED_LOCAL_DIAGNOSTIC__INDEPENDENT_MAAT_REQUIRED",
             "authority":False,"production_promotion":False,"independent_exam":False,"gs_delta":0})
@@ -571,7 +594,7 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
             "independent_exam":False,"gs_delta":0})
         need(sum(x.stat().st_size for x in stage.iterdir())<=48*1024*1024,"R6C_ARCHIVE_BUDGET")
         publish_directory(stage,dest)
-        print("SURVIVE_R6C MATCHED_COMPLETE",receipt["sha256"],flush=True)
+        print("SURVIVE_"+experiment+" MATCHED_COMPLETE",receipt["sha256"],flush=True)
 
 
 def overlap_witness(receipts):
@@ -608,12 +631,21 @@ def main():
     parser.add_argument("--agent")
     parser.add_argument("--arm")
     parser.add_argument("--out",type=Path)
+    parser.add_argument("--experiment",choices=("R6C","R7"),default="R6C")
     args=parser.parse_args()
     if not (g1.ROOT/"result.json").is_file() or not (s.ROOT/"result.json").is_file():
         result=None
     else:
-        result=run(lane.published(g1.ROOT/"result.json"),lane.published(s.ROOT/"result.json"),
-                   role=args.role,agent=args.agent,arm=args.arm)
+        parent=lane.published(g1.ROOT/"result.json"); frozen=lane.published(s.ROOT/"result.json")
+        if args.experiment=="R7":
+            from tools import conductor_survive_r7_admit as r7_runner
+            result=r7_runner.run_committed(parent,frozen,role=args.role,agent=args.agent,arm=args.arm)
+        else:
+            result=run(parent,frozen,role=args.role,agent=args.agent,arm=args.arm)
+            if args.role=="admit" and result is None:
+                from tools import conductor_survive_r7_admit as r7_runner
+                result=r7_runner.run_committed(parent,frozen,role="admit")
+        if isinstance(result,dict):result.setdefault("experiment",args.experiment)
     if args.role=="admit":
         need(args.out is not None,"R6C_OUTPUT")
         args.out.write_text(json.dumps(result or {"include":[],"collect":False}))
@@ -631,7 +663,11 @@ def main():
         need(args.agent in ("SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03") and args.arm in ARMS,"R6C_WORKER_ID")
         frozen=lane.published(s.ROOT/"result.json")
         b=lane.published(lane.STATE/"SURVIVE_FIXED_META_CONTROL_R6B"/frozen["sha256"]/"result.json")
-        target=ROOT/frozen["sha256"]/b["sha256"]/"workers"/(args.agent+"-"+args.arm)
+        if args.experiment=="R7":
+            from tools import conductor_survive_r7_admit as r7_runner
+            previous=lane.published(ROOT/frozen["sha256"]/b["sha256"]/"plan.json")
+            target=r7_runner.ROOT/frozen["sha256"]/previous["sha256"]/"workers"/(args.agent+"-"+args.arm)
+        else:target=ROOT/frozen["sha256"]/b["sha256"]/"workers"/(args.agent+"-"+args.arm)
         need((target/"receipt.json").is_file(),"R6C_WORKER_NO_RECEIPT")
 
 
