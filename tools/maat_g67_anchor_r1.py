@@ -66,6 +66,8 @@ def identity():
 def validate_source(plan, run, jobs, artifacts, event, consumer_id):
     trigger = event["workflow_run"]
     rid = run["id"]
+    need((OUT / "source-protocol-blob.txt").read_text().strip() == g67.PROTOCOL_BLOB,
+         "PRODUCER_HEAD_WITHOUT_PREREGISTERED_PROTOCOL")
     need(type(rid) is int and rid > 0 and str(rid) != str(consumer_id)
          and rid == trigger["id"] and run["head_sha"] == trigger["head_sha"],
          "NOT_DISTINCT_SOURCE_RUN")
