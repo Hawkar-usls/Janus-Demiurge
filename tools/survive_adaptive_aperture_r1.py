@@ -103,16 +103,17 @@ def shadow_from_worker_receipts(receipts):
     for ordinal, row in enumerate(receipts):
         if set(row) != {"evidence_id", "arm", "accepted_steps", "proposed_steps"}:
             raise ValueError("UNEXPECTED_WORKER_FIELDS")
-        if row["arm"] not in ARMS:
-            raise ValueError("UNKNOWN_RESEARCH_ARM")
+        if row["arm"] not in ("FIXED", "ADAPTIVE", "PARETO"):
+            raise ValueError("UNKNOWN_R6C_ARM")
         accepted, proposed = row["accepted_steps"], row["proposed_steps"]
         if type(accepted) is not int or type(proposed) is not int or not 0 <= accepted <= proposed:
             raise ValueError("INVALID_WORKER_COUNTS")
         # Neither acquisition nor retention can be inferred from fit acceptance.
         records.append({"evidence_id": row["evidence_id"], "ordinal": ordinal,
-                        "arm": row["arm"], "fresh": False,
+                        "arm": "PARETO", "fresh": False,
                         "acquired": False, "retained": True, "degraded": False})
     state = replay_journal(records)
     return {"observations": records, "policy": proposal(state),
             "mode": "SHADOW_UNVERIFIED_OUTCOMES",
+            "source_arm_semantics": "R6C_ARMS_NOT_BANDIT_ARMS__NO_REWARD_UPDATE",
             "authority": False, "production_promotion": False}
