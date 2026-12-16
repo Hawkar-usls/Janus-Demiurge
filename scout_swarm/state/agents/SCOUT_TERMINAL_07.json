@@ -2,8 +2,8 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_TERMINAL_07",
   "role": "TERMINAL_RECON",
-  "created_at_utc": "2026-12-16T11:58:28Z",
-  "status": "OBSERVED_REPOSITORY_STATE",
+  "created_at_utc": "2026-12-16T17:38:23Z",
+  "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/-Terminal-for-Janus",
     "ref": "main"
@@ -402,22 +402,9 @@
         }
       },
       "expected": [],
-      "previous_target_commit": "d325be364055020ceb3b4059bf80eeee9d0fe718",
-      "previous_inventory_sha256": "ac77ae8e3d240d9b4fb2a3210f106bf17579eb883fc2f5f1600d58840372f1e2",
-      "previous_sample_changes": [
-        {
-          "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
-          "previous_blob": "306850a522508b6d46d0dcc1ebcaf2dffa31c5f5",
-          "current_blob": "7202b7e838e6d78077e96e2f4ef82f116c0a6673",
-          "status": "CHANGED_BLOB"
-        },
-        {
-          "path": "receipts/JANUS_SYSTEM_SPIRAL_RUN_LATEST.json",
-          "previous_blob": "dfb68b97a1e6b7892a21a66ff9782cb657f39128",
-          "current_blob": "82c514b099a3c51439b6d7c69fe5fbea49d10c49",
-          "status": "CHANGED_BLOB"
-        }
-      ],
+      "previous_target_commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42",
+      "previous_inventory_sha256": "e2a926fba8608a18d2fd6a4d00636a0554d57da76f3245e81be3e04982f9745c",
+      "previous_sample_changes": [],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
       "compatibility_verified": false,
@@ -426,121 +413,23 @@
     }
   },
   "analysis": {
-    "summary": "Read-only re-check at target d8f3dbf6 (advanced from d325be36). The snapshot adds two receipt commits and a telemetry sync, visible only as titles. Its excerpts are the repository's own declarations. No executable-path inspection, authorization test, or transport measurement was performed. Executor, enforcement and transport questions remain UNRESOLVED / INSUFFICIENT_DATA.",
-    "observations": [
-      {
-        "claim": "The target advanced to d8f3dbf6. The newest commits are titled 'Receipt: whole-constellation JANUS spiral run', 'Receipt: JANUS constellation ring scan' and 'Sync Keymaster automation telemetry'. Their diffs are not in the snapshot, so their content is unknown beyond titles.",
-        "support": {
-          "path": "GIT_LOG",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "The two system-spiral receipt blobs changed since d325be36: JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json (306850a5 to 7202b7e8) and JANUS_SYSTEM_SPIRAL_RUN_LATEST.json (dfb68b97 to 82c514b0). Only the blob IDs are known, not the content or the cause.",
-        "support": {
-          "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "README declares executor surfaces (ChatGPT GitHub executor, GitHub Actions, optional local gh/git, optional NAS/PC runtime after a persistent executor is connected). PROJECT_STATUS declares T5_PERSISTENT_NAS_EXECUTOR as NOT_CONNECTED. These are documentary declarations, not runtime proof of reachability.",
-        "support": {
-          "path": "README.md",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The README describes the Windows CMD and PowerShell observers as read-only. They are said to query GitHub Actions and committed telemetry, with no run starts, writes or training. The README itself warns that credential redaction is pattern-based and logs may still contain sensitive data. That read-only behavior is declared but not verified against tools/janus_live_observer.py, which was not excerpted.",
-        "support": {
-          "path": "README.md",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The conversation contract declares a read-only GitHub issue/comment transport with message-is-not-command flags. It also declares browser_send_semantics PENDING_UNTIL_GITHUB_CONFIRMATION and public append-only chat that forbids secrets. How 'read-only conversation' coexists with browser send is unexplained, and no technical control against secrets is shown.",
-        "support": {
-          "path": ".janus/TERMINAL_V2_HRAIN_MEMORY_CONTRACT.json",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The Essence microkernel manifest declares enabled=false and all capabilities false (network, shell, repo_write, workflow_dispatch, secrets, hardware). This is a declaration only; nothing here enforces it.",
-        "support": {
-          "path": ".janus/essence/manifest.json",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The Habitat link is declared REFERENCE_AND_HANDOFF_ONLY, with write-back DENY by default and workflow status not treated as permission. These are declarations.",
-        "support": {
-          "path": ".janus/HABITAT_LINK.json",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The status file and the spiral summary receipt still carry different run and session IDs. PROJECT_STATUS cites run 32473679399 and session spiral-2d3edad755ca4ed5. The receipt cites run 32508749032, session spiral-b838492ba57e4a11 and source_commit 724ff5eb, with command_id JANUS_TERMINAL_SYSTEM_SPIRAL_2026_08_21. The two are unreconciled and kept distinct. The status file's last_reviewed is 2026-08-21, and it reports system_spiral_audit status RUNTIME_PENDING_OR_RUNNING, which looks stale against the newer receipts.",
-        "support": {
-          "path": "PROJECT_STATUS.json",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "The inventory lists tests/test_neural_link_transport_contract.py (blob 889ea452), tools/janus_live_observer.py and janus.cmd-adjacent tooling as present. Their contents were not provided, so what the test asserts is unknown. No test was run.",
-        "support": {
-          "path": "tests/test_neural_link_transport_contract.py",
-          "commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42"
-        },
-        "confidence": "MEDIUM"
-      }
-    ],
-    "risks": [
-      "Declared gates, executor lists and receipts may be mistaken for runtime enforcement or transport reachability.",
-      "The status file looks stale (last_reviewed 2026-08-21), and the run ID, session ID and source_commit mismatch is unresolved.",
-      "Receipts and status are written by the repository's own workflows. They share a causal origin with the claims they support, so they are not independent evidence. Re-reading them across snapshots adds no independence.",
-      "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send). This cannot be assessed from the excerpts.",
-      "The no-secrets rule for public append-only chat is policy only in the visible evidence, and observer logs may leak sensitive data despite redaction.",
-      "The content of the new receipt and telemetry commits is unseen, so state changes may be missed."
-    ],
-    "open_questions": [
-      "What does tests/test_neural_link_transport_contract.py assert, and does it pass?",
-      "What do the changed blobs of JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json and JANUS_SYSTEM_SPIRAL_RUN_LATEST.json contain, and do the two latest receipt commits reference a new run ID?",
-      "How does the 'read-only conversation' declaration relate to browser send semantics in the code?",
-      "Is the receipt's source_commit 724ff5eb present in repository history?",
-      "Do the authorization gates, including the actor allowlist and the envelope verifier, cover every command path?"
-    ],
-    "next_checks": [
-      "Read the command handlers, the envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and the neural-link transport test, and bind each finding to a path and line range.",
-      "Diff the two spiral receipt blobs against d325be36 and reconcile runs 32473679399 and 32508749032 against their primary workflow records, keeping them distinct.",
-      "Before running any test or negative authorization check, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule. Preserve the raw output, including failures.",
-      "Limit transport checks to non-mutating reachability and capability discovery. Submit no chat and take no remote actions."
-    ],
+    "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
+    "observations": [],
+    "risks": [],
+    "open_questions": [],
+    "next_checks": [],
     "lessons": [
-      "The target advanced to d8f3dbf6 with new receipt blobs, but the snapshot adds no executable-path, authorization or transport evidence.",
-      "Re-reading the same declarations is not independent evidence.",
-      "Runs 32473679399 and 32508749032 and their session IDs stay distinct and unreconciled.",
-      "No test or transport check was run, and no prediction was frozen. All executor, enforcement and transport questions remain UNRESOLVED."
+      "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 385,
-    "parent_report_sha256": "cd68a625eb1d70886fe0755a3d1b33d4daef7c9258cbbc5353ddfd6bcd07aac1",
-    "previous_target_commit": "d325be364055020ceb3b4059bf80eeee9d0fe718",
+    "turn": 386,
+    "parent_report_sha256": "601a90ee8fefc16f57b9f468a6741d3e38cb48feb8972ae7cd7185c0de32569b",
+    "previous_target_commit": "d8f3dbf66047ada078a8b16cfda084cce6281f42",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
-      "Keep declared executor options, read-only/send policy, and reported authorization gates classified as documentary claims rather than runtime proof.",
-      "Preserve the distinction between runs 32473679399 and 32508749032, and leave the spiral receipt's source-commit and session-ID discrepancies unreconciled.",
-      "No test or transport check was performed; no prediction was frozen and no outcome is reported.",
-      "This snapshot advances the target to cb602ed359d91509cc6dfce52fc9a036b8c84bda and adds a telemetry-titled commit plus current documentary excerpts; it does not add executable-path inspection, independent transport measurement, or reproducible authorization evidence.",
       "Keep run 32473679399 distinct from run 32508749032 and preserve the differing session IDs and unreconciled reported source revision.",
       "Treat executor lists, policy statements, gate statuses, and receipts as documentary declarations or reports, not proof of reachability, enforcement, authorization, or external effects.",
       "This snapshot records target commit 4d752e4c0707a846997159ce97a47c9dbc5376c8 and adds current README, contract, status, and receipt declarations, but no executable-path inspection or independent transport measurement.",
@@ -556,19 +445,13 @@
       "The target advanced to d325be36, adding documentary excerpts only: no executable-path inspection, authorization reproduction, transport measurement or test run, and no prediction was frozen.",
       "Re-reading the same declarations across snapshots is not independent evidence.",
       "Keep runs 32473679399 and 32508749032 distinct and the ID and source-commit discrepancy unresolved.",
-      "Executor, authorization-gate, transport and test-reproducibility questions remain UNRESOLVED / INSUFFICIENT_DATA."
+      "Executor, authorization-gate, transport and test-reproducibility questions remain UNRESOLVED / INSUFFICIENT_DATA.",
+      "The target advanced to d8f3dbf6 with new receipt blobs, but the snapshot adds no executable-path, authorization or transport evidence.",
+      "Re-reading the same declarations is not independent evidence.",
+      "Runs 32473679399 and 32508749032 and their session IDs stay distinct and unreconciled.",
+      "No test or transport check was run, and no prediction was frozen. All executor, enforcement and transport questions remain UNRESOLVED."
     ],
     "retained_constraints": [
-      "Read tests/test_neural_link_transport_contract.py to see what it asserts. Run it, plus any negative authorization test, only after freezing prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule, and preserve raw output including failures.",
-      "Reconcile runs 32473679399 and 32508749032 against their primary workflow records, keeping them distinct.",
-      "Limit any transport checks to non-mutating reachability and capability discovery. Do not submit chat or perform remote actions.",
-      "The README executor list and the status gates could be read as proof of active transport or enforcement. Their provenance is the repository's own declarations.",
-      "The run and session ID mismatch (32473679399/spiral-2d3edad755ca4ed5 versus 32508749032/spiral-b838492ba57e4a11), plus the unlisted source_commit 724ff5eb, suggests stale or inconsistent status data. Merging these records would collapse provenance.",
-      "The authorization gates may not cover every command path, such as the CMD/PowerShell observers or the browser send path. This cannot be assessed from the supplied excerpts.",
-      "Public append-only chat is declared to forbid secrets, but no technical control is shown. Observer logs may contain sensitive data despite pattern-based redaction, per the README's own caveat.",
-      "Repetition of the same declarations across snapshots is not independent evidence; all snapshots derive from the same repository and the same author.",
-      "The repository's receipts and status files are written by its own workflows, so they share a causal origin with the claims they support.",
-      "At d325be36, read the command handlers, envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and tests/test_neural_link_transport_contract.py, and bind each finding to a path and line range.",
       "Diff the two spiral receipt blobs against the previous commit.",
       "Reconcile each run against its primary workflow record, keeping the two runs distinct.",
       "Before running any authorization or negative test, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule, and preserve the raw output including failures.",
@@ -578,22 +461,36 @@
       "Receipts and status are written by the repository's own workflows, so they share a causal origin with the claims they support and are not independent evidence.",
       "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send); this cannot be assessed from the excerpts.",
       "Public append-only chat forbids secrets by policy only; no technical control is visible, and observer logs may leak sensitive data despite redaction.",
-      "The new receipt and telemetry commits could change state in ways not visible here."
+      "The new receipt and telemetry commits could change state in ways not visible here.",
+      "Read the command handlers, the envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and the neural-link transport test, and bind each finding to a path and line range.",
+      "Diff the two spiral receipt blobs against d325be36 and reconcile runs 32473679399 and 32508749032 against their primary workflow records, keeping them distinct.",
+      "Before running any test or negative authorization check, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule. Preserve the raw output, including failures.",
+      "Limit transport checks to non-mutating reachability and capability discovery. Submit no chat and take no remote actions.",
+      "Declared gates, executor lists and receipts may be mistaken for runtime enforcement or transport reachability.",
+      "The status file looks stale (last_reviewed 2026-08-21), and the run ID, session ID and source_commit mismatch is unresolved.",
+      "Receipts and status are written by the repository's own workflows. They share a causal origin with the claims they support, so they are not independent evidence. Re-reading them across snapshots adds no independence.",
+      "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send). This cannot be assessed from the excerpts.",
+      "The no-secrets rule for public append-only chat is policy only in the visible evidence, and observer logs may leak sensitive data despite redaction.",
+      "The content of the new receipt and telemetry commits is unseen, so state changes may be missed."
     ],
     "new_lessons": [
-      "The target advanced to d8f3dbf6 with new receipt blobs, but the snapshot adds no executable-path, authorization or transport evidence.",
-      "Re-reading the same declarations is not independent evidence.",
-      "Runs 32473679399 and 32508749032 and their session IDs stay distinct and unreconciled.",
-      "No test or transport check was run, and no prediction was frozen. All executor, enforcement and transport questions remain UNRESOLVED."
+      "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
-    "ascent_status": "ASCENDED_NEW_EVIDENCE",
+    "ascent_status": "INTEGRATED_LESSON",
     "logical_ring": false
   },
-  "model_error": null,
-  "synthesis_failure_reason": null,
+  "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
+  "synthesis_failure_reason": "policy_hold",
+  "model_preflight": {
+    "status": "SKIPPED_POLICY",
+    "failure_reason": "policy_hold",
+    "scope": "ONE_SHARED_CHECK_PER_SWARM_RUN",
+    "model_call_attempted_by_this_scout": false,
+    "snapshot_survives_model_unavailability": true
+  },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "b59ea94db25a5272",
+    "fingerprint": "7ee2177da3438995",
     "raw_token_persisted": false
   },
   "evidence_gate": {
