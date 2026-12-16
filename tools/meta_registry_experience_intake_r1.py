@@ -80,20 +80,24 @@ def trainer_compatibility(doc, primary):
     source = doc["source"]
     repo, run_id = source["repo"], primary["run"]
     jobs = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id) + "/jobs?per_page=100")
-    from tools.conductor_live_experience_train_r1 import feature
+    import re
+    # Conservative precheck only; the native feature encoder runs in the trainer environment.
+    leak = re.compile(r"\\b(?:success|failure|failed|passed|cancelled|canceled)\\b|[0-9]{5,}|[a-f0-9]{16,}", re.I)
     accepted, rejected, examined = [], 0, 0
     for job in jobs.get("jobs", []):
         for step in job.get("steps", []):
             examined += 1
             workflow = "historical/" + str(doc["schema"])
-            tokens = feature(workflow, job["name"], step["name"])
-            if tokens is None:
+            parts = [workflow.rsplit("/", 1)[-1], job["name"], step["name"]]
+            valid = all(isinstance(v, str) and v and not leak.search(v)
+                        and "\\n" not in v and "\\r" not in v for v in parts)
+            if not valid:
                 rejected += 1
                 continue
             accepted.append({"job_id": job["id"], "step_number": step["number"],
-                             "feature_length": len(tokens),
+                             "precheck_only": True,
                              "step_conclusion": step.get("conclusion")})
-    return {"status": "FEATURE_SHAPE_PROBE_ONLY", "steps_examined": examined,
+    return {"status": "FEATURE_PRECHECK_ONLY", "steps_examined": examined,
             "candidate_steps": len(accepted), "screen_rejected": rejected,
             "features": accepted[:32], "admitted_rows": 0,
             "reason": "MISSING_NATIVE_SOURCE_RECEIPTS_AND_MATCHED_TRAINING_COHORT"}
