@@ -227,6 +227,30 @@ def cohort(parent_context):
     if (len(groups)<MIN_GROUPS or counts["failure"]<MIN_FAILURE_FEATURES or counts["success"]<MIN_FAILURE_FEATURES
         or sum(len(v)==2 for v in pairs.values())<MIN_MATCHED_WORKFLOWS):return None
     return queue["sha256"],groups,rows,decision
+def retrospective_causal_context(queue, groups, rows):
+    """ARCUS RETROCAUSALIS R1: immutable evidence, not future labels."""
+    roots={g["root"]:g for g in groups}
+    need(len(roots)==len(groups),"RETRO_DUPLICATE_ROOT")
+    evidence=[]
+    for root,g in sorted(roots.items()):
+        obj=lane.published(intake.ROOT/"candidates"/(root+".json"))
+        intake.validate_candidate(obj,root)
+        need(obj["sha256"]==g["receipt"],"RETRO_RECEIPT_BIND")
+        evidence.append({"root":root,"receipt":g["receipt"],
+                         "identity":g["identity"],
+                         "event_created_at":obj["run_metadata"]["created_at"],
+                         "workflow_blob":g["workflow_blob"]})
+    by_feature=defaultdict(set)
+    for row in rows:
+        need(row["root"] in roots,"RETRO_ROW_SOURCE_BIND")
+        by_feature[sha(row["feature"])].add(row["target"])
+    return {"schema":"janus.arcus.retrocausalis.context.r1",
+            "source":queue,"evidence":evidence,
+            "ambiguous_feature_count":sum(len(v)>1 for v in by_feature.values()),
+            "policy":"RETROSPECTIVE_PROVENANCE_ONLY__NO_FUTURE_LABELS",
+            "physical_retrocausality_proven":False,
+            "training_policy_changed":False,"authority":False}
+
 def historical_method_context():
     """Bind verified registry audit as method provenance, never training labels."""
     path=Path("runtime/meta-registry-experience-audit.json")
@@ -332,6 +356,7 @@ def train():
                              "fixed_rows":sum(len(r["feature"])<=protected_context for r in rows),
                              "extended_rows":sum(len(r["feature"])>protected_context for r in rows)},
           "historical_method_context":historical_method_context(),
+          "retrospective_causal_context":retrospective_causal_context(queue,groups,rows),
           "method_comparison":{"OWN":"protected own-corpus control",
               "EXPERIENCE":"alternating own/live updates",
               "REPLAY_BALANCED":"two own updates per live update; balanced outcome replay",
