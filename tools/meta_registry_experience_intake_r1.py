@@ -172,8 +172,36 @@ def main():
                "role": "historical_replay_only", "arms": ["FIXED", "ADAPTIVE"],
                "held_out": False, "gradient_updates_authorized": False}
               for x in entries if x["primary"]["status"] == "PRIMARY_RUN_VERIFIED"]
+    # Paired, no-gradient feasibility exam. Neither arm receives labels or weights.
+    paired = []
+    for item in entries:
+        receipt = item["source_receipt"]
+        probe = item["trainer_probe"]
+        if receipt["status"] != "SOURCE_IDENTITY_RECONSTRUCTED":
+            continue
+        for arm in ("FIXED", "ADAPTIVE"):
+            paired.append({"arm": arm, "source_path": item["path"],
+                           "source_run": receipt["identity"]["run"],
+                           "source_head": receipt["identity"]["head"],
+                           "workflow_blob_sha": receipt["workflow_blob_sha"],
+                           "candidate_steps_precheck": probe.get("candidate_steps", 0),
+                           "native_rows": 0, "gradient_updates": 0,
+                           "exam": "INPUT_PROVENANCE_ONLY",
+                           "efficacy_comparison": "NOT_RUN"})
+    paired_by_path = {}
+    for item in paired:
+        paired_by_path.setdefault(item["source_path"], []).append(item)
+    for pair in paired_by_path.values():
+        assert len(pair) == 2 and {x["arm"] for x in pair} == {"FIXED", "ADAPTIVE"}
+        assert len({(x["source_head"], x["workflow_blob_sha"],
+                    x["candidate_steps_precheck"]) for x in pair}) == 1
     result = {
         "replay_preparation": replay,
+        "fixed_adaptive_research": {"schema": "janus.fixed_adaptive.provenance_exam.r1",
+            "arms": paired, "paired_sources": len(paired_by_path),
+            "identical_source_provenance": True, "gradient_updates": 0,
+            "model_weights_modified": False, "efficacy_comparison": "NOT_RUN",
+            "status": "PROVENANCE_ONLY_NOT_TRAINING"},
         "schema": "janus.meta_registry.experience_intake.audit.r1",
         "registry_commit": head,
         "registry_repository": REPO,
