@@ -197,25 +197,27 @@ class JanusNativeModelTests(unittest.TestCase):
             planner = {
                 "run": "200",
                 "parent": parent,
-                "corpus": corpus,
+                "corpus": "f" * 64,
                 "last_native_status": "REJECTED",
             }
 
             pair = phylo.r65c_method_pair(
-                parent, corpus, root=root / "records", train=train,
-                holdout=holdout, manifest_path=manifest_path,
+                parent, root=root / "records", manifest_path=manifest_path,
             )
             self.assertIsNotNone(pair)
             with patch.object(phylo, "r65c_method_pair", return_value=pair):
                 selected = phylo.route(planner, prior)
             self.assertEqual(selected["status"], "TARGET_EVIDENCE_BOUNDED_HALF_PROBE")
             self.assertEqual(selected["lr"], HALF)
+            self.assertEqual(selected["freshness"], "SAME_PARENT_SAME_EVALUATION_CONTRACT_CROSS_CORPUS_REPLICATION")
             self.assertFalse(selected["authority"])
 
-            train.write_bytes(b"changed train bytes")
+            manifest_path.write_bytes(t.canonical({
+                "source_digest": corpus,
+                "evaluation_contract_sha256": "9" * 64,
+            }))
             changed_pair = phylo.r65c_method_pair(
-                parent, corpus, root=root / "records", train=train,
-                holdout=holdout, manifest_path=manifest_path,
+                parent, root=root / "records", manifest_path=manifest_path,
             )
             self.assertIsNone(changed_pair)
             with patch.object(phylo, "r65c_method_pair", return_value=changed_pair):

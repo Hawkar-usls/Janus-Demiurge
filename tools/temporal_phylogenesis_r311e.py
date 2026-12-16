@@ -37,114 +37,123 @@ def file_sha256(path):
     path=Path(path)
     need(path.is_file() and not path.is_symlink(),"R65C_FILE")
     return hashlib.sha256(path.read_bytes()).hexdigest()
-def r65c_method_pair(parent,corpus,*,root=R65C_ROOT,train=Path("runtime/corpus/train.txt"),
-                     holdout=Path("runtime/corpus/holdout.txt"),
-                     manifest_path=Path("runtime/corpus/corpus_manifest.json")):
-    """Return exact-scope R65C low-LR evidence, never authority by itself."""
-    manifest=read(manifest_path)
-    source_bytes={"train.txt":file_sha256(train),"holdout.txt":file_sha256(holdout)}
-    contract=manifest["evaluation_contract_sha256"]
-    identity=t.digest({"parent":parent,"bytes":source_bytes,"evaluation_contract":contract})
-    folder=Path(root)/identity
-    result_path=folder/"result.json"
-    if not result_path.exists():return None
-    plan=read(folder/"plan.json");result=read(result_path)
-    need(t.verified(plan) and plan["schema"]=="janus.protected.exploration.plan.r65c.v1"
-         and plan["identity"]==identity and plan["parent"]==parent and plan["corpus"]==corpus
-         and plan["source_bytes"]==source_bytes
-         and plan["steps_per_arm"]==24 and plan["maximum_updates"]==48
-         and plan.get("seed",6501)==6501 and plan.get("batch_size",12)==12
-         and plan["authority"] is False
-         and plan["production_promotion"] is False,"R65C_PLAN_BINDING")
-    if "evaluation_contract_sha256" in plan:
-        need(plan["evaluation_contract_sha256"]==contract,"R65C_PLAN_CONTRACT")
-    need(t.verified(result) and result["schema"]=="janus.protected.exploration.result.r65c.v1"
-         and result["identity"]==identity and result["parent"]==parent
-         and result["run"]==plan["run"] and result["plan_sha256"]==plan["sha256"]
-         and result["learning_rates"]==plan["learning_rates"]
-         and result["gradient_updates"]==48 and result["production_promotion"] is False
-         and result["authority"] is False and result["gs_delta"]==0,"R65C_RESULT_BINDING")
-    rates=plan["learning_rates"]
-    need(set(rates)=={"REFERENCE","FEEDBACK"} and set(rates.values())=={BASE,HALF}
-         and set(result["arms"])=={"REFERENCE","FEEDBACK"}
-         and set(result["archives"])=={"REFERENCE","FEEDBACK"},"R65C_ARMS")
-    executions=result.get("executions")
-    need(executions is None or set(executions)=={"REFERENCE","FEEDBACK"},"R65C_EXECUTIONS")
+def r65c_method_pair(parent,*,root=R65C_ROOT,manifest_path=Path("runtime/corpus/corpus_manifest.json")):
+    """Return the newest same-parent, same-evaluation-contract R65C result."""
+    contract=read(manifest_path)["evaluation_contract_sha256"]
+    paths=sorted(Path(root).glob("*/result.json"))
+    need(len(paths)<=256,"R65C_HISTORY_BOUND")
     from janus_model.train_registry import promotion_gate
-    receipts={}
-    for label,rate in rates.items():
-        receipt_path=folder/(label+".training.json")
-        receipt=read(receipt_path)
-        need(t.digest(receipt)==result["arms"][label]["receipt_sha256"]
-             and receipt["parent_checkpoint_sha256"]==parent
-             and receipt["source_digest"]==corpus
-             and receipt["evaluation_contract_sha256"]==contract
-             and receipt["training_seed"]==6501 and receipt["steps"]==24,"R65C_RECEIPT_BINDING")
-        archive=folder/(label+".continuity.json.gz")
-        packed=archive.read_bytes()
-        need(file_sha256(archive)==result["archives"][label]["archive_sha256"]
-             and result["archives"][label]["payload_sha256"]==receipt["continuity"]["receipt"]["payload_sha256"],
-             "R65C_ARCHIVE_BINDING")
-        need(len(packed)<=64_000_000,"R65C_ARCHIVE_BOUND")
-        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as stream:
-            wrapper_bytes=stream.read(64_000_001)
-        need(len(wrapper_bytes)<=64_000_000,"R65C_ARCHIVE_BOUND")
-        wrapper=json.loads(wrapper_bytes);manifest_record=wrapper["manifest"]
-        need(t.verified(manifest_record) and manifest_record["promotion_authority"] is False
-             and manifest_record["step"]==24
-             and manifest_record["payload_sha256"]==receipt["continuity"]["receipt"]["payload_sha256"],
-             "R65C_CONTINUITY_MANIFEST")
-        payload=base64.b64decode(wrapper["payload"],validate=True)
-        need(len(payload)==manifest_record["payload_bytes"]
-             and hashlib.sha256(payload).hexdigest()==manifest_record["payload_sha256"],
-             "R65C_CONTINUITY_PAYLOAD")
-        identity_record=manifest_record["identity"]
-        need(identity_record["parent"]==parent and identity_record["train"]==source_bytes["train.txt"]
-             and identity_record["holdout"]==source_bytes["holdout.txt"]
-             and identity_record["corpus"]==file_sha256(manifest_path)
-             and identity_record["anchor"]==receipt["anchor_sha256"]
-             and identity_record["lr"]==rate and identity_record["steps"]==24
-             and identity_record["batch_size"]==12 and identity_record["seed"]==6501,
-             "R65C_CONTINUITY_IDENTITY")
-        if executions is not None:
-            execution=executions[label]
-            execution_path=folder/("execution-"+label+".json")
-            need(execution_path.is_file() and not execution_path.is_symlink(),"R65C_EXECUTION_FILE")
-            need(t.verified(execution) and read(execution_path)==execution
-                 and execution["schema"]=="janus.protected.exploration.execution.r65c.v1"
-                 and execution["run"]==result["run"] and execution["identity"]==identity
-                 and execution["parent"]==parent and execution["plan_sha256"]==plan["sha256"]
-                 and execution["label"]==label and execution["learning_rate"]==rate
-                 and execution["steps"]==24 and execution["seed"]==6501
-                 and execution["batch_size"]==12 and execution["source_bytes"]==source_bytes
-                 and execution["evaluation_contract_sha256"]==contract
-                 and execution["receipt_sha256"]==t.digest(receipt),"R65C_EXECUTION_BINDING")
-        gate=promotion_gate(candidate_loss=receipt["candidate_eval_loss"],
-            incumbent_loss=receipt["incumbent_eval_loss"],
-            candidate_anchor_loss=receipt["candidate_anchor_eval_loss"],
-            incumbent_anchor_loss=receipt["incumbent_anchor_eval_loss"])
-        losses=[receipt["candidate_eval_loss"]/receipt["incumbent_eval_loss"]-1,
-                receipt["candidate_anchor_eval_loss"]/receipt["incumbent_anchor_eval_loss"]-1]
-        observation=result["arms"][label]
-        utility=max(0.,-min(losses)) if gate["promote"] else 0.
-        need(receipt["promotion_gate"]==gate
-             and receipt["status"]==("PROMOTED" if gate["promote"] else "REJECTED")
-             and observation["gate_pass"]==gate["promote"]
-             and observation["relative_losses"]==losses and observation["utility"]==utility,
-             "R65C_GATE_REPLAY")
-        receipts[label]=receipt
-    common=("source_digest","evaluation_contract_sha256","anchor_sha256","training_seed",
-            "evaluation_seeds","incumbent_eval_loss","incumbent_anchor_eval_loss","steps","config")
-    need(all(receipts["REFERENCE"][key]==receipts["FEEDBACK"][key] for key in common)
-         and result["arms"]["REFERENCE"]["batch_sha256"]==result["arms"]["FEEDBACK"]["batch_sha256"],
-         "R65C_PAIR_MISMATCH")
-    low="REFERENCE" if rates["REFERENCE"]==HALF else "FEEDBACK"
-    high="FEEDBACK" if low=="REFERENCE" else "REFERENCE"
-    delta=result["arms"][low]["utility"]-result["arms"][high]["utility"]
-    if not result["arms"][low]["gate_pass"] or delta<=0:return None
-    return {"run":result["run"],"result_sha256":result["sha256"],"plan_sha256":plan["sha256"],
-            "low_lr":HALF,"high_lr":BASE,"delta_candidate_utility":delta,
-            "half_gate_pass":True,"authority":False}
+    candidates=[];parent_count=0
+    for result_path in paths:
+        folder=result_path.parent
+        need(folder.is_dir() and not folder.is_symlink() and result_path.is_file()
+             and not result_path.is_symlink(),"R65C_RESULT_PATH")
+        result=read(result_path)
+        need(t.verified(result) and result["schema"]=="janus.protected.exploration.result.r65c.v1","R65C_RESULT_SEAL")
+        if result["parent"]!=parent:continue
+        parent_count+=1
+        plan_path=folder/"plan.json"
+        need(plan_path.is_file() and not plan_path.is_symlink(),"R65C_PLAN_PATH")
+        plan=read(plan_path)
+        rates=plan["learning_rates"]
+        need(t.verified(plan) and plan["schema"]=="janus.protected.exploration.plan.r65c.v1"
+             and plan["identity"]==folder.name and plan["parent"]==parent
+             and plan["run"]==result["run"] and plan["corpus"]
+             and set(plan["source_bytes"])=={"train.txt","holdout.txt"}
+             and all(t.sha(plan["source_bytes"][key]) for key in ("train.txt","holdout.txt"))
+             and plan["steps_per_arm"]==24 and plan["maximum_updates"]==48
+             and plan.get("seed",6501)==6501 and plan.get("batch_size",12)==12
+             and plan["authority"] is False and plan["production_promotion"] is False,
+             "R65C_PLAN_BINDING")
+        need(set(rates)=={"REFERENCE","FEEDBACK"} and set(rates.values())=={BASE,HALF}
+             and result["plan_sha256"]==plan["sha256"] and result["learning_rates"]==rates
+             and result["gradient_updates"]==48 and result["production_promotion"] is False
+             and result["authority"] is False and result["gs_delta"]==0
+             and set(result["arms"])=={"REFERENCE","FEEDBACK"}
+             and set(result["archives"])=={"REFERENCE","FEEDBACK"},"R65C_RESULT_BINDING")
+        executions=result.get("executions")
+        need(executions is None or set(executions)=={"REFERENCE","FEEDBACK"},"R65C_EXECUTIONS")
+        receipts={};contracts=set()
+        for label,rate in rates.items():
+            receipt_path=folder/(label+".training.json")
+            need(receipt_path.is_file() and not receipt_path.is_symlink(),"R65C_RECEIPT_PATH")
+            receipt=read(receipt_path)
+            observation=result["arms"][label]
+            need(t.digest(receipt)==observation["receipt_sha256"]
+                 and receipt["parent_checkpoint_sha256"]==parent
+                 and receipt["source_digest"]==plan["corpus"]
+                 and receipt["training_seed"]==6501 and receipt["steps"]==24,
+                 "R65C_RECEIPT_BINDING")
+            pair_contract=receipt["evaluation_contract_sha256"];contracts.add(pair_contract)
+            identity=t.digest({"parent":parent,"bytes":plan["source_bytes"],
+                               "evaluation_contract":pair_contract})
+            need(identity==folder.name and (plan.get("evaluation_contract_sha256") in (None,pair_contract)),
+                 "R65C_IDENTITY")
+            archive=folder/(label+".continuity.json.gz");packed=archive.read_bytes()
+            need(file_sha256(archive)==result["archives"][label]["archive_sha256"]
+                 and result["archives"][label]["payload_sha256"]==receipt["continuity"]["receipt"]["payload_sha256"]
+                 and len(packed)<=64_000_000,"R65C_ARCHIVE_BINDING")
+            with gzip.GzipFile(fileobj=io.BytesIO(packed)) as stream:wrapper_bytes=stream.read(64_000_001)
+            need(len(wrapper_bytes)<=64_000_000,"R65C_ARCHIVE_BOUND")
+            wrapper=json.loads(wrapper_bytes);manifest_record=wrapper["manifest"]
+            need(t.verified(manifest_record) and manifest_record["promotion_authority"] is False
+                 and manifest_record["step"]==24
+                 and manifest_record["payload_sha256"]==receipt["continuity"]["receipt"]["payload_sha256"],
+                 "R65C_CONTINUITY_MANIFEST")
+            payload=base64.b64decode(wrapper["payload"],validate=True)
+            need(len(payload)==manifest_record["payload_bytes"]
+                 and hashlib.sha256(payload).hexdigest()==manifest_record["payload_sha256"],
+                 "R65C_CONTINUITY_PAYLOAD")
+            identity_record=manifest_record["identity"]
+            need(identity_record["parent"]==parent
+                 and identity_record["train"]==plan["source_bytes"]["train.txt"]
+                 and identity_record["holdout"]==plan["source_bytes"]["holdout.txt"]
+                 and identity_record["corpus"]==t.sha(identity_record["corpus"])
+                 and identity_record["anchor"]==receipt["anchor_sha256"]
+                 and identity_record["lr"]==rate and identity_record["steps"]==24
+                 and identity_record["batch_size"]==12 and identity_record["seed"]==6501,
+                 "R65C_CONTINUITY_IDENTITY")
+            if executions is not None:
+                execution=executions[label];execution_path=folder/("execution-"+label+".json")
+                need(execution_path.is_file() and not execution_path.is_symlink()
+                     and t.verified(execution) and read(execution_path)==execution
+                     and execution["schema"]=="janus.protected.exploration.execution.r65c.v1"
+                     and execution["run"]==result["run"] and execution["identity"]==folder.name
+                     and execution["parent"]==parent and execution["plan_sha256"]==plan["sha256"]
+                     and execution["label"]==label and execution["learning_rate"]==rate
+                     and execution["steps"]==24 and execution["seed"]==6501
+                     and execution["batch_size"]==12 and execution["source_bytes"]==plan["source_bytes"]
+                     and execution["evaluation_contract_sha256"]==pair_contract
+                     and execution["receipt_sha256"]==t.digest(receipt),"R65C_EXECUTION_BINDING")
+            gate=promotion_gate(candidate_loss=receipt["candidate_eval_loss"],
+                incumbent_loss=receipt["incumbent_eval_loss"],
+                candidate_anchor_loss=receipt["candidate_anchor_eval_loss"],
+                incumbent_anchor_loss=receipt["incumbent_anchor_eval_loss"])
+            losses=[receipt["candidate_eval_loss"]/receipt["incumbent_eval_loss"]-1,
+                    receipt["candidate_anchor_eval_loss"]/receipt["incumbent_anchor_eval_loss"]-1]
+            utility=max(0.,-min(losses)) if gate["promote"] else 0.
+            need(receipt["promotion_gate"]==gate
+                 and receipt["status"]==("PROMOTED" if gate["promote"] else "REJECTED")
+                 and observation["gate_pass"]==gate["promote"]
+                 and observation["relative_losses"]==losses and observation["utility"]==utility,
+                 "R65C_GATE_REPLAY")
+            receipts[label]=receipt
+        need(len(contracts)==1 and receipts["REFERENCE"]["anchor_sha256"]==receipts["FEEDBACK"]["anchor_sha256"]
+             and all(receipts["REFERENCE"][key]==receipts["FEEDBACK"][key] for key in
+                     ("source_digest","evaluation_contract_sha256","training_seed","evaluation_seeds",
+                      "incumbent_eval_loss","incumbent_anchor_eval_loss","steps","config"))
+             and result["arms"]["REFERENCE"]["batch_sha256"]==result["arms"]["FEEDBACK"]["batch_sha256"],
+             "R65C_PAIR_MISMATCH")
+        if next(iter(contracts))!=contract:continue
+        low="REFERENCE" if rates["REFERENCE"]==HALF else "FEEDBACK"
+        high="FEEDBACK" if low=="REFERENCE" else "REFERENCE"
+        delta=result["arms"][low]["utility"]-result["arms"][high]["utility"]
+        if result["arms"][low]["gate_pass"] and delta>0:
+            candidates.append({"run":result["run"],"result_sha256":result["sha256"],
+                "plan_sha256":plan["sha256"],"corpus":plan["corpus"],"low_lr":HALF,
+                "high_lr":BASE,"delta_candidate_utility":delta,"half_gate_pass":True,"authority":False})
+    need(parent_count<=3,"R65C_PARENT_BUDGET")
+    return max(candidates,key=lambda x:int(x["run"])) if candidates else None
 def context(prefix,parent,corpus,rate,novel=None,diagnostic=None,action="REFLECT"):
     prev=[x for x in prefix if x["parent"]==parent]
     last=prev[-1] if prev else None
@@ -293,12 +302,13 @@ def route(p,prior):
         need(c["seal"]==t.digest({k:v for k,v in c.items() if k!="seal"}) and c["baseline"]["batch_sha256"]==c["alternative"]["batch_sha256"] and c["paired_updates"]==48 and c["actual_profile"]=="REFLECT","HALF_PROBE_BINDING")
         return {"status":"TARGET_EVIDENCE_BOUNDED_HALF_PROBE","hold":False,"lr":HALF,"source_pair":c["seal"],"source_run":c["run"],"freshness":"NOVEL_TRAIN_RECORDS" if p.get("novel_training_hashes") else "REPLICATION_FEASIBILITY_NOT_FRESH_GENERALIZATION","authority":False}
     if used_half==0 and p.get("last_native_status")=="REJECTED":
-        pair=r65c_method_pair(p["parent"],p["corpus"])
+        pair=r65c_method_pair(p["parent"])
         if pair and int(pair["run"])<int(p["run"]):
             return {"status":"TARGET_EVIDENCE_BOUNDED_HALF_PROBE","hold":False,"lr":HALF,
                     "source_pair":pair["result_sha256"],"source_run":pair["run"],
                     "source_plan_sha256":pair["plan_sha256"],
-                    "freshness":"EXACT_PARENT_CORPUS_PROTECTED_RESEARCH",
+                    "source_corpus":pair["corpus"],
+                    "freshness":"SAME_PARENT_SAME_EVALUATION_CONTRACT_CROSS_CORPUS_REPLICATION",
                     "delta_candidate_utility":pair["delta_candidate_utility"],"authority":False}
     # If no evidence-qualified candidate, hold automatic gradient updates.
     return {"status":"HOLD_DESCENDANT_METHOD_EVIDENCE","hold":True,"lr":None,"target_observations":len(hist),"positive_half_pairs":len(eligible),"authority":False}
