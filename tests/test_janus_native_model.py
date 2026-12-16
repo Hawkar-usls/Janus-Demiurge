@@ -891,5 +891,59 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertEqual(rejected["reason"], "BOOTSTRAP_ANCHOR_GATE_REJECTED")
 
 
+class Generation67ProofTests(unittest.TestCase):
+    def test_exact_preregistered_protocol_matches_existing_contracts(self):
+        from janus_model.extensions import generation67_proof as g
+        plan = g.load_protocol()
+        self.assertEqual(set(plan["exams"]), set(g.EXAMS))
+        self.assertTrue(plan["decision"]["existing_seven_organic_continuity_exams_still_mandatory"])
+        self.assertFalse(plan["decision"]["automatic_weight_promotion"])
+
+    def test_every_exam_required(self):
+        from janus_model.extensions import generation67_proof as g
+        all_pass = {k: {"status": "PASS"} for k in g.EXAMS}
+        self.assertEqual(g.aggregate(all_pass), "PASS")
+        for k in g.EXAMS:
+            self.assertEqual(g.aggregate({**all_pass, k: {"status": "HOLD"}}), "HOLD")
+            self.assertEqual(g.aggregate({**all_pass, k: {"status": "FAIL"}}), "FAIL")
+        with self.assertRaises(ValueError):
+            g.aggregate({"ACQUISITION": {"status": "PASS"}})
+
+    def test_local_metrics_cannot_mint_independent_development(self):
+        from janus_model.extensions import generation67_proof as g
+        p = g.load_protocol()
+        b = p["baseline"]
+        s = {"promotion_count": 66, "checkpoint_sha256": b["checkpoint_sha256"],
+             "config": b["configuration"]}
+        local = {"parent_checkpoint_sha256": b["checkpoint_sha256"],
+                 "candidate_checkpoint_sha256": "a" * 64,
+                 "incumbent_eval_loss": 1.0, "candidate_eval_loss": 0.99,
+                 "incumbent_anchor_eval_loss": 1.0, "candidate_anchor_eval_loss": 0.99,
+                 "exams": {k: {"status": "PASS"} for k in g.EXAMS}}
+        report = g.build_status(p, s, b["checkpoint_sha256"], local)
+        self.assertTrue(report["candidate_bound"])
+        self.assertEqual(report["status"], "HOLD")
+        self.assertFalse(report["development_proven"])
+        failed = g.build_status(p, s, b["checkpoint_sha256"],
+                                {**local, "candidate_anchor_eval_loss": 1.002})
+        self.assertEqual(failed["exams"]["RETENTION"]["status"], "FAIL")
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertFalse(failed["production_authority"])
+        mismatch = g.build_status(p, s, "b" * 64, local)
+        self.assertFalse(mismatch["baseline_bound"])
+        self.assertFalse(mismatch["candidate_bound"])
+        self.assertFalse(mismatch["development_proven"])
+
+    def test_frozen_protocol_rejects_tampering(self):
+        from janus_model.extensions import generation67_proof as g
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / g.PROTOCOL
+            target.parent.mkdir(parents=True)
+            target.write_bytes(g.PROTOCOL.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "G67_PROTOCOL_BLOB_DRIFT"):
+                g.load_protocol(root)
+
+
 if __name__ == "__main__":
     unittest.main()
