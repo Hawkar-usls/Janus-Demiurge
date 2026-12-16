@@ -691,6 +691,11 @@ class FreshDeficitPriorityTests(unittest.TestCase):
             cutoff=cutoff,old_roots={"prior-negative"},seen_heads=set()))
 
     def test_real_committed_fresh_feasibility_audit_is_source_only(self):
+        # Lightweight EGO jobs do not have torch. KEY CPU CI runs this contract.
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch runtime required")
         from tools import conductor_live_experience_intake_r1 as i
         queue=i.ROOT/"latest.json"
         if not queue.is_file():
