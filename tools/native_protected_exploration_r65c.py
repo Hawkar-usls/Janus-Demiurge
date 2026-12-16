@@ -54,9 +54,9 @@ def main():
             baseline_lr,alt_lr=prev["learning_rates"]["FEEDBACK"],prev["learning_rates"]["REFERENCE"]
             reason="SAME_PARENT_PRIOR_PAIRED_GAIN_REVERSE_CHALLENGE"
         else:reason="SAME_PARENT_PRIOR_NO_ADMISSION_REPEAT_ON_DISTINCT_CORPUS"
-    plan=sealed({"schema":"janus.protected.exploration.plan.r65c.v1","run":p["run"],"identity":identity,"parent":parent,"source_bytes":source,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"feedback_sha256":f["sha256"],"previous_result_sha256":max(prior,key=lambda x:int(x["run"]))["sha256"] if prior else None,"without_feedback":"HOLD","with_feedback":"EXPLORE_MATCHED_ISOLATED_PAIR","decision_changed":True,"reason":reason,"learning_rates":{"REFERENCE":baseline_lr,"FEEDBACK":alt_lr},"steps_per_arm":24,"maximum_updates":48,"authority":False,"production_promotion":False})
+    plan=sealed({"schema":"janus.protected.exploration.plan.r65c.v1","run":p["run"],"identity":identity,"parent":parent,"source_bytes":source,"corpus":p["corpus"],"evaluation_contract_sha256":m["evaluation_contract_sha256"],"native_plan_sha256":t.digest(p),"feedback_sha256":f["sha256"],"previous_result_sha256":max(prior,key=lambda x:int(x["run"]))["sha256"] if prior else None,"without_feedback":"HOLD","with_feedback":"EXPLORE_MATCHED_ISOLATED_PAIR","decision_changed":True,"reason":reason,"learning_rates":{"REFERENCE":baseline_lr,"FEEDBACK":alt_lr},"steps_per_arm":24,"maximum_updates":48,"seed":6501,"batch_size":12,"authority":False,"production_promotion":False})
     write(RUNTIME/"plan.json",plan);print("R65C_PLAN",json.dumps(plan,sort_keys=True),flush=True)
-    results={};receipts={}
+    results={};receipts={};executions={}
     for label,lr in plan["learning_rates"].items():
         d=RUNTIME/label;d.mkdir(exist_ok=False)
         env=dict(os.environ,JANUS_NEURAL_ACTIVITY_DIR=str((d/"spans").resolve()),JANUS_NEURAL_ACTIVITY_SOURCE=p["head"])
@@ -66,6 +66,8 @@ def main():
         need(subprocess.run(cmd+["--resume-seal",seal],env=env,timeout=240).returncode in (0,2),"R65C_RESUME")
         rec=read(d/"receipt.json");need(rec["parent_checkpoint_sha256"]==parent and rec["source_digest"]==p["corpus"] and rec["steps"]==24,"R65C_RECEIPT")
         results[label]=measure(rec,trace(d/"continuity",rec,d/"spans"));receipts[label]=rec
+        execution=sealed({"schema":"janus.protected.exploration.execution.r65c.v1","run":p["run"],"identity":identity,"parent":parent,"plan_sha256":plan["sha256"],"label":label,"learning_rate":lr,"steps":24,"seed":6501,"batch_size":12,"source_bytes":source,"evaluation_contract_sha256":m["evaluation_contract_sha256"],"receipt_sha256":digest(rec)})
+        executions[label]=execution
     a,b=receipts["REFERENCE"],receipts["FEEDBACK"]
     for k in ("parent_checkpoint_sha256","source_digest","evaluation_contract_sha256","anchor_sha256","training_seed","evaluation_seeds","incumbent_eval_loss","incumbent_anchor_eval_loss","steps","config"):
         need(a[k]==b[k],"R65C_MATCH:"+k)
@@ -78,8 +80,9 @@ def main():
         target=dest/(label+".continuity.json.gz");target.write_bytes(packed)
         write(dest/(label+".training.json"),receipts[label])
         archives[label]={"archive_sha256":filehash(target),"payload_sha256":receipts[label]["continuity"]["receipt"]["payload_sha256"]}
-    result=sealed({"schema":"janus.protected.exploration.result.r65c.v1","run":p["run"],"identity":identity,"parent":parent,"plan_sha256":plan["sha256"],"previous_result_sha256":plan["previous_result_sha256"],"learning_rates":plan["learning_rates"],"gradient_updates":48,"arms":results,"archives":archives,"decision_changed":True,"scope":"native adaptive and anchor losses only; not independent acquisition or cold restoration","production_promotion":False,"independent_ego":False,"snap_generations":0,"authority":False,"gs_delta":0})
+    result=sealed({"schema":"janus.protected.exploration.result.r65c.v1","run":p["run"],"identity":identity,"parent":parent,"plan_sha256":plan["sha256"],"previous_result_sha256":plan["previous_result_sha256"],"learning_rates":plan["learning_rates"],"gradient_updates":48,"arms":results,"executions":executions,"archives":archives,"decision_changed":True,"scope":"native adaptive and anchor losses only; not independent acquisition or cold restoration","production_promotion":False,"independent_ego":False,"snap_generations":0,"authority":False,"gs_delta":0})
     write(dest/"plan.json",plan);write(dest/"result.json",result);write(RUNTIME/"result.json",result)
+    for label,execution in executions.items():write(dest/("execution-"+label+".json"),execution)
     (RUNTIME/"persist-path.txt").write_text(str(dest)+"\n")
     print("R65C_RESULT",json.dumps(result,sort_keys=True),flush=True)
 if __name__=="__main__":main()

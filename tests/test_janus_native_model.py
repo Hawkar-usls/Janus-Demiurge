@@ -1,4 +1,5 @@
 import hashlib
+import base64
 import gzip
 import json
 import os
@@ -30,6 +31,196 @@ class JanusNativeModelTests(unittest.TestCase):
             self.assertTrue(native_method_allowed(parent, True, route, force_requested=forced))
             self.assertTrue(native_method_allowed(ORIGIN, False, {}, force_requested=forced))
             self.assertTrue(native_method_allowed(None, False, {}, force_requested=forced))
+
+    def test_r65c_exact_scope_positive_pair_admits_only_bounded_half_lr_probe(self):
+        from janus_model.extensions import temporal_address as t
+        from janus_model.train_registry import promotion_gate
+        from tools import temporal_phylogenesis_r311e as phylo
+        BASE, HALF = phylo.BASE, phylo.HALF
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            train = root / "train.txt"
+            holdout = root / "holdout.txt"
+            manifest_path = root / "corpus_manifest.json"
+            train.write_bytes(b"frozen train bytes")
+            holdout.write_bytes(b"frozen holdout bytes")
+            parent = "a" * 64
+            corpus = "b" * 64
+            contract = "c" * 64
+            manifest_path.write_bytes(t.canonical({
+                "source_digest": corpus,
+                "evaluation_contract_sha256": contract,
+            }))
+            source_bytes = {
+                "train.txt": hashlib.sha256(train.read_bytes()).hexdigest(),
+                "holdout.txt": hashlib.sha256(holdout.read_bytes()).hexdigest(),
+            }
+            identity = t.digest({
+                "parent": parent,
+                "bytes": source_bytes,
+                "evaluation_contract": contract,
+            })
+            folder = root / "records" / identity
+            folder.mkdir(parents=True)
+            plan = t.seal({
+                "schema": "janus.protected.exploration.plan.r65c.v1",
+                "run": "100",
+                "identity": identity,
+                "parent": parent,
+                "corpus": corpus,
+                "source_bytes": source_bytes,
+                "evaluation_contract_sha256": contract,
+                "learning_rates": {"REFERENCE": BASE, "FEEDBACK": HALF},
+                "steps_per_arm": 24,
+                "maximum_updates": 48,
+                "seed": 6501,
+                "batch_size": 12,
+                "authority": False,
+                "production_promotion": False,
+            })
+
+            arms = {}
+            executions = {}
+            archives = {}
+            for label, rate, candidate_loss in (
+                ("REFERENCE", BASE, 0.98),
+                ("FEEDBACK", HALF, 0.97),
+            ):
+                gate = promotion_gate(
+                    candidate_loss=candidate_loss,
+                    incumbent_loss=1.0,
+                    candidate_anchor_loss=candidate_loss,
+                    incumbent_anchor_loss=1.0,
+                )
+                continuity_payload = label.encode()
+                payload_sha = hashlib.sha256(continuity_payload).hexdigest()
+                continuity_identity = {
+                    "parent": parent,
+                    "train": source_bytes["train.txt"],
+                    "holdout": source_bytes["holdout.txt"],
+                    "corpus": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                    "anchor": "d" * 64,
+                    "lr": rate,
+                    "steps": 24,
+                    "batch_size": 12,
+                    "seed": 6501,
+                }
+                continuity_manifest = t.seal({
+                    "schema": "janus.native.training-continuity.test",
+                    "promotion_authority": False,
+                    "step": 24,
+                    "payload_sha256": payload_sha,
+                    "payload_bytes": len(continuity_payload),
+                    "identity": continuity_identity,
+                })
+                packed = gzip.compress(t.canonical({
+                    "manifest": continuity_manifest,
+                    "payload": base64.b64encode(continuity_payload).decode("ascii"),
+                }))
+                receipt = {
+                    "parent_checkpoint_sha256": parent,
+                    "source_digest": corpus,
+                    "evaluation_contract_sha256": contract,
+                    "anchor_sha256": "d" * 64,
+                    "training_seed": 6501,
+                    "evaluation_seeds": [11, 12],
+                    "incumbent_eval_loss": 1.0,
+                    "candidate_eval_loss": candidate_loss,
+                    "incumbent_anchor_eval_loss": 1.0,
+                    "candidate_anchor_eval_loss": candidate_loss,
+                    "promotion_gate": gate,
+                    "status": "PROMOTED" if gate["promote"] else "REJECTED",
+                    "steps": 24,
+                    "config": {"test": True},
+                    "continuity": {"receipt": {"payload_sha256": payload_sha}},
+                }
+                receipt_sha = t.digest(receipt)
+                losses = [candidate_loss - 1.0, candidate_loss - 1.0]
+                arms[label] = {
+                    "receipt_sha256": receipt_sha,
+                    "batch_sha256": "e" * 64,
+                    "relative_losses": losses,
+                    "gate_pass": gate["promote"],
+                    "utility": max(0.0, -min(losses)) if gate["promote"] else 0.0,
+                }
+                execution = t.seal({
+                    "schema": "janus.protected.exploration.execution.r65c.v1",
+                    "run": "100",
+                    "identity": identity,
+                    "parent": parent,
+                    "plan_sha256": plan["sha256"],
+                    "label": label,
+                    "learning_rate": rate,
+                    "steps": 24,
+                    "seed": 6501,
+                    "batch_size": 12,
+                    "source_bytes": source_bytes,
+                    "evaluation_contract_sha256": contract,
+                    "receipt_sha256": receipt_sha,
+                })
+                executions[label] = execution
+                (folder / f"{label}.training.json").write_bytes(t.canonical(receipt))
+                (folder / f"execution-{label}.json").write_bytes(t.canonical(execution))
+                archive_path = folder / f"{label}.continuity.json.gz"
+                archive_path.write_bytes(packed)
+                archives[label] = {
+                    "archive_sha256": hashlib.sha256(packed).hexdigest(),
+                    "payload_sha256": payload_sha,
+                }
+
+            (folder / "plan.json").write_bytes(t.canonical(plan))
+            result = t.seal({
+                "schema": "janus.protected.exploration.result.r65c.v1",
+                "run": "100",
+                "identity": identity,
+                "parent": parent,
+                "plan_sha256": plan["sha256"],
+                "learning_rates": plan["learning_rates"],
+                "gradient_updates": 48,
+                "arms": arms,
+                "executions": executions,
+                "archives": archives,
+                "production_promotion": False,
+                "authority": False,
+                "gs_delta": 0,
+            })
+            (folder / "result.json").write_bytes(t.canonical(result))
+            prior = {"history": [{
+                "run": "90",
+                "parent": parent,
+                "executed": "REFLECT",
+                "steps": 24,
+                "candidate_status": "REJECTED",
+                "receipt_sha256": "f" * 64,
+            }], "curiosity_history": []}
+            planner = {
+                "run": "200",
+                "parent": parent,
+                "corpus": corpus,
+                "last_native_status": "REJECTED",
+            }
+
+            pair = phylo.r65c_method_pair(
+                parent, corpus, root=root / "records", train=train,
+                holdout=holdout, manifest_path=manifest_path,
+            )
+            self.assertIsNotNone(pair)
+            with patch.object(phylo, "r65c_method_pair", return_value=pair):
+                selected = phylo.route(planner, prior)
+            self.assertEqual(selected["status"], "TARGET_EVIDENCE_BOUNDED_HALF_PROBE")
+            self.assertEqual(selected["lr"], HALF)
+            self.assertFalse(selected["authority"])
+
+            train.write_bytes(b"changed train bytes")
+            changed_pair = phylo.r65c_method_pair(
+                parent, corpus, root=root / "records", train=train,
+                holdout=holdout, manifest_path=manifest_path,
+            )
+            self.assertIsNone(changed_pair)
+            with patch.object(phylo, "r65c_method_pair", return_value=changed_pair):
+                held = phylo.route(planner, prior)
+            self.assertTrue(held["hold"])
 
     def test_tachyon_memory_value_abstains_without_paired_evidence(self):
         from janus_model.extensions import tachyon_memory_value as m, temporal_address as t
