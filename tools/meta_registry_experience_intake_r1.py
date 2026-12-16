@@ -39,10 +39,12 @@ def verify_primary(doc):
     if not isinstance(source, dict):
         return {"status": "NO_SOURCE"}
     repo, commit = source.get("repo"), source.get("commit")
-    if not (isinstance(repo, str) and repo.startswith("Hawkar-usls/")
-            and isinstance(commit, str) and len(commit) == 40
+    if not (isinstance(repo, str) and repo.startswith("Hawkar-usls/")):
+        return {"status": "NO_SOURCE_REPOSITORY"}
+    if not (isinstance(commit, str) and len(commit) == 40
             and all(c in "0123456789abcdef" for c in commit)):
-        return {"status": "NO_PINNED_COMMIT"}
+        return {"status": "INVALID_GIT_COMMIT_REFERENCE",
+                "source_commit_length": len(commit) if isinstance(commit, str) else None}
     try:
         original = get("https://api.github.com/repos/" + repo + "/commits/" + commit)
         assert original["sha"] == commit, "SOURCE_COMMIT_MISMATCH"
@@ -107,6 +109,8 @@ def main():
         "scanned": len(entries),
         "replay_candidates": sum(x["historical_replay_candidate"] for x in entries),
         "replay_prepared": len(replay),
+        "trainer_input_ready": False,
+        "trainer_input_reason": "REGISTRY_RECORDS_ARE_MEASUREMENTS_NOT_VERIFIED_TASK_FEATURES",
         "primary_runs_verified": sum(x["primary"]["status"] == "PRIMARY_RUN_VERIFIED" for x in entries),
         "fresh_r7_admitted": 0,
         "gradient_updates": 0,
