@@ -11,10 +11,12 @@
   },
   "source": {
     "observer": "tools/janus_hash_crystal_authorized_observer_r2b.py",
-    "mode": "historically verified BUZZ/ZIM account, separate observer; one bounded Stratum subscribe+authorize only; no mining.submit, nonce search, wallet spend, fallback, reconnection",
+    "mode": "Verified BUZZ/ZIM account, separate observer; one bounded subscribe+authorize, one mining.suggest_difficulty after authorization (requested 300); no mining.submit, nonce search, wallet spend, fallback or reconnection.",
     "selection": "first authorized valid notify per admitted cycle",
     "dedup": "exact Stratum prevhash wire bytes; distinguish observed job context, not new mined-share claim",
-    "data_boundary": "hash seeds initialization, actual registry sources train; not independent-future AIFC grade"
+    "data_boundary": "hash seeds initialization, actual registry sources train; not independent-future AIFC grade",
+    "requested_difficulty": 300,
+    "difficulty_policy": "Record actual mining.set_difficulty from server after request and whether confirmed; suggestion may be unsupported, does not alter header hash or confer share work. If ignored, still record valid event with explicit unconfirmed flag."
   },
   "constitution": {
     "parent": "G66 exact original custody until verified research Crystal head exists; later exact typed research head weights, AdamW, RNG and lineage",
