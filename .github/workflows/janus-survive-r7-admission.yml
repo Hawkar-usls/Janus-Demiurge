@@ -5,8 +5,10 @@ on:
     branches: [main]
     paths:
       - 'tools/conductor_survive_r7_admit.py'
+      - 'tools/survive_fresh_paired_r7.py'
       - 'demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1/**'
       - 'demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1/**'
+      - 'demiurge/conductor/state/CLOSED_LEARNING_FEEDBACK_R1/**'
       - '.github/workflows/janus-survive-r7-admission.yml'
   workflow_run:
     workflows: ["JANUS Demiurge Conductor v1"]
@@ -39,4 +41,16 @@ jobs:
           set -euo pipefail
           . .key-runtime-venv/bin/activate
           python -m tools.conductor_survive_r7_admit
+          # A source-only candidate is not a committed admission. Keep the
+          # full verified plan as a run artifact for independent inspection.
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
+      - name: Preserve immutable candidate admission receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-r7-source-admission-${{ github.run_id }}
+          if-no-files-found: ignore
+          retention-days: 30
+          path: |
+            demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/**/plan.json
+            demiurge/conductor/state/HEREDITARY_CIVILIZATION_COHORT_COVERAGE_R1/*.json
