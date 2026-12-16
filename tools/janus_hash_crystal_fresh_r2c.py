@@ -9,6 +9,7 @@ base.OUT=Path("runtime/hash-crystal-r2c-fresh")
 base.PROTOCOL=Path("protocol/JANUS_HASH_CRYSTAL_MATCHED_R2C_FRESH.json")
 registry.REGISTRY_COMMIT="f53e2ba754fb72a49b1dec398ddcaff0267a8fc7"
 base.r2.REGISTRY_COMMIT=registry.REGISTRY_COMMIT
+base.r2.r.REGISTRY_COMMIT=registry.REGISTRY_COMMIT
 base.r2.plan_next=registry.plan_next
 PREVIOUS=Path("runtime/hash-crystal-r2c-prior")
 original_plan_next=registry.plan_next
