@@ -70,6 +70,35 @@ def verify_primary(doc):
         return {"status": "SOURCE_UNVERIFIED", "error_type": type(exc).__name__}
 
 
+def trainer_compatibility(doc, primary):
+    """Check real source job steps against the native leak-screened feature contract.
+
+    This is a compatibility probe, NOT a training cohort or synthetic example.
+    """
+    if primary["status"] != "PRIMARY_RUN_VERIFIED":
+        return {"status": "PRIMARY_NOT_VERIFIED", "candidate_steps": 0}
+    source = doc["source"]
+    repo, run_id = source["repo"], primary["run"]
+    jobs = get("https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id) + "/jobs?per_page=100")
+    from tools.conductor_live_experience_train_r1 import feature
+    accepted, rejected, examined = [], 0, 0
+    for job in jobs.get("jobs", []):
+        for step in job.get("steps", []):
+            examined += 1
+            workflow = "historical/" + str(doc["schema"])
+            tokens = feature(workflow, job["name"], step["name"])
+            if tokens is None:
+                rejected += 1
+                continue
+            accepted.append({"job_id": job["id"], "step_number": step["number"],
+                             "feature_length": len(tokens),
+                             "step_conclusion": step.get("conclusion")})
+    return {"status": "FEATURE_SHAPE_PROBE_ONLY", "steps_examined": examined,
+            "candidate_steps": len(accepted), "screen_rejected": rejected,
+            "features": accepted[:32], "admitted_rows": 0,
+            "reason": "MISSING_NATIVE_SOURCE_RECEIPTS_AND_MATCHED_TRAINING_COHORT"}
+
+
 def classify(doc):
     assert isinstance(doc, dict) and isinstance(doc.get("schema"), str)
     source = doc.get("source", {})
@@ -94,8 +123,9 @@ def main():
     entries = []
     for path in PATHS:
         doc, digest = read_blob(path, head)
+        primary = verify_primary(doc)
         entries.append({"path": path, "sha256": digest, **classify(doc),
-                        "primary": verify_primary(doc)})
+                        "primary": primary, "trainer_probe": trainer_compatibility(doc, primary)})
     replay = [{"path": x["path"], "sha256": x["sha256"],
                "source_run": x["primary"]["run"], "source_commit": x["primary"]["commit"],
                "role": "historical_replay_only", "arms": ["FIXED", "ADAPTIVE"],
