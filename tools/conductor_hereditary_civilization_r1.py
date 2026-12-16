@@ -240,6 +240,18 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
         matches[g["key"]][g["label"]].add(g["head"])
     matched = {k for k, v in matches.items()
                if any(a != b for a in v["success"] for b in v["failure"])}
+    # Source-only audit: show what prevents a family from contributing.
+    # No labels beyond the real observed result and no model evaluation here.
+    family_coverage=[]
+    for key in sorted(matches):
+        rows=[z for z in groups if z["key"]==key]
+        labels={}
+        for label in LABELS:
+            same=[z for z in rows if z["label"]==label]
+            labels[label]={"groups":len(same),"heads":len({head_identity(z) for z in same}),
+                           "features":len({r["feature_sha256"] for z in same for r in z["rows"]})}
+        family_coverage.append({"repository":key[0],"workflow":key[1],
+                                "matched":key in matched,"labels":labels})
     groups = sorted((g for g in groups if g["key"] in matched),
                     key=lambda g: (g["created"], g["root"]))
     matched_ready=len(matched)>=2 and len(groups)>=12
@@ -328,7 +340,7 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
            "excluded_features":sorted(excluded_features),
            "excluded_heads":[list(x) for x in sorted(excluded_heads)],
            "after":after.isoformat() if after is not None else None,
-           "eligible_groups":len(groups),"matched_workflows":len(matched),
+           "eligible_groups":len(groups),"matched_workflows":len(matched),"family_coverage":family_coverage,
            "cuts":diagnostics,"nodes":nodes,"node_limit":limit,
            "selected_cut":chosen[0] if chosen else None,
            "status":"COHORT_FOUND" if chosen else

@@ -11,6 +11,20 @@ HALF=.000015
 LEGACY_FEATURES=("lr_ratio","generation_log","prior_same_parent_log","mean_adaptive_delta","mean_anchor_delta","last_adaptive_delta","last_anchor_delta","prior_observed","same_aggregate_source","novelty_known","novelty_log","public_diagnostic_known","public_diagnostic_fraction")
 FEATURES=LEGACY_FEATURES+("action_acquire","action_reflect")
 ACTIONS=("ACQUIRE","REFLECT")
+def native_method_allowed(parent, bound, route, *, force_requested=False):
+    """Source-repeat requests cannot grant descendant training-method authority.
+
+    The force flag is deliberately accepted only as request metadata. Preserve
+    bootstrap/origin and evidence-qualified routes; never authorize a high-dose
+    legacy fallback when the current descendant method is on HOLD.
+    """
+    need(type(bound) is bool and type(force_requested) is bool and isinstance(route,dict),
+         "NATIVE_METHOD_ADMISSION_SCHEMA")
+    if bound and route.get("hold") is True:
+        return False
+    return parent in (None,ORIGIN) or (bound and route.get("hold") is False
+        and route.get("status") in ("TRANSFER_PROBE","TARGET_EVIDENCE_BOUNDED_HALF_PROBE"))
+
 def method_key(action,rate):
     need(action in ACTIONS and rate in (BASE,HALF),"METHOD_KEY")
     return action+":"+str(rate)

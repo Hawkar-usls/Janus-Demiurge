@@ -18,6 +18,19 @@ from janus_model.train_registry import promotion_gate, resolve_training_seed, sa
 
 
 class JanusNativeModelTests(unittest.TestCase):
+    def test_force_source_request_cannot_bypass_descendant_method_hold(self):
+        from tools.temporal_phylogenesis_r311e import native_method_allowed, ORIGIN
+        parent = "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+        hold = {"hold": True, "status": "HOLD_DESCENDANT_METHOD_EVIDENCE"}
+        route = {"hold": False, "status": "TARGET_EVIDENCE_BOUNDED_HALF_PROBE"}
+        for forced in (False, True):
+            self.assertFalse(native_method_allowed(parent, True, hold, force_requested=forced))
+            self.assertFalse(native_method_allowed(parent, False, route, force_requested=forced))
+            self.assertFalse(native_method_allowed(parent, True, {}, force_requested=forced))
+            self.assertTrue(native_method_allowed(parent, True, route, force_requested=forced))
+            self.assertTrue(native_method_allowed(ORIGIN, False, {}, force_requested=forced))
+            self.assertTrue(native_method_allowed(None, False, {}, force_requested=forced))
+
     def test_tachyon_memory_value_abstains_without_paired_evidence(self):
         from janus_model.extensions import tachyon_memory_value as m, temporal_address as t
         scope = {"schema": "janus.maat.gradient_receipt.r14b.v1",

@@ -505,6 +505,26 @@ def current_intake_cutoff():
     need(later>=newest,"R6C_PUBLICATION_ORDER")
     return later
 
+def success_probe_priority(item,old_roots,cutoff,last_probed):
+    """Fair rotation among fresh unmatched failure families, before history.
+
+    A permanently missing successful control must not occupy the read budget
+    on every pass. Probe every comparable family in a priority tier before
+    re-probing the same family. This is evidence discovery only.
+    """
+    key,fam=item
+    failures=[v for v in fam["failure"] if v["root"] not in old_roots]
+    successes=[v for v in fam["success"] if v["root"] not in old_roots]
+    def fresh(v):
+        return cutoff is not None and event_time(v["run_metadata"]["created_at"])>cutoff
+    rf=[v for v in failures if fresh(v)]
+    rs=[v for v in successes if fresh(v)]
+    def compatible(a,b):
+        return any(x["identity"]["head"]!=y["identity"]["head"] for x in a for y in b)
+    return (not bool(rf),compatible(rf,rs),last_probed.get(key,0),
+            not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
+
+
 def main():
     need(os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main","SCOPE")
     ledger=read(SOURCE)
@@ -566,10 +586,28 @@ def main():
         fam[obj["run_metadata"]["conclusion"]].append(obj)
     prior_path=ROOT/"latest.json"
     previous_probes=set()
+    probe_epoch=1
+    last_probed={}
+    cutoff_text=cutoff.isoformat() if cutoff is not None else None
     if prior_path.is_file():
         previous=read(prior_path)
         need(previous["schema"]=="janus.live_experience.intake.r1","PRIOR_INTAKE")
         previous_probes={tuple(v) for v in previous.get("control_probes",[])}
+        if previous.get("control_probe_cutoff")==cutoff_text:
+            prior_epoch=previous.get("control_probe_epoch",0)
+            history=previous.get("control_probe_history",[])
+            need(type(prior_epoch) is int and prior_epoch>=0 and isinstance(history,list)
+                 and len(history)<=LIMIT,"CONTROL_PROBE_HISTORY")
+            for rec in history:
+                k=tuple(rec["key"]);v=rec["epoch"]
+                need(len(k)==2 and k not in last_probed and type(v) is int
+                     and 1<=v<=prior_epoch,"CONTROL_PROBE_HISTORY_ROW")
+                if k in families:last_probed[k]=v
+            probe_epoch=prior_epoch+1
+        else:
+            # Last report predates the durable rotation or starts a new epoch.
+            last_probed={k:1 for k in previous_probes if k in families}
+            probe_epoch=2
     # Only exclude historical trainer roots for priority; never delete them.
     old_roots=set()
     prior_plan=ROOT.parent/"LIVE_EXPERIENCE_TRAIN_R1"/"plan.json"
@@ -578,23 +616,12 @@ def main():
         old_roots={g["root"] for g in previous_training["groups"]}
     def fresh(value):
         return cutoff is not None and event_time(value)>cutoff
-    def priority(item):
-        key,fam=item
-        failures=[v for v in fam["failure"] if v["root"] not in old_roots]
-        successes=[v for v in fam["success"] if v["root"] not in old_roots]
-        compatible=any(f["identity"]["head"]!=p["identity"]["head"]
-                       for f in failures for p in successes)
-        recent_failures=[v for v in failures if fresh(v['run_metadata']['created_at'])]
-        recent_successes=[v for v in successes if fresh(v['run_metadata']['created_at'])]
-        fresh_match=any(f['identity']['head']!=s['identity']['head']
-                        for f in recent_failures for s in recent_successes)
-        return (not bool(recent_failures),fresh_match,len(recent_successes),
-                not bool(failures),compatible,key in previous_probes,len(successes),key)
-    for key,fam in sorted(families.items(),key=priority):
+    for key,fam in sorted(families.items(),key=lambda v:success_probe_priority(v,old_roots,cutoff,last_probed)):
         if not fam["failure"]:continue
         if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
         try:
             control_probes.append(list(key))
+            last_probed[key]=probe_epoch
             # This hint has already been verified and stored; capture still
             # independently re-reads exact run and attempt jobs.
             f=max(fam["failure"],key=lambda v:v["run_metadata"]["created_at"])
@@ -659,7 +686,7 @@ def main():
         latest_source=max(seen.values(),key=lambda v:(event_time(v["run_metadata"]["created_at"]),v["root"]))
         calendar_projection={"root":latest_source["root"],"receipt_sha256":latest_source["sha256"],
                              "projection":aethiopicus(latest_source["run_metadata"]["created_at"])}
-    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R3_FRESH_SUCCESSOR_FIRST","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+    report=seal({"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R4_FAIR_FRESH_ROTATION","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)

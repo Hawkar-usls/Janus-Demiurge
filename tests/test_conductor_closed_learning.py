@@ -575,3 +575,20 @@ class DirectFreshPairTests(unittest.TestCase):
         self.assertEqual(choices[0][1]["run_id"],f["run_id"])
         self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
         self.assertEqual(direct_pair_options([f],[{**c,"workflow":mesh}],seen,cutoff,5),[])
+
+    def test_fresh_control_rotation_does_not_starve_unprobed_family(self):
+        from tools.conductor_live_experience_intake_r1 import success_probe_priority,event_time
+        cutoff=event_time("2026-12-15T18:22:41Z")
+        a=("Hawkar-usls/janus-meta-registry",".github/workflows/janus-keymaster-db-json-sync.yml")
+        b=("Hawkar-usls/janus-meta-registry",".github/workflows/janus-public-source-intake.yml")
+        c=("Hawkar-usls/Janus-Demiurge",".github/workflows/janus-research-spine.yml")
+        def row(key,label,head,root):
+            return {"root":root,"identity":{"repository":key[0],"workflow":key[1],"head":head},
+                    "run_metadata":{"created_at":"2026-12-16T01:12:18Z","conclusion":label}}
+        families={a:{"failure":[row(a,"failure","a"*40,"a")],"success":[]},
+                  b:{"failure":[row(b,"failure","b"*40,"b")],"success":[row(b,"success","b"*40,"bb")]},
+                  c:{"failure":[row(c,"failure","c"*40,"c")],"success":[row(c,"success","d"*40,"d")]}}
+        order=lambda history: sorted(families.items(),key=lambda item:success_probe_priority(item,set(),cutoff,history))
+        self.assertEqual(order({a:5,b:2,c:0})[0][0],b)
+        self.assertEqual(order({a:5,b:6,c:0})[0][0],a)
+        self.assertEqual(order({a:5,b:6,c:0})[-1][0],c)
