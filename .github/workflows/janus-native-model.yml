@@ -21,6 +21,8 @@ on:
       - '!janus_model/receipts/**'
       - '!janus_model/outbox/**'
       - 'tests/test_janus_native_model.py'
+      - 'tests/test_registry_adaptive_curriculum.py'
+      - 'tools/registry_adaptive_curriculum.py'
       - 'tests/test_janus_native_output_quality.py'
       - 'tests/test_janus_checkpoint_admission.py'
       - '.github/workflows/janus-native-model.yml'
@@ -113,6 +115,7 @@ jobs:
           python -m unittest -v tests/test_janus_native_output_quality.py
           python -m unittest -v tests/test_janus_checkpoint_admission.py
           python -m unittest -v tests/test_native_memory_admission.py
+          python -m unittest -v tests/test_registry_adaptive_curriculum.py
           python - <<'PY'
           from pathlib import Path
           forbidden = ('copilot', 'openai', 'anthropic', 'gemini', 'ollama')
@@ -198,7 +201,8 @@ jobs:
           python -m janus_model.corpus \
             --registry runtime/meta-registry \
             --out runtime/corpus \
-            --max-train-bytes 2000000 \
+            --history-manifest janus_model/state/LAST_CORPUS_MANIFEST.json \
+            --training-state janus_model/state/JANUS_MODEL_STATE.json \
             --max-holdout-bytes 300000
 
       - name: Build modular repository organ context
