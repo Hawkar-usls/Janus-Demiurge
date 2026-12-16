@@ -468,13 +468,16 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
             a,arm=task
             row=results[a][arm]
             need(t.filehash(t.PARENT)==champion,"R6C_NATIVE_UNCHANGED")
+            # Read-only aperture witness. No R6C arm, threshold or optimizer changes.
+            from tools import survive_adaptive_aperture_r1 as aperture
+            shadow=aperture.proposal(aperture.Aperture())
             receipt=g1.save_json(stage/"receipt.json",{"schema":"janus.survive.r6c.worker.v1",
                 "plan":plan["sha256"],"agent":a,"arm":arm,"source_g2":frozen["sha256"],
                 "run":os.environ["GITHUB_RUN_ID"],"runner":os.environ.get("RUNNER_NAME"),
                 "source_code":t.git("rev-parse","HEAD").decode().strip(),
                 "runtime":c.fingerprint(),"runtime_profile":selected,
                 "training_started_ns":wall_started,"training_finished_ns":time.time_ns(),
-                "result":row,"authority":False,"production_promotion":False,
+                "result":row,"adaptive_aperture_shadow":shadow,"authority":False,"production_promotion":False,
                 "independent_exam":False})
             target=dest.parent/"workers"/row["name"]
             publish_directory(stage,target)
