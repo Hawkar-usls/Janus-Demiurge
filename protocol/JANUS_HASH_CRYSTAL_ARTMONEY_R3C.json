@@ -1,0 +1,129 @@
+{
+  "schema": "janus.hash.crystal.artmoney.odonto.r3c.protocol",
+  "status": "FROZEN_BEFORE_SOURCE_OBSERVATION",
+  "scope": "research_only",
+  "parent_checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "registry_commit": "775f8e636418af1cf0715570ed079b63e4c43ce8",
+  "architecture": {
+    "context_length": 256,
+    "ff_mult": 5,
+    "parent_parameters": 446208,
+    "candidate_parameters": 528384,
+    "new_parameters": 82176,
+    "arm_specific_initialization": "Only new FFN linear1.weight rows; other migrated parameters identical. New outgoing columns zero so inherited output preserved."
+  },
+  "arms": [
+    "CONTROL",
+    "POOL_HASH",
+    "STRUCTURED_I0_LAPIS_FUNDAMENTUM",
+    "ARTMANI_LAYOUT",
+    "ARTMONEY_SURVIVE",
+    "ARTMONEY_FIXED_HIGH",
+    "ARTMONEY_OPEN_LOOP_RAMP"
+  ],
+  "design": {
+    "proposals": 8,
+    "learning_rate": 0.0000015,
+    "fit_risk": 0.0001,
+    "retention_risk_each_group": 0.0005,
+    "minimum_semantic_gain": 0.0005,
+    "control_seed": 671319,
+    "matching": "Eight selected distinct fresh rows based on original G66 conflict proxy versus real replay gradients, before connection. For each row one proposal and one retry only if joint fit rejected. Same source/replay/semantic batch, proposal RNG keyed to fresh slot (same on retry), parameter count, SURVIVE and fit thresholds for seven arms. Only joint commit; otherwise exact rollback of full model+AdamW. Fixed rate matches mean of first eight R3 open-loop proposals, not necessarily total LR in a recovery run; report actual accepted sums. Ramp holds final cap for additional proposals.",
+    "exam": "Separate runner compares frozen plan and difficulty receipts, independently recreates original G66 training-only ranking and selected rows, initial states, LR histories, checks each Odonto branch digest, exact rollback, retry batch binding, final saved model and optimizer continuity, heldout retention and free recall. No formal production admission.",
+    "scope_note": "Research adaptation of historical OdontoForge transient-state growth/EXIT/regeneration, not execution of SAT solver as neural optimizer. A PULP binds original G66, frozen plan and authorized event; TUBULE hashes a transient proposal and previous branch; accepted states are research DENTIN; conflict causes exact rollback and one common same-batch retry. ENAMEL (admitted learning crystal) remains prohibited without formal independent MAAT and custody. Adaptive effect requires actual rejection-driven shrink, distinct schedule, effect threshold against three matched controls and retention/functional gain. No guaranteed rejection; absence of natural conflicts is HOLD.",
+    "paired_arms": [
+      "ARTMANI_LAYOUT",
+      "ARTMONEY_SURVIVE",
+      "ARTMONEY_FIXED_HIGH",
+      "ARTMONEY_OPEN_LOOP_RAMP"
+    ],
+    "adaptive_policy": {
+      "base_lr": 0.0000015,
+      "initial_factor": 1,
+      "shrink_on_own_fit_rejection": 0.72,
+      "expand_on_joint_commit": 1.08,
+      "hold_on_other_arm_rejection": 1,
+      "min_factor": 0.25,
+      "max_factor": 1.5,
+      "threshold_adaptive_vs_layout": 0.0005,
+      "heldout_feedback": false
+    },
+    "source_disjointness": "Exclude R2B/R2C/R3/R3B fit/exam document SHA256 values and paths, named ArtMoney/hash-crystal research records, and all four observed prevhashes. Score bounded real training-only pool without heldout scoring or gradient updates; freeze receipts before connection.",
+    "rate_controls": {
+      "fixed_high": 0.0000019379866944000004,
+      "open_loop": [
+        0.0000015,
+        0.0000016200000000000002,
+        0.0000017496000000000004,
+        0.0000018895680000000005,
+        0.000002040733440000001,
+        0.000002203992115200001,
+        0.00000225,
+        0.00000225
+      ],
+      "fixed_basis": "arithmetic_mean_of_R3_open_loop_proposal_rates",
+      "heldout_feedback": false
+    },
+    "hard_experience": {
+      "pool_cap": 64,
+      "minimum_pool": 32,
+      "ranking": "most_negative_cosine_of_fresh_gradient_against_real_replay_refs_then_semantic_nll_then_sha256",
+      "parent_context_only": true,
+      "heldout_scoring": false,
+      "max_retries_per_row": 1,
+      "max_proposals": 16,
+      "retry_same_batch_and_rng": true,
+      "synthetic_rows": false,
+      "fit_gate_unchanged": true
+    }
+  },
+  "source": {
+    "primary": "pool.nerdminers.org:3333, owner-authorized public account from pinned BUZZ/ZIM, unique observer worker JANUS-CrystalObserverR2B. Historical BUZZ pipelined subscribe then authorize over CRLF; client tag NerdMinerV2/JANUS-CrystalObserverR2B identifies observation rather than falsely claiming a live firmware worker.",
+    "identity_pins": {
+      "repo": "Hawkar-usls/janus-distributed-ai-swarm",
+      "ref": "fab1d6a57632a089818e8ed68db3e3d2c12628d2",
+      "buzz_blob": "7152cde55f03466ad244eac04358f1ede8eb7b07",
+      "zim_blob": "3f74550acff5dfb08f7d9743ad221ea730b38308"
+    },
+    "messages_allowed": [
+      "mining.subscribe",
+      "mining.authorize"
+    ],
+    "selection": "First valid mining.notify in received messages after single pipelined subscribe+authorize transmission, only if true responses to both subscription and authorization. Bounded, no fallback or submit.",
+    "time_limit_seconds": 30,
+    "source_boundary": "Observation after frozen plan; actual hash creation time and independent-future generation not established; AIFC strongest grade not claimed.",
+    "diagnostic": "Observe server difficulty without requesting any difficulty. Never send shares."
+  },
+  "initialization": {
+    "dist": "normal std .02, each tensor independent deterministic torch.Generator",
+    "control": "SHA256(domain CONTROL, fixed seed, tensor name)",
+    "pool_hash": "SHA256(domain POOL_HASH, source hash bytes, tensor name)",
+    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules",
+    "artmani_layout": "Same R2C ARTMANI_LAYOUT Gaussian values and permutation for all four matched ArtMoney LR controls; no intrinsic superiority of IID permutation assumed.",
+    "artmoney_survive": "Identical model and AdamW before LR policy; same SURVIVE protection, bounded fit-only policy; historical ArtMoney inspired, not original runtime.",
+    "artmoney_fixed_high": "Identical model and AdamW before LR policy; fixed elevated rate frozen at arithmetic mean of prior R3 proposal schedule; no feedback.",
+    "artmoney_open_loop_ramp": "Identical model and AdamW before LR policy; fixed eight-step sequence from completed R3, no feedback."
+  },
+  "limits": {
+    "github_actions_only": true,
+    "no_synthetic_training_data": true,
+    "production_authority": false,
+    "no_promotion": true,
+    "no_new_scheduler": true
+  },
+  "evidence": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ARTMONEY-ADAPTIVE-CRYSTAL-PLASTICITY-R3-2026-12-17.json",
+  "replication_of_run": [
+    49929910050,
+    49931956119,
+    49994554517,
+    50001190205
+  ],
+  "odonto_donor": {
+    "repo": "Hawkar-usls/Janus-Fundamentum",
+    "path": "tools/OdontoForge_PNP_EXP.py",
+    "blob": "3a6397f4201f2471a237a0be664d48da806ab285",
+    "registry": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ODONTOFORGE-REGENERATION-PNP-BRIDGE-2026-08-25-v1.0.json",
+    "historical_crystal_bridge": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-COSMOS-SETI-R24-ODONTO-CRYSTAL-GROWTH-2026-11-17.json",
+    "scope": "Adapted lifecycle with exact rollback, bounded recovery and sealed lineage. Original donor is a SAT search program. Prior radio analogy did not establish sensitivity advantage."
+  }
+}
