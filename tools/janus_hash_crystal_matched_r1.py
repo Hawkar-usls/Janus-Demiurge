@@ -162,6 +162,20 @@ def init_arm(arm,event,parent,opt,probe,cfg):
     a,_=parent(probe);b,_=child(probe)
     NEED(torch.allclose(a,b,rtol=1e-5,atol=1e-5),"PREFIX_LOGITS")
     return child,optimizer,{"migration":mig,"initialized":initialized,"prefix_logit_max_delta":float((a-b).abs().max())}
+def initial_match(children,opts,migration):
+    NEED(len({p.digest(p.canonical(migration[a]["initialized"])) for a in ARMS})==len(ARMS),"DISTINCT_INITIALIZATION")
+    return {}
+
+def proposed_lr(arm,i,hist,exposure):
+    # Preserve historical R2C schedule unless the protocol supplies a different policy.
+    return LR*(0.8 if arm=="ARTMONEY_SURVIVE" and i>=4 else 1.0)
+
+def independent_initial_check(q,event,result,parent,old_opt,g,fit):
+    return {}
+
+def independent_comparison(result,outcomes,initial_check):
+    return {}
+
 def train():
     scope();q=validate_plan();event=sealed(OUT/"event.json")
     NEED(event["plan"]==q["sha256"] and event["authority"] is False,"EVENT_BIND")
@@ -173,7 +187,7 @@ def train():
     cfg={**parent.config.to_dict(),"context_length":256,"ff_mult":5}
     children={};opts={};migration={};hist={a:[] for a in ARMS};trace={a:[] for a in ARMS}
     for arm in ARMS:children[arm],opts[arm],migration[arm]=init_arm(arm,event,parent,old_opt,fit_batches[0][0],cfg)
-    NEED(len({p.digest(p.canonical(migration[a]["initialized"])) for a in ARMS})==len(ARMS),"DISTINCT_INITIALIZATION")
+    initial_receipt=initial_match(children,opts,migration)
     fit0={a:r2.losses(children[a],fit_batches) for a in ARMS};prev=copy.deepcopy(fit0)
     accepted=0;exposure=[]
     for i,row in enumerate(fresh,1):
@@ -184,10 +198,9 @@ def train():
         rng=g.get_state().clone();results={}
         for arm in ARMS:
             model,opt=children[arm],opts[arm];g.set_state(rng);random.seed(671319+i);torch.manual_seed(671319+i)
-            # Historical ArtMoney-inspired bounded intervention: research-only optimizer control.
-            # No held-out access, no inherited parameter mutation; same proposal/acceptance budget.
-            if arm=="ARTMONEY_SURVIVE":
-                opt.param_groups[0]["lr"]=LR*(0.8 if i>=4 else 1.0)
+            rate=proposed_lr(arm,i,hist,exposure)
+            NEED(math.isfinite(rate) and 0<rate<=LR*2,"PROPOSAL_LR_BOUND")
+            opt.param_groups[0]["lr"]=rate
             before=r2.losses(model,[(x,y,raw),(sx,sy,sem)])
             refs=r3.replay_refs(model,fit_batches); loss_box={}
             def propose():
@@ -201,7 +214,7 @@ def train():
             def accept(m):return all(z<=min(a*(1+FIT_RISK),b*(1+FIT_RISK)) for a,b,z in zip(fit0[arm],prev[arm],m["fit"])) and sum(m["fit"])<=sum(prev[arm]) and sum(m["current"])<sum(before)
             results[arm]=actual_step_transaction(model,opt,g,propose,
                 lambda prior:protect_replay_conflicts(model,prior,refs,gradient),measure,accept)
-            hist[arm].append({"fit_accepted":results[arm]["accepted"],"fit":results[arm]["fit"],"loss":loss_box["value"],"protection":results[arm]["protection"]})
+            hist[arm].append({"lr":rate,"fit_accepted":results[arm]["accepted"],"fit":results[arm]["fit"],"loss":loss_box["value"],"protection":results[arm]["protection"]})
         joint=all(results[a]["accepted"] for a in ARMS)
         if joint:
             accepted+=1
@@ -222,13 +235,13 @@ def train():
         cont=None
         if accepted:
             ident={"parent":r2.PARENT,"plan":q["sha256"],"arm":arm,"train":SHA(p.canonical(exposure)),
-                "config":children[arm].config.to_dict(),"steps":accepted,"optimizer_step_offset":24,"lr":LR,"runtime":c.fingerprint(),"research_only":True}
+                "config":children[arm].config.to_dict(),"steps":accepted,"optimizer_step_offset":24,"lr":opts[arm].param_groups[0]["lr"],"runtime":c.fingerprint(),"research_only":True}
             cont=c.save(root/"continuity",ident,children[arm],opts[arm],g,trace[arm])
         candidates[arm]={"checkpoint_sha256":c.filehash(root/"candidate.pt"),"continuity":cont,"migration":migration[arm],"accepted":accepted,"fit_history":hist[arm]}
     NEED(c.filehash(g67.load_protocol()["baseline"]["checkpoint_path"])==r2.PARENT,"PARENT_IMMUTABLE")
     save(OUT/"result.json",{"schema":"janus.hash.crystal.r1.train","status":"FROZEN_EQUAL_UPDATE_CANDIDATES__EXAM_HOLD",
         "plan":q["sha256"],"event":event["sha256"],"accepted_updates_per_arm":accepted,"proposals_per_arm":STEPS,
-        "parameter_count_per_arm":528384,"exposure":exposure,"arms":candidates,"authority":False,"production_promotion":False})
+        "parameter_count_per_arm":528384,"initialization_receipt":initial_receipt,"exposure":exposure,"arms":candidates,"authority":False,"production_promotion":False})
     print("HASH_CRYSTAL_TRAIN_FROZEN",accepted,flush=True)
 @torch.no_grad()
 def greedy(model,x,y):
@@ -248,7 +261,8 @@ def exam():
     a=result["accepted_updates_per_arm"]
     NEED(type(a) is int and 0<=a<=STEPS and a==sum(v["joint_accepted"] for v in result["exposure"]) and len(result["exposure"])==STEPS,"EXPOSURE")
     fresh,fit,held,facts=inputs(q)
-    parent,_,_=recover_parent();old=parent.config.context_length
+    parent,old_opt,g=recover_parent();old=parent.config.context_length
+    initial_check=independent_initial_check(q,event,result,parent,old_opt,g,fit)
     held_batch=[r2.at(z,0,old) for z in held];fact_batch=[r1.fact_pair(z) for z in facts]
     ag=torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
     stream=n.tokens(n.DEFAULT_ANCHOR)
@@ -274,7 +288,7 @@ def exam():
     differences={arm:outcomes[arm]["semantic_nll_gain"]-outcomes["CONTROL"]["semantic_nll_gain"] for arm in ARMS if arm!="CONTROL"}
     save(OUT/"exam.json",{"schema":"janus.hash.crystal.r1.exam","status":"MATCHED_MULTIARM_MEASURED__GENERALIZATION_HOLD" if a else "HOLD_ZERO_JOINT_UPDATES",
         "result":result["sha256"],"source_transport":event["transport"],"direct_pool":event["direct_pool"],"accepted_updates_per_arm":a,
-        "arms":outcomes,"difference_vs_control":differences,"independent_runner":True,"formal_maat_five_axis_pass":False,
+        "arms":outcomes,"difference_vs_control":differences,"paired_comparison":independent_comparison(result,outcomes,initial_check),"independent_runner":True,"formal_maat_five_axis_pass":False,
         "independent_future_grade":False,"authority":False,"promotion_count_delta":0})
     print("HASH_CRYSTAL_EXAM",json.dumps({k:{z:v[z] for z in ("retention_pass","semantic_nll_gain","anchor_regression","free_exact","functional_acquisition_pass")} for k,v in outcomes.items()},sort_keys=True),flush=True)
 if __name__=="__main__":
