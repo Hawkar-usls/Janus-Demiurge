@@ -26,6 +26,21 @@ def frozen():
     NEED(q["status"]=="PREFLIGHT_ONLY_NOT_TRAINED" and not q["production_authority"],"R3E_AUTHORITY")
     return q
 
+# R3D's sealed scientific protocol remains the authority for its ten original arms.
+# Temporarily restore that exact arm inventory only while validating its frozen
+# protocol; R3E arms are separately bound by the immutable R3E contract.
+original_r3d_protocol=r3d.protocol
+def inherited_protocol():
+    expanded=base.ARMS
+    NEED(tuple(expanded)==R3D_ARMS+EXTRA,"R3E_ARM_INVENTORY")
+    try:
+        base.ARMS=R3D_ARMS
+        return original_r3d_protocol()
+    finally:
+        base.ARMS=expanded
+r3d.protocol=inherited_protocol
+base.protocol=inherited_protocol
+
 old_seed=base.seed_tensor
 def seed_tensor(arm,event,name,tensor):
     return old_seed(r3d.PAIR[0] if arm in EXTRA else arm,event,name,tensor)
