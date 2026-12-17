@@ -2,8 +2,8 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_TERMINAL_07",
   "role": "TERMINAL_RECON",
-  "created_at_utc": "2026-12-17T06:34:44Z",
-  "status": "OBSERVED_REPOSITORY_STATE",
+  "created_at_utc": "2026-12-17T13:48:28Z",
+  "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/-Terminal-for-Janus",
     "ref": "main"
@@ -12,7 +12,7 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/-Terminal-for-Janus",
     "target_ref": "main",
-    "target_commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9",
+    "target_commit": "fafb254a50d160d3462ed9ddd08c05bba91312b8",
     "file_count": 187,
     "top_level": [
       ".github",
@@ -36,16 +36,16 @@
       "tools"
     ],
     "recent_commits": [
+      "fafb254a50d160d3462ed9ddd08c05bba91312b8\t2026-12-17T13:38:28Z\tSync Keymaster automation telemetry",
+      "3441558d46c5ed032433eb583a5a0f83df9a652d\t2026-12-17T06:39:17Z\tReceipt: whole-constellation JANUS spiral run",
+      "aca105020477eb82a89d373ef34317d2613e927d\t2026-12-17T06:39:00Z\tReceipt: JANUS constellation ring scan",
       "38cfbb51d21fa82c049a180576567aabc42f5ab9\t2026-12-17T06:26:24Z\tSync Keymaster automation telemetry",
       "a336af061575e67101f4005d16cd552300f3d38f\t2026-12-17T00:28:30Z\tSync Keymaster automation telemetry",
       "b4a530b312b0bb43e79243b1fcef75c47e3a23c8\t2026-12-16T21:25:19Z\tReceipt: whole-constellation JANUS spiral run",
       "337dba4facbc16e6faf090611f75127a228e4117\t2026-12-16T21:24:58Z\tReceipt: JANUS constellation ring scan",
       "d8f3dbf66047ada078a8b16cfda084cce6281f42\t2026-12-16T08:51:06Z\tReceipt: whole-constellation JANUS spiral run",
       "4b02f5ca6dadb555684cdf4ad35b0984be166aac\t2026-12-16T08:50:44Z\tReceipt: JANUS constellation ring scan",
-      "59d443864fb4d908c6978b9240baf1ef97965e21\t2026-12-16T07:30:35Z\tSync Keymaster automation telemetry",
-      "d325be364055020ceb3b4059bf80eeee9d0fe718\t2026-12-15T15:46:51Z\tSync Keymaster automation telemetry",
-      "cd8f5b3c3a1225d0690ebd3de1c355dfb4a6e067\t2026-12-15T14:27:17Z\tReceipt: whole-constellation JANUS spiral run",
-      "951696daca8686f34bb9a3bcd3c0cf83adab59d8\t2026-12-15T14:27:02Z\tReceipt: JANUS constellation ring scan"
+      "59d443864fb4d908c6978b9240baf1ef97965e21\t2026-12-16T07:30:35Z\tSync Keymaster automation telemetry"
     ],
     "selected_sources": [
       {
@@ -102,7 +102,7 @@
       "schema": "janus.osiris.fragment_inventory.v1",
       "target_repo": "Hawkar-usls/-Terminal-for-Janus",
       "target_ref": "main",
-      "target_commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9",
+      "target_commit": "fafb254a50d160d3462ed9ddd08c05bba91312b8",
       "tracked_regular_blob_count": 187,
       "categories": {
         "weights": {
@@ -152,11 +152,11 @@
             },
             {
               "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
-              "git_blob": "b07646ef671d74990c10ac488814641d4d7bb36f"
+              "git_blob": "5a6f11912cede4c071de8b0d3f93821d4c6c9767"
             },
             {
               "path": "receipts/JANUS_SYSTEM_SPIRAL_RUN_LATEST.json",
-              "git_blob": "c7d048dd2f02e16099a4573aa9c517c80948727d"
+              "git_blob": "e04891ffacf2b2e0e367d20b8c110d5fdaa5fcc8"
             },
             {
               "path": "receipts/JANUS_UNEXPLAINED_ALIGNMENT_LATEST.json",
@@ -402,9 +402,22 @@
         }
       },
       "expected": [],
-      "previous_target_commit": "a336af061575e67101f4005d16cd552300f3d38f",
-      "previous_inventory_sha256": "e875e817a403fa596c9a84b012d4c7ae619ebb064d2420dd181a2b6013a8ce27",
-      "previous_sample_changes": [],
+      "previous_target_commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9",
+      "previous_inventory_sha256": "aa28b84e314107f8e43269ba961de6b96f35ba8b487393ff08726aca863a4478",
+      "previous_sample_changes": [
+        {
+          "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
+          "previous_blob": "b07646ef671d74990c10ac488814641d4d7bb36f",
+          "current_blob": "5a6f11912cede4c071de8b0d3f93821d4c6c9767",
+          "status": "CHANGED_BLOB"
+        },
+        {
+          "path": "receipts/JANUS_SYSTEM_SPIRAL_RUN_LATEST.json",
+          "previous_blob": "c7d048dd2f02e16099a4573aa9c517c80948727d",
+          "current_blob": "e04891ffacf2b2e0e367d20b8c110d5fdaa5fcc8",
+          "status": "CHANGED_BLOB"
+        }
+      ],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
       "compatibility_verified": false,
@@ -413,113 +426,23 @@
     }
   },
   "analysis": {
-    "summary": "Target advanced from a336af06 to 38cfbb51 (one 'Sync Keymaster automation telemetry' commit, 2026-12-17T06:26:24Z). The snapshot adds no new excerpt content. It still shows only declarations (README, PROJECT_STATUS, contracts, one receipt) and git blob IDs. The osiris inventory reports previous_sample_changes as empty. No executable-path inspection, authorization reproduction, transport measurement or test run occurred. No prediction was frozen. Executor, enforcement and transport questions stay UNRESOLVED / INSUFFICIENT_DATA.",
-    "observations": [
-      {
-        "claim": "The head commit is 38cfbb51, titled 'Sync Keymaster automation telemetry', directly above a336af06. Its diff is not visible, so its content is unknown beyond the title and timestamp.",
-        "support": {
-          "path": "GIT_LOG",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "The osiris inventory lists previous_sample_changes as an empty list relative to a336af06. This is a bounded metadata sample (state and implementation lists are truncated), so it does not show that nothing changed. It also lists 187 tracked blobs and 0 weight fragments.",
-        "support": {
-          "path": "GIT_LOG",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "PROJECT_STATUS.json declares authority.default READ_ONLY, authorized_github_actors ['Hawkar-usls'], and false for epistemic, physical-effect and verified-return authority. It also declares T5_PERSISTENT_NAS_EXECUTOR as NOT_CONNECTED. These are self-declarations, not runtime enforcement. The file's last_reviewed value is 2026-08-21, which is old relative to the current date.",
-        "support": {
-          "path": "PROJECT_STATUS.json",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "PROJECT_STATUS.json cites security run 32473679399 with session spiral-2d3edad755ca4ed5. receipts/FIRST_LIVE_SPIRAL_LATEST.json cites run 32508749032 with session spiral-b838492ba57e4a11 and source_commit 724ff5eb, which is not in the supplied history. The runs, session IDs and source commit remain unreconciled and distinct.",
-        "support": {
-          "path": "receipts/FIRST_LIVE_SPIRAL_LATEST.json",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "HIGH"
-      },
-      {
-        "claim": "The conversation contract declares a read-only GitHub issue/comment transport, no browser secret, no command authority from messages, and send semantics 'PENDING_UNTIL_GITHUB_CONFIRMATION'. It also declares public append-only chat memory with secrets disallowed. The code path that sends a message, and whether it is truly read-only, was not inspected. No technical control against secrets is visible.",
-        "support": {
-          "path": ".janus/TERMINAL_V2_HRAIN_MEMORY_CONTRACT.json",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The README describes the Windows CMD and PowerShell observers as non-mutating: they do not start runs, write remote data or change weights. It says credential redaction is pattern-based and logs may still contain sensitive data. This is documentary only; the observer code was not read.",
-        "support": {
-          "path": "README.md",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "The essence microkernel manifest declares enabled=false, with network, shell, repo_write, workflow_dispatch, secrets and hardware all false. This is a declaration and has not been verified against the workflow that references it.",
-        "support": {
-          "path": ".janus/essence/manifest.json",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "MEDIUM"
-      },
-      {
-        "claim": "Receipts, status and telemetry sync commits are produced by the repository's own workflows. They share a causal origin with the claims they support, so re-reading them across snapshots is not independent evidence.",
-        "support": {
-          "path": "GIT_LOG",
-          "commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9"
-        },
-        "confidence": "MEDIUM"
-      }
-    ],
-    "risks": [
-      "Declared gates, executor lists and receipts could be mistaken for runtime enforcement, reachability or authorization.",
-      "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send); this cannot be assessed from the excerpts.",
-      "The public append-only chat has a policy-only ban on secrets, and observer log redaction is pattern-based, so sensitive data could leak.",
-      "Stale status (last_reviewed 2026-08-21) and mismatched run, session and source-commit IDs could mislead consumers.",
-      "The unseen content of the 38cfbb51 telemetry sync and the earlier receipt commits could carry state changes that this snapshot does not show."
-    ],
-    "open_questions": [
-      "What do the command handlers and the envelope verifier actually enforce, and do all command paths pass through them?",
-      "How does 'read-only conversation' reconcile with 'browser send semantics' in the code?",
-      "Why do runs 32473679399 and 32508749032 and their session IDs differ, and where is source_commit 724ff5eb?",
-      "What changed in 38cfbb51 and in the two earlier receipt commits?",
-      "Is any transport reachable, and what does it expose? UNRESOLVED / INSUFFICIENT_DATA."
-    ],
-    "next_checks": [
-      "Diff 38cfbb51 against a336af06, and the receipt blobs against their prior versions.",
-      "Read the command handlers, the envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and tests/test_neural_link_transport_contract.py. Bind each finding to a path and line range.",
-      "Reconcile each run against its primary workflow record, keeping the runs distinct.",
-      "Before running any test or negative authorization check, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule, and preserve the raw output including failures.",
-      "Limit transport checks to non-mutating reachability and capability discovery. Submit no chat and take no remote actions."
-    ],
+    "summary": "Model synthesis skipped by the shared run-level preflight; deterministic repository snapshot remains available.",
+    "observations": [],
+    "risks": [],
+    "open_questions": [],
+    "next_checks": [],
     "lessons": [
-      "Target advanced to 38cfbb51 with one telemetry-sync commit and no new evidence in the excerpts; re-reading the same declarations is not independent.",
-      "Runs 32473679399 and 32508749032 and their session IDs remain distinct and unreconciled.",
-      "No test or transport check was run and no prediction was frozen; all executor, enforcement and transport questions remain UNRESOLVED.",
-      "The read-only-conversation versus browser-send-semantics question is carried forward, untested."
+      "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 388,
-    "parent_report_sha256": "5b0a705f861564927230cf3187d72ef47d03f5459d20802fa9849d4615d23c95",
-    "previous_target_commit": "a336af061575e67101f4005d16cd552300f3d38f",
+    "turn": 389,
+    "parent_report_sha256": "18f9893d3659a42654a86466bdca5878b886d12a1adbf9a89b25ce6b15cf129f",
+    "previous_target_commit": "38cfbb51d21fa82c049a180576567aabc42f5ab9",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
-      "Keep run 32473679399 distinct from run 32508749032 and preserve the differing session IDs and unreconciled reported source revision.",
-      "Treat executor lists, policy statements, gate statuses, and receipts as documentary declarations or reports, not proof of reachability, enforcement, authorization, or external effects.",
-      "This snapshot records target commit 4d752e4c0707a846997159ce97a47c9dbc5376c8 and adds current README, contract, status, and receipt declarations, but no executable-path inspection or independent transport measurement.",
-      "Keep run 32473679399 distinct from run 32508749032 and preserve the differing session IDs as unreconciled.",
       "Treat executor lists, policy statements, gate statuses, and receipts as declarations or reports, not proof of reachability, enforcement, authorization, or external effects.",
       "No authorization test or transport check was run; no prediction was frozen and no outcome is reported.",
       "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity.",
@@ -535,17 +458,13 @@
       "The target advanced to d8f3dbf6 with new receipt blobs, but the snapshot adds no executable-path, authorization or transport evidence.",
       "Re-reading the same declarations is not independent evidence.",
       "Runs 32473679399 and 32508749032 and their session IDs stay distinct and unreconciled.",
-      "No test or transport check was run, and no prediction was frozen. All executor, enforcement and transport questions remain UNRESOLVED."
+      "No test or transport check was run, and no prediction was frozen. All executor, enforcement and transport questions remain UNRESOLVED.",
+      "Target advanced to 38cfbb51 with one telemetry-sync commit and no new evidence in the excerpts; re-reading the same declarations is not independent.",
+      "Runs 32473679399 and 32508749032 and their session IDs remain distinct and unreconciled.",
+      "No test or transport check was run and no prediction was frozen; all executor, enforcement and transport questions remain UNRESOLVED.",
+      "The read-only-conversation versus browser-send-semantics question is carried forward, untested."
     ],
     "retained_constraints": [
-      "Diff the two spiral receipt blobs against the previous commit.",
-      "Reconcile each run against its primary workflow record, keeping the two runs distinct.",
-      "Before running any authorization or negative test, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule, and preserve the raw output including failures.",
-      "Limit transport checks to non-mutating reachability and capability discovery; submit no chat and take no remote actions.",
-      "Declared gates, executor lists and receipts could be mistaken for runtime enforcement or transport reachability.",
-      "Receipt and status data may be stale or mismatched: the last_reviewed date is old, run and session IDs conflict, and a source commit is unlisted.",
-      "Receipts and status are written by the repository's own workflows, so they share a causal origin with the claims they support and are not independent evidence.",
-      "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send); this cannot be assessed from the excerpts.",
       "Public append-only chat forbids secrets by policy only; no technical control is visible, and observer logs may leak sensitive data despite redaction.",
       "The new receipt and telemetry commits could change state in ways not visible here.",
       "Read the command handlers, the envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and the neural-link transport test, and bind each finding to a path and line range.",
@@ -557,22 +476,34 @@
       "Receipts and status are written by the repository's own workflows. They share a causal origin with the claims they support, so they are not independent evidence. Re-reading them across snapshots adds no independence.",
       "Authorization gates may not cover every command path (CMD/PowerShell observers, browser send). This cannot be assessed from the excerpts.",
       "The no-secrets rule for public append-only chat is policy only in the visible evidence, and observer logs may leak sensitive data despite redaction.",
-      "The content of the new receipt and telemetry commits is unseen, so state changes may be missed."
+      "The content of the new receipt and telemetry commits is unseen, so state changes may be missed.",
+      "Diff 38cfbb51 against a336af06, and the receipt blobs against their prior versions.",
+      "Read the command handlers, the envelope verifier, .github/workflows/*, janus.cmd, tools/janus_live_observer.py and tests/test_neural_link_transport_contract.py. Bind each finding to a path and line range.",
+      "Reconcile each run against its primary workflow record, keeping the runs distinct.",
+      "Before running any test or negative authorization check, freeze the prediction text, timestamp, window, success/failure criteria, tolerance and analysis rule, and preserve the raw output including failures.",
+      "Declared gates, executor lists and receipts could be mistaken for runtime enforcement, reachability or authorization.",
+      "The public append-only chat has a policy-only ban on secrets, and observer log redaction is pattern-based, so sensitive data could leak.",
+      "Stale status (last_reviewed 2026-08-21) and mismatched run, session and source-commit IDs could mislead consumers.",
+      "The unseen content of the 38cfbb51 telemetry sync and the earlier receipt commits could carry state changes that this snapshot does not show."
     ],
     "new_lessons": [
-      "Target advanced to 38cfbb51 with one telemetry-sync commit and no new evidence in the excerpts; re-reading the same declarations is not independent.",
-      "Runs 32473679399 and 32508749032 and their session IDs remain distinct and unreconciled.",
-      "No test or transport check was run and no prediction was frozen; all executor, enforcement and transport questions remain UNRESOLVED.",
-      "The read-only-conversation versus browser-send-semantics question is carried forward, untested."
+      "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
     "ascent_status": "ASCENDED_NEW_EVIDENCE",
     "logical_ring": false
   },
-  "model_error": null,
-  "synthesis_failure_reason": null,
+  "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
+  "synthesis_failure_reason": "policy_hold",
+  "model_preflight": {
+    "status": "SKIPPED_POLICY",
+    "failure_reason": "policy_hold",
+    "scope": "ONE_SHARED_CHECK_PER_SWARM_RUN",
+    "model_call_attempted_by_this_scout": false,
+    "snapshot_survives_model_unavailability": true
+  },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "7ddcf01a24f5a146",
+    "fingerprint": "2e02f6436e3965cc",
     "raw_token_persisted": false
   },
   "evidence_gate": {
