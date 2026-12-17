@@ -1,16 +1,16 @@
 {
-  "baseline_total_cpu_ns": 1462963,
-  "cache_arm_total_cpu_ns": 955419,
-  "cache_hits": 1,
+  "baseline_total_cpu_ns": 1143285,
+  "cache_arm_total_cpu_ns": 139478,
+  "cache_hits": 3,
   "dispatch_authorized": false,
   "mandatory_source_reads": 4,
-  "observed_at": "2026-12-17T09:42:47.395446+00:00",
+  "observed_at": "2026-12-17T10:40:49.291308+00:00",
   "production": false,
   "results": {
     "BEETLE": {
-      "baseline_cpu_ns": 511810,
-      "cache_arm_cpu_ns": 485501,
-      "cache_hit": false,
+      "baseline_cpu_ns": 392305,
+      "cache_arm_cpu_ns": 941,
+      "cache_hit": true,
       "forecast": {
         "input_sha256": "4395a6da2d0e0e7a29214f838d3a897ddc4939b1ad4816e53c49a1443a84f7ff",
         "issued_epoch": 1797500567,
@@ -49,8 +49,8 @@
       "source_status": "OK"
     },
     "COSMOS": {
-      "baseline_cpu_ns": 418351,
-      "cache_arm_cpu_ns": 1202,
+      "baseline_cpu_ns": 330603,
+      "cache_arm_cpu_ns": 741,
       "cache_hit": true,
       "forecast": {
         "input_sha256": "96a442d2d53accc24de9fb5fe7ca7ba0ca5fc4bac0e48b4d1a9895b6c491488c",
@@ -90,9 +90,9 @@
       "source_status": "HOLD_EVENT_ID_CONFLICT"
     },
     "ESSENCE": {
-      "baseline_cpu_ns": 343991,
-      "cache_arm_cpu_ns": 295469,
-      "cache_hit": false,
+      "baseline_cpu_ns": 279206,
+      "cache_arm_cpu_ns": 1192,
+      "cache_hit": true,
       "forecast": {
         "input_sha256": "ad25b28bd7156d04e6900a4efc39d5c3167228ab11eaddd8f967a86a1df7ec3b",
         "issued_epoch": 1797500567,
@@ -131,43 +131,48 @@
       "source_status": "OK"
     },
     "MEMORY_CORTEX": {
-      "baseline_cpu_ns": 188811,
-      "cache_arm_cpu_ns": 173247,
+      "baseline_cpu_ns": 141171,
+      "cache_arm_cpu_ns": 136604,
       "cache_hit": false,
-      "forecast": null,
+      "forecast": {
+        "input_sha256": "7dc7fbcc4f82897eb44858d294fa569da075c8f0535d6decebfc26195d162bed",
+        "issued_epoch": 1797504049,
+        "last_epoch": 1797526651,
+        "predicted_epoch": 1797525978
+      },
       "live_error_n": 30,
       "mandatory_poll_unchanged": true,
       "model": {
         "admitted": false,
         "alpha": 0.6,
         "excluded_short_or_long_gaps": 0,
-        "gap_n": 51,
+        "gap_n": 52,
         "halves": [
           {
-            "adaptive": 13158.397984963058,
-            "last": 11131.04347826087,
-            "mean": 12364.668415521677
+            "adaptive": 12700.516565862972,
+            "last": 10858.125,
+            "mean": 12331.324592652718
           },
           {
-            "adaptive": 10369.335832490922,
-            "last": 10964.875,
-            "mean": 16069.01388888889
+            "adaptive": 10349.007208520665,
+            "last": 11183.208333333334,
+            "mean": 16636.4375
           }
         ],
-        "last_start_epoch": 1797476757,
+        "last_start_epoch": 1797501704,
         "mae_seconds": {
-          "adaptive": 11734.196034764522,
-          "last": 11046.191489361701,
-          "mean": 14256.24908277302
+          "adaptive": 11524.761887191818,
+          "last": 11020.666666666666,
+          "mean": 14483.88104632636
         },
-        "n": 52,
-        "predicted_gap_seconds": 23266,
-        "test_n": 47
+        "n": 53,
+        "predicted_gap_seconds": 24274,
+        "test_n": 48
       },
       "source_status": "OK"
     }
   },
   "schema": "janus.mintaka.beacon.report.v1",
   "scope": "Scheduled workflow start timestamps, not all organ execution; chronological replay plus future receipts; paired CPU of optional predictor only, not system-wide savings.",
-  "state_sha256": "ac9fd48c58930247ad8d766ba456477dcadefd17feb84989ebcb84afa589410f"
+  "state_sha256": "ec2a95fb587b462da40ec3238e389fdf579c1e3dc0448bc0645b25e2fce608da"
 }
