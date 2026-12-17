@@ -1,0 +1,86 @@
+{
+  "schema": "janus.hash.crystal.artmoney.r3.protocol",
+  "status": "FROZEN_BEFORE_SOURCE_OBSERVATION",
+  "scope": "research_only",
+  "parent_checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "registry_commit": "8836521c7e84e3c4566a729c84d8f55509c3e5a8",
+  "architecture": {
+    "context_length": 256,
+    "ff_mult": 5,
+    "parent_parameters": 446208,
+    "candidate_parameters": 528384,
+    "new_parameters": 82176,
+    "arm_specific_initialization": "Only new FFN linear1.weight rows; other migrated parameters identical. New outgoing columns zero so inherited output preserved."
+  },
+  "arms": [
+    "CONTROL",
+    "POOL_HASH",
+    "STRUCTURED_I0_LAPIS_FUNDAMENTUM",
+    "ARTMANI_LAYOUT",
+    "ARTMONEY_SURVIVE"
+  ],
+  "design": {
+    "proposals": 8,
+    "learning_rate": 0.0000015,
+    "fit_risk": 0.0001,
+    "retention_risk_each_group": 0.0005,
+    "minimum_semantic_gain": 0.0005,
+    "control_seed": 671319,
+    "matching": "Same real fresh/replay/semantic batches, common dropout RNG, same inherited AdamW and full byte-equivalent starting model for the declared ArtMoney pair. Joint commit only if all independently pass fit, otherwise rollback all. Rate adapted only using previous own fit verdict and joint commit. Equal actual accepted updates.",
+    "exam": "Independent runner reconstructs paired initial states from event and G66 and checks each candidate continuity (when updates accepted), rate history and exact first proposal; heldout/anchor/greedy recall; formal admission stays locked.",
+    "scope_note": "Research-only paired ArtMoney intervention vs no intervention, plus three existing initialization controls. Equal joint accepted updates; no claims of production admission or historical Windows runtime. First trial, independent replication required.",
+    "paired_arms": [
+      "ARTMANI_LAYOUT",
+      "ARTMONEY_SURVIVE"
+    ],
+    "adaptive_policy": {
+      "base_lr": 0.0000015,
+      "initial_factor": 1,
+      "shrink_on_own_fit_rejection": 0.72,
+      "expand_on_joint_commit": 1.08,
+      "hold_on_other_arm_rejection": 1,
+      "min_factor": 0.25,
+      "max_factor": 1.5,
+      "threshold_adaptive_vs_layout": 0.0005,
+      "heldout_feedback": false
+    },
+    "source_disjointness": "Exclude all prior R2B and R2C fit/exam document SHA256 values and both observed prevhashes; require new pinned source snapshot. No claim that hash was generated independently in future."
+  },
+  "source": {
+    "primary": "pool.nerdminers.org:3333, owner-authorized public account from pinned BUZZ/ZIM, unique observer worker JANUS-CrystalObserverR2B. Historical BUZZ pipelined subscribe then authorize over CRLF; client tag NerdMinerV2/JANUS-CrystalObserverR2B identifies observation rather than falsely claiming a live firmware worker.",
+    "identity_pins": {
+      "repo": "Hawkar-usls/janus-distributed-ai-swarm",
+      "ref": "fab1d6a57632a089818e8ed68db3e3d2c12628d2",
+      "buzz_blob": "7152cde55f03466ad244eac04358f1ede8eb7b07",
+      "zim_blob": "3f74550acff5dfb08f7d9743ad221ea730b38308"
+    },
+    "messages_allowed": [
+      "mining.subscribe",
+      "mining.authorize"
+    ],
+    "selection": "First valid mining.notify in received messages after single pipelined subscribe+authorize transmission, only if true responses to both subscription and authorization. Bounded, no fallback or submit.",
+    "time_limit_seconds": 30,
+    "source_boundary": "Observation after frozen plan; actual hash creation time and independent-future generation not established; AIFC strongest grade not claimed.",
+    "diagnostic": "Observe server difficulty without requesting any difficulty. Never send shares."
+  },
+  "initialization": {
+    "dist": "normal std .02, each tensor independent deterministic torch.Generator",
+    "control": "SHA256(domain CONTROL, fixed seed, tensor name)",
+    "pool_hash": "SHA256(domain POOL_HASH, source hash bytes, tensor name)",
+    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules",
+    "artmani_layout": "Exact same deterministic R2C ARTMANI_LAYOUT Gaussian and permutation for both declared pair arms. The permutation of iid values does not itself establish meaningful structure.",
+    "artmoney_survive": "Identical full starting model and AdamW as ARTMANI_LAYOUT; same SURVIVE protection, only bounded fit-only learning-rate policy differs. Historical parameters .72 and 1.08 are an inspiration, not recovered historical runtime."
+  },
+  "limits": {
+    "github_actions_only": true,
+    "no_synthetic_training_data": true,
+    "production_authority": false,
+    "no_promotion": true,
+    "no_new_scheduler": true
+  },
+  "evidence": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ARTMONEY-HISTORICAL-RECOVERY-HASH-CRYSTAL-2026-12-17-R1.json",
+  "replication_of_run": [
+    49929910050,
+    49931956119
+  ]
+}
