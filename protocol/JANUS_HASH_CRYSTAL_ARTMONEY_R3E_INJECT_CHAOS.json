@@ -1,0 +1,44 @@
+{
+  "schema": "janus.hash_crystal.artmoney.r3e.inject_chaos.research.v1",
+  "status": "PREFLIGHT_ONLY_NOT_TRAINED",
+  "parent_run": 50008962744,
+  "parent_exam_artifact_id": 17093819600,
+  "source_generation": 66,
+  "production_authority": false,
+  "automatic_promotion": false,
+  "proposal": "Controlled exploration only after verified stagnation; compare with matched no-chaos BioRegulator and fixed/open-loop controls on identical hereditary state and real provenance-bound observations.",
+  "arms": [
+    "NO_CHAOS_R3D_BASELINE",
+    "BOUNDED_CHAOS",
+    "SHAM_PERTURBATION"
+  ],
+  "predeclared": {
+    "stagnation_committed_proposals": 3,
+    "max_chaos_events_per_candidate": 2,
+    "chaos_learning_rate_multiplier_cap": 1.25,
+    "chaos_learning_rate_multiplier_floor": 0.75,
+    "entropy_cap": 0.1,
+    "random_seed": "frozen_before_observation",
+    "matched_updates": true,
+    "matched_batches": true,
+    "matched_parent_weights_optimizer_rng": true,
+    "heldout_feedback_forbidden": true,
+    "synthetic_training_rows_forbidden": true,
+    "external_hash_shares_forbidden": true,
+    "source_provenance_fail_closed": true
+  },
+  "admission": {
+    "independent_maat_required": true,
+    "functional_acquisition_required": true,
+    "retention_required": true,
+    "regression_threshold_unchanged": true,
+    "all_five_exams_required": true,
+    "write_to_g66_forbidden": true
+  },
+  "research_criteria": [
+    "compare exact functional acquisition rather than NLL only",
+    "independently reproduce chaos schedule and weight lineage",
+    "require replication on distinct real event",
+    "if acquisition fails retain HOLD and do not promote"
+  ]
+}
