@@ -1,0 +1,36 @@
+{
+  "schema": "janus.hash_crystal.artmoney.r3g.adaptive_recovery.v1",
+  "status": "FROZEN_RESEARCH_ONLY",
+  "parent_generation": 66,
+  "production_authority": false,
+  "automatic_promotion": false,
+  "arms": [
+    "NO_CHAOS_R3D_BASELINE",
+    "ADAPTIVE_RECOVERY",
+    "SHAM_RECOVERY"
+  ],
+  "trigger": {
+    "consecutive_joint_rejections": 3,
+    "intervention_next_proposal": true,
+    "max_interventions": 2
+  },
+  "recovery": {
+    "successful_training_fit_history_only": true,
+    "lr_factor_without_prior_improvement": 0.75,
+    "lr_factor_with_prior_improvement": 0.875,
+    "sham_factor": 1,
+    "transactional_rollback_inherited": true
+  },
+  "controls": {
+    "same_parent_weights": true,
+    "same_adamw": true,
+    "same_rng": true,
+    "same_training_events": true,
+    "real_fresh_event_only": true,
+    "no_hash_shares": true,
+    "heldout_leak_forbidden": true,
+    "independent_exam": true,
+    "maat_unchanged": true,
+    "g66_write_forbidden": true
+  }
+}
