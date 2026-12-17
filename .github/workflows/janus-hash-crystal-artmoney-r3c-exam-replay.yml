@@ -1,0 +1,199 @@
+name: JANUS R3C independent artifact replay
+# Replay of immutable original candidate artifacts. No observation, training, or promotion.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-hash-crystal-artmoney-r3c-exam-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-r3c-artifact-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 77ea70415f457fd6e87cb47958d22f8be0aa1163
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        id: key
+        with:
+          save-cache: 'false'
+      - name: Verify original CPU software inventory
+        env:
+          KEY_FINGERPRINT: ${{ steps.key.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          test "$KEY_FINGERPRINT" = 3570a538aca8cfd1bba3147c0062dcd8be5baadc3f859655b949ab8bd247a48c
+          test "$(git rev-parse HEAD)" = 77ea70415f457fd6e87cb47958d22f8be0aa1163
+      - name: Download immutable original archives and check their published digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/r3c-replay/archive runtime/r3c-replay/report runtime/hash-crystal-artmoney-r3c runtime/hash-crystal-r3c-precommit
+          retrieve() {
+            local id="$1" digest="$2" name="$3" dest="$4" file="$5"
+            local meta
+            meta=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id")
+            jq -e --arg name "$name" --arg digest "sha256:$digest" --arg code 77ea70415f457fd6e87cb47958d22f8be0aa1163 \
+              '.name==$name and .digest==$digest and .expired==false and .workflow_run.id==50002822133 and .workflow_run.head_sha==$code' <<< "$meta"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -q "$file" -d "$dest"
+          }
+          retrieve 17091872273 23bf1af9ceb8043ba183f1f4c04fa2177f258757eeae033fe78adef75c0f978e hash-crystal-artmoney-r3c-plan-50002822133 runtime/hash-crystal-r3c-precommit runtime/r3c-replay/archive/plan.zip
+          retrieve 17090789406 71e8efe6c3aa58b305fde8ea4dc56e2ed54ccbf98420d9f9b49ea18c9aee3e4c hash-crystal-artmoney-r3c-candidates-50002822133 runtime/hash-crystal-artmoney-r3c runtime/r3c-replay/archive/candidates.zip
+          cmp runtime/hash-crystal-r3c-precommit/plan.json runtime/hash-crystal-artmoney-r3c/plan.json
+          cmp runtime/hash-crystal-r3c-precommit/difficulty.json runtime/hash-crystal-artmoney-r3c/difficulty.json
+          test ! -e runtime/hash-crystal-artmoney-r3c/exam.json
+          (cd runtime/hash-crystal-artmoney-r3c && find . -type f -print0 | sort -z | xargs -0 sha256sum) > runtime/r3c-replay/report/original-files.sha256
+      - name: Preserve original verified ZIP archives independently of exam result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r3c-original-custody-${{ github.run_id }}
+          path: runtime/r3c-replay/archive/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Pin real registry sources and original G66 continuity blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+          SOURCE=775f8e636418af1cf0715570ed079b63e4c43ce8
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Retrieve four earlier frozen plans, events and rate trials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/hash-crystal-r3c-prior/{r2b,r2c,r3,r3b}
+          gh run download 49929910050 -n hash-crystal-r2b-authorized-exam-49929910050 -D runtime/hash-crystal-r3c-prior/r2b
+          gh run download 49931956119 -n hash-crystal-r2c-fresh-exam-49931956119 -D runtime/hash-crystal-r3c-prior/r2c
+          gh run download 49994554517 -n hash-crystal-artmoney-r3-exam-49994554517 -D runtime/hash-crystal-r3c-prior/r3
+          test -s runtime/hash-crystal-r3c-prior/r3/exam.json
+          test -s runtime/hash-crystal-r3c-prior/r3/result.json
+          gh run download 50001190205 -n hash-crystal-artmoney-r3b-exam-50001190205 -D runtime/hash-crystal-r3c-prior/r3b
+          test -s runtime/hash-crystal-r3c-prior/r3b/exam.json
+          test -s runtime/hash-crystal-r3c-prior/r3b/result.json
+          for prior in r2b r2c r3 r3b; do
+            test -s runtime/hash-crystal-r3c-prior/$prior/plan.json
+            test -s runtime/hash-crystal-r3c-prior/$prior/event.json
+          done
+      - name: Repeat original examiner with unchanged tolerance and full drift diagnostics
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, math, os, subprocess
+          from pathlib import Path
+          from tools import janus_hash_crystal_artmoney_r3c as r3c
+          b=r3c.base
+          report=Path("runtime/r3c-replay/report")
+          plan_digest="5db59675da9807fd8381cc13ac1a92e503ca66867a670fa3af03937c1abe7169"
+          orig_run="50002822133"
+          orig_code="77ea70415f457fd6e87cb47958d22f8be0aa1163"
+          def write(name, data):
+              (report/name).write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False)+"\n")
+          def validate_original_plan():
+              # Explicit cross-run provenance adapter; do not impersonate the producer run.
+              q=b.sealed(b.OUT/"plan.json")
+              b.NEED(q["sha256"]==plan_digest and q["run"]==orig_run and q["code"]==orig_code
+                     and subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==orig_code
+                     and q["protocol_sha256"]==b.c.filehash(b.PROTOCOL) and q["parent"]==b.r2.PARENT
+                     and q["authority"] is False and b.p.verify(q["split"]), "ORIGINAL_PLAN_BIND")
+              p=b.protocol()
+              b.NEED(all(q[k]==p[k] for k in ("architecture","design","source","initialization")), "ORIGINAL_PROTOCOL_BIND")
+              return q
+          b.validate_plan=validate_original_plan
+          original_selection=r3c.hard_selection
+          def diagnostic_selection(parent, rows, documents, r1_exam):
+              groups,replayed=original_selection(parent,rows,documents,r1_exam)
+              rd=b.sealed(b.OUT/"difficulty.json")
+              result=b.sealed(b.OUT/"result.json")
+              prod={}
+              for arm in b.ARMS:
+                  manifest=b.read(b.OUT/arm/"continuity/latest.json")["manifest"]
+                  rec=b.sealed(b.OUT/arm/"continuity/latest-receipt.json")
+                  b.NEED(b.p.verify(manifest) and manifest["sha256"]==rec["manifest_sha256"]
+                         and rec==result["arms"][arm]["continuity"],"DIAGNOSTIC_RUNTIME_BIND")
+                  prod[arm]=manifest["identity"]["runtime"]
+              b.NEED(all(v==prod[b.ARMS[0]] for v in prod.values()),"PRODUCER_RUNTIME_MIXED")
+              old=prod[b.ARMS[0]]
+              now=b.c.fingerprint()
+              old_rows={r["sha256"]:r for r in rd["ranked"]}
+              new_rows={r["sha256"]:r for r in replayed["ranked"]}
+              fields=("min_cosine","raw_nll","semantic_nll")
+              checks=[]
+              for h in sorted(old_rows.keys() & new_rows.keys()):
+                  a,z=old_rows[h],new_rows[h]
+                  for field in fields:
+                      checks.append({"source_sha256":h,"path":a["path"],"path_match":a["path"]==z["path"],
+                                     "field":field,"original":a[field],"replayed":z[field],
+                                     "abs_delta":abs(a[field]-z[field]),
+                                     "pass":math.isclose(a[field],z[field],rel_tol=1e-5,abs_tol=1e-6)})
+              failures=[r for r in checks if not r["pass"] or not r["path_match"]]
+              diag={"original_run":orig_run,"replay_run":os.environ["GITHUB_RUN_ID"],"original_code":orig_code,
+                    "replay_workflow_commit":os.environ["GITHUB_SHA"],"producer_runtime":old,"exam_runtime":now,
+                    "same_cpu":old["cpu"]==now["cpu"],"runtime_matches":{k:old.get(k)==now.get(k) for k in old},
+                    "pytorch_cpu_capability":r3c.torch.backends.cpu.get_cpu_capability(),
+                    "original_selected":rd["selected"],"replayed_selected":replayed["selected"],
+                    "same_pool":set(old_rows)==set(new_rows),"scores_checked":len(checks),
+                    "rel_tol":1e-5,"abs_tol":1e-6,"failed_comparisons":failures,
+                    "largest_deltas":sorted(checks,key=lambda r:r["abs_delta"],reverse=True)[:12],
+                    "production_authority":False}
+              write("difficulty-diagnostic.json",diag)
+              print("R3C_DRIFT_DIAGNOSTIC",json.dumps({k:diag[k] for k in ("same_cpu","runtime_matches","same_pool","scores_checked","failed_comparisons","largest_deltas")},sort_keys=True),flush=True)
+              # Original grader receives unmodified score results; no tolerance or gate override.
+              return groups,replayed
+          r3c.hard_selection=diagnostic_selection
+          status={"replay_run":os.environ["GITHUB_RUN_ID"],"workflow_commit":os.environ["GITHUB_SHA"],
+                  "original_run":orig_run,"original_code":orig_code,"original_plan":plan_digest,
+                  "training_updates":0,"new_pool_observations":0,"formal_maat_five_axis_pass":False,
+                  "production_authority":False,"promotion_count_delta":0}
+          try:
+              r3c.exam()
+              exam=b.sealed(b.OUT/"exam.json")
+              status.update({"status":"ORIGINAL_RESEARCH_EXAM_COMPLETED","exam_sha256":exam["sha256"],"result":exam["result"]})
+          except Exception as exc:
+              status.update({"status":"ORIGINAL_RESEARCH_EXAM_FAILED__HOLD","error":type(exc).__name__+": "+str(exc)})
+              raise
+          finally:
+              write("replay-receipt.json",status)
+          PY
+      - name: Verify every original file unchanged
+        if: always()
+        shell: bash
+        run: |
+          test -s runtime/r3c-replay/report/original-files.sha256
+          (cd runtime/hash-crystal-artmoney-r3c && sha256sum -c ../r3c-replay/report/original-files.sha256)
+          test "$(git diff --name-only | wc -l)" -eq 0
+      - name: Archive replay diagnostics and exam (including failed attempts)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r3c-independent-replay-${{ github.run_id }}
+          path: |
+            runtime/r3c-replay/report/
+            runtime/hash-crystal-artmoney-r3c/exam.json
+          if-no-files-found: error
+          retention-days: 30
