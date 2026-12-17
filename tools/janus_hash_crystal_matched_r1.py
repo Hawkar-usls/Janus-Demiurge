@@ -176,6 +176,21 @@ def independent_initial_check(q,event,result,parent,old_opt,g,fit):
 def independent_comparison(result,outcomes,initial_check):
     return {}
 
+def proposal_rows(fresh,exposure):
+    return iter(fresh)
+
+def proposal_slot(i,row,exposure):
+    return i
+
+def proposal_limit():
+    return STEPS
+
+def validate_exposure(exposure):
+    NEED(len(exposure)==STEPS,"EXPOSURE_LENGTH")
+
+def transaction_metadata(q,event,i,slot,row,bh,snapshots,children,opts,results,joint,exposure):
+    return {}
+
 def train():
     scope();q=validate_plan();event=sealed(OUT/"event.json")
     NEED(event["plan"]==q["sha256"] and event["authority"] is False,"EVENT_BIND")
@@ -190,14 +205,17 @@ def train():
     initial_receipt=initial_match(children,opts,migration)
     fit0={a:r2.losses(children[a],fit_batches) for a in ARMS};prev=copy.deepcopy(fit0)
     accepted=0;exposure=[]
-    for i,row in enumerate(fresh,1):
+    for i,row in enumerate(proposal_rows(fresh,exposure),1):
+        NEED(i<=proposal_limit(),"PROPOSAL_BUDGET")
+        slot=proposal_slot(i,row,exposure)
+        NEED(type(slot) is int and 1<=slot<=STEPS,"PROPOSAL_SLOT")
         x,y,raw=r2.at(row,0,256);sx,sy,sem=r1.fact_pair(row)
-        rx,ry,rmeta=fit_batches[(i-1)%len(fit_batches)]
+        rx,ry,rmeta=fit_batches[(slot-1)%len(fit_batches)]
         bh=SHA(p.canonical([c.batch_digest(x,y),c.batch_digest(sx,sy),c.batch_digest(rx,ry)]))
         snapshots={a:(copy.deepcopy(children[a].state_dict()),copy.deepcopy(opts[a].state_dict())) for a in ARMS}
         rng=g.get_state().clone();results={}
         for arm in ARMS:
-            model,opt=children[arm],opts[arm];g.set_state(rng);random.seed(671319+i);torch.manual_seed(671319+i)
+            model,opt=children[arm],opts[arm];g.set_state(rng);random.seed(671319+slot);torch.manual_seed(671319+slot)
             rate=proposed_lr(arm,i,hist,exposure)
             NEED(math.isfinite(rate) and 0<rate<=LR*2,"PROPOSAL_LR_BOUND")
             opt.param_groups[0]["lr"]=rate
@@ -226,8 +244,10 @@ def train():
             g.set_state(rng)
         NEED(all(v["step"].item()==24+accepted for opt in opts.values() for v in opt.state.values()),"EQUAL_ADAMW_STEPS")
         exposure.append({"proposal":i,"batch_sha256":bh,"fresh":raw,"replay":rmeta,"semantic":sem,"joint_accepted":joint,
-            "individual_fit":{a:results[a]["accepted"] for a in ARMS}})
+            "individual_fit":{a:results[a]["accepted"] for a in ARMS},
+            **transaction_metadata(q,event,i,slot,row,bh,snapshots,children,opts,results,joint,exposure)})
         print("HASH_CRYSTAL_MATCHED_STEP",i,joint,flush=True)
+    validate_exposure(exposure)
     candidates={}
     for arm in ARMS:
         root=OUT/arm;root.mkdir(parents=True,exist_ok=False)
@@ -240,7 +260,7 @@ def train():
         candidates[arm]={"checkpoint_sha256":c.filehash(root/"candidate.pt"),"continuity":cont,"migration":migration[arm],"accepted":accepted,"fit_history":hist[arm]}
     NEED(c.filehash(g67.load_protocol()["baseline"]["checkpoint_path"])==r2.PARENT,"PARENT_IMMUTABLE")
     save(OUT/"result.json",{"schema":"janus.hash.crystal.r1.train","status":"FROZEN_EQUAL_UPDATE_CANDIDATES__EXAM_HOLD",
-        "plan":q["sha256"],"event":event["sha256"],"accepted_updates_per_arm":accepted,"proposals_per_arm":STEPS,
+        "plan":q["sha256"],"event":event["sha256"],"accepted_updates_per_arm":accepted,"proposals_per_arm":len(exposure),
         "parameter_count_per_arm":528384,"initialization_receipt":initial_receipt,"exposure":exposure,"arms":candidates,"authority":False,"production_promotion":False})
     print("HASH_CRYSTAL_TRAIN_FROZEN",accepted,flush=True)
 @torch.no_grad()
@@ -259,7 +279,8 @@ def exam():
         save(OUT/"exam.json",{"schema":"janus.hash.crystal.r1.exam","status":"HOLD_NO_REAL_SOURCE","result":result["sha256"],"authority":False});return
     NEED(result["status"]=="FROZEN_EQUAL_UPDATE_CANDIDATES__EXAM_HOLD" and set(result["arms"])==set(ARMS),"RESULT")
     a=result["accepted_updates_per_arm"]
-    NEED(type(a) is int and 0<=a<=STEPS and a==sum(v["joint_accepted"] for v in result["exposure"]) and len(result["exposure"])==STEPS,"EXPOSURE")
+    NEED(type(a) is int and 0<=a<=proposal_limit() and a==sum(v["joint_accepted"] for v in result["exposure"]) and result["proposals_per_arm"]==len(result["exposure"]),"EXPOSURE")
+    validate_exposure(result["exposure"])
     fresh,fit,held,facts=inputs(q)
     parent,old_opt,g=recover_parent();old=parent.config.context_length
     initial_check=independent_initial_check(q,event,result,parent,old_opt,g,fit)
