@@ -1,0 +1,204 @@
+name: JANUS ArtMoney R3F Rejection-Aware Chaos Research
+# Owner-authorized read-only Stratum observation; no submit, mining or production writes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'protocol/JANUS_HASH_CRYSTAL_ARTMONEY_R3F_REJECTION_AWARE.json'
+      - 'tools/janus_hash_crystal_r3f_rejection_policy.py'
+      - 'tools/janus_hash_crystal_r3e_preflight.py'
+      - 'tools/janus_hash_crystal_artmoney_r3f_real.py'
+      - '.github/workflows/janus-hash-crystal-artmoney-r3f-real.yml'
+  workflow_dispatch:
+env:
+  ATEN_CPU_CAPABILITY: default
+  MKL_CBWR: COMPATIBLE
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-hash-crystal-artmoney-r3f-real
+  cancel-in-progress: false
+jobs:
+  producer:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    outputs:
+      observed: ${{ steps.observe.outputs.observed }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Pin real registry sources and original G66 continuity blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+          SOURCE=fd0776239f1d3b699fcc2f59f3db39b7b5227f82
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Retrieve five earlier frozen plans, events and rate trials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/hash-crystal-r3d-prior/{r2b,r2c,r3,r3b,r3c}
+          gh run download 49929910050 -n hash-crystal-r2b-authorized-exam-49929910050 -D runtime/hash-crystal-r3d-prior/r2b
+          gh run download 49931956119 -n hash-crystal-r2c-fresh-exam-49931956119 -D runtime/hash-crystal-r3d-prior/r2c
+          gh run download 49994554517 -n hash-crystal-artmoney-r3-exam-49994554517 -D runtime/hash-crystal-r3d-prior/r3
+          test -s runtime/hash-crystal-r3d-prior/r3/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3/result.json
+          gh run download 50001190205 -n hash-crystal-artmoney-r3b-exam-50001190205 -D runtime/hash-crystal-r3d-prior/r3b
+          test -s runtime/hash-crystal-r3d-prior/r3b/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3b/result.json
+          gh run download 50002822133 -n hash-crystal-artmoney-r3c-candidates-50002822133 -D runtime/hash-crystal-r3d-prior/r3c
+          gh run download 50004626548 -n r3c-independent-replay-50004626548 -D runtime/hash-crystal-r3d-prior/r3c-replay
+          mapfile -t EXAMS < <(find runtime/hash-crystal-r3d-prior/r3c-replay -type f -name exam.json)
+          test "${#EXAMS[@]}" -eq 1
+          cp "${EXAMS[0]}" runtime/hash-crystal-r3d-prior/r3c/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3c/result.json
+          mkdir -p runtime/hash-crystal-r3d-prior/failed-r3d
+          gh run download 50005660267 -n hash-crystal-artmoney-r3d-plan-50005660267 -D runtime/hash-crystal-r3d-prior/failed-r3d
+          test -s runtime/hash-crystal-r3d-prior/failed-r3d/plan.json
+          for prior in r2b r2c r3 r3b r3c; do
+            test -s runtime/hash-crystal-r3d-prior/$prior/plan.json
+            test -s runtime/hash-crystal-r3d-prior/$prior/event.json
+          done
+      - name: Rank real hard examples and freeze source split BEFORE connection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tools.janus_hash_crystal_r3f_rejection_policy
+          python -m py_compile tools/janus_hash_crystal_artmoney_r3f_real.py tools/janus_hash_crystal_matched_r1.py
+          python -m tools.janus_hash_crystal_artmoney_r3f_real freeze
+      - name: Externally retain frozen pre-observation plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: hash-crystal-artmoney-r3f-plan-${{ github.run_id }}
+          path: |
+            runtime/hash-crystal-artmoney-r3f/plan.json
+            runtime/hash-crystal-artmoney-r3f/difficulty.json
+            runtime/hash-crystal-artmoney-r3f/r3f-contract.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Read-only distinct-event observation up to 180 seconds without shares
+        id: observe
+        run: |
+          python -m tools.janus_hash_crystal_artmoney_r3f_real observe
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          r=json.loads(Path("runtime/hash-crystal-artmoney-r3f/event.json").read_text())
+          print("observed="+str(r["status"]=="OBSERVED").lower())
+          PY
+      - name: Train thirteen matched research candidates (including three R3F rejection-aware arms) with inherited replay protection
+        run: python -m tools.janus_hash_crystal_artmoney_r3f_real train
+      - name: Preserve frozen producer evidence and candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hash-crystal-artmoney-r3f-candidates-${{ github.run_id }}
+          path: runtime/hash-crystal-artmoney-r3f/
+          if-no-files-found: error
+          retention-days: 30
+  independent-exam:
+    needs: producer
+    if: needs.producer.outputs.observed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Pin real registry sources and original G66 continuity blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+          SOURCE=fd0776239f1d3b699fcc2f59f3db39b7b5227f82
+          git init runtime/registry-assimilation-source
+          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
+          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
+          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
+          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+      - name: Retrieve five earlier frozen plans, events and rate trials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/hash-crystal-r3d-prior/{r2b,r2c,r3,r3b,r3c}
+          gh run download 49929910050 -n hash-crystal-r2b-authorized-exam-49929910050 -D runtime/hash-crystal-r3d-prior/r2b
+          gh run download 49931956119 -n hash-crystal-r2c-fresh-exam-49931956119 -D runtime/hash-crystal-r3d-prior/r2c
+          gh run download 49994554517 -n hash-crystal-artmoney-r3-exam-49994554517 -D runtime/hash-crystal-r3d-prior/r3
+          test -s runtime/hash-crystal-r3d-prior/r3/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3/result.json
+          gh run download 50001190205 -n hash-crystal-artmoney-r3b-exam-50001190205 -D runtime/hash-crystal-r3d-prior/r3b
+          test -s runtime/hash-crystal-r3d-prior/r3b/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3b/result.json
+          gh run download 50002822133 -n hash-crystal-artmoney-r3c-candidates-50002822133 -D runtime/hash-crystal-r3d-prior/r3c
+          gh run download 50004626548 -n r3c-independent-replay-50004626548 -D runtime/hash-crystal-r3d-prior/r3c-replay
+          mapfile -t EXAMS < <(find runtime/hash-crystal-r3d-prior/r3c-replay -type f -name exam.json)
+          test "${#EXAMS[@]}" -eq 1
+          cp "${EXAMS[0]}" runtime/hash-crystal-r3d-prior/r3c/exam.json
+          test -s runtime/hash-crystal-r3d-prior/r3c/result.json
+          mkdir -p runtime/hash-crystal-r3d-prior/failed-r3d
+          gh run download 50005660267 -n hash-crystal-artmoney-r3d-plan-50005660267 -D runtime/hash-crystal-r3d-prior/failed-r3d
+          test -s runtime/hash-crystal-r3d-prior/failed-r3d/plan.json
+          for prior in r2b r2c r3 r3b r3c; do
+            test -s runtime/hash-crystal-r3d-prior/$prior/plan.json
+            test -s runtime/hash-crystal-r3d-prior/$prior/event.json
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: hash-crystal-artmoney-r3f-candidates-${{ github.run_id }}
+          path: runtime/hash-crystal-artmoney-r3f
+      - uses: actions/download-artifact@v4
+        with:
+          name: hash-crystal-artmoney-r3f-plan-${{ github.run_id }}
+          path: runtime/hash-crystal-r3d-precommit
+      - name: Compare original pre-observation plan and independently examine all candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cmp runtime/hash-crystal-r3d-precommit/plan.json runtime/hash-crystal-artmoney-r3f/plan.json
+          cmp runtime/hash-crystal-r3d-precommit/difficulty.json runtime/hash-crystal-artmoney-r3f/difficulty.json
+          cmp runtime/hash-crystal-r3d-precommit/r3f-contract.json runtime/hash-crystal-artmoney-r3f/r3f-contract.json
+          python -m tools.janus_hash_crystal_artmoney_r3f_real exam
+      - name: Preserve independent MAAT-style research screen
+        uses: actions/upload-artifact@v4
+        with:
+          name: hash-crystal-artmoney-r3f-exam-${{ github.run_id }}
+          path: |
+            runtime/hash-crystal-artmoney-r3f/plan.json
+            runtime/hash-crystal-artmoney-r3f/difficulty.json
+            runtime/hash-crystal-artmoney-r3f/event.json
+            runtime/hash-crystal-artmoney-r3f/result.json
+            runtime/hash-crystal-artmoney-r3f/exam.json
+          if-no-files-found: error
+          retention-days: 30
