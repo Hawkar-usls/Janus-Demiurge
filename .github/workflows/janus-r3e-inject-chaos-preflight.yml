@@ -1,0 +1,30 @@
+name: JANUS R3E INJECT_CHAOS Research Preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'protocol/JANUS_HASH_CRYSTAL_ARTMONEY_R3E_INJECT_CHAOS.json'
+      - 'tools/janus_hash_crystal_r3e_preflight.py'
+      - '.github/workflows/janus-r3e-inject-chaos-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-r3e-inject-chaos-preflight
+  cancel-in-progress: false
+jobs:
+  frozen-research-contract:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify frozen R3E constraints (no model training)
+        run: |
+          python -m py_compile tools/janus_hash_crystal_r3e_preflight.py
+          python -m tools.janus_hash_crystal_r3e_preflight
