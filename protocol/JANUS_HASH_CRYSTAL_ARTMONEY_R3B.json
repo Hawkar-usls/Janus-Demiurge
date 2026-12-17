@@ -1,0 +1,108 @@
+{
+  "schema": "janus.hash.crystal.artmoney.r3b.protocol",
+  "status": "FROZEN_BEFORE_SOURCE_OBSERVATION",
+  "scope": "research_only",
+  "parent_checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "registry_commit": "dd9c3bd38aee4e353cd0bf7469137f3ad59630e3",
+  "architecture": {
+    "context_length": 256,
+    "ff_mult": 5,
+    "parent_parameters": 446208,
+    "candidate_parameters": 528384,
+    "new_parameters": 82176,
+    "arm_specific_initialization": "Only new FFN linear1.weight rows; other migrated parameters identical. New outgoing columns zero so inherited output preserved."
+  },
+  "arms": [
+    "CONTROL",
+    "POOL_HASH",
+    "STRUCTURED_I0_LAPIS_FUNDAMENTUM",
+    "ARTMANI_LAYOUT",
+    "ARTMONEY_SURVIVE",
+    "ARTMONEY_FIXED_HIGH",
+    "ARTMONEY_OPEN_LOOP_RAMP"
+  ],
+  "design": {
+    "proposals": 8,
+    "learning_rate": 0.0000015,
+    "fit_risk": 0.0001,
+    "retention_risk_each_group": 0.0005,
+    "minimum_semantic_gain": 0.0005,
+    "control_seed": 671319,
+    "matching": "Same real fresh/replay/semantic batches, common dropout RNG, same inherited AdamW and full byte-equivalent starting state for all four ArtMoney LR policies before policy application. Joint commit only if all seven independently pass fit, otherwise rollback all; equal accepted updates. Fixed-high arithmetic mean matches R3 open-loop total proposed LR only at full acceptance; record actual accepted LR sums.",
+    "exam": "Separate runner recreates all initial states from frozen event and G66, checks each candidate continuity on nonzero updates, rate histories and exact first proposal for same initial LR arms. With exactly identical adaptive and open-loop schedules, require exact final model/optimizer digests. Functional recall and held-out retention required; no formal admission.",
+    "scope_note": "Seven-arm replication; R3 fixed-high dose and open-loop ramp are locked before new observation. An adaptive feedback advantage cannot be claimed when the adaptive and open-loop schedules coincide. Positive local screen requires threshold versus all three matched controls plus retention and acquired free recall. Independent replication remains necessary.",
+    "paired_arms": [
+      "ARTMANI_LAYOUT",
+      "ARTMONEY_SURVIVE",
+      "ARTMONEY_FIXED_HIGH",
+      "ARTMONEY_OPEN_LOOP_RAMP"
+    ],
+    "adaptive_policy": {
+      "base_lr": 0.0000015,
+      "initial_factor": 1,
+      "shrink_on_own_fit_rejection": 0.72,
+      "expand_on_joint_commit": 1.08,
+      "hold_on_other_arm_rejection": 1,
+      "min_factor": 0.25,
+      "max_factor": 1.5,
+      "threshold_adaptive_vs_layout": 0.0005,
+      "heldout_feedback": false
+    },
+    "source_disjointness": "Exclude all previous R2B/R2C/R3 fit/exam document SHA256 values and paths; exclude named ArtMoney/hash-crystal research records; reject all three previous prevhashes. New pinned snapshot. No claim of independently generated future hash.",
+    "rate_controls": {
+      "fixed_high": 0.0000019379866944000004,
+      "open_loop": [
+        0.0000015,
+        0.0000016200000000000002,
+        0.0000017496000000000004,
+        0.0000018895680000000005,
+        0.000002040733440000001,
+        0.000002203992115200001,
+        0.00000225,
+        0.00000225
+      ],
+      "fixed_basis": "arithmetic_mean_of_R3_open_loop_proposal_rates",
+      "heldout_feedback": false
+    }
+  },
+  "source": {
+    "primary": "pool.nerdminers.org:3333, owner-authorized public account from pinned BUZZ/ZIM, unique observer worker JANUS-CrystalObserverR2B. Historical BUZZ pipelined subscribe then authorize over CRLF; client tag NerdMinerV2/JANUS-CrystalObserverR2B identifies observation rather than falsely claiming a live firmware worker.",
+    "identity_pins": {
+      "repo": "Hawkar-usls/janus-distributed-ai-swarm",
+      "ref": "fab1d6a57632a089818e8ed68db3e3d2c12628d2",
+      "buzz_blob": "7152cde55f03466ad244eac04358f1ede8eb7b07",
+      "zim_blob": "3f74550acff5dfb08f7d9743ad221ea730b38308"
+    },
+    "messages_allowed": [
+      "mining.subscribe",
+      "mining.authorize"
+    ],
+    "selection": "First valid mining.notify in received messages after single pipelined subscribe+authorize transmission, only if true responses to both subscription and authorization. Bounded, no fallback or submit.",
+    "time_limit_seconds": 30,
+    "source_boundary": "Observation after frozen plan; actual hash creation time and independent-future generation not established; AIFC strongest grade not claimed.",
+    "diagnostic": "Observe server difficulty without requesting any difficulty. Never send shares."
+  },
+  "initialization": {
+    "dist": "normal std .02, each tensor independent deterministic torch.Generator",
+    "control": "SHA256(domain CONTROL, fixed seed, tensor name)",
+    "pool_hash": "SHA256(domain POOL_HASH, source hash bytes, tensor name)",
+    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules",
+    "artmani_layout": "Same R2C ARTMANI_LAYOUT Gaussian values and permutation for all four matched ArtMoney LR controls; no intrinsic superiority of IID permutation assumed.",
+    "artmoney_survive": "Identical model and AdamW before LR policy; same SURVIVE protection, bounded fit-only policy; historical ArtMoney inspired, not original runtime.",
+    "artmoney_fixed_high": "Identical model and AdamW before LR policy; fixed elevated rate frozen at arithmetic mean of prior R3 proposal schedule; no feedback.",
+    "artmoney_open_loop_ramp": "Identical model and AdamW before LR policy; fixed eight-step sequence from completed R3, no feedback."
+  },
+  "limits": {
+    "github_actions_only": true,
+    "no_synthetic_training_data": true,
+    "production_authority": false,
+    "no_promotion": true,
+    "no_new_scheduler": true
+  },
+  "evidence": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ARTMONEY-ADAPTIVE-CRYSTAL-PLASTICITY-R3-2026-12-17.json",
+  "replication_of_run": [
+    49929910050,
+    49931956119,
+    49994554517
+  ]
+}
