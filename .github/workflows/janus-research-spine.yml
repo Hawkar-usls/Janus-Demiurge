@@ -16,6 +16,13 @@ on:
       - 'tests/test_janus_wikipedia_trunk.py'
       - 'tests/test_janus_semantic_synthesis_context.py'
   workflow_dispatch:
+    inputs:
+      freshness_retry:
+        description: 'Bounded stale-main retry (0 or 1)'
+        required: false
+        default: '0'
+        type: choice
+        options: ['0', '1']
 
 concurrency:
   group: janus-main-state-writers-r1
@@ -231,6 +238,14 @@ jobs:
           CURRENT=$(git rev-parse origin/main)
           if [ "$SOURCE" != "$CURRENT" ]; then
             echo "JANUS_RESEARCH_SPINE_STALE_BASE:$SOURCE:$CURRENT"
+            # Never persist research computed against an obsolete main.
+            # Request at most one fresh computation; a second drift stays HOLD.
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.freshness_retry }}" == "1" ]]; then
+              echo 'JANUS_RESEARCH_SPINE_STALE_RETRY_EXHAUSTED'
+            else
+              echo 'JANUS_RESEARCH_SPINE_DISPATCH_FRESH_RETRY'
+              GH_TOKEN="${{ github.token }}" gh workflow run janus-research-spine.yml --ref main -f freshness_retry=1
+            fi
             exit 23
           fi
           echo 'JANUS_RESEARCH_SPINE_FRESH_BASE=PASS'
