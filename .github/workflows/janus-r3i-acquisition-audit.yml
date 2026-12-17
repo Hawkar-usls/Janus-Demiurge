@@ -1,0 +1,37 @@
+name: JANUS R3I Functional Acquisition Evidence Audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_r3i_acquisition_audit.py'
+      - '.github/workflows/janus-r3i-acquisition-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve independently verified real R3H exam
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/r3i-input
+          gh run download 50055190785 -n hash-crystal-artmoney-r3h-exam-50055190785 -D runtime/r3i-input
+          test -s runtime/r3i-input/exam.json
+          test -s runtime/r3i-input/result.json
+      - name: Diagnose acquisition gap without inventing labels
+        run: python tools/janus_r3i_acquisition_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-r3i-acquisition-audit-${{ github.run_id }}
+          path: runtime/r3i-audit/diagnosis.json
+          if-no-files-found: warn
