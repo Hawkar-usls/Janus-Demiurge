@@ -314,6 +314,7 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
     records_by_id = {r["proposal_id"]: r for r in old_records}
     observed = 0
     unavailable = 0
+    unavailable_details: list[dict] = []
     rejected_provenance: list[dict] = []
     new_records = 0
     new_training_eligible = 0
@@ -336,10 +337,12 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
             ok, head = _clone_exact_branch(repository, branch, checkout)
             if not ok or head is None:
                 unavailable += 1
+                unavailable_details.append({"proposal_id": proposal_id, "target_repository": repository, "branch": branch, "reason": "BRANCH_CLONE_UNAVAILABLE_OR_INACCESSIBLE", "training_eligible": False})
                 continue
             receipt_path = checkout / ".janus" / "receipts" / f"{proposal_id}.json"
             if not receipt_path.is_file():
                 unavailable += 1
+                unavailable_details.append({"proposal_id": proposal_id, "target_repository": repository, "branch": branch, "reason": "TARGET_LOCAL_RECEIPT_MISSING", "training_eligible": False})
                 continue
             try:
                 record = validate_pair(proposal_path, receipt_path, head, run_id, checkout=checkout)
@@ -388,6 +391,9 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
         "run_id": run_id,
         "verified_receipts_observed": observed,
         "unavailable_or_not_yet_verified": unavailable,
+        "unavailable_details": unavailable_details[:MAX_RECORDS],
+        "unavailable_reasons": {reason: sum(x["reason"] == reason for x in unavailable_details) for reason in ("BRANCH_CLONE_UNAVAILABLE_OR_INACCESSIBLE", "TARGET_LOCAL_RECEIPT_MISSING")},
+        "unavailable_details_are_training_evidence": False,
         "rejected_provenance_count": len(rejected_provenance),
         "rejected_provenance": rejected_provenance[:64],
         "rejected_provenance_is_negative_evidence": False,
