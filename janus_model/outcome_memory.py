@@ -318,6 +318,8 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
     rejected_provenance: list[dict] = []
     new_records = 0
     new_training_eligible = 0
+    # Diagnostic only: remote references are never training evidence.
+    remote_heads: dict[str, set[str] | None] = {}
 
     with tempfile.TemporaryDirectory(prefix="janus-outcome-") as tmp:
         temp_root = Path(tmp)
@@ -337,7 +339,21 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
             ok, head = _clone_exact_branch(repository, branch, checkout)
             if not ok or head is None:
                 unavailable += 1
-                unavailable_details.append({"proposal_id": proposal_id, "target_repository": repository, "branch": branch, "reason": "BRANCH_CLONE_UNAVAILABLE_OR_INACCESSIBLE", "training_eligible": False})
+                if repository not in remote_heads:
+                    probe = subprocess.run(
+                        ["git", "ls-remote", "--heads", f"https://github.com/{repository}.git"],
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30,
+                    )
+                    remote_heads[repository] = (
+                        {line.split("refs/heads/", 1)[1] for line in probe.stdout.splitlines()
+                         if "refs/heads/" in line}
+                        if probe.returncode == 0 else None
+                    )
+                heads = remote_heads[repository]
+                reason = ("BRANCH_NOT_PRESENT_IN_REMOTE_REFS" if heads is not None and branch not in heads
+                          else "BRANCH_CLONE_FAILED_DESPITE_REMOTE_REF" if heads is not None
+                          else "BRANCH_REMOTE_ACCESS_UNVERIFIED")
+                unavailable_details.append({"proposal_id": proposal_id, "target_repository": repository, "branch": branch, "reason": reason, "training_eligible": False})
                 continue
             receipt_path = checkout / ".janus" / "receipts" / f"{proposal_id}.json"
             if not receipt_path.is_file():
@@ -392,7 +408,7 @@ def collect(self_memory_root: Path, previous: Path | None, run_id: str, max_reco
         "verified_receipts_observed": observed,
         "unavailable_or_not_yet_verified": unavailable,
         "unavailable_details": unavailable_details[:MAX_RECORDS],
-        "unavailable_reasons": {reason: sum(x["reason"] == reason for x in unavailable_details) for reason in ("BRANCH_CLONE_UNAVAILABLE_OR_INACCESSIBLE", "TARGET_LOCAL_RECEIPT_MISSING")},
+        "unavailable_reasons": {reason: sum(x["reason"] == reason for x in unavailable_details) for reason in ("BRANCH_NOT_PRESENT_IN_REMOTE_REFS", "BRANCH_CLONE_FAILED_DESPITE_REMOTE_REF", "BRANCH_REMOTE_ACCESS_UNVERIFIED", "TARGET_LOCAL_RECEIPT_MISSING")},
         "unavailable_details_are_training_evidence": False,
         "rejected_provenance_count": len(rejected_provenance),
         "rejected_provenance": rejected_provenance[:64],
