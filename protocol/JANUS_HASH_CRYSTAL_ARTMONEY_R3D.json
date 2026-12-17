@@ -1,0 +1,173 @@
+{
+  "schema": "janus.hash.crystal.artmoney.odonto.r3d.protocol",
+  "status": "FROZEN_BEFORE_SOURCE_OBSERVATION",
+  "scope": "research_only",
+  "parent_checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+  "registry_commit": "fd0776239f1d3b699fcc2f59f3db39b7b5227f82",
+  "architecture": {
+    "context_length": 256,
+    "ff_mult": 5,
+    "parent_parameters": 446208,
+    "candidate_parameters": 528384,
+    "new_parameters": 82176,
+    "arm_specific_initialization": "Only new FFN linear1.weight rows; other migrated parameters identical. New outgoing columns zero so inherited output preserved."
+  },
+  "arms": [
+    "CONTROL",
+    "POOL_HASH",
+    "STRUCTURED_I0_LAPIS_FUNDAMENTUM",
+    "ARTMANI_LAYOUT",
+    "ARTMONEY_SURVIVE",
+    "ARTMONEY_FIXED_HIGH",
+    "ARTMONEY_OPEN_LOOP_RAMP",
+    "ODONTO_BIOREGULATOR",
+    "ODONTO_BIOREG_OPEN_LOOP",
+    "ODONTO_BIOREG_FIXED_MEAN"
+  ],
+  "design": {
+    "proposals": 8,
+    "learning_rate": 0.0000015,
+    "fit_risk": 0.0001,
+    "retention_risk_each_group": 0.0005,
+    "minimum_semantic_gain": 0.0005,
+    "control_seed": 671319,
+    "matching": "Ten arms; seven exactly identical initial model and AdamW states (three initialization controls retained). Same fresh real examples, fit replay, semantic batches, RNG slot, candidate parameter count, equal joint accepted updates, one bounded same-batch retry after rejection; unchanged SURVIVE/fit gates. Bio open-loop assumes record score at every committed comparison after first reference; fixed mean matches predeclared eight-proposal open loop, not realized adaptive exposure; report accepted LR sums.",
+    "exam": "Separate runner compares externally frozen plan and scores, ranks original G66 training-only pool, logs individual score drift without relaxation, reproduces matched initialization and LR policies, validates Odonto lineage and final continuity, separately evaluates heldout retention and free recall. Bio policy replay from fit-only history; no heldout feedback. No formal production admission.",
+    "scope_note": "Adapt historical SAT BioRegulator entropy decrease on a new best score to bounded neural learning-rate contraction, measured using normalized per-step improvement in a common committed replay-fit set. No stochastic branch selection or chaos injection (reserved R3E). Entropy is an explicit controller variable, not measured physical entropy. Positive screen requires actual divergence from contract open-loop, a realized STABLE hold and CRYSTALLIZE transition, all matched controls retained, semantic gain over every matched control >=0.05 percentage points and functional acquisition; replication and formal MAAT separately required.",
+    "paired_arms": [
+      "ARTMANI_LAYOUT",
+      "ARTMONEY_SURVIVE",
+      "ARTMONEY_FIXED_HIGH",
+      "ARTMONEY_OPEN_LOOP_RAMP",
+      "ODONTO_BIOREGULATOR",
+      "ODONTO_BIOREG_OPEN_LOOP",
+      "ODONTO_BIOREG_FIXED_MEAN"
+    ],
+    "adaptive_policy": {
+      "base_lr": 0.0000015,
+      "initial_factor": 1,
+      "shrink_on_own_fit_rejection": 0.72,
+      "expand_on_joint_commit": 1.08,
+      "hold_on_other_arm_rejection": 1,
+      "min_factor": 0.25,
+      "max_factor": 1.5,
+      "threshold_adaptive_vs_layout": 0.0005,
+      "heldout_feedback": false
+    },
+    "source_disjointness": "Exclude R2B/R2C/R3/R3B/R3C fit/exam document SHA256 values and paths, named ArtMoney/hash-crystal/BioRegulator research records, and all five observed prevhashes. Pin registry snapshot before observation. No synthetic experience.",
+    "rate_controls": {
+      "fixed_high": 0.0000019379866944000004,
+      "open_loop": [
+        0.0000015,
+        0.0000016200000000000002,
+        0.0000017496000000000004,
+        0.0000018895680000000005,
+        0.000002040733440000001,
+        0.000002203992115200001,
+        0.00000225,
+        0.00000225
+      ],
+      "fixed_basis": "arithmetic_mean_of_R3_open_loop_proposal_rates",
+      "heldout_feedback": false
+    },
+    "hard_experience": {
+      "pool_cap": 64,
+      "minimum_pool": 32,
+      "ranking": "most_negative_cosine_of_fresh_gradient_against_real_replay_refs_then_semantic_nll_then_sha256",
+      "parent_context_only": true,
+      "heldout_scoring": false,
+      "max_retries_per_row": 1,
+      "max_proposals": 16,
+      "retry_same_batch_and_rng": true,
+      "synthetic_rows": false,
+      "fit_gate_unchanged": true
+    },
+    "bioregulator": {
+      "score": "committed_replay_mean_NLL_improvement_per_normalized_LR",
+      "first_commit": "reference_only",
+      "new_best": "entropy_minus_0.02_floor_0.01",
+      "initial_entropy": 0.1,
+      "floor_entropy": 0.01,
+      "entropy_decrement": 0.02,
+      "stagnation": "count_only_no_inject_chaos",
+      "lr_factor": "0.5+5*entropy_times_own_rejection_scale",
+      "own_rejection_scale_shrink": 0.72,
+      "joint_commit_scale_recovery": 1.08,
+      "open_loop_factors": [
+        1,
+        1,
+        0.9,
+        0.8,
+        0.7,
+        0.6,
+        0.55,
+        0.55
+      ],
+      "fixed_mean_factor": 0.7625,
+      "heldout_feedback": false,
+      "production_authority": false
+    },
+    "cpu_reproducibility": {
+      "ATEN_CPU_CAPABILITY": "default",
+      "MKL_CBWR": "COMPATIBLE",
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "ranking_relative_tolerance": 0.00001,
+      "ranking_absolute_tolerance": 0.000001
+    }
+  },
+  "source": {
+    "primary": "pool.nerdminers.org:3333, owner-authorized public account from pinned BUZZ/ZIM, unique observer worker JANUS-CrystalObserverR2B. Historical BUZZ pipelined subscribe then authorize over CRLF; client tag NerdMinerV2/JANUS-CrystalObserverR2B identifies observation rather than falsely claiming a live firmware worker.",
+    "identity_pins": {
+      "repo": "Hawkar-usls/janus-distributed-ai-swarm",
+      "ref": "fab1d6a57632a089818e8ed68db3e3d2c12628d2",
+      "buzz_blob": "7152cde55f03466ad244eac04358f1ede8eb7b07",
+      "zim_blob": "3f74550acff5dfb08f7d9743ad221ea730b38308"
+    },
+    "messages_allowed": [
+      "mining.subscribe",
+      "mining.authorize"
+    ],
+    "selection": "First valid mining.notify in received messages after single pipelined subscribe+authorize transmission, only if true responses to both subscription and authorization. Bounded, no fallback or submit.",
+    "time_limit_seconds": 30,
+    "source_boundary": "Observation after frozen plan; actual hash creation time and independent-future generation not established; AIFC strongest grade not claimed.",
+    "diagnostic": "Observe server difficulty without requesting any difficulty. Never send shares."
+  },
+  "initialization": {
+    "dist": "normal std .02, each tensor independent deterministic torch.Generator",
+    "control": "SHA256(domain CONTROL, fixed seed, tensor name)",
+    "pool_hash": "SHA256(domain POOL_HASH, source hash bytes, tensor name)",
+    "structured": "SHA256(domain STRUCTURED, source hash bytes, canonical I0-style real context digest, tensor name); LAPIS deterministic mapping and FUNDAMENTUM provenance principle, not a claim of hash prediction or execution of historical modules",
+    "artmani_layout": "Same R2C ARTMANI_LAYOUT Gaussian values and permutation for all four matched ArtMoney LR controls; no intrinsic superiority of IID permutation assumed.",
+    "artmoney_survive": "Identical model and AdamW before LR policy; same SURVIVE protection, bounded fit-only policy; historical ArtMoney inspired, not original runtime.",
+    "artmoney_fixed_high": "Identical model and AdamW before LR policy; fixed elevated rate frozen at arithmetic mean of prior R3 proposal schedule; no feedback.",
+    "artmoney_open_loop_ramp": "Identical model and AdamW before LR policy; fixed eight-step sequence from completed R3, no feedback.",
+    "odonto_bioregulator": "Same ARTMANI_LAYOUT exact initialization and AdamW as all seven matched controls; score feedback only from common fit set.",
+    "odonto_bioreg_open_loop": "Same initialization; deterministic entropy contraction sequence assuming a new record every comparison, no feedback.",
+    "odonto_bioreg_fixed_mean": "Same initialization; fixed mean of predetermined Bio open-loop factors, no feedback."
+  },
+  "limits": {
+    "github_actions_only": true,
+    "no_synthetic_training_data": true,
+    "production_authority": false,
+    "no_promotion": true,
+    "no_new_scheduler": true
+  },
+  "evidence": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ARTMONEY-ODONTOFORGE-HARD-EXPERIENCE-R3C-2026-12-17.json",
+  "replication_of_run": [
+    49929910050,
+    49931956119,
+    49994554517,
+    50001190205,
+    50002822133
+  ],
+  "odonto_donor": {
+    "repo": "Hawkar-usls/Janus-Fundamentum",
+    "path": "tools/OdontoForge_PNP_EXP.py",
+    "blob": "3a6397f4201f2471a237a0be664d48da806ab285",
+    "registry": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-ODONTOFORGE-REGENERATION-PNP-BRIDGE-2026-08-25-v1.0.json",
+    "historical_crystal_bridge": "https://github.com/Hawkar-usls/janus-meta-registry/blob/main/data/JANUS-COSMOS-SETI-R24-ODONTO-CRYSTAL-GROWTH-2026-11-17.json",
+    "scope": "Adapted lifecycle with exact rollback, bounded recovery and sealed lineage. Original donor is a SAT search program. Prior radio analogy did not establish sensitivity advantage.",
+    "bioregulator": "Original SAT class: initial entropy .10; new record lowers by .02 to minimum .01. Stagnation raises entropy after >5 in original; explicitly deferred in R3D. Research neural adaptation only."
+  }
+}
