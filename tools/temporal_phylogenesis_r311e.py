@@ -301,7 +301,12 @@ def route(p,prior):
         c=eligible[-1]
         need(c["seal"]==t.digest({k:v for k,v in c.items() if k!="seal"}) and c["baseline"]["batch_sha256"]==c["alternative"]["batch_sha256"] and c["paired_updates"]==48 and c["actual_profile"]=="REFLECT","HALF_PROBE_BINDING")
         return {"status":"TARGET_EVIDENCE_BOUNDED_HALF_PROBE","hold":False,"lr":HALF,"source_pair":c["seal"],"source_run":c["run"],"freshness":"NOVEL_TRAIN_RECORDS" if p.get("novel_training_hashes") else "REPLICATION_FEASIBILITY_NOT_FRESH_GENERALIZATION","authority":False}
-    # A verified rejection on this exact parent remains evidence even when a\n    # fresh source digest resets the source-local last_native_status to NONE.\n    # Require the actual sealed target-parent rejection history; do not\n    # substitute a new-source status or relax any R65C/MAAT replay gate.\n    parent_rejected=any(e["candidate_status"]=="REJECTED" for e in target_all)\n    if used_half==0 and (p.get("last_native_status")=="REJECTED" or parent_rejected):\n        pair=r65c_method_pair(p["parent"])
+    # Preserve verified target-parent rejection evidence when a fresh corpus
+    # resets the source-local last_native_status to NONE.
+    # R65C evidence and MAAT replay checks remain unchanged.
+    parent_rejected=any(e["candidate_status"]=="REJECTED" for e in target_all)
+    if used_half==0 and (p.get("last_native_status")=="REJECTED" or parent_rejected):
+        pair=r65c_method_pair(p["parent"])
         if pair and int(pair["run"])<int(p["run"]):
             return {"status":"TARGET_EVIDENCE_BOUNDED_HALF_PROBE","hold":False,"lr":HALF,
                     "source_pair":pair["result_sha256"],"source_run":pair["run"],
