@@ -16,6 +16,8 @@ on:
       - 'tools/janus_r3k_independent_exam.py'
       - 'tools/janus_r3l_token_diagnostics.py'
       - 'tools/janus_r3m_first_token_margin.py'
+      - 'tools/janus_r3n_competitive_train.py'
+      - 'tools/janus_r3n_independent_exam.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -82,6 +84,8 @@ jobs:
         run: python -m tools.janus_hash_crystal_matched_r1 train
       - name: R3K train matched CONTROL and TARGETED research candidates
         run: python -m tools.janus_r3k_targeted_train
+      - name: R3N matched CONTROL versus COMPETITIVE training
+        run: python -m tools.janus_r3n_competitive_train
       - name: Preserve frozen producer evidence and candidates
         if: always()
         uses: actions/upload-artifact@v4
@@ -137,6 +141,8 @@ jobs:
         run: python -m tools.janus_r3l_token_diagnostics
       - name: R3M independent first-token rank and logit margin audit
         run: python -m tools.janus_r3m_first_token_margin
+      - name: R3N independent competitive acquisition and retention exam
+        run: python -m tools.janus_r3n_independent_exam
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
       - name: R3J verify explicit real-source provenance references without trainer access
@@ -156,5 +162,7 @@ jobs:
             runtime/hash-crystal-r1/r3k-exam.json
             runtime/hash-crystal-r1/r3l-token-diagnostics.json
             runtime/hash-crystal-r1/r3m-first-token-margin.json
+            runtime/hash-crystal-r1/r3n-training.json
+            runtime/hash-crystal-r1/r3n-exam.json
           if-no-files-found: error
           retention-days: 30
