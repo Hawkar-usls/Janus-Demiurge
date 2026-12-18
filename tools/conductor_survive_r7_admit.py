@@ -69,7 +69,25 @@ def main():
     if path.is_file():
         existing = lane.published(path)
         r6c.need(all(existing[k] == v for k,v in binding(parent,frozen,src).items()), "R7_EXISTING_PLAN")
-        print("R7 EXISTING_PLAN_NO_REPEAT", existing["sha256"], flush=True)
+        result_path = dest / "comparison" / "result.json"
+        if result_path.is_file():
+            result = lane.published(result_path)
+            r6c.need(result["plan"] == existing["sha256"]
+                     and result["authority"] is False
+                     and result["independent_exam"] is False,
+                     "R7_EXISTING_RESULT_BIND")
+            for agent, arms in sorted(result["agents"].items()):
+                for arm, row in sorted(arms.items()):
+                    acquisition = row["task_acquisition"]
+                    print("R7_MEASURED_AGENT", agent, arm,
+                          "accepted="+str(row["accepted"]),
+                          "new_correct="+str(acquisition["new_correct"]),
+                          "success_correct="+str(acquisition["classes"]["success"]["candidate_correct"]),
+                          "functional_gain_local="+str(acquisition["functional_gain_local"]).lower(),
+                          flush=True)
+            print("R7 COMPLETED_RESEARCH_NO_NEW_CYCLE", result["sha256"], flush=True)
+        else:
+            print("R7 EXISTING_PLAN_PENDING_MESH", existing["sha256"], flush=True)
         return
     print("R7 FRESH_CUTOFF", latest.isoformat(), "HISTORICAL_ROWS", len(historical), flush=True)
     plan = r7.plan_fresh(q["inherited_context"], intake, historical,
