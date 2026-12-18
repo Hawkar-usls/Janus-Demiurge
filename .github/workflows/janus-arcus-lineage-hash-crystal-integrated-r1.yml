@@ -91,7 +91,7 @@ jobs:
             if gh api "repos/Hawkar-usls/janus-meta-registry/tarball/$SOURCE" > /tmp/janus-registry.tar.gz \
                && tar -tzf /tmp/janus-registry.tar.gz >/dev/null; then
               tar -xzf /tmp/janus-registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
-              printf '%s\\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
+              printf '%s\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
               break
             fi
             if [ "$attempt" -eq 5 ]; then echo "::error::Registry snapshot unavailable"; exit 1; fi
@@ -198,7 +198,7 @@ jobs:
             if gh api "repos/Hawkar-usls/janus-meta-registry/tarball/$SOURCE" > /tmp/janus-registry.tar.gz \
                && tar -tzf /tmp/janus-registry.tar.gz >/dev/null; then
               tar -xzf /tmp/janus-registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
-              printf '%s\\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
+              printf '%s\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
               break
             fi
             if [ "$attempt" -eq 5 ]; then echo "::error::Registry snapshot unavailable"; exit 1; fi
