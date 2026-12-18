@@ -50,6 +50,56 @@ def main():
                  and existing["independent_exam"] is False, "R8_EXISTING_CUSTODY")
         print("R8 EXISTING_FRESH_PLAN", existing["sha256"], flush=True)
         return
+    # Source-only witness for newly collected receipts. This does not admit a
+    # candidate, inspect held outcomes, or change the frozen R7/R8 gates.
+    from tools.conductor_live_experience_intake_r1 import validate_candidate
+    queue_path = lane.STATE / "LIVE_EXPERIENCE_INTAKE_R1" / "latest.json"
+    queue = lane.published(queue_path)
+    intake.check(queue)
+    prior_roots = {r["root"] for r in prior_rows}
+    prior_heads = {(r["identity"]["repository"], r["identity"]["head"])
+                   for r in prior_rows}
+    prior_features = {r["feature_sha256"] for r in prior_rows}
+    by_root = {r["root"]: r for r in queue["roots"]}
+    witness = []
+    for root in queue.get("new_roots", []):
+        ref = by_root.get(root)
+        if ref is None:
+            witness.append({"root": root, "reason": "NOT_IN_ACTIVE_WINDOW"})
+            continue
+        obj = lane.published(queue_path.parent / "candidates" / (root + ".json"))
+        validate_candidate(obj, root)
+        r6c.need(obj["sha256"] == ref["receipt_sha256"], "R8_WITNESS_RECEIPT_BIND")
+        ident = obj["identity"]
+        created = intake.utc(obj["run_metadata"]["created_at"])
+        label = obj["run_metadata"]["conclusion"]
+        reasons = []
+        if root in prior_roots:
+            reasons.append("HISTORICAL_ROOT")
+        if (ident["repository"], ident["head"]) in prior_heads:
+            reasons.append("HISTORICAL_HEAD")
+        if created <= latest:
+            reasons.append("BEFORE_R7_PUBLICATION")
+        if label not in g1.LABELS:
+            reasons.append("UNSUPPORTED_OUTCOME")
+        features = set()
+        if not reasons:
+            for task in obj["tasks"]:
+                if task["observed_target"] != label:
+                    continue
+                ids, _ = g1.encode_feature(ident["workflow"], task["input"]["job"],
+                                           task["input"]["step"], intake, encoding)
+                if ids is not None and len(ids) <= q["inherited_context"]:
+                    features.add(lane.digest(ids))
+            if not features - prior_features:
+                reasons.append("NO_NEW_ELIGIBLE_FEATURE")
+        witness.append({"root": root, "repository": ident["repository"],
+                        "workflow": ident["workflow"], "head": ident["head"],
+                        "created_at": created.isoformat(), "outcome": label,
+                        "novel_features": len(features - prior_features),
+                        "reasons": reasons or ["SOURCE_GATES_PASS_NOT_ADMITTED"]})
+    import json
+    print("R8_NEW_ROOT_WITNESS", json.dumps(witness, sort_keys=True), flush=True)
     candidate = r7.plan_fresh(q["inherited_context"], intake, prior_rows,
                               latest, encoding)
     if candidate is None:
