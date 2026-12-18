@@ -1,4 +1,4 @@
-"""R3N7 same-curriculum CONTROL versus COMPETITIVE, bounded first-token margin."""
+"""R3N7 matched real-error curriculum: replay CONTROL vs outcome-gated COMPETITIVE."""
 import copy,json,random,torch,torch.nn.functional as F
 from tools import janus_hash_crystal_matched_r1 as h
 from tools import registry_assimilation_continuation_r2 as r2
@@ -102,7 +102,9 @@ def train():
     # Do not load semantic heldout answers in the training process.
     for step in range(24):
         record={"proposal":step+1}
-        for arm,pool in (("CONTROL",targeted),("COMPETITIVE",selective)):
+        # Both methods see the SAME real sources in the SAME order; only the
+    # learning objective differs. Never select using independent exam answers.
+    for arm,pool in (("CONTROL",selective),("COMPETITIVE",selective)):
             if accepted[arm]>=14:
                 record[arm]={"skipped_target_reached":True,"accepted":False}
                 continue
@@ -165,7 +167,7 @@ def train():
       "production_authority":False,"status":"RESEARCH_ONLY__G67_HOLD"})
     print("R3N7_RETENTION_TRACE",json.dumps({"accepted":accepted,"first_rejections":{a:[x["proposal"] for x in exposure if not x[a]["accepted"] and not x[a].get("skipped_target_reached")] for a in ARMS}},sort_keys=True),flush=True)
     h.save(h.OUT/"r3n7-gradient-audit.json",{"schema":"janus.r3n7.gradient_audit.v1",
-      "plan":q["sha256"],"same_training_rows":False,"diagnostics":audit,
+      "plan":q["sha256"],"same_training_rows":True,"diagnostics":audit,
       "audit_step":1,"training_semantics_changed":True,"production_authority":False,
       "status":"R3N7_GRADIENT_NORM_CAPPED__G67_HOLD"})
     print("R3N7_GRADIENT_AUDIT",json.dumps(audit,sort_keys=True),flush=True)
@@ -177,7 +179,7 @@ def train():
         n.save_checkpoint(root/"candidate.pt",models[arm],{"scope":"R3N7_RESEARCH_ONLY","arm":arm,"parent":q["parent"],"production_authority":False})
         saved[arm]={"sha256":c.filehash(root/"candidate.pt"),"accepted":accepted[arm]}
     h.NEED(c.filehash(__import__("janus_model.extensions.generation67_proof",fromlist=["load_protocol"]).load_protocol()["baseline"]["checkpoint_path"])==q["parent"],"R3N7_PARENT_IMMUTABLE")
-    receipt={"schema":"janus.r3n7.matched.training.v1","plan":q["sha256"],"curriculum":curr["sha256"],"margin_target":0.5,"margin_weight":0.15,"margin_gradient_norm_cap":2.0,"max_proposals_per_arm":24,"target_accepted_per_arm":14,"unique_real_training_rows_control":8,"unique_real_training_rows_selective":len(selected),"repeated_real_rows":True,"train_only_selection":True,"same_training_rows":False,
+    receipt={"schema":"janus.r3n7.matched.training.v1","plan":q["sha256"],"curriculum":curr["sha256"],"margin_target":0.5,"margin_weight":0.15,"margin_gradient_norm_cap":2.0,"max_proposals_per_arm":24,"target_accepted_per_arm":14,"unique_real_training_rows_control":len(selected),"unique_real_training_rows_selective":len(selected),"repeated_real_rows":True,"train_only_selection":True,"same_training_rows":True,
        "arms":saved,"exposure":exposure,"equal_accepted_steps":equal,"closed_exam_loaded":False,"heldout_semantic_used_in_training":False,
        "production_authority":False,"status":"FROZEN_R3N7_CANDIDATES__INDEPENDENT_EXAM_PENDING" if equal else "HOLD_UNEQUAL_ACCEPTED_UPDATES"}
     h.save(h.OUT/"r3n7-training.json",receipt)
