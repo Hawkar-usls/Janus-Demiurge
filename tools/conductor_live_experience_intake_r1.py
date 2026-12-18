@@ -11,6 +11,7 @@ REPO=re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]{1,100}",re.I)
 HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
 # Bounded capacity extension; historical receipts stay immutable. API budgets unchanged.
+# Bounded active admission window, not a lifetime archive capacity.
 LIMIT=768
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
@@ -238,7 +239,7 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read,max_reads=AR
         need(reads<max_reads,"PAGUME_READ_BUDGET")
         reads+=1
         return read_api(endpoint)
-    if cutoff is None or len(seen)>=LIMIT or max_reads<2:return out,holds,reads,probes,snapshot
+    if cutoff is None or max_reads<2:return out,holds,reads,probes,snapshot
     try:
         head=get(f"repos/{PAGUME_REPO}/commits/main")
         need(isinstance(head,dict) and re.fullmatch(r"[0-9a-f]{40}",head.get("sha","")),"PAGUME_HEAD")
@@ -365,7 +366,7 @@ def fleet_failures(seen, ledger, cutoff, snapshot, previous, *, max_reads, read_
              "last": previous.get("last"), "last_hint": dict(previous.get("last_hint", {}))}
     if previous.get("order"):
         audit["order"] = previous["order"]
-    if not members or cutoff is None or max_reads < 4 or len(seen) >= LIMIT:
+    if not members or cutoff is None or max_reads < 4:
         return [], audit
     need(0 < max_reads <= READ_LIMIT and len(members) <= 128, "FLEET_BUDGET")
     audit["last_hint"] = {k: v for k,v in audit["last_hint"].items() if k in members}
@@ -484,7 +485,7 @@ def direct_fresh_pairs(seen,ledger,cutoff,*,max_reads,prior_workflows=(),read_ap
     No dispatch, retry, induced failures, model updates or training admission.
     """
     out=[];holds=[];reads=0;snapshot=None
-    if cutoff is None or max_reads<5 or len(seen)>=LIMIT:return out,holds,reads,snapshot
+    if cutoff is None or max_reads<5:return out,holds,reads,snapshot
     def get(endpoint):
         nonlocal reads
         need(reads<max_reads,"DIRECT_READ_BUDGET")
@@ -933,7 +934,7 @@ def main():
     if cutoff is not None:
         rows=sorted(rows,key=lambda item:(event_time(item[0]['created_at'])<=cutoff,
                                          event_time(item[0]['created_at'])))
-    existing=list((ROOT/"candidates").glob("*.json"));need(len(existing)<=LIMIT,"CANDIDATE_BOUND")
+    existing=list((ROOT/"candidates").glob("*.json"))  # Immutable archive: no lifetime candidate cap.
     seen={}
     for p in sorted(existing):
         need(HEX.fullmatch(p.stem),"FILENAME")
@@ -943,7 +944,7 @@ def main():
         try:
             root=sha(identity(row))
             if root in seen:continue
-            if len(seen)>=LIMIT or reads+2>READ_LIMIT:break
+            if reads+2>READ_LIMIT:break
             reads+=2
             obj=capture(row,source_ledger);validate_candidate(obj,root)
             put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
@@ -984,7 +985,7 @@ def main():
     holds.extend(fleet_audit["holds"])
     for obj in fleet:
         root=obj["root"]
-        need(root not in seen and len(seen)<LIMIT,"FLEET_DUPLICATE_OR_CAPACITY")
+        need(root not in seen,"FLEET_DUPLICATE")
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root)
     # Discover controls for all verified failure families, not just the
     # rotating current RUBICON selection. Prioritize unmatched families and
@@ -1067,7 +1068,7 @@ def main():
         if not fam["failure"]:continue
         if fresh_only and key not in viable_families:
             deferred_families.append(list(key));continue
-        if len(seen)>=LIMIT or success_reads+3>SUCCESS_READ_LIMIT:break
+        if success_reads+3>SUCCESS_READ_LIMIT:break
         try:
             control_probes.append(list(key))
             last_probed[key]=probe_epoch
@@ -1126,9 +1127,10 @@ def main():
         root=obj["root"]
         if root in seen:continue
         put(ROOT/"candidates"/(root+".json"),obj);seen[root]=obj;new.append(root);archive_new.append(root)
-    if len(seen)>=LIMIT:
-        holds.append({"reason":"CANDIDATE_CAPACITY_EXHAUSTED","capacity":LIMIT})
-    refs=[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),"repository":v["identity"]["repository"],"run":v["identity"]["run"]} for k,v in sorted(seen.items())]
+    # Retain every verified receipt on disk. Rotate the admission view to the
+    # newest real runs, so old receipts cannot starve fresh R8 cohorts.
+    active_roots=sorted(seen,key=lambda k:(event_time(seen[k]["run_metadata"]["created_at"]),k),reverse=True)[:LIMIT]
+    refs=[{"root":k,"receipt_sha256":seen[k]["sha256"],"tasks":len(seen[k]["tasks"]),"repository":seen[k]["identity"]["repository"],"run":seen[k]["identity"]["run"]} for k in sorted(active_roots)]
     freshness={"cutoff":cutoff.isoformat() if cutoff is not None else None,
                "groups":sum(fresh(v["run_metadata"]["created_at"]) for v in seen.values()),
                "new_groups":sum(fresh(seen[k]["run_metadata"]["created_at"]) for k in new),
@@ -1157,7 +1159,7 @@ def main():
     report=seal({"fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
                  "fresh_control_only":fresh_only,"fresh_control_misses":fresh_control_misses,
                  "historical_control_deferred_families":deferred_families,
-                 "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_probes":reverse_probes,"reverse_control_budget_allocated":reverse_allowance,"reverse_control_balance_before":reverse_before["balance_bound"] if reverse_before is not None else None,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R8_ADAPTIVE_REVERSE_APERTURE","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":LIMIT-len(refs),"candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
+                 "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_probes":reverse_probes,"reverse_control_budget_allocated":reverse_allowance,"reverse_control_balance_before":reverse_before["balance_bound"] if reverse_before is not None else None,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R8_ADAPTIVE_REVERSE_APERTURE","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":max(0,LIMIT-len(refs)),"archived_candidate_groups":len(seen),"admission_window":"NEWEST_VERIFIED_RUNS__ARCHIVE_IMMUTABLE","candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
     put(ROOT/(report["run"]+"-"+report["attempt"]+".json"),report)
     latest=ROOT/"latest.json"
     tmp=latest.with_suffix(".tmp");tmp.write_text(json.dumps(report,sort_keys=True,ensure_ascii=False,allow_nan=False)+"\n");tmp.replace(latest)
