@@ -2,8 +2,8 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_GENESIS_17",
   "role": "HABITAT_RECON",
-  "created_at_utc": "2026-12-18T05:56:24Z",
-  "status": "DEGRADED_MODEL_QUOTA_EXHAUSTED",
+  "created_at_utc": "2026-12-18T13:27:17Z",
+  "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/Janus_Genesis",
     "ref": "janus/habitat"
@@ -12,14 +12,16 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/Janus_Genesis",
     "target_ref": "janus/habitat",
-    "target_commit": "5f8af8399cc2974ab0c6790368ef64a819381bd4",
-    "file_count": 594,
+    "target_commit": "a33f0b8317d62499db35efc251a545736ed12bb2",
+    "file_count": 599,
     "top_level": [
       ".github",
       ".janus",
       "habitat"
     ],
     "recent_commits": [
+      "a33f0b8317d62499db35efc251a545736ed12bb2\t2026-12-18T10:04:35Z\tModel-backed Habitat resident cycle 50271976855.1",
+      "3aab6626db78ed30b762edf0e719e04231418436\t2026-12-18T09:48:13Z\tHabitat hearth pulse 50269605331.1",
       "5f8af8399cc2974ab0c6790368ef64a819381bd4\t2026-12-17T10:34:12Z\tModel-backed Habitat resident cycle 50032358886.1",
       "eacff4e794aeee66d5529af7079e82d163c585c2\t2026-12-17T10:00:28Z\tHabitat hearth pulse 50026459973.1",
       "7a6e203fcda4e9e8b47a6446b1a62ea3d52b27f7\t2026-12-16T14:53:00Z\tModel-backed Habitat resident cycle 49824905318.1",
@@ -27,9 +29,7 @@
       "6c4d967ae87c3936b25d7c1673536e7974245907\t2026-12-15T23:22:28Z\tHabitat hearth pulse 49672975067.1",
       "6b4128216edf878f2f313c4d263f9532429c5b75\t2026-12-14T19:32:47Z\tHabitat hearth pulse 49373756933.1",
       "f8a40fd3694491d2bdfadeb87b5c8bd2a5e3d571\t2026-12-13T17:57:42Z\tHabitat hearth pulse 49143655722.1",
-      "c14d2520d3796eb3a582ca115f322510a2ea1195\t2026-12-12T18:57:33Z\tModel-backed Habitat resident cycle 49012888635.1",
-      "e05475db5664410c41ad5a3cfa9e903445fdb805\t2026-12-12T18:28:08Z\tHabitat hearth pulse 49010068715.1",
-      "28c4ae8cf69b995b598fd3228f858c2ed82be783\t2026-12-11T19:46:32Z\tHabitat hearth pulse 48861657545.1"
+      "c14d2520d3796eb3a582ca115f322510a2ea1195\t2026-12-12T18:57:33Z\tModel-backed Habitat resident cycle 49012888635.1"
     ],
     "selected_sources": [
       {
@@ -86,8 +86,8 @@
       "schema": "janus.osiris.fragment_inventory.v1",
       "target_repo": "Hawkar-usls/Janus_Genesis",
       "target_ref": "janus/habitat",
-      "target_commit": "5f8af8399cc2974ab0c6790368ef64a819381bd4",
-      "tracked_regular_blob_count": 594,
+      "target_commit": "a33f0b8317d62499db35efc251a545736ed12bb2",
+      "tracked_regular_blob_count": 599,
       "categories": {
         "weights": {
           "matching_count": 0,
@@ -95,16 +95,16 @@
           "fragments": []
         },
         "state": {
-          "matching_count": 93,
+          "matching_count": 94,
           "truncated": true,
           "fragments": [
             {
               "path": "habitat/memory/beetle/CONTEXT.json",
-              "git_blob": "ee0b9deb743156b9abb34db65a7b418e95da0aac"
+              "git_blob": "b519cfa54169af21d896b590031396a64c724769"
             },
             {
               "path": "habitat/memory/beetle/CURSOR.json",
-              "git_blob": "b59e48eb9c49af595a3c0a3ac47aab0c42388604"
+              "git_blob": "ee545d3f24b895a6ae90c92be3269289495db642"
             },
             {
               "path": "habitat/memory/beetle/reviews/cycle-00000120-16693ea5d782.json",
@@ -238,8 +238,21 @@
         }
       ],
       "previous_target_commit": "5f8af8399cc2974ab0c6790368ef64a819381bd4",
-      "previous_inventory_sha256": "f33fa3f7fc781e38d85c97925783f43f06f33f6ff555a45a3129afb8832f4be4",
-      "previous_sample_changes": [],
+      "previous_inventory_sha256": "290db4248e9b652b284b17bf9c9cba425e63e13168ba6ca22a48b43ee42d6b93",
+      "previous_sample_changes": [
+        {
+          "path": "habitat/memory/beetle/CONTEXT.json",
+          "previous_blob": "ee0b9deb743156b9abb34db65a7b418e95da0aac",
+          "current_blob": "b519cfa54169af21d896b590031396a64c724769",
+          "status": "CHANGED_BLOB"
+        },
+        {
+          "path": "habitat/memory/beetle/CURSOR.json",
+          "previous_blob": "b59e48eb9c49af595a3c0a3ac47aab0c42388604",
+          "current_blob": "ee545d3f24b895a6ae90c92be3269289495db642",
+          "status": "CHANGED_BLOB"
+        }
+      ],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
       "compatibility_verified": false,
@@ -259,8 +272,8 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 391,
-    "parent_report_sha256": "00cf49266a8e185c38c5be3c274ae789f921cc3cb3a2a4175b6f597f6684c712",
+    "turn": 392,
+    "parent_report_sha256": "2e08992fcb796e782f31f9c353b1e1de562a998dcf566d7e47673167e67923a1",
     "previous_target_commit": "5f8af8399cc2974ab0c6790368ef64a819381bd4",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
@@ -311,21 +324,21 @@
     "new_lessons": [
       "Shared model preflight blocked synthesis without erasing repository evidence or Scout identity."
     ],
-    "ascent_status": "NO_ASCENT",
+    "ascent_status": "ASCENDED_NEW_EVIDENCE",
     "logical_ring": false
   },
-  "model_error": "MODEL_PREFLIGHT:QUOTA_EXHAUSTED",
-  "synthesis_failure_reason": "rate_limit",
+  "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
+  "synthesis_failure_reason": "policy_hold",
   "model_preflight": {
-    "status": "QUOTA_EXHAUSTED",
-    "failure_reason": "rate_limit",
+    "status": "SKIPPED_POLICY",
+    "failure_reason": "policy_hold",
     "scope": "ONE_SHARED_CHECK_PER_SWARM_RUN",
     "model_call_attempted_by_this_scout": false,
     "snapshot_survives_model_unavailability": true
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "1a8041fd73e17561",
+    "fingerprint": "53f1e5d658dd287d",
     "raw_token_persisted": false
   },
   "evidence_gate": {
