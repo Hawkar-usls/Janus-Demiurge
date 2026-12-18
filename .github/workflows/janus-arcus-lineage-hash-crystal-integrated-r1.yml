@@ -24,6 +24,7 @@ on:
       - 'tools/janus_r3n3_independent_exam.py'
       - 'tools/janus_r3n4_competitive_train.py'
       - 'tools/janus_r3n4_independent_exam.py'
+      - 'tools/janus_r3n5_diagnostic.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -161,6 +162,8 @@ jobs:
         run: python -m tools.janus_r3n3_independent_exam
       - name: R3N.4 independent acquisition and retention examination
         run: python -m tools.janus_r3n4_independent_exam
+      - name: R3N.5 independent step-15 rejection root cause and per-source first-token audit
+        run: python -m tools.janus_r3n5_diagnostic
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
       - name: R3J verify explicit real-source provenance references without trainer access
@@ -193,5 +196,6 @@ jobs:
             runtime/hash-crystal-r1/r3n4-gradient-audit.json
             runtime/hash-crystal-r1/r3n4-stepwise-retention.json
             runtime/hash-crystal-r1/r3n4-exam.json
+            runtime/hash-crystal-r1/r3n5-diagnostic.json
           if-no-files-found: error
           retention-days: 30
