@@ -73,18 +73,19 @@ def train():
     # Protected examples are read only for the gate, never used as training gradients.
     _,_,held,_=h.inputs(q)
     protected=[r2.at(z,0,old) for z in held]
-    semantic=[]
+    # Nonempty semantic guard uses TRAIN-ONLY facts, never closed exam answers.
+    semantic=[r1.fact_pair(z) for z in targeted]
     from janus_model.extensions import generation67_proof as g67
     ag=torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
     anchor=[n.batch_from(n.tokens(n.DEFAULT_ANCHOR),8,old,ag) for _ in range(24)]
     frozen=r1.measure(parent,protected,semantic,anchor)
-    frozen_free=[]
+    frozen_free=[h.greedy(parent,x,y) for x,y,_ in semantic]
     def protected_gate(model):
         m=r1.measure(model,protected,semantic,anchor)
         bad_groups={k:m["protected_groups"][k]/v-1 for k,v in frozen["protected_groups"].items() if m["protected_groups"][k]/v-1>h.RISK}
         bad_semantic=[z["source_sha256"] for b,z in zip(frozen["semantic_rows"],m["semantic_rows"]) if b["exact_teacher_forced"] and not z["exact_teacher_forced"]]
         free=[h.greedy(model,x,y) for x,y,_ in semantic]
-        bad_free=[]
+        bad_free=[targeted[i]["sha256"] for i,(b,a) in enumerate(zip(frozen_free,free)) if b and not a]
         anchor_delta=m["anchor_nll"]/frozen["anchor_nll"]-1
         return {"pass":not bad_groups and not bad_semantic and not bad_free and anchor_delta<=h.RISK,
                 "violating_groups":bad_groups,"lost_semantic_sources":bad_semantic,"lost_free_sources":bad_free,
