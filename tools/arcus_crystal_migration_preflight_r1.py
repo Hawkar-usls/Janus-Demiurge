@@ -2,7 +2,7 @@
 import json, tempfile, math
 from pathlib import Path
 from tools import conductor_hereditary_civilization_r1 as g1
-from tools import conductor_hereditary_successor_r1 as g2
+from tools import conductor_live_experience_train_r1 as t
 from tools import conductor_closed_learning as lane
 from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 
@@ -29,7 +29,7 @@ def main():
             before=tensors(parent)
             with torch.no_grad():
                 logits_before=parent(probe)
-                expanded,record=g2.t.elastic_parent(parent,probe,decision["chosen"])
+                expanded,record=t.elastic_parent(parent,probe,decision["chosen"])
                 logits_after=expanded(probe)
             def extract(v):
                 if isinstance(v,torch.Tensor): return v
