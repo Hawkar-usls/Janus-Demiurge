@@ -3,7 +3,7 @@
 Uses real registry inventory rows excluded from every frozen train/heldout split.
 No training, no synthetic data, no G66 mutation, no MAAT changes, no promotion.
 """
-import json
+import json,torch
 from tools import janus_hash_crystal_matched_r1 as h
 from tools import registry_assimilation_r1 as r1
 from tools import registry_assimilation_continuation_r2 as r2
@@ -46,7 +46,7 @@ def main():
     oldfree=[h.greedy(parent,x,y) for x,y,_ in batches]
     old=parent.config.context_length
     held=[r2.at(z,0,old) for z in h.inputs(q)[2]]
-    ag=n.torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
+    ag=torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
     stream=n.tokens(n.DEFAULT_ANCHOR)
     anchor=[n.batch_from(stream,8,old,ag) for _ in range(24)]
     before=r1.measure(parent,held,batches,anchor)
