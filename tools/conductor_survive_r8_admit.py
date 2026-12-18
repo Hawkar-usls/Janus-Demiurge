@@ -10,6 +10,7 @@ from tools import conductor_hereditary_successor_r1 as g2
 from tools import conductor_survive_r6c_r1 as r6c
 from tools import conductor_survive_r7_admit as r7runner
 from tools import survive_fresh_paired_r7 as r7
+from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 
 ROOT = lane.STATE / "SURVIVE_FRESH_PAIRED_R8"
 
@@ -113,8 +114,11 @@ def main():
                         and len(compact) <= q["inherited_context"],
                         # Shadow-only capacity probe. Actual model context,
                         # inherited weights and source admission stay frozen.
-                        "shadow_context_256_fits": compact is not None
-                        and len(compact) <= 256,
+                        "adaptive_shadow": plan_context(
+                            q["inherited_context"], [len(compact)],
+                            attention_pairs=BOOTSTRAP_CAP ** 2,
+                            checkpoint_limit=BOOTSTRAP_CAP)
+                        if compact is not None else None,
                         "minimum_required_context": len(compact)
                         if compact is not None else None})
                     continue
