@@ -49,8 +49,15 @@ def scope():
     need(os.getenv("GITHUB_ACTIONS") == "true" and
          os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge" and
          os.getenv("GITHUB_REF") == "refs/heads/main", "CONTINUATION_SCOPE")
-    need(subprocess.check_output(["git","-C",str(r.REG),"rev-parse","HEAD"],
-                                 text=True).strip() == REGISTRY_COMMIT,"REGISTRY_SNAPSHOT")
+    # A SHA-pinned GitHub archive has no .git directory. The workflow attests
+    # its commit via the GitHub API and writes this exact-SHA marker only after
+    # verifying a complete tar archive. Never accept a floating branch archive.
+    marker=r.REG/".janus-registry-source-commit"
+    if marker.is_file():
+        need(marker.read_text().strip()==REGISTRY_COMMIT,"REGISTRY_ARCHIVE_SNAPSHOT")
+    else:
+        need(subprocess.check_output(["git","-C",str(r.REG),"rev-parse","HEAD"],
+                                     text=True).strip()==REGISTRY_COMMIT,"REGISTRY_SNAPSHOT")
 
 
 def fact(row):
