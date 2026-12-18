@@ -27,6 +27,8 @@ on:
       - 'tools/janus_r3n5_diagnostic.py'
       - 'tools/janus_r3n6_selective_train.py'
       - 'tools/janus_r3n6_independent_exam.py'
+      - 'tools/janus_r3n7_adaptive_train.py'
+      - 'tools/janus_r3n7_independent_exam.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -103,6 +105,8 @@ jobs:
         run: python -m tools.janus_r3n4_competitive_train
       - name: R3N.6 train-only selective rank-two curriculum and retention-gated training
         run: python -m tools.janus_r3n6_selective_train
+      - name: R3N.7 adaptive bounded equal-accepted training
+        run: python -m tools.janus_r3n7_adaptive_train
       - name: Preserve frozen producer evidence and candidates
         if: always()
         uses: actions/upload-artifact@v4
@@ -170,6 +174,8 @@ jobs:
         run: python -m tools.janus_r3n5_diagnostic
       - name: R3N.6 independent eight-row heldout acquisition and retention exam
         run: python -m tools.janus_r3n6_independent_exam
+      - name: R3N.7 independent eight-row acquisition and retention exam
+        run: python -m tools.janus_r3n7_independent_exam
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
       - name: R3J verify explicit real-source provenance references without trainer access
@@ -208,5 +214,10 @@ jobs:
             runtime/hash-crystal-r1/r3n6-stepwise-retention.json
             runtime/hash-crystal-r1/r3n6-gradient-audit.json
             runtime/hash-crystal-r1/r3n6-exam.json
+            runtime/hash-crystal-r1/r3n7-training.json
+            runtime/hash-crystal-r1/r3n7-selection.json
+            runtime/hash-crystal-r1/r3n7-stepwise-retention.json
+            runtime/hash-crystal-r1/r3n7-gradient-audit.json
+            runtime/hash-crystal-r1/r3n7-exam.json
           if-no-files-found: error
           retention-days: 30
