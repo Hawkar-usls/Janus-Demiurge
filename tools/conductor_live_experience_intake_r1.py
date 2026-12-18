@@ -648,7 +648,7 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     read allowance. Never induce failures, alter labels or admit training.
     """
     out, holds, reads, probe = [], [], 0, None
-    if cutoff is None or max_reads < 4 or len(seen) >= LIMIT:
+    if cutoff is None or max_reads < 4:
         return out, holds, reads, probe
     families = {}
     heads = set()
