@@ -85,7 +85,8 @@ def main():
         features = set()
         feature_audit = {"tasks": len(obj["tasks"]), "matching_outcome": 0,
                          "leak_or_scrub_rejected": 0, "over_context": 0,
-                         "historical_feature": 0, "novel_feature": 0}
+                         "historical_feature": 0, "novel_feature": 0,
+                         "over_context_details": []}
         if not reasons:
             for task in obj["tasks"]:
                 if task["observed_target"] != label:
@@ -98,6 +99,18 @@ def main():
                     continue
                 if len(ids) > q["inherited_context"]:
                     feature_audit["over_context"] += 1
+                    # Measure a lossless representation using the existing
+                    # encoder. Never truncate or admit a shortened feature.
+                    compact, original = g1.encode_feature(
+                        ident["workflow"], task["input"]["job"],
+                        task["input"]["step"], intake, g1.COMPACT_ENCODING)
+                    feature_audit["over_context_details"].append({
+                        "task": task["task_id"], "selected_tokens": len(ids),
+                        "compact_tokens": len(compact) if compact is not None else None,
+                        "original_tokens": len(original) if original is not None else None,
+                        "context": q["inherited_context"],
+                        "compact_fits": compact is not None
+                        and len(compact) <= q["inherited_context"]})
                     continue
                 digest = lane.digest(ids)
                 features.add(digest)
