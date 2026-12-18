@@ -315,4 +315,4 @@ def route(p,prior):
                     "freshness":"SAME_PARENT_SAME_EVALUATION_CONTRACT_CROSS_CORPUS_REPLICATION",
                     "delta_candidate_utility":pair["delta_candidate_utility"],"authority":False}
     # If no evidence-qualified candidate, hold automatic gradient updates.
-    return {"status":"HOLD_DESCENDANT_METHOD_EVIDENCE","hold":True,"lr":None,"target_observations":len(hist),"positive_half_pairs":len(eligible),"authority":False}
+    return {"status":"HOLD_DESCENDANT_METHOD_EVIDENCE","hold":True,"lr":None,"target_observations":len(hist),"positive_half_pairs":len(eligible),"used_half_trials":used_half,"half_trial_budget_exhausted":used_half>=1,"parent_rejection_observed":parent_rejected,"reason":"HALF_RATE_PARENT_TRIAL_ALREADY_USED" if used_half>=1 else "NO_EVIDENCE_QUALIFIED_METHOD","authority":False}
