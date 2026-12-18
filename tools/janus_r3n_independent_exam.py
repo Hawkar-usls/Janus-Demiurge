@@ -34,7 +34,7 @@ def main():
           "semantic_nll_gain":1-after["semantic_nll"]/before["semantic_nll"]}
     outcomes["COMPETITIVE"]["better_margin_than_control"]=outcomes["COMPETITIVE"]["mean_first_margin"]>outcomes["CONTROL"]["mean_first_margin"]
     outcomes["COMPETITIVE"]["better_rank_than_control"]=outcomes["COMPETITIVE"]["mean_first_rank"]<outcomes["CONTROL"]["mean_first_rank"]
-    valid=receipt["equal_accepted_steps"] and outcomes["COMPETITIVE"]["retention_pass"] and outcomes["TARGETED"]["new_free_exact"]>0
+    valid=receipt["equal_accepted_steps"] and outcomes["COMPETITIVE"]["retention_pass"] and outcomes["COMPETITIVE"]["new_free_exact"]>0
     status="RESEARCH_ACQUISITION_CANDIDATE__FORMAL_MAAT_HOLD" if valid else "HOLD_NO_PROVEN_MATCHED_ACQUISITION"
     h.save(h.OUT/"r3n-exam.json",{"schema":"janus.r3n.independent.exam.v1","plan":q["sha256"],
       "training_receipt":receipt["sha256"],"outcomes":outcomes,"matched_steps":receipt["equal_accepted_steps"],
