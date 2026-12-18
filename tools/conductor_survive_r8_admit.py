@@ -53,6 +53,17 @@ def main():
     candidate = r7.plan_fresh(q["inherited_context"], intake, prior_rows,
                               latest, encoding)
     if candidate is None:
+        # Diagnose intake freshness from sealed source metadata only; never
+        # treat a green CI or historical cohort as a new training receipt.
+        feedback = lane.live_training_feedback()
+        queue_path = lane.STATE / "LIVE_EXPERIENCE_INTAKE_R1" / "latest.json"
+        if feedback is not None and queue_path.is_file():
+            queue = lane.published(queue_path)
+            r6c.need(queue["sha256"] == feedback["sha256"], "R8_QUEUE_FEEDBACK_BIND")
+            print("R8_SOURCE_QUEUE", "roots="+str(len(queue["roots"])),
+                  "feedback_bound=true", "cutoff="+latest.isoformat(), flush=True)
+        else:
+            print("R8_SOURCE_QUEUE feedback_or_queue_missing", flush=True)
         print("R8 HOLD_NEW_BALANCED_DISJOINT_REAL_EXPERIENCE",
               "cutoff="+latest.isoformat(),
               "excluded_rows="+str(len(prior_rows)),
