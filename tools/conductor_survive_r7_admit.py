@@ -75,7 +75,14 @@ def main():
     plan = r7.plan_fresh(q["inherited_context"], intake, historical,
                          latest, p.get("feature_encoding", g1.VERBOSE_ENCODING))
     if plan is None:
-        print("R7 HOLD_FRESH_MATCHED_COHORT; awaiting existing real-experience intake", flush=True)
+        # Explicitly distinguish a legitimate fresh-source HOLD from a failed
+        # training worker. No old cohort is reused and no admission is forged.
+        print("R7 HOLD_FRESH_MATCHED_COHORT",
+              "source_cutoff="+latest.isoformat(),
+              "historical_rows="+str(len(historical)),
+              "source_g2="+frozen["sha256"],
+              "training_executed=false",
+              "awaiting=NEW_BALANCED_DISJOINT_REAL_EXPERIENCE", flush=True)
         return
     plan.update(binding(parent,frozen,src))
     plan["run"] = os.environ["GITHUB_RUN_ID"]
