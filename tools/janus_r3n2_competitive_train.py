@@ -1,0 +1,118 @@
+"""R3N2 same-curriculum CONTROL versus COMPETITIVE, bounded first-token margin."""
+import copy,json,random,torch,torch.nn.functional as F
+from tools import janus_hash_crystal_matched_r1 as h
+from tools import registry_assimilation_continuation_r2 as r2
+from tools import registry_assimilation_r1 as r1
+from tools import registry_assimilation_matched_r3 as r3
+from tools import native_causal_gradient_r60 as gradient
+from tools.survive_pareto_r6c import protect_replay_conflicts
+from tools.native_selective_plasticity_r65g import actual_step_transaction
+from janus_model import train_registry as n
+from janus_model.extensions import native_continuity as c
+ARMS=("CONTROL","COMPETITIVE")
+def gradient_audit(model,sx,sy):
+    """Read-only isolated gradient audit: no optimizer step or mutation."""
+    model.zero_grad(set_to_none=True)
+    logits,_=model(sx,sy)
+    pos=int((sy[0]==-100).sum())
+    truth=sy[0,pos].long()
+    scores=logits[0,pos-1].float()
+    wrong=scores.detach().clone().scatter(0,truth.view(1),float("-inf"))
+    raw=wrong.max()-scores[truth]+0.5
+    penalty=torch.relu(raw)
+    params=[p for p in model.parameters() if p.requires_grad]
+    grads=torch.autograd.grad(penalty,params,allow_unused=True)
+    norm=float(sum(float(v.detach().float().square().sum()) for v in grads if v is not None)**0.5)
+    model.zero_grad(set_to_none=True)
+    return {"raw_margin_hinge":float(raw.detach()),"unclamped_penalty":float(penalty.detach()),
+      "clamp_saturated":False,"gradient_norm":norm,
+      "nonzero_gradient":norm>0,"active_grad_tensors":sum(v is not None and bool(torch.count_nonzero(v)) for v in grads)}
+def parameter_distance(model,previous):
+    return float(sum(float((p.detach()-v).float().square().sum()) for p,v in zip(model.parameters(),previous))**0.5)
+
+def first_margin(logits,sy):
+    pos=int((sy[0]==-100).sum())
+    h.NEED(pos>0 and pos<sy.shape[1],"R3N2_FIRST_TARGET")
+    truth=sy[0,pos].long()
+    scores=logits[0,pos-1].float()
+    wrong=scores.clone().scatter(0,truth.view(1),float("-inf"))
+    return torch.relu(wrong.max()-scores[truth]+0.5)
+
+def train():
+    h.scope();q=h.validate_plan();curr=h.sealed(h.OUT/"r3k-fact-curriculum.json")
+    h.NEED(curr["frozen_plan_sha256"]==q["sha256"] and curr["closed_exam_loaded"] is False,"R3K_CURRICULUM_BIND")
+    fresh,fit,_,_=h.inputs(q);trainrows=fresh+fit
+    indices=curr["selected_training_indices"]
+    h.NEED(len(indices)==8 and len(set(indices))==8 and all(type(i)==int and 0<=i<len(trainrows) for i in indices),"R3K_INDICES")
+    targeted=[trainrows[i] for i in indices]
+    h.NEED(not ({z["sha256"] for z in targeted}&{z["sha256"] for z in fit if z not in targeted}),"R3N2_REPLAY_OVERLAP")
+    parent,opt,g=h.recover_parent();old=parent.config.context_length
+    fit_batches=[r2.at(z,0,old) for z in fit]
+    cfg={**parent.config.to_dict(),"context_length":256,"ff_mult":5}
+    # Identical deterministic extension, exact inherited G66 optimizer state.
+    probe=fit_batches[0][0];models={};opts={}
+    for arm in ARMS:
+        model,optimizer,_=r3.migrate(parent,opt,probe,cfg)
+        models[arm]=model;opts[arm]=optimizer
+    h.NEED(all(torch.equal(a,b) for a,b in zip(models["CONTROL"].parameters(),models["COMPETITIVE"].parameters())),"R3K_EQUAL_INIT")
+    base={a:r2.losses(models[a],fit_batches) for a in ARMS};prev=copy.deepcopy(base)
+    accepted={a:0 for a in ARMS};exposure=[];audit=[]
+    for step in range(8):
+        record={"proposal":step+1}
+        for arm,row in (("CONTROL",targeted[step]),("COMPETITIVE",targeted[step])):
+            model,optimizer=models[arm],opts[arm]
+            x,y,raw=r2.at(row,0,256);sx,sy,sem=r1.fact_pair(row)
+            rx,ry,_=fit_batches[step%len(fit_batches)]
+            before=r2.losses(model,[(x,y,raw),(sx,sy,sem)])
+            refs=r3.replay_refs(model,fit_batches)
+            random.seed(671319+step);torch.manual_seed(671319+step)
+            optimizer.param_groups[0]["lr"]=h.LR
+            def propose():
+                model.train();logits,rawloss=model(x,y);semantic_logits,semloss=model(sx,sy)
+                with torch.no_grad():teacher,_=parent(rx)
+                student,replayloss=model(rx,ry)
+                kl=F.kl_div(F.log_softmax(student,dim=-1),F.softmax(teacher,dim=-1),reduction="sum")/rx.numel()
+                loss=.45*rawloss+.20*semloss+.25*replayloss+.10*kl
+                if arm=="COMPETITIVE":
+                    penalty=first_margin(semantic_logits,sy)
+                    params=[p for p in model.parameters() if p.requires_grad]
+                    pgrads=torch.autograd.grad(penalty,params,retain_graph=True,allow_unused=True)
+                    pnorm=sum(v.detach().float().square().sum() for v in pgrads if v is not None).sqrt()
+                    scale=torch.clamp(torch.tensor(1.0,device=pnorm.device)/(pnorm+1e-12),max=1.0).detach()
+                    loss=loss+.05*scale*penalty
+                n.maat_guarded_step(model,optimizer,logits,loss,step+1)
+            def measure():return {"fit":r2.losses(model,fit_batches),"current":r2.losses(model,[(x,y,raw),(sx,sy,sem)])}
+            def accept(m):
+                return all(z<=min(a*(1+h.FIT_RISK),b*(1+h.FIT_RISK)) for a,b,z in zip(base[arm],prev[arm],m["fit"])) and sum(m["fit"])<=sum(prev[arm]) and sum(m["current"])<sum(before)
+            snapshot=[p.detach().clone() for p in model.parameters()] if step==0 else None
+            diagnostic=gradient_audit(model,sx,sy) if step==0 else None
+            result=actual_step_transaction(model,optimizer,g,propose,
+                lambda prior:protect_replay_conflicts(model,prior,refs,gradient),measure,accept)
+            if diagnostic is not None:
+                diagnostic.update({"arm":arm,"step":step+1,"transaction_accepted":bool(result["accepted"]),
+                  "weight_delta_after_survive":parameter_distance(model,snapshot),
+                  "source_sha256":row["sha256"]})
+                audit.append(diagnostic)
+            if result["accepted"]:
+                accepted[arm]+=1;prev[arm]=result["fit"]["fit"]
+            record[arm]={"source_sha256":row["sha256"],"accepted":result["accepted"]}
+        exposure.append(record)
+    h.save(h.OUT/"r3n2-gradient-audit.json",{"schema":"janus.r3n2.gradient_audit.v1",
+      "plan":q["sha256"],"same_training_rows":True,"diagnostics":audit,
+      "audit_step":1,"training_semantics_changed":True,"production_authority":False,
+      "status":"R3N2_GRADIENT_NORM_CAPPED__G67_HOLD"})
+    print("R3N2_GRADIENT_AUDIT",json.dumps(audit,sort_keys=True),flush=True)
+    # A matched comparison requires equal accepted steps, not just equal proposals.
+    equal=accepted["CONTROL"]==accepted["COMPETITIVE"]
+    saved={}
+    for arm in ARMS:
+        root=h.OUT/("R3N2_"+arm);root.mkdir(parents=True,exist_ok=False)
+        n.save_checkpoint(root/"candidate.pt",models[arm],{"scope":"R3N2_RESEARCH_ONLY","arm":arm,"parent":q["parent"],"production_authority":False})
+        saved[arm]={"sha256":c.filehash(root/"candidate.pt"),"accepted":accepted[arm]}
+    h.NEED(c.filehash(__import__("janus_model.extensions.generation67_proof",fromlist=["load_protocol"]).load_protocol()["baseline"]["checkpoint_path"])==q["parent"],"R3N2_PARENT_IMMUTABLE")
+    receipt={"schema":"janus.r3n2.matched.training.v1","plan":q["sha256"],"curriculum":curr["sha256"],"margin_target":0.5,"margin_weight":0.05,"margin_gradient_norm_cap":1.0,"same_training_rows":True,
+       "arms":saved,"exposure":exposure,"equal_accepted_steps":equal,"closed_exam_loaded":False,
+       "production_authority":False,"status":"FROZEN_R3N2_CANDIDATES__INDEPENDENT_EXAM_PENDING" if equal else "HOLD_UNEQUAL_ACCEPTED_UPDATES"}
+    h.save(h.OUT/"r3n2-training.json",receipt)
+    print("R3N2_COMPETITIVE_TRAIN",json.dumps({"accepted":accepted,"equal_accepted_steps":equal,"status":receipt["status"]},sort_keys=True),flush=True)
+if __name__=="__main__":train()
