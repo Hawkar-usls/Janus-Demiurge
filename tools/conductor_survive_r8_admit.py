@@ -83,20 +83,33 @@ def main():
         if label not in g1.LABELS:
             reasons.append("UNSUPPORTED_OUTCOME")
         features = set()
+        feature_audit = {"tasks": len(obj["tasks"]), "matching_outcome": 0,
+                         "leak_or_scrub_rejected": 0, "over_context": 0,
+                         "historical_feature": 0, "novel_feature": 0}
         if not reasons:
             for task in obj["tasks"]:
                 if task["observed_target"] != label:
                     continue
+                feature_audit["matching_outcome"] += 1
                 ids, _ = g1.encode_feature(ident["workflow"], task["input"]["job"],
                                            task["input"]["step"], intake, encoding)
-                if ids is not None and len(ids) <= q["inherited_context"]:
-                    features.add(lane.digest(ids))
+                if ids is None:
+                    feature_audit["leak_or_scrub_rejected"] += 1
+                    continue
+                if len(ids) > q["inherited_context"]:
+                    feature_audit["over_context"] += 1
+                    continue
+                digest = lane.digest(ids)
+                features.add(digest)
+                feature_audit["historical_feature" if digest in prior_features
+                              else "novel_feature"] += 1
             if not features - prior_features:
                 reasons.append("NO_NEW_ELIGIBLE_FEATURE")
         witness.append({"root": root, "repository": ident["repository"],
                         "workflow": ident["workflow"], "head": ident["head"],
                         "created_at": created.isoformat(), "outcome": label,
                         "novel_features": len(features - prior_features),
+                        "feature_audit": feature_audit,
                         "reasons": reasons or ["SOURCE_GATES_PASS_NOT_ADMITTED"]})
     import json
     print("R8_NEW_ROOT_WITNESS", json.dumps(witness, sort_keys=True), flush=True)
