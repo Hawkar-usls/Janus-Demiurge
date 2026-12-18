@@ -7,6 +7,7 @@ on:
       - 'protocol/JANUS_HASH_CRYSTAL_MATCHED_R1.json'
       - 'tools/janus_hash_crystal_matched_r1.py'
       - 'tools/arcus_crystal_migration_preflight_r1.py'
+      - 'tools/arcus_lineage_adamw_hash_custody_r1.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -60,6 +61,8 @@ jobs:
           retention-days: 30
       - name: Bounded read-only observation (no authorize, submit or mining)
         run: python -m tools.janus_hash_crystal_matched_r1 observe
+      - name: Verify exact inherited AdamW steps and moment prefixes on real G66 crystal
+        run: python -m tools.arcus_lineage_adamw_hash_custody_r1
       - name: Train three inherited equal-update research candidates
         run: python -m tools.janus_hash_crystal_matched_r1 train
       - name: Preserve frozen producer evidence and candidates
