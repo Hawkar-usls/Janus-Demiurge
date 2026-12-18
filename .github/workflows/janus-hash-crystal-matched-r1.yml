@@ -20,12 +20,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-          filter: blob:none
-          show-progress: false
+      - name: Checkout exact workflow commit with bounded retry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Avoid promisor objects and repeated git fetch-pack failures.
+          # Each attempt downloads a complete snapshot at the event SHA.
+          for attempt in 1 2 3 4 5; do
+            echo "Snapshot attempt $attempt/5 for $GITHUB_SHA"
+            rm -f /tmp/janus-source.tar.gz
+            if gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > /tmp/janus-source.tar.gz \
+              && tar -tzf /tmp/janus-source.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-source.tar.gz --strip-components=1
+              rm -f /tmp/janus-source.tar.gz
+              echo "Exact SHA snapshot restored"
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Unable to retrieve exact source snapshot after five attempts"
+              exit 1
+            fi
+            sleep $((attempt * 8))
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -75,12 +94,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-          filter: blob:none
-          show-progress: false
+      - name: Checkout exact workflow commit with bounded retry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Avoid promisor objects and repeated git fetch-pack failures.
+          # Each attempt downloads a complete snapshot at the event SHA.
+          for attempt in 1 2 3 4 5; do
+            echo "Snapshot attempt $attempt/5 for $GITHUB_SHA"
+            rm -f /tmp/janus-source.tar.gz
+            if gh api -H "Accept: application/vnd.github+json" \
+              "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > /tmp/janus-source.tar.gz \
+              && tar -tzf /tmp/janus-source.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-source.tar.gz --strip-components=1
+              rm -f /tmp/janus-source.tar.gz
+              echo "Exact SHA snapshot restored"
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Unable to retrieve exact source snapshot after five attempts"
+              exit 1
+            fi
+            sleep $((attempt * 8))
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
