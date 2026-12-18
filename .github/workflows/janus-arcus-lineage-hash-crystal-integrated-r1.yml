@@ -14,6 +14,7 @@ on:
       - 'tools/janus_r3k_fact_curriculum.py'
       - 'tools/janus_r3k_targeted_train.py'
       - 'tools/janus_r3k_independent_exam.py'
+      - 'tools/janus_r3l_token_diagnostics.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -131,6 +132,8 @@ jobs:
           python -m tools.janus_hash_crystal_matched_r1 exam
       - name: R3K independent CONTROL versus TARGETED examination
         run: python -m tools.janus_r3k_independent_exam
+      - name: R3L independent first-token and sequence divergence diagnosis
+        run: python -m tools.janus_r3l_token_diagnostics
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
       - name: R3J verify explicit real-source provenance references without trainer access
@@ -148,5 +151,6 @@ jobs:
             runtime/hash-crystal-r1/r3j-provenance-links.json
             runtime/hash-crystal-r1/r3k-training.json
             runtime/hash-crystal-r1/r3k-exam.json
+            runtime/hash-crystal-r1/r3l-token-diagnostics.json
           if-no-files-found: error
           retention-days: 30
