@@ -1,0 +1,35 @@
+name: JANUS ARCUS Crystal Real Checkpoint Migration Preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/arcus_crystal_migration_preflight_r1.py'
+      - '.github/workflows/janus-arcus-crystal-migration-preflight-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-arcus-crystal-migration-preflight-r1
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Actual archived SCOUT checkpoint ARCUS migration and retention preflight
+        run: python -m tools.arcus_crystal_migration_preflight_r1
