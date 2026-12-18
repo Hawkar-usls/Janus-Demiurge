@@ -52,8 +52,15 @@ def agent_gate(adaptive, control, source_g2):
                       "accepted_updates": a["gradient_updates"]}
     eligible = all(v["retention"] and v["dual_pass"] and v["accepted_updates"] > 0
                    and v["relative_gain"] > 0 for v in rows.values())
+    blockers = {name: [reason for reason, failed in (
+        ("RETENTION_FAILED", not row["retention"]),
+        ("DUAL_GATE_FAILED", not row["dual_pass"]),
+        ("NO_ACCEPTED_UPDATES", row["accepted_updates"] <= 0),
+        ("ADAPTIVE_NOT_BETTER_THAN_MATCHED_CONTROL", row["relative_gain"] <= 0),
+    ) if failed] for name, row in rows.items()}
     return {"status": "AGENT_DIAGNOSTIC_PASS__NATIVE_RESEARCH_PLAN_REQUIRED" if eligible
             else "HOLD_AGENT_MATCHED_EVIDENCE", "agents": rows,
+            "blockers": blockers, "matched_research_admissible": eligible,
             "adaptive": adaptive["sha256"], "control": control["sha256"],
             "production_promotion": False, "independent_exam": False, "authority": False}
 
