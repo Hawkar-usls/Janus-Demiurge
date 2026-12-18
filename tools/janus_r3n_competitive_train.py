@@ -1,4 +1,8 @@
-"""R3N same-curriculum CONTROL versus COMPETITIVE, bounded first-token margin."""
+"""R3N same-curriculum CONTROL versus COMPETITIVE, bounded first-token margin.
+
+The first supervised token y[pos] is predicted by logits[pos], not logits[pos-1].
+Keep training margin aligned with the frozen independent first-token exam.
+"""
 import copy,json,random,torch,torch.nn.functional as F
 from tools import janus_hash_crystal_matched_r1 as h
 from tools import registry_assimilation_continuation_r2 as r2
@@ -16,7 +20,8 @@ def gradient_audit(model,sx,sy):
     logits,_=model(sx,sy)
     pos=int((sy[0]==-100).sum())
     truth=sy[0,pos].long()
-    scores=logits[0,pos-1].float()
+    h.NEED(pos>=0 and pos<logits.shape[1],"R3N1_AUDIT_TARGET_ALIGNMENT")
+    scores=logits[0,pos].float()
     wrong=scores.detach().clone().scatter(0,truth.view(1),float("-inf"))
     raw=wrong.max()-scores[truth]+0.5
     penalty=torch.clamp(torch.relu(raw),max=2.0)
@@ -34,7 +39,8 @@ def first_margin(logits,sy):
     pos=int((sy[0]==-100).sum())
     h.NEED(pos>0 and pos<sy.shape[1],"R3N_FIRST_TARGET")
     truth=sy[0,pos].long()
-    scores=logits[0,pos-1].float()
+    h.NEED(pos<logits.shape[1],"R3N_MARGIN_TARGET_ALIGNMENT")
+    scores=logits[0,pos].float()
     wrong=scores.clone().scatter(0,truth.view(1),float("-inf"))
     return torch.clamp(torch.relu(wrong.max()-scores[truth]+0.5),max=2.0)
 
