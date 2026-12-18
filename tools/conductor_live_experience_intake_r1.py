@@ -11,7 +11,7 @@ REPO=re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]{1,100}",re.I)
 HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
 # Bounded capacity extension; historical receipts stay immutable. API budgets unchanged.
-LIMIT=512
+LIMIT=768
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
 HISTORY_LIMIT=8
