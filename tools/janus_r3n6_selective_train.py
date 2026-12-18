@@ -47,7 +47,7 @@ def train():
     # Selection uses TRAIN-ONLY errors and the frozen G66 parent; heldout answers
     # are never inspected for curriculum choice.
     from tools.janus_r3m_first_token_margin import first_token
-    parent_for_selection,_,_=h.recover_parent()
+    parent_for_selection,opt,g=h.recover_parent()
     ranked=[]
     for i in indices:
         x0,y0,_=r1.fact_pair(trainrows[i])
@@ -61,7 +61,7 @@ def train():
     targeted=[trainrows[i] for i in indices]
     selective=[trainrows[i] for i in selected]
     h.NEED(not ({z["sha256"] for z in targeted}&{z["sha256"] for z in fit if z not in targeted}),"R3N6_REPLAY_OVERLAP")
-    parent,opt,g=h.recover_parent();old=parent.config.context_length
+    parent=parent_for_selection;old=parent.config.context_length
     fit_batches=[r2.at(z,0,old) for z in fit]
     cfg={**parent.config.to_dict(),"context_length":256,"ff_mult":5}
     # Identical deterministic extension, exact inherited G66 optimizer state.
