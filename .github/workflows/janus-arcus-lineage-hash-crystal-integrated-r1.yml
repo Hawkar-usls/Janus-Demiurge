@@ -135,6 +135,9 @@ jobs:
         run: python -m tools.janus_r3n4_competitive_train
       - name: R3N.6 train-only selective rank-two curriculum and retention-gated training
         run: python -m tools.janus_r3n6_selective_train
+      - name: Compile all research trainers before execution
+        run: |
+          python -m py_compile tools/janus_r3n7_adaptive_train.py tools/janus_r3n7_independent_exam.py
       - name: R3N.7 adaptive bounded equal-accepted training
         run: python -m tools.janus_r3n7_adaptive_train
       - name: Preserve frozen producer evidence and candidates
