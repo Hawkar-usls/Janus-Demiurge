@@ -84,11 +84,19 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
           gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
           SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
-          git init runtime/registry-assimilation-source
-          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
-          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
-          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
-          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+          # SHA-bound complete snapshot; no fetch-pack or promisor remote.
+          test "$(gh api "repos/Hawkar-usls/janus-meta-registry/commits/$SOURCE" --jq .sha)" = "$SOURCE"
+          mkdir -p runtime/registry-assimilation-source
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/Hawkar-usls/janus-meta-registry/tarball/$SOURCE" > /tmp/janus-registry.tar.gz \
+               && tar -tzf /tmp/janus-registry.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
+              printf '%s\\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then echo "::error::Registry snapshot unavailable"; exit 1; fi
+            sleep $((attempt * 8))
+          done
       - name: ARCUS actual archived-checkpoint 128-to-256 retention preflight
         run: python -m tools.arcus_crystal_migration_preflight_r1
       - name: Freeze exact source split and equal-update protocol BEFORE connection
@@ -183,11 +191,19 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
           gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
           SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
-          git init runtime/registry-assimilation-source
-          git -C runtime/registry-assimilation-source remote add origin https://github.com/Hawkar-usls/janus-meta-registry.git
-          git -C runtime/registry-assimilation-source fetch --depth 1 origin "$SOURCE"
-          git -C runtime/registry-assimilation-source checkout --detach FETCH_HEAD
-          test "$(git -C runtime/registry-assimilation-source rev-parse HEAD)" = "$SOURCE"
+          # SHA-bound complete snapshot; no fetch-pack or promisor remote.
+          test "$(gh api "repos/Hawkar-usls/janus-meta-registry/commits/$SOURCE" --jq .sha)" = "$SOURCE"
+          mkdir -p runtime/registry-assimilation-source
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/Hawkar-usls/janus-meta-registry/tarball/$SOURCE" > /tmp/janus-registry.tar.gz \
+               && tar -tzf /tmp/janus-registry.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
+              printf '%s\\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then echo "::error::Registry snapshot unavailable"; exit 1; fi
+            sleep $((attempt * 8))
+          done
       - uses: actions/download-artifact@v4
         with:
           name: hash-crystal-r1-candidates-${{ github.run_id }}
