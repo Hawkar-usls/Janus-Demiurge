@@ -16,7 +16,7 @@ def gradient_audit(model,sx,sy):
     logits,_=model(sx,sy)
     pos=int((sy[0]==-100).sum())
     truth=sy[0,pos].long()
-    scores=logits[0,pos-1].float()
+    scores=logits[0,pos].float()
     wrong=scores.detach().clone().scatter(0,truth.view(1),float("-inf"))
     raw=wrong.max()-scores[truth]+0.5
     penalty=torch.relu(raw)
@@ -34,7 +34,7 @@ def first_margin(logits,sy):
     pos=int((sy[0]==-100).sum())
     h.NEED(pos>0 and pos<sy.shape[1],"R3N7_FIRST_TARGET")
     truth=sy[0,pos].long()
-    scores=logits[0,pos-1].float()
+    scores=logits[0,pos].float()
     wrong=scores.clone().scatter(0,truth.view(1),float("-inf"))
     return torch.relu(wrong.max()-scores[truth]+0.5)
 
@@ -53,11 +53,12 @@ def train():
         x0,y0,_=r1.fact_pair(trainrows[i])
         metrics=first_token(parent_for_selection,x0,y0)
         ranked.append((i,metrics["correct_token_rank"],metrics["correct_minus_top_logit"]))
-    near=sorted((v for v in ranked if v[1]==2),key=lambda v:(-v[2],trainrows[v[0]]["sha256"]))
+    # Outcome-guided: nearest incorrect real training facts, not only rank-2.
+    near=sorted((v for v in ranked if v[1]>1),key=lambda v:(v[1],-v[2],trainrows[v[0]]["sha256"]))
     selected=[v[0] for v in near[:3]]
     # No claim that heldout rank-2 errors correspond to these training sources.
     # If train-only rank-2 examples do not exist, preserve a transparent HOLD.
-    h.NEED(len(selected)>0,"R3N7_NO_TRAIN_ONLY_RANK2__HOLD")
+    h.NEED(len(selected)>0,"R3N7_NO_TRAIN_ONLY_ERRORS__HOLD")
     targeted=[trainrows[i] for i in indices]
     selective=[trainrows[i] for i in selected]
     h.NEED(not ({z["sha256"] for z in targeted}&{z["sha256"] for z in fit if z not in targeted}),"R3N7_REPLAY_OVERLAP")
@@ -110,6 +111,8 @@ def train():
             x,y,raw=r2.at(row,0,256);sx,sy,sem=r1.fact_pair(row)
             rx,ry,_=fit_batches[step%len(fit_batches)]
             before=r2.losses(model,[(x,y,raw),(sx,sy,sem)])
+            # Explicit real-example first-token deficit before the update.
+            with torch.no_grad():before_margin=float(first_margin(model(sx,sy)[0],sy))
             refs=r3.replay_refs(model,fit_batches)
             random.seed(671319+step);torch.manual_seed(671319+step)
             optimizer.param_groups[0]["lr"]=h.LR
@@ -131,7 +134,12 @@ def train():
             gate_observation={}
             def accept(m):
                 gate_observation.update(protected_gate(model))
-                return gate_observation["pass"] and all(z<=min(a*(1+h.FIT_RISK),b*(1+h.FIT_RISK)) for a,b,z in zip(base[arm],prev[arm],m["fit"])) and sum(m["fit"])<=sum(prev[arm]) and sum(m["current"])<sum(before)
+                with torch.no_grad():after_margin=float(first_margin(model(sx,sy)[0],sy))
+                gate_observation["first_margin_before"]=before_margin
+                gate_observation["first_margin_after"]=after_margin
+                gate_observation["outcome_improved"]=after_margin<before_margin-1e-8
+                outcome_ok=arm=="CONTROL" or gate_observation["outcome_improved"]
+                return outcome_ok and gate_observation["pass"] and all(z<=min(a*(1+h.FIT_RISK),b*(1+h.FIT_RISK)) for a,b,z in zip(base[arm],prev[arm],m["fit"])) and sum(m["fit"])<=sum(prev[arm]) and sum(m["current"])<sum(before)
             snapshot=[p.detach().clone() for p in model.parameters()] if step==0 else None
             diagnostic=gradient_audit(model,sx,sy) if step==0 else None
             result=actual_step_transaction(model,optimizer,g,propose,
@@ -147,11 +155,11 @@ def train():
         exposure.append(record)
         if all(accepted[a]>=14 for a in ARMS):break
     h.save(h.OUT/"r3n7-selection.json",{"schema":"janus.r3n7.train_only.selection.v1","plan":q["sha256"],
-      "train_only_rank2_count":len(near),"selected_train_sources":[z["sha256"] for z in selective],
+      "train_only_error_count":len(near),"selected_train_sources":[z["sha256"] for z in selective],
       "train_only_ranks":[{"source_sha256":trainrows[i]["sha256"],"rank":rank,"margin":margin} for i,rank,margin in ranked],
       "heldout_answers_used":False,"production_authority":False,
       "status":"TRAIN_ONLY_SELECTIVE_SELECTION"})
-    print("R3N7_TRAIN_ONLY_SELECTION",json.dumps({"rank2_count":len(near),"selected":len(selected)},sort_keys=True),flush=True)
+    print("R3N7_TRAIN_ONLY_SELECTION",json.dumps({"error_count":len(near),"selected":len(selected)},sort_keys=True),flush=True)
     h.save(h.OUT/"r3n7-stepwise-retention.json",{"schema":"janus.r3n7.stepwise.retention.v1",
       "plan":q["sha256"],"exposure":exposure,"gate":"frozen_protected_groups_anchor_semantic_and_free_exact",
       "production_authority":False,"status":"RESEARCH_ONLY__G67_HOLD"})
