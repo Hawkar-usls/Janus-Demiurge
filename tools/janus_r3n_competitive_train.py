@@ -10,6 +10,26 @@ from tools.native_selective_plasticity_r65g import actual_step_transaction
 from janus_model import train_registry as n
 from janus_model.extensions import native_continuity as c
 ARMS=("CONTROL","COMPETITIVE")
+def gradient_audit(model,sx,sy):
+    """Read-only isolated gradient audit: no optimizer step or mutation."""
+    model.zero_grad(set_to_none=True)
+    logits,_=model(sx,sy)
+    pos=int((sy[0]==-100).sum())
+    truth=sy[0,pos].long()
+    scores=logits[0,pos-1].float()
+    wrong=scores.detach().clone().scatter(0,truth.view(1),float("-inf"))
+    raw=wrong.max()-scores[truth]+0.5
+    penalty=torch.clamp(torch.relu(raw),max=2.0)
+    params=[p for p in model.parameters() if p.requires_grad]
+    grads=torch.autograd.grad(penalty,params,allow_unused=True)
+    norm=float(sum(float(v.detach().float().square().sum()) for v in grads if v is not None)**0.5)
+    model.zero_grad(set_to_none=True)
+    return {"raw_margin_hinge":float(raw.detach()),"bounded_penalty":float(penalty.detach()),
+      "clamp_saturated":bool(raw.detach()>=2.0),"gradient_norm":norm,
+      "nonzero_gradient":norm>0,"active_grad_tensors":sum(v is not None and bool(torch.count_nonzero(v)) for v in grads)}
+def parameter_distance(model,previous):
+    return float(sum(float((p.detach()-v).float().square().sum()) for p,v in zip(model.parameters(),previous))**0.5)
+
 def first_margin(logits,sy):
     pos=int((sy[0]==-100).sum())
     h.NEED(pos>0 and pos<sy.shape[1],"R3N_FIRST_TARGET")
@@ -36,7 +56,7 @@ def train():
         models[arm]=model;opts[arm]=optimizer
     h.NEED(all(torch.equal(a,b) for a,b in zip(models["CONTROL"].parameters(),models["COMPETITIVE"].parameters())),"R3K_EQUAL_INIT")
     base={a:r2.losses(models[a],fit_batches) for a in ARMS};prev=copy.deepcopy(base)
-    accepted={a:0 for a in ARMS};exposure=[]
+    accepted={a:0 for a in ARMS};exposure=[];audit=[]
     for step in range(8):
         record={"proposal":step+1}
         for arm,row in (("CONTROL",targeted[step]),("COMPETITIVE",targeted[step])):
@@ -58,12 +78,24 @@ def train():
             def measure():return {"fit":r2.losses(model,fit_batches),"current":r2.losses(model,[(x,y,raw),(sx,sy,sem)])}
             def accept(m):
                 return all(z<=min(a*(1+h.FIT_RISK),b*(1+h.FIT_RISK)) for a,b,z in zip(base[arm],prev[arm],m["fit"])) and sum(m["fit"])<=sum(prev[arm]) and sum(m["current"])<sum(before)
+            snapshot=[p.detach().clone() for p in model.parameters()] if step==0 else None
+            diagnostic=gradient_audit(model,sx,sy) if step==0 else None
             result=actual_step_transaction(model,optimizer,g,propose,
                 lambda prior:protect_replay_conflicts(model,prior,refs,gradient),measure,accept)
+            if diagnostic is not None:
+                diagnostic.update({"arm":arm,"step":step+1,"transaction_accepted":bool(result["accepted"]),
+                  "weight_delta_after_survive":parameter_distance(model,snapshot),
+                  "source_sha256":row["sha256"]})
+                audit.append(diagnostic)
             if result["accepted"]:
                 accepted[arm]+=1;prev[arm]=result["fit"]["fit"]
             record[arm]={"source_sha256":row["sha256"],"accepted":result["accepted"]}
         exposure.append(record)
+    h.save(h.OUT/"r3n1-gradient-audit.json",{"schema":"janus.r3n1.gradient_audit.v1",
+      "plan":q["sha256"],"same_training_rows":True,"diagnostics":audit,
+      "audit_step":1,"training_semantics_changed":False,"production_authority":False,
+      "status":"R3N1_GRADIENT_AUDIT_ONLY__G67_HOLD"})
+    print("R3N1_GRADIENT_AUDIT",json.dumps(audit,sort_keys=True),flush=True)
     # A matched comparison requires equal accepted steps, not just equal proposals.
     equal=accepted["CONTROL"]==accepted["COMPETITIVE"]
     saved={}
