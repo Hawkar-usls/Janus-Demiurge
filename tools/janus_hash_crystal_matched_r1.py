@@ -176,8 +176,27 @@ def independent_initial_check(q,event,result,parent,old_opt,g,fit):
 def independent_comparison(result,outcomes,initial_check):
     return {}
 
-def proposal_rows(fresh,exposure):
-    return iter(fresh)
+def dovod_sha_curriculum(fresh,event):
+    """DOVOD-SHA inspired bounded curriculum over REAL source-bound facts.
+
+    SHA is a deterministic schedule seed, not an alleged prediction target or
+    evidence of new knowledge. The identical order is shared by every arm.
+    No heldout answers, artificial hashes, or additional training examples.
+    """
+    NEED(event["status"]=="OBSERVED" and len(fresh)==STEPS,"DOVOD_REAL_SOURCE_BIND")
+    seed=bytes.fromhex(event["source_hash"])
+    ranked=[]
+    for row in fresh:
+        fact=row["fact"]
+        NEED(isinstance(fact,(list,tuple)) and len(fact)==2,"DOVOD_FACT_PAIR")
+        difficulty=len(fact[0])+len(fact[1])
+        tie=hashlib.sha256(b"JANUS-DOVOD-SHA-R1\\x00"+seed+bytes.fromhex(row["sha256"])).hexdigest()
+        ranked.append((difficulty,tie,row))
+    ranked.sort(key=lambda x:(x[0],x[1]))
+    return [x[2] for x in ranked]
+
+def proposal_rows(fresh,exposure,event):
+    return iter(dovod_sha_curriculum(fresh,event))
 
 def proposal_slot(i,row,exposure):
     return i
@@ -205,7 +224,7 @@ def train():
     initial_receipt=initial_match(children,opts,migration)
     fit0={a:r2.losses(children[a],fit_batches) for a in ARMS};prev=copy.deepcopy(fit0)
     accepted=0;exposure=[]
-    for i,row in enumerate(proposal_rows(fresh,exposure),1):
+    for i,row in enumerate(proposal_rows(fresh,exposure,event),1):
         NEED(i<=proposal_limit(),"PROPOSAL_BUDGET")
         slot=proposal_slot(i,row,exposure)
         NEED(type(slot) is int and 1<=slot<=STEPS,"PROPOSAL_SLOT")
@@ -261,6 +280,7 @@ def train():
     NEED(c.filehash(g67.load_protocol()["baseline"]["checkpoint_path"])==r2.PARENT,"PARENT_IMMUTABLE")
     save(OUT/"result.json",{"schema":"janus.hash.crystal.r1.train","status":"FROZEN_EQUAL_UPDATE_CANDIDATES__EXAM_HOLD",
         "plan":q["sha256"],"event":event["sha256"],"accepted_updates_per_arm":accepted,"proposals_per_arm":len(exposure),
+        "dovod_sha_curriculum":{"schema":"janus.dovod.sha.curriculum.r1","seed_source":"verified_observed_sha256","difficulty":"real_fact_character_length_ascending","identical_for_all_arms":True,"synthetic_training_data":False,"independent_exam_used_for_selection":False,"ordered_source_sha256":[z["sha256"] for z in dovod_sha_curriculum(fresh,event)]},
         "parameter_count_per_arm":528384,"initialization_receipt":initial_receipt,"exposure":exposure,"arms":candidates,"authority":False,"production_promotion":False})
     print("HASH_CRYSTAL_TRAIN_FROZEN",accepted,flush=True)
 @torch.no_grad()
