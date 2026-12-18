@@ -65,7 +65,7 @@ def train():
             record[arm]={"source_sha256":row["sha256"],"accepted":result["accepted"]}
         exposure.append(record)
     # A matched comparison requires equal accepted steps, not just equal proposals.
-    equal=accepted["CONTROL"]==accepted["TARGETED"]
+    equal=accepted["CONTROL"]==accepted["COMPETITIVE"]
     saved={}
     for arm in ARMS:
         root=h.OUT/("R3N_"+arm);root.mkdir(parents=True,exist_ok=False)
@@ -74,7 +74,7 @@ def train():
     h.NEED(c.filehash(__import__("janus_model.extensions.generation67_proof",fromlist=["load_protocol"]).load_protocol()["baseline"]["checkpoint_path"])==q["parent"],"R3N_PARENT_IMMUTABLE")
     receipt={"schema":"janus.r3n.matched.training.v1","plan":q["sha256"],"curriculum":curr["sha256"],"margin_target":0.5,"margin_weight":0.05,"margin_penalty_cap":2.0,"same_training_rows":True,
        "arms":saved,"exposure":exposure,"equal_accepted_steps":equal,"closed_exam_loaded":False,
-       "production_authority":False,"status":"FROZEN_R3K_CANDIDATES__INDEPENDENT_EXAM_PENDING" if equal else "HOLD_UNEQUAL_ACCEPTED_UPDATES"}
+       "production_authority":False,"status":"FROZEN_R3N_CANDIDATES__INDEPENDENT_EXAM_PENDING" if equal else "HOLD_UNEQUAL_ACCEPTED_UPDATES"}
     h.save(h.OUT/"r3n-training.json",receipt)
     print("R3N_COMPETITIVE_TRAIN",json.dumps({"accepted":accepted,"equal_accepted_steps":equal,"status":receipt["status"]},sort_keys=True),flush=True)
 if __name__=="__main__":train()
