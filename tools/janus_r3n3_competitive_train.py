@@ -59,7 +59,7 @@ def train():
     accepted={a:0 for a in ARMS};exposure=[];audit=[]
     for step in range(16):
         record={"proposal":step+1}
-        for arm,row in (("CONTROL",targeted[step%len(targeted)]),("COMPETITIVE",targeted[step])):
+        for arm,row in (("CONTROL",targeted[step%len(targeted)]),("COMPETITIVE",targeted[step%len(targeted)])):
             model,optimizer=models[arm],opts[arm]
             x,y,raw=r2.at(row,0,256);sx,sy,sem=r1.fact_pair(row)
             rx,ry,_=fit_batches[step%len(fit_batches)]
