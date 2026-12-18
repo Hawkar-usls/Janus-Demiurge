@@ -9,6 +9,7 @@ on:
       - 'tools/arcus_crystal_migration_preflight_r1.py'
       - 'tools/arcus_lineage_adamw_hash_custody_r1.py'
       - 'tools/janus_r3j_error_origin_preflight.py'
+      - 'tools/janus_r3j_provenance_links.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -118,6 +119,8 @@ jobs:
           python -m tools.janus_hash_crystal_matched_r1 exam
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
+      - name: R3J verify explicit real-source provenance references without trainer access
+        run: python -m tools.janus_r3j_provenance_links
       - name: Preserve independent MAAT-style research screen
         uses: actions/upload-artifact@v4
         with:
@@ -128,5 +131,6 @@ jobs:
             runtime/hash-crystal-r1/result.json
             runtime/hash-crystal-r1/exam.json
             runtime/hash-crystal-r1/r3j-error-origin-preflight.json
+            runtime/hash-crystal-r1/r3j-provenance-links.json
           if-no-files-found: error
           retention-days: 30
