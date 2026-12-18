@@ -91,9 +91,15 @@ def train():
                 "anchor_regression":anchor_delta}
     base={a:r2.losses(models[a],fit_batches) for a in ARMS};prev=copy.deepcopy(base)
     accepted={a:0 for a in ARMS};exposure=[];audit=[]
-    # Equal ACCEPTED updates, bounded independent adaptive source rotation.\n    # Do not load semantic heldout answers in the training process.\n    for step in range(24):
+    # Equal ACCEPTED updates, bounded independent adaptive source rotation.
+    # Do not load semantic heldout answers in the training process.
+    for step in range(24):
         record={"proposal":step+1}
-        for arm,pool in (("CONTROL",targeted),("COMPETITIVE",selective)):\n            if accepted[arm]>=14:\n                record[arm]={"skipped_target_reached":True,"accepted":False}\n                continue\n            row=pool[step%len(pool)]
+        for arm,pool in (("CONTROL",targeted),("COMPETITIVE",selective)):
+            if accepted[arm]>=14:
+                record[arm]={"skipped_target_reached":True,"accepted":False}
+                continue
+            row=pool[step%len(pool)]
             model,optimizer=models[arm],opts[arm]
             x,y,raw=r2.at(row,0,256);sx,sy,sem=r1.fact_pair(row)
             rx,ry,_=fit_batches[step%len(fit_batches)]
@@ -132,7 +138,8 @@ def train():
             if result["accepted"]:
                 accepted[arm]+=1;prev[arm]=result["fit"]["fit"]
             record[arm]={"source_sha256":row["sha256"],"accepted":result["accepted"],"protected_gate":gate_observation,"retry_after_rejection":not result["accepted"]}
-        exposure.append(record)\n        if all(accepted[a]>=14 for a in ARMS):break
+        exposure.append(record)
+        if all(accepted[a]>=14 for a in ARMS):break
     h.save(h.OUT/"r3n7-selection.json",{"schema":"janus.r3n7.train_only.selection.v1","plan":q["sha256"],
       "train_only_rank2_count":len(near),"selected_train_sources":[z["sha256"] for z in selective],
       "train_only_ranks":[{"source_sha256":trainrows[i]["sha256"],"rank":rank,"margin":margin} for i,rank,margin in ranked],
