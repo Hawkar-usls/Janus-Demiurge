@@ -103,8 +103,8 @@ def train():
     for step in range(24):
         record={"proposal":step+1}
         # Both methods see the SAME real sources in the SAME order; only the
-    # learning objective differs. Never select using independent exam answers.
-    for arm,pool in (("CONTROL",selective),("COMPETITIVE",selective)):
+        # learning objective differs. Never select using independent exam answers.
+        for arm,pool in (("CONTROL",selective),("COMPETITIVE",selective)):
             if accepted[arm]>=14:
                 record[arm]={"skipped_target_reached":True,"accepted":False}
                 continue
