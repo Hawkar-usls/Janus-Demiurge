@@ -110,7 +110,13 @@ def main():
                         "original_tokens": len(original) if original is not None else None,
                         "context": q["inherited_context"],
                         "compact_fits": compact is not None
-                        and len(compact) <= q["inherited_context"]})
+                        and len(compact) <= q["inherited_context"],
+                        # Shadow-only capacity probe. Actual model context,
+                        # inherited weights and source admission stay frozen.
+                        "shadow_context_256_fits": compact is not None
+                        and len(compact) <= 256,
+                        "minimum_required_context": len(compact)
+                        if compact is not None else None})
                     continue
                 digest = lane.digest(ids)
                 features.add(digest)
