@@ -11,6 +11,7 @@ on:
       - 'tools/janus_r3j_error_origin_preflight.py'
       - 'tools/janus_r3j_provenance_links.py'
       - 'tools/janus_r3j_train_only_semantic_graph.py'
+      - 'tools/janus_r3k_fact_curriculum.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -57,6 +58,8 @@ jobs:
           python -m tools.janus_hash_crystal_matched_r1 freeze
       - name: R3J discover training-only G66 errors and registry provenance edges
         run: python -m tools.janus_r3j_train_only_semantic_graph
+      - name: R3K freeze train-only real-fact error curriculum before candidate training
+        run: python -m tools.janus_r3k_fact_curriculum
       - name: Externally retain frozen pre-observation plan
         uses: actions/upload-artifact@v4
         with:
@@ -64,6 +67,7 @@ jobs:
           path: |
             runtime/hash-crystal-r1/plan.json
             runtime/hash-crystal-r1/r3j-train-only-graph.json
+            runtime/hash-crystal-r1/r3k-fact-curriculum.json
           if-no-files-found: error
           retention-days: 30
       - name: Bounded read-only observation (no authorize, submit or mining)
