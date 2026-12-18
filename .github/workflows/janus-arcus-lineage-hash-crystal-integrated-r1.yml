@@ -29,6 +29,7 @@ on:
       - 'tools/janus_r3n6_independent_exam.py'
       - 'tools/janus_r3n7_adaptive_train.py'
       - 'tools/janus_r3n7_independent_exam.py'
+      - 'tools/janus_r3o_unseen_source_exam.py'
       - '.github/workflows/janus-arcus-lineage-hash-crystal-integrated-r1.yml'
   workflow_dispatch:
 permissions:
@@ -239,6 +240,8 @@ jobs:
         run: python -m tools.janus_r3n6_independent_exam
       - name: R3N.7 independent eight-row acquisition and retention exam
         run: python -m tools.janus_r3n7_independent_exam
+      - name: R3O independent unseen real-source acquisition exam
+        run: python -m tools.janus_r3o_unseen_source_exam
       - name: R3J isolated error-to-source audit AFTER candidate freeze
         run: python -m tools.janus_r3j_error_origin_preflight
       - name: R3J verify explicit real-source provenance references without trainer access
