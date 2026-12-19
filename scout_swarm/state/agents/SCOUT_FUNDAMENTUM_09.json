@@ -2,8 +2,8 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_FUNDAMENTUM_09",
   "role": "FUNDAMENT_RECON",
-  "created_at_utc": "2026-12-18T22:29:58Z",
-  "status": "DEGRADED_MODEL_POLICY_HOLD",
+  "created_at_utc": "2026-12-19T05:44:20Z",
+  "status": "DEGRADED_MODEL_QUOTA_EXHAUSTED",
   "target": {
     "repository": "Hawkar-usls/Janus-Fundamentum",
     "ref": "main"
@@ -12,7 +12,7 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/Janus-Fundamentum",
     "target_ref": "main",
-    "target_commit": "9661f9469445c7d0539a6960291bdb867f2e6c05",
+    "target_commit": "ec36006f5aa8bf763c822acf00aca35486781387",
     "file_count": 1423,
     "top_level": [
       ".github",
@@ -35,6 +35,7 @@
       "tools"
     ],
     "recent_commits": [
+      "ec36006f5aa8bf763c822acf00aca35486781387\t2026-12-19T05:27:22Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
       "9661f9469445c7d0539a6960291bdb867f2e6c05\t2026-12-18T22:10:51Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
       "79d4c11022eff51c669841b40903edd653186f00\t2026-12-18T13:00:07Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
       "0e2fd5d381aa20f0e4ea4587beb68b2324baf336\t2026-12-18T05:36:26Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
@@ -43,8 +44,7 @@
       "7f74fd1a1b0ddc0e3c8ef907a471fe76435ab795\t2026-12-17T06:05:45Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
       "b13a88f754f848e56b1c2f3689fcd7d943076401\t2026-12-16T21:13:41Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
       "da927e90b483eaf9c9ae23d370a911226bf757e5\t2026-12-16T08:42:41Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
-      "da838f946f9205e817376a5a3df39be23bb6abc8\t2026-12-15T14:08:23Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks",
-      "6e6a123390e8805e0ba927fb76d3ed71fe1c8156\t2026-12-14T14:28:12Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks"
+      "da838f946f9205e817376a5a3df39be23bb6abc8\t2026-12-15T14:08:23Z\tchore(physarius): refresh Meta Registry, Lapis and iNaiHR trunks"
     ],
     "selected_sources": [
       {
@@ -101,7 +101,7 @@
       "schema": "janus.osiris.fragment_inventory.v1",
       "target_repo": "Hawkar-usls/Janus-Fundamentum",
       "target_ref": "main",
-      "target_commit": "9661f9469445c7d0539a6960291bdb867f2e6c05",
+      "target_commit": "ec36006f5aa8bf763c822acf00aca35486781387",
       "tracked_regular_blob_count": 1423,
       "categories": {
         "weights": {
@@ -300,8 +300,8 @@
         }
       },
       "expected": [],
-      "previous_target_commit": "79d4c11022eff51c669841b40903edd653186f00",
-      "previous_inventory_sha256": "35d5a0c47dbde8bcbdae03ed4c874adcf5a958360912b3027b7aa1e2b22385b7",
+      "previous_target_commit": "9661f9469445c7d0539a6960291bdb867f2e6c05",
+      "previous_inventory_sha256": "d8971da87bd05ef66b536149f8528ea9aa45001e75da42e214c8ab324fe702c6",
       "previous_sample_changes": [],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
@@ -322,9 +322,9 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 393,
-    "parent_report_sha256": "1cdc2c98ccaf97bc7a543dfc7ba385738df339a1456cc2213f5c2f77f862a24b",
-    "previous_target_commit": "79d4c11022eff51c669841b40903edd653186f00",
+    "turn": 394,
+    "parent_report_sha256": "90676fcdc852977d19ca26e756d966f7b98def6cbbbfd8b3acaba7313a9d0846",
+    "previous_target_commit": "9661f9469445c7d0539a6960291bdb867f2e6c05",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
@@ -377,18 +377,18 @@
     "ascent_status": "ASCENDED_NEW_EVIDENCE",
     "logical_ring": false
   },
-  "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
-  "synthesis_failure_reason": "policy_hold",
+  "model_error": "MODEL_PREFLIGHT:QUOTA_EXHAUSTED",
+  "synthesis_failure_reason": "rate_limit",
   "model_preflight": {
-    "status": "SKIPPED_POLICY",
-    "failure_reason": "policy_hold",
+    "status": "QUOTA_EXHAUSTED",
+    "failure_reason": "rate_limit",
     "scope": "ONE_SHARED_CHECK_PER_SWARM_RUN",
     "model_call_attempted_by_this_scout": false,
     "snapshot_survives_model_unavailability": true
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "619b2845568921c5",
+    "fingerprint": "cfc71ffe0a9efabd",
     "raw_token_persisted": false
   },
   "evidence_gate": {
