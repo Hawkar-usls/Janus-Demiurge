@@ -1,0 +1,108 @@
+name: JANUS MCP CORE R2.1 resilient orchestration
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r21/**'
+      - '.github/workflows/janus-mcp-core-r21.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r21-recovery
+  cancel-in-progress: false
+jobs:
+  interrupt:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r21-resilient-orchestration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+    outputs:
+      state_commit: ${{ steps.persist.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a352c1ea3077a3ceabec6caba074dc2ca2acfc67
+          path: prior
+          persist-credentials: false
+      - run: python research/mcp_orchestrator/r21/test_recovery.py
+      - run: python research/mcp_orchestrator/r21/live_reconcile.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python research/mcp_orchestrator/r21/recovery_lab.py interrupt --out stage
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - id: persist
+        run: |
+          set -euo pipefail
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST="research/mcp_orchestrator/r21_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$DEST"
+          for f in interrupted.json live.json; do
+            if [ "$f" = live.json ]; then SRC=../live.json; else SRC=../stage/interrupted.json; fi
+            if [ -e "$DEST/$f" ]; then cmp "$SRC" "$DEST/$f"; else cp "$SRC" "$DEST/$f"; fi
+          done
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist interrupted R2.1 lab state and live no-replay witness"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "MCP_R21_INTERRUPT_COMMIT=$(git rev-parse HEAD)"
+  recover:
+    needs: interrupt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.interrupt.outputs.state_commit }}
+          path: pinned
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          DEST="research/mcp_orchestrator/r21_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          python research/mcp_orchestrator/r21/recovery_lab.py recover --incoming "pinned/$DEST" --out stage
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - run: |
+          set -euo pipefail
+          DEST="research/mcp_orchestrator/r21_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          cmp "$DEST/interrupted.json" "../pinned/$DEST/interrupted.json"
+          if [ -e "$DEST/recovered.json" ]; then cmp "$DEST/recovered.json" ../stage/recovered.json; else cp ../stage/recovered.json "$DEST/recovered.json"; fi
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST/recovered.json"
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist R2.1 recovered task queue"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R21_ARCHIVE_COMMIT=$(git rev-parse HEAD)"
