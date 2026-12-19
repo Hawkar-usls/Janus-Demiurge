@@ -1,0 +1,134 @@
+{
+  "schema": "janus.demiurge.engineering_audit.v1",
+  "cycle": "2026-12-20T01:24:00+02:00",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "verdict": "HOLD",
+  "reviewed_head_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+  "pr": 1221,
+  "base_sha": "46b375379def147574c31d0e1fbf1ec3c502b871",
+  "previous_main_checkpoint": "5382f4a0ca20951b9122c3b1f8df070d4986c593",
+  "current_main_sha": "ec4bcdefb1e1da542d80c3b6ab74deb469b65923",
+  "main_delta_since_pr_base": {
+    "ahead_commits_on_pr": 18,
+    "main_commits_after_merge_base": 1,
+    "merge_base": "46b375379def147574c31d0e1fbf1ec3c502b871",
+    "changed_main_file": "tests/test_external_ai_key_boundary.py",
+    "main_commit": "ec4bcdefb1e1da542d80c3b6ab74deb469b65923",
+    "corrective_pr": 1222,
+    "corrective_pr_url": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1222",
+    "incident": "A test-only file was accidentally created on default branch due omitted branch argument. No runtime/workflow/weight/champion files were changed by this incident. A draft revert PR removes the test-only file; owner review/merge required."
+  },
+  "file_blobs": {
+    ".github/workflows/janus-demiurge-scout-swarm.yml": "318a44f3d34c26ef27d2107aa503fd89cb5e06cd",
+    ".github/workflows/ha10-ascension-mail-research-swarm.yml": "6299baef4d453029ba7f8015d5d66734ce18ad01",
+    ".github/workflows/janus-beetle-director.yml": "bad585b11aa6d772808841955817436dc7244ed1",
+    ".github/workflows/janus-keymaster-autonomous-forge.yml": "80469161fd8b43255ed472d9ff52eef7cfed6fc3",
+    ".github/workflows/janus-scout-key-containment-ci.yml": "2f204ca5a5c82228bb9d1d3ffbd8a43455d805e7",
+    "tools/demiurge_scout_swarm.py": "2c17b3840057618664f73a6b5dbfe9ab1f249d54",
+    "tools/demiurge_mail_research_swarm.py": "95ae13d57277d02d013b2a1f61b86214abdd5c96",
+    "tests/test_scout_model_preflight.py": "b76db31d72ceb5f1917e102b5c34d03b7b30bbb8",
+    "tests/test_demiurge_mail_research_swarm.py": "012dafa37481e71bc739d37fbda16fe837df0756",
+    "tests/test_external_ai_key_boundary.py": "4cf9a448d8917de1e8c2ad6adc8f99475eb705a5"
+  },
+  "changes": [
+    "Scout: workflow snapshot-only; removed Copilot CLI and copilot-requests:write; engine call_copilot fails closed with KEY_GATEWAY_NOT_INTEGRATED.",
+    "HA10 Mail: preserved bounded public-source discovery/fetch and source receipts; model_analyze emits no model-derived findings and HOLDs until KEY; removed direct Copilot CLI/token and main persistence.",
+    "Beetle Director: preserved deterministic Scout/desire priorities; removed direct Copilot synthesis and main push; artifacts only.",
+    "Keymaster Forge: preserved deterministic preflight and isolated research branch; removed direct Copilot synthesis and copilot-requests:write.",
+    "Original KEY RUBICON workflow is the only Copilot egress allowlist. Its operator proof expires 2026-12-10; no invocation was made."
+  ],
+  "external_key_audit": {
+    "protocol_blob_sha": "4f85a7576a969b3138b065f57a4425f61c5d374b",
+    "protocol_coverage_complete": false,
+    "central_gemini_gateway": {
+      "consumer": "tools/key_cinema_gemini.py",
+      "blob_sha": "2ee4e37d08bfc05b96ad2b3f53131af168073268",
+      "gateway": "tools/key_external_ai_egress.py",
+      "gateway_blob_sha": "809db037e41d8481adf7f861b7508c8a17a82c02",
+      "verified_controls": [
+        "free billing proof",
+        "Rowan reservation/readback",
+        "create-only KEY claim before provider POST",
+        "one call",
+        "no retry",
+        "paid_budget=0"
+      ],
+      "status": "CENTRAL_GATE_CANDIDATE; route coverage remains partial"
+    },
+    "genesis": {
+      "repository": "Hawkar-usls/Janus_Genesis",
+      "confirmed_owner": "Hawkar-usls",
+      "already_fail_closed_paths": [
+        "tools/golem_free_federation.py",
+        "tools/golem_ai_horde_anonymous.py"
+      ],
+      "separate_legacy_bypass_issue": 392,
+      "issue_url": "https://github.com/Hawkar-usls/Janus_Genesis/issues/392",
+      "assigned": "copilot-swe-agent[bot]",
+      "file": "genesis_v18_7_ai.py",
+      "blob_sha": "b317b2923c15e4d8d01dff28b751df29b9cf6d59",
+      "status": "HOLD until legacy env bypass removed and original KEY required"
+    },
+    "inaihr": {
+      "repository": "Hawkar-usls/iNaiHR",
+      "confirmed_owner": "Hawkar-usls",
+      "inspected_paths": [
+        "index.html",
+        "janus-synth-organ.js"
+      ],
+      "status": "No direct provider endpoint established in inspected files; external route remains HOLD per protocol"
+    },
+    "unresolved_owners": [
+      "Hrain",
+      "clawdbot"
+    ]
+  },
+  "ci_runs": [
+    {
+      "id": 50554248396,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50554248396",
+      "workflow": "JANUS Scout KEY Containment CI",
+      "conclusion": "SUCCESS",
+      "head_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+      "notes": "Hosted runner: compile, YAML syntax, Scout negative tests, Mail provenance tests, repository Copilot allowlist, SPIRAL contract, observation health, snapshot-only and Scout self-tests all passed."
+    },
+    {
+      "id": 50554254102,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50554254102",
+      "workflow": "JANUS Secret Persistence Guard",
+      "conclusion": "SUCCESS",
+      "head_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa"
+    },
+    {
+      "id": 50554254528,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50554254528",
+      "workflow": "Restoration Probation CI",
+      "conclusion": "SUCCESS",
+      "head_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+      "notes": "Python 3.11/3.12/3.13 jobs passed; neural runtime/real queue contract ran and passed on 3.11, skipped on 3.12/3.13. No training or checkpoint mutation."
+    }
+  ],
+  "unresolved": {
+    "key_original_gateway_integration": "HOLD",
+    "key_external_route_coverage": "HOLD",
+    "spiral_durable_cas_parent_hash_restart_missing_head_outbox": "HOLD",
+    "ascent_observation_vs_verified_gain": "HOLD",
+    "native_heritage_real_weights_holdout_retention_teacher_disabled_nimb_restore": "HOLD",
+    "main_branch_protection": "ACTION_REQUIRED issue #1213",
+    "native_corpus_provenance": "HOLD issue #1214",
+    "sal_blueprint_independent_exam": "HOLD",
+    "gear_score": "UNCHANGED_UNQUALIFIED",
+    "champion": "UNCHANGED"
+  },
+  "safety": {
+    "paid_provider_calls": 0,
+    "local_training": false,
+    "native_weights_mutated": false,
+    "optimizer_state_mutated": false,
+    "champion_mutated": false,
+    "gear_score_changed": false,
+    "auto_merge": false,
+    "main_runtime_workflow_changes_from_pr": false,
+    "emergency_pr_draft": true
+  }
+}
