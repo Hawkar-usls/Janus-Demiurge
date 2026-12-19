@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install bounded test dependencies
-        run: python -m pip install --disable-pip-version-check numpy PyYAML
+        run: python -m pip install --disable-pip-version-check numpy PyYAML requests beautifulsoup4 pypdf
       - name: Compile Scout implementation and tests
         run: python -m compileall -q tools/demiurge_scout_swarm.py tools/demiurge_scout_snapshot_only.py tests/test_scout_model_preflight.py
       - name: Validate workflow YAML syntax
