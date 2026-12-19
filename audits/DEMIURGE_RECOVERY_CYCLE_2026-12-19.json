@@ -1,0 +1,85 @@
+{
+  "schema": "janus.demiurge.recovery-audit.v1",
+  "cycle_id": "DEMIURGE-RECOVERY-2026-12-19-01",
+  "created_at": "2026-12-19T16:10:00+02:00",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "base": {
+    "branch": "main",
+    "sha": "de5f36b2c7db9566ef56053ebf0736b284ebcaca"
+  },
+  "branch": "recovery/key-failclosed-provenance-hold",
+  "pull_request": 1218,
+  "head_before_audit_commit": "5a1301829289deb36b4cbabedc8d8dd890da828c",
+  "changes": [
+    {
+      "path": ".github/workflows/janus-demiurge-scout-swarm.yml",
+      "base_blob": "721689a186b603b4c9fd301ac829ad40f69f1a1a",
+      "head_blob": "123dcd8b61a12da1b6d0b4feac1ea439f2d44bf7",
+      "verdict": "HOLD",
+      "details": [
+        "Removed direct Copilot CLI preflight/synthesis and copilot-requests:write",
+        "Removed contents:write and direct main push",
+        "Kept 17 Scout snapshot-only; upload observations as Actions artifact"
+      ]
+    },
+    {
+      "path": ".github/workflows/janus-native-memory-e2e.yml",
+      "base_blob": "f47c27c2809bb654380a93585cae5f630d776241",
+      "head_blob": "97f0482b2a2299c1d20d5e513332179e580d84e6",
+      "verdict": "HOLD",
+      "details": [
+        "Removed synthetic train text and constant source digest",
+        "No training or checkpoint mutation",
+        "Emits provenance HOLD with hashes of verify, packet, context"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "run_id": 50497202831,
+      "job_id": 155812394160,
+      "name": "validate",
+      "state": "queued"
+    },
+    {
+      "run_id": 50497202778,
+      "job_id": 155812394154,
+      "name": "real-source-admission",
+      "state": "in_progress"
+    },
+    {
+      "run_id": 50497202808,
+      "job_id": 155812394123,
+      "name": "validate",
+      "state": "queued"
+    }
+  ],
+  "known_blockers": [
+    {
+      "issue": 1213,
+      "verdict": "FAIL",
+      "details": "main branch reports protected=false; effective branch protection/ruleset must be enabled by repository owner/admin and verified"
+    },
+    {
+      "issue": 1214,
+      "verdict": "HOLD",
+      "details": "native source record ledger and disjoint frozen holdout not proven; workflow now fails closed"
+    }
+  ],
+  "not_claimed": [
+    "KEY authorized gateway integration",
+    "SPIRAL durable CAS/crash recovery",
+    "native weight learning",
+    "independent holdout/retention/MAAT PASS",
+    "NIMB restore",
+    "GS increase"
+  ],
+  "policy": {
+    "paid_copilot_overage": false,
+    "direct_main_push": false,
+    "auto_merge": false,
+    "training_started": false,
+    "champion_mutated": false,
+    "main_mutated": false
+  }
+}
