@@ -33,7 +33,6 @@ jobs:
       - name: Run isolated arithmetic and routing tests
         env:
           PYTHONPATH: experiments/ennead_lattice_r0
-      - run: python -m unittest discover -s experiments/ennead_lattice_r0 -p "test_*.py" -v
+        run: python -m unittest discover -s experiments/ennead_lattice_r0 -p "test_*.py" -v
       - name: Emit scope boundary
-        run: |
-          python experiments/ennead_lattice_r0/ennead_lattice_r0.py
+        run: python experiments/ennead_lattice_r0/ennead_lattice_r0.py
