@@ -26,7 +26,7 @@ class ExternalAIKeyBoundaryTests(unittest.TestCase):
             rel = path.relative_to(ROOT).as_posix()
             body = path.read_text(encoding="utf-8")
             if rel == ALLOWED_WORKFLOW:
-                self.assertIn("tools.key_copilot_live_r12c", (ROOT / ALLOWED_CLIENT).read_text(encoding="utf-8"))
+                self.assertIn("python3 -m tools.key_copilot_live_r12c dispatch", body)
                 self.assertIn("copilot-requests: write", body)
                 continue
             for marker in PROVIDER_WORKFLOW_MARKERS:
