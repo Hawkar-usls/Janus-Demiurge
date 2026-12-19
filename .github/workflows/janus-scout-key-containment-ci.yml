@@ -12,6 +12,9 @@ on:
       - 'tests/test_scout_model_preflight.py'
       - 'tests/test_spiral_evolution.py'
       - 'tests/test_scout_observation_health.py'
+      - '.github/workflows/ha10-ascension-mail-research-swarm.yml'
+      - 'tools/demiurge_mail_research_swarm.py'
+      - 'tests/test_demiurge_mail_research_swarm.py'
 
 permissions:
   contents: read
@@ -51,6 +54,8 @@ jobs:
           PY
       - name: Test KEY fail-closed and no-provider negative cases
         run: python -m unittest -v tests/test_scout_model_preflight.py
+      - name: Test mail research KEY boundary
+        run: python -m unittest -v tests/test_demiurge_mail_research_swarm.py
       - name: Test original spiral contract
         run: python -m unittest discover -s tests -p 'test_spiral_evolution.py'
       - name: Test observation health contract
