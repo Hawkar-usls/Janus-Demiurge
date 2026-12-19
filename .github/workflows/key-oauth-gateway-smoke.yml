@@ -1,0 +1,22 @@
+name: JANUS OAuth gateway public smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/key_oauth_gateway_smoke.py'
+      - '.github/workflows/key-oauth-gateway-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/key_oauth_gateway_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-oauth-gateway-smoke
+          path: janus-oauth-smoke.json
+          if-no-files-found: error

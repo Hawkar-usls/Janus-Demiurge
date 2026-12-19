@@ -1,0 +1,23 @@
+name: JANUS external MCP agent discovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/key_0xarchive_mcp_discovery.py'
+      - '.github/workflows/key-external-agent-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  oauth-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/key_0xarchive_mcp_discovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-external-agent-discovery
+          path: janus-external-agent-discovery.json
+          if-no-files-found: error
