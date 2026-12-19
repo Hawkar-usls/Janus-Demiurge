@@ -1,0 +1,143 @@
+name: JANUS MCP CORE R2.3 cross-workflow recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/janus-mcp-core-r23-consumer.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r23-consumer-47655106242
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  recover:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23-cross-workflow-recovery' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a4deb1cf174fdbf9f8e58e7bb820682ea48c9b7
+          path: pinned-archive
+          persist-credentials: false
+      - name: Verify actual cancelled producer and both archived snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/runs/47655106242 > producer.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from research.mcp_orchestrator.r23 import persistent as p
+          from research.mcp_orchestrator.r21.recovery_policy import verify
+          import os
+          root=Path('pinned-archive/research/mcp_orchestrator/r23_ledger')
+          for rel,run,head,expected in [('historical/47652715339/1',47652715339,p.HISTORICAL_HEAD,'0e05205493c398d7a27daaf8512ab2d906e83ba3aef7076f74d2b075a4991417'),('producer/47655106242/1',47655106242,'cef44c0e4f7279ffac4304d5e303259e2f8b946c','b690e45af5f1c0a58b8d67c72e9ba3dec2bd0aa82eab35ead87826654efbfbbf')]:
+              d=root/rel;m=p.read(d/'manifest.json')
+              assert verify(m) and m['sha256']==expected and p.validate(d,run,head)==m
+          assert p.read(root/'historical/47652715339/1/manifest.json')['files']['step09.pt']['sha256']==p.HISTORICAL_CHECKPOINT
+          p.check_terminal(json.load(open('producer.json')),m,int(os.environ['GITHUB_RUN_ID']))
+          print('MCP_R23_PINNED_BYTES_PASS=2')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - name: Claim one durable recovery lease for this exact producer
+        run: |
+          set -euo pipefail
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST=research/mcp_orchestrator/r23_ledger/recovery/47655106242/1
+          mkdir -p "$DEST"
+          test ! -e "$DEST/lease.json"
+          test ! -e "$DEST/cross_workflow.json"
+          python - <<'PY'
+          import os,json,hashlib
+          from pathlib import Path
+          d=Path('research/mcp_orchestrator/r23_ledger/recovery/47655106242/1')
+          x={'schema':'janus.mcp.r23.recovery_lease','producer':47655106242,'producer_attempt':1,'consumer':int(os.environ['GITHUB_RUN_ID']),'consumer_attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),'consumer_head':os.environ['WORKER_COMMIT'],'archive_commit':'0a4deb1cf174fdbf9f8e58e7bb820682ea48c9b7','snapshot_sha256':'b690e45af5f1c0a58b8d67c72e9ba3dec2bd0aa82eab35ead87826654efbfbbf','remaining_steps':15,'production_authority':False,'paid_budget_usd':0}
+          x['sha256']=hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          with (d/'lease.json').open('x') as f:json.dump(x,f,sort_keys=True,indent=2)
+          PY
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST/lease.json"
+          git commit -m "Reserve exact cancelled producer recovery once"
+          git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23_LEASE_COMMIT=$(git rev-parse HEAD)"
+      - name: Resume from permanent Git snapshot only
+        run: |
+          python -m research.mcp_orchestrator.r23.persistent resume --source pinned-archive/research/mcp_orchestrator/r23_ledger/producer/47655106242/1 --out result --api producer.json
+      - name: Persist recovery outcome and completed NIMB journal
+        if: always() && hashFiles('result/cross_workflow.json') != ''
+        run: |
+          set -euo pipefail
+          DEST=research/mcp_orchestrator/r23_ledger/recovery/47655106242/1
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          python - <<'PY'
+          import os,json,hashlib,shutil
+          from pathlib import Path
+          d=Path('research/mcp_orchestrator/r23_ledger/recovery/47655106242/1')
+          lease=json.loads((d/'lease.json').read_text())
+          r=json.loads(Path('../result/cross_workflow.json').read_text())
+          assert lease['consumer']==r['consumer']['run']==int(os.environ['GITHUB_RUN_ID'])
+          assert r['status']=='PASS' and r['resumed_updates']==15 and r['repeat_completed_steps']==0
+          for name in ('cross_workflow.json','report.json','nimb.sqlite'):
+              src=Path('../result')/name;dst=d/name
+              if dst.exists():assert dst.read_bytes()==src.read_bytes()
+              else:shutil.copyfile(src,dst)
+          m={n:hashlib.sha256((d/n).read_bytes()).hexdigest() for n in ('lease.json','cross_workflow.json','report.json','nimb.sqlite')}
+          (d/'result_manifest.json').write_text(json.dumps(m,sort_keys=True,indent=2)+'\n')
+          PY
+          git add -f -- "$DEST"
+          git commit -m "Persist cross-workflow recovery results and NIMB journal"
+          git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23_RECOVERY_ARCHIVE=$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcp-r23-consumer-evidence
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
