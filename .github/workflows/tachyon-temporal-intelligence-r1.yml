@@ -1,0 +1,34 @@
+name: TACHYON R1 temporal intelligence tests
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tachyon-temporal-intelligence-r1
+  cancel-in-progress: false
+jobs:
+  contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run TACHYON temporal contracts
+        run: |
+          python -m py_compile janus_model/extensions/tachyon_causal_memory.py
+          python -m unittest -v tests/test_tachyon_temporal_intelligence.py
