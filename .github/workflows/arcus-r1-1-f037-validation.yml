@@ -1,0 +1,43 @@
+name: ARCUS R1.1 traceability and F-037 kernel tests
+on:
+  pull_request:
+    paths:
+      - 'data/ARCUS_TRACEABILITY_R1_1.json'
+      - 'tools/arcus_traceability_r1_1.py'
+      - 'tests/test_arcus_traceability_r1_1.py'
+      - 'janus_model/extensions/arcus_parabolic_memory.py'
+      - 'tests/test_arcus_f037_memory.py'
+      - 'protocol/ARCUS_F037_R2_PREREGISTRATION.json'
+      - '.github/workflows/arcus-r1-1-f037-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'data/ARCUS_TRACEABILITY_R1_1.json'
+      - 'tools/arcus_traceability_r1_1.py'
+      - 'tests/test_arcus_traceability_r1_1.py'
+      - 'janus_model/extensions/arcus_parabolic_memory.py'
+      - 'tests/test_arcus_f037_memory.py'
+      - 'protocol/ARCUS_F037_R2_PREREGISTRATION.json'
+      - '.github/workflows/arcus-r1-1-f037-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate traceability matrix
+        run: python tools/arcus_traceability_r1_1.py data/ARCUS_TRACEABILITY_R1_1.json
+      - name: Run R1.1 and F-037 tests
+        run: |
+          python -m unittest discover -s tests -p 'test_arcus_traceability_r1_1.py' -v
+          python -m unittest discover -s tests -p 'test_arcus_f037_memory.py' -v
+      - name: Assert no production checkpoint or champion changes
+        run: git diff --exit-code -- janus_model/checkpoints janus_model/state demiurge/conductor/state
