@@ -1,0 +1,61 @@
+name: JANUS Scout KEY Containment CI
+
+on:
+  push:
+    branches:
+      - recovery/emergency-key-fail-closed-20261220
+    paths:
+      - '.github/workflows/janus-demiurge-scout-swarm.yml'
+      - '.github/workflows/janus-scout-key-containment-ci.yml'
+      - 'tools/demiurge_scout_swarm.py'
+      - 'tools/demiurge_scout_snapshot_only.py'
+      - 'tests/test_scout_model_preflight.py'
+      - 'tests/test_spiral_evolution.py'
+      - 'tests/test_scout_observation_health.py'
+
+permissions:
+  contents: read
+
+jobs:
+  scout-key-containment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install bounded test dependencies
+        run: python -m pip install --disable-pip-version-check numpy PyYAML
+      - name: Compile Scout implementation and tests
+        run: python -m compileall -q tools/demiurge_scout_swarm.py tools/demiurge_scout_snapshot_only.py tests/test_scout_model_preflight.py
+      - name: Validate workflow YAML syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          for name in (
+              ".github/workflows/janus-demiurge-scout-swarm.yml",
+              ".github/workflows/janus-scout-key-containment-ci.yml",
+          ):
+              value = yaml.safe_load(Path(name).read_text(encoding="utf-8"))
+              assert isinstance(value, dict), name
+              assert "jobs" in value, name
+          print("SCOUT_WORKFLOW_YAML_SYNTAX=PASS")
+          PY
+      - name: Test KEY fail-closed and no-provider negative cases
+        run: python -m unittest -v tests/test_scout_model_preflight.py
+      - name: Test original spiral contract
+        run: python -m unittest discover -s tests -p 'test_spiral_evolution.py'
+      - name: Test observation health contract
+        run: python -m unittest tests/test_scout_observation_health.py
+      - name: Test snapshot-only organ
+        run: python tools/demiurge_scout_snapshot_only.py --self-test
+      - name: Test Scout swarm boundaries
+        run: python tools/demiurge_scout_swarm.py --self-test
