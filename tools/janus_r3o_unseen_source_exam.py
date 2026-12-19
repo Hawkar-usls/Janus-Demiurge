@@ -18,7 +18,7 @@ def main():
     h.NEED(receipt["plan"]==q["sha256"] and exam["plan"]==q["sha256"],"R3O_PLAN_BIND")
     h.NEED(receipt["equal_accepted_steps"] and receipt["production_authority"] is False,"R3O_TRAIN_BIND")
     rows,_=r2.inventory()
-    frozen={v["sha256"] for split in q["split"].values() for v in split}
+    frozen={v["sha256"] for split in q["split"].values() if isinstance(split,list) for v in split if isinstance(v,dict) and isinstance(v.get("sha256"),str)}
     unseen=[]
     for sha,row in sorted(rows.items()):
         if sha in frozen or row.get("fact") is None:
