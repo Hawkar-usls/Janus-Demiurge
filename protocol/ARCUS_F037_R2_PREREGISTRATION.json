@@ -1,0 +1,61 @@
+{
+  "schema": "janus.arcus.f037.r2.preregistration.v1",
+  "source": {
+    "repository": "Hawkar-usls/janus-meta-registry",
+    "path": "data/JANUS-ARCUS-ATLAS-v1.0.json",
+    "commit_sha": "91c8dc59f8a077eafb45e50b648021c4a58c03bf",
+    "file_blob_sha": "be1c89cd8bc912f38e84496ef0bfa1a55d9e523b",
+    "formula_id": "F-037"
+  },
+  "kernel_definitions": {
+    "rectangular": "K(a)=1/T, 0<=a<=T",
+    "triangular": "K(a)=2/T*(1-a/T), 0<=a<=T",
+    "parabolic": "K(a)=3/(2T)*(1-(a/T)^2), 0<=a<=T"
+  },
+  "invariants": {
+    "unit_mass": "integral_0^T K(a) da = 1",
+    "mean_age": {
+      "rectangular": "T/2",
+      "triangular": "T/3",
+      "parabolic": "3T/8"
+    }
+  },
+  "preregistered_comparison_modes": [
+    {
+      "id": "R2-MASS",
+      "name": "equal mass",
+      "constraint": "each kernel has unit integral",
+      "status": "REDUNDANT_WITH_EQUAL_LENGTH_IF_T_IS_SHARED"
+    },
+    {
+      "id": "R2-LENGTH",
+      "name": "equal length",
+      "constraint": "identical support horizon T",
+      "status": "REDUNDANT_WITH_EQUAL_MASS_FOR_UNIT_NORMALIZED_KERNELS"
+    },
+    {
+      "id": "R2-MEAN-AGE",
+      "name": "equal mean age",
+      "constraint": "common first moment; T_rect=2μ, T_tri=3μ, T_para=8μ/3",
+      "status": "MATHEMATICALLY_DISTINCT"
+    }
+  ],
+  "design_audit": {
+    "status": "HOLD_DESIGN_NON_IDENTIFIABLE",
+    "reason": "Under F-037 all three kernels are normalized to unit mass. If the equal-length mode also fixes common T, it is mathematically the same configuration as equal-mass mode. Counting them as separate exams would duplicate one condition.",
+    "no_post_hoc_selection": true,
+    "required_resolution": "Before behavioral comparison, pre-register an additional independent scale/amplitude constraint for one arm or explicitly merge the duplicate arms. The decision must precede access to comparative outcomes."
+  },
+  "execution_scope": {
+    "kernel_implementation": true,
+    "mathematical_tests": true,
+    "model_integration": false,
+    "training": false,
+    "optimizer_changes": false,
+    "champion_changes": false,
+    "production_authority": false,
+    "independent_maat": false
+  },
+  "status": "KERNEL_IMPLEMENTED__COMPARATIVE_EXPERIMENT_HOLD_PENDING_IDENTIFIABLE_DESIGN",
+  "negative_results_policy": "Persist all failures and negative outcomes unchanged; no post-hoc cohort, threshold, or winner changes."
+}
