@@ -53,8 +53,10 @@ class TachyonTemporalIntelligenceTests(unittest.TestCase):
             target_window_start="2026-01-03T00:00:00Z",
             target_window_end="2026-01-04T00:00:00Z",
             probability=0.7, model_sha256="d" * 64)
-        leaked = event("event-1", "2026-01-03T12:00:00Z",
-                       "2026-01-02T12:00:00Z", "2026-01-02T12:01:00Z")
+        # A validly ordered event that occurred and became known before issue time.
+        # It cannot be treated as a prospective target in the later target window.
+        leaked = event("event-1", "2026-01-01T12:00:00Z",
+                       "2026-01-01T12:01:00Z", "2026-01-01T12:02:00Z")
         with self.assertRaisesRegex(ValueError, "TACHYON_TARGET_NOT_PROSPECTIVE"):
             tachyon.score_prospective_prediction(
                 plan, outcome=1, finalized_at="2026-01-05T00:00:00Z",
