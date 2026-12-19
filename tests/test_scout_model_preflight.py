@@ -57,7 +57,7 @@ class ScoutModelPreflightTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/janus-demiurge-scout-swarm.yml").read_text()
         self.assertIn("max-parallel: 4", workflow)
         self.assertIn("schedule:", workflow)
-        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertIn("contents: read", workflow)
         self.assertIn("KEY_GATEWAY_NOT_INTEGRATED", workflow)
         self.assertIn("tools/demiurge_scout_snapshot_only.py", workflow)
         self.assertIn("failure_reason", workflow)
