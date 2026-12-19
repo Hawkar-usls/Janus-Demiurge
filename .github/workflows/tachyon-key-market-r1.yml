@@ -1,0 +1,40 @@
+name: TACHYON KEY market temporal R1
+on:
+  push:
+    branches: [feature/tachyon-key-market-temporal-r1]
+    paths: ['tools/tachyon_key_market_r1.py','.github/workflows/tachyon-key-market-r1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tachyon-key-market-r1
+  cancel-in-progress: false
+jobs:
+  exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/feature/tachyon-key-market-temporal-r1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 968c1e638d39428d63fda33f88e6e0fbfd10ccfa
+          path: registry
+          sparse-checkout: |
+            data/JANUS-KEY-OXARCHIVE-READONLY-EXAM-RESULT.json
+            data/JANUS-TACHYON-KEY-MARKET-TEMPORAL-R1-RESULT.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python -m tools.tachyon_key_market_r1 test
+      - name: Single bounded historical request and walk-forward exam
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+        run: python -m tools.tachyon_key_market_r1 execute
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tachyon-key-market-r1-aggregate
+          path: market-report.json
+          retention-days: 90
