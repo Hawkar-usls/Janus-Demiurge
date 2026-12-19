@@ -6,6 +6,7 @@ on:
     paths:
       - 'scout_swarm/missions/HA10_ASCENSION_MAIL_TRIAD-v1.json'
       - 'tools/demiurge_mail_research_swarm.py'
+      - 'tests/test_demiurge_mail_research_swarm.py'
       - 'tools/demiurge_independent_evidence.py'
       - 'tools/demiurge_bgs_intersection_gate.py'
       - '.github/workflows/ha10-ascension-mail-research-swarm.yml'
@@ -47,6 +48,7 @@ jobs:
           python tools/demiurge_mail_research_swarm.py --self-test
           python tools/demiurge_independent_evidence.py --self-test
           python tools/demiurge_bgs_intersection_gate.py --self-test
+          python -m unittest -v tests/test_demiurge_mail_research_swarm.py
 
   plan:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
