@@ -6,6 +6,7 @@ on:
     paths:
       - 'scout_swarm/missions/HA10_ASCENSION_MAIL_TRIAD-v1.json'
       - 'tools/demiurge_mail_research_swarm.py'
+      - 'tests/test_demiurge_mail_research_swarm.py'
       - 'tools/demiurge_independent_evidence.py'
       - 'tools/demiurge_bgs_intersection_gate.py'
       - '.github/workflows/ha10-ascension-mail-research-swarm.yml'
@@ -47,6 +48,7 @@ jobs:
           python tools/demiurge_mail_research_swarm.py --self-test
           python tools/demiurge_independent_evidence.py --self-test
           python tools/demiurge_bgs_intersection_gate.py --self-test
+          python -m unittest -v tests/test_demiurge_mail_research_swarm.py
 
   plan:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -102,7 +104,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      copilot-requests: write
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -117,18 +118,7 @@ jobs:
           python-version: '3.11'
       - name: Install research dependencies
         run: python -m pip install --disable-pip-version-check requests beautifulsoup4 pypdf
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install GitHub Copilot CLI
-        run: |
-          npm install -g @github/copilot
-          copilot --version
-      - name: Run ${{ matrix.id }} / ${{ matrix.track }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_AUTO_UPDATE: 'false'
+      - name: Run ${{ matrix.id }} / ${{ matrix.track }} with KEY-gated interpretation
         run: |
           mkdir -p runtime/${{ matrix.id }}
           python tools/demiurge_mail_research_swarm.py \
@@ -156,7 +146,7 @@ jobs:
     needs: [plan, scout]
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     timeout-minutes: 10
     steps:
       - name: Checkout mission branch for persistence
@@ -182,18 +172,13 @@ jobs:
             --consolidate runtime/reports \
             --run-id '${{ github.run_id }}' \
             --sha '${{ github.sha }}'
-      - name: Persist append-only mission result
-        shell: bash
-        run: |
-          BRANCH='main'
-          git config user.name "janus-demiurge-mail-research-swarm"
-          git config user.email "janus-demiurge-mail-research-swarm@users.noreply.github.com"
-          git add -f scout_swarm/outbox/public_research scout_swarm/state/public_research
-          if git diff --cached --quiet; then
-            echo "JANUS_MAIL_RESEARCH_NO_CHANGES"
-            exit 0
-          fi
-          git commit -m "Mail research: persist HA10 Ascension triad ${{ github.run_id }}"
-          git pull --rebase origin "$BRANCH"
-          git push origin HEAD:"$BRANCH"
-          echo "JANUS_MAIL_RESEARCH_PERSIST=PASS"
+      - name: Upload consolidated public-source evidence (archive only; no main mutation)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mail-research-consolidated-${{ github.run_id }}
+          path: |
+            scout_swarm/outbox/public_research/**
+            scout_swarm/state/public_research/**
+          if-no-files-found: warn
+          retention-days: 90

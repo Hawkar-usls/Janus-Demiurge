@@ -23,15 +23,8 @@ on:
       - 'tests/test_spiral_evolution.py'
       - 'tests/test_scout_observation_health.py'
   workflow_dispatch:
-    inputs:
-      synthesis_rollout:
-        description: 'Model budget gate; manual canary checks one Scout only'
-        type: choice
-        required: true
-        default: snapshot_only
-        options: [snapshot_only, canary]
   schedule:
-    - cron: '41 0 * * *' # one model canary opportunity per day
+    - cron: '41 0 * * *' # snapshot-only; external synthesis disabled pending KEY gateway
     - cron: '41 6,12,18 * * *' # snapshots without model preflight
 
 concurrency:
@@ -44,62 +37,15 @@ permissions:
 jobs:
   model_preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     permissions:
       contents: read
-      copilot-requests: write
     outputs:
-      model_status: ${{ steps.probe.outputs.model_status || 'SKIPPED_POLICY' }}
-      failure_reason: ${{ steps.probe.outputs.failure_reason || 'policy_hold' }}
+      model_status: SKIPPED_POLICY
+      failure_reason: key_gateway_not_integrated
     steps:
-      - name: Checkout preflight parser
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *') }}
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *') }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install GitHub Copilot CLI
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *') }}
-        run: |
-          npm install -g @github/copilot@1.0.105
-          copilot --version
-      - name: Probe model availability once for the whole swarm
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *') }}
-        id: probe
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_AUTO_UPDATE: 'false'
-        shell: bash
-        run: |
-          set +e
-          copilot -p 'Return only this JSON object: {"preflight":"PASS"}' \
-            --model auto \
-            --output-format=json \
-            --no-ask-user \
-            --no-color \
-            --no-custom-instructions \
-            --sync-session=off \
-            --disable-builtin-mcps \
-            --deny-tool=read \
-            --deny-tool=write \
-            --deny-tool=shell \
-            --deny-tool=url \
-            --deny-tool=memory \
-            > model-preflight.out 2>&1
-          RC=$?
-          set -e
-          python tools/scout_model_preflight.py \
-            --log model-preflight.out --return-code "$RC" \
-            --output model-preflight-result.json
-          STATUS=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["model_status"])')
-          REASON=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["failure_reason"])')
-          echo "model_status=$STATUS" >> "$GITHUB_OUTPUT"
-          echo "failure_reason=$REASON" >> "$GITHUB_OUTPUT"
-          exit 0
+      - name: Fail closed until original KEY gateway is integrated
+        run: echo "KEY_GATEWAY_NOT_INTEGRATED; external model calls are disabled"
 
   plan:
     runs-on: ubuntu-latest
@@ -139,7 +85,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      copilot-requests: write
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -151,35 +96,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Set up Node when model synthesis is available
-        if: ${{ github.event_name != 'pull_request' && (((github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *')) && matrix.id == 'SCOUT_TERMINAL_07' && needs.model_preflight.outputs.model_status == 'AVAILABLE') }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install GitHub Copilot CLI when model synthesis is available
-        if: ${{ github.event_name != 'pull_request' && (((github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *')) && matrix.id == 'SCOUT_TERMINAL_07' && needs.model_preflight.outputs.model_status == 'AVAILABLE') }}
-        run: |
-          npm install -g @github/copilot@1.0.105
-          copilot --version
-      - name: Run ${{ matrix.id }} with model synthesis
-        if: ${{ github.event_name != 'pull_request' && (((github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *')) && matrix.id == 'SCOUT_TERMINAL_07' && needs.model_preflight.outputs.model_status == 'AVAILABLE') }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_AUTO_UPDATE: 'false'
-        run: |
-          mkdir -p runtime/${{ matrix.id }}
-          python tools/demiurge_scout_swarm.py \
-            --run-agent '${{ matrix.id }}' \
-            --output runtime/${{ matrix.id }}/report.json
-      - name: Run ${{ matrix.id }} snapshot-only on policy hold or preflight block
-        if: ${{ !(github.event_name != 'pull_request' && (((github.event_name == 'workflow_dispatch' && inputs.synthesis_rollout == 'canary') || (github.event_name == 'schedule' && github.event.schedule == '41 0 * * *')) && matrix.id == 'SCOUT_TERMINAL_07' && needs.model_preflight.outputs.model_status == 'AVAILABLE')) }}
+      - name: Run ${{ matrix.id }} snapshot-only while KEY gateway is unavailable
         run: |
           mkdir -p runtime/${{ matrix.id }}
           python tools/demiurge_scout_snapshot_only.py \
             --run-agent '${{ matrix.id }}' \
             --output runtime/${{ matrix.id }}/report.json \
-            --model-status '${{ needs.model_preflight.outputs.model_status == 'AVAILABLE' && 'SKIPPED_POLICY' || needs.model_preflight.outputs.model_status }}' \
-            --failure-reason '${{ needs.model_preflight.outputs.model_status == 'AVAILABLE' && 'policy_hold' || needs.model_preflight.outputs.failure_reason }}'
+            --model-status 'SKIPPED_POLICY' \
+            --failure-reason 'key_gateway_not_integrated'
       - name: Upload Scout report
         if: always()
         uses: actions/upload-artifact@v4
@@ -194,7 +118,7 @@ jobs:
     needs: [plan, model_preflight, scout]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout Demiurge response repository
         uses: actions/checkout@v4
@@ -220,17 +144,14 @@ jobs:
         run: |
           python tools/scout_observation_health.py \
             --run-id '${{ github.run_id }}'
-      - name: Persist Demiurge spiral lineage
-        shell: bash
-        run: |
-          git config user.name "janus-demiurge-scout-swarm"
-          git config user.email "janus-demiurge-scout-swarm@users.noreply.github.com"
-          git add -f scout_swarm/outbox scout_swarm/state
-          if git diff --cached --quiet; then
-            echo "JANUS_DEMIURGE_SWARM_NO_CHANGES"
-            exit 0
-          fi
-          git commit -m "Scout spiral: persist 17-agent reconnaissance turn ${{ github.run_id }}"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          echo "JANUS_DEMIURGE_SPIRAL_PERSIST=PASS"
+      - name: Upload consolidated Scout evidence (archive only; not durable SPIRAL state)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scout-consolidated-evidence-${{ github.run_id }}
+          path: |
+            scout_swarm/outbox/runs/${{ github.run_id }}/**
+            scout_swarm/state/agents/**
+            scout_swarm/state/SCOUT_SWARM_STATUS-v1.json
+          if-no-files-found: warn
+          retention-days: 90

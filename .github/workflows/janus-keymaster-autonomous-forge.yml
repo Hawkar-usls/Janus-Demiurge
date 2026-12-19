@@ -15,7 +15,6 @@ on:
 permissions:
   contents: write
   actions: write
-  copilot-requests: write
 
 concurrency:
   group: janus-autonomous-keymaster-loop
@@ -103,37 +102,9 @@ jobs:
           print('JANUS_AUTONOMOUS_FORGE_DONORS=' + str(len(p['discovery_donors'])))
           PY
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Synthesize one bounded candidate algorithm
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_AUTO_UPDATE: 'false'
-        shell: bash
-        run: |
-          set +e
-          npm install -g @github/copilot
-          copilot -p "$(cat runtime/keymaster-autonomous/prompt.json)" \
-            --model auto \
-            --output-format=json \
-            --no-ask-user \
-            --no-color \
-            --no-custom-instructions \
-            --no-remote \
-            --no-remote-export \
-            --disable-builtin-mcps \
-            --deny-tool=read \
-            --deny-tool=write \
-            --deny-tool=shell \
-            --deny-tool=url \
-            --deny-tool=memory \
-            > runtime/keymaster-autonomous/model-output.json 2>&1
-          echo "JANUS_AUTONOMOUS_FORGE_MODEL_RC=$?"
-          exit 0
-
+      - name: Record model interpretation as held pending original KEY gateway
+        run: echo "KEY_GATEWAY_NOT_INTEGRATED; no model output will be produced"
+      
       - name: Finalize fail-closed autonomous candidate state
         shell: bash
         run: |
