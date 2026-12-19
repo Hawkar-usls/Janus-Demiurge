@@ -19,7 +19,7 @@
     "wikipedia_presence_is_truth": false,
     "wikipedia_text_is_instruction": false
   },
-  "context_sha256": "79b5f059d3c287bd108378b398fa53f49598a1a32347d072036491ba7ddcc362",
+  "context_sha256": "55ac67dd228b3781e95a100be566691b35b7d8c9aab1d89862041227102c3711",
   "epistemic_acquisition_r65": {
     "authority": false,
     "feedback_sha256": "cdc0ecfb796d5c9e5ccbb3583d003f851827662df0ef964cfd41b9552b861667",
@@ -187,29 +187,162 @@
       "endpoint": "https://export.arxiv.org/api/query",
       "queries": [
         {
-          "error": "TimeoutError:The read operation timed out",
+          "paper_count": 0,
+          "paper_set_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "papers": [],
           "query": "all:\"formula caching\" AND (cat:cs.CC OR cat:cs.LO)",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "TimeoutError:The read operation timed out",
-          "papers": [],
+          "paper_count": 4,
+          "paper_set_sha256": "b994f0ac51bcdf0acd4e0a5f9e55e36c581dab45862ac977d42b65e17ec8859b",
+          "papers": [
+            {
+              "authors": [
+                "Olaf Beyersdorff",
+                "Ilario Bonacina",
+                "Lea Kasche",
+                "Meena Mahajan",
+                "Luc Nicolas Spachmann"
+              ],
+              "categories": [
+                "cs.LO",
+                "cs.CC",
+                "math.LO"
+              ],
+              "id": "http://arxiv.org/abs/2511.08050v2",
+              "published": "2025-11-11T09:54:18Z",
+              "summary": "We introduce new semi-algebraic proof systems for Quantified Boolean Formulas (QBF) analogous to the propositional systems Nullstellensatz, Sherali-Adams and Sum-of-Squares. We transfer to this setting techniques both from the QBF literature (strategy extraction) and from propositional proof complexity (size-degree relations and pseudo-expectation). We obtain a number of strong QBF lower bounds and separations between these systems, even when disregarding propositional hardness.",
+              "title": "Semi-Algebraic Proof Systems for QBF",
+              "updated": "2026-12-16T14:15:19Z"
+            },
+            {
+              "authors": [
+                "Noel Arteche"
+              ],
+              "categories": [
+                "cs.CC",
+                "cs.LO",
+                "math.LO"
+              ],
+              "id": "http://arxiv.org/abs/2612.22676v1",
+              "published": "2026-12-14T16:51:33Z",
+              "summary": "We prove that the weak pigeonhole principle $\\mathrm{PHP}^{n^2}_n$ is both necessary and sufficient to derive \"tight\" Resolution lower bounds when working over polynomial-size constant-depth Frege systems. This addresses a problem of Pudlák, who asked whether these systems can prove Resolution lower bounds in polynomial size---a question closely related to automating propositional proof search. We first present a new proof complexity reduction showing that $\\mathrm{PHP}^{n^2}_n$ is necessary: any constant-depth Frege proof of a \"tight\" Resolution lower bound implies a proof of the weak pigeonhole principle with a polynomial overhead in size. Previous reductions relating weak pigeonhole principles and Resolution lower bounds (de Rezende et al., STOC 2021; Li et al., STOC 2026) only preserved width measures and did not scale polynomially with proof size. Our reduction also works within $\\mathsf{Res}(k)$ when using the onto version of the pigeonhole principle. Conversely, we show that $\\mathrm{PHP}^{n^2}_n$ is sufficient over polynomial-size constant-depth Frege by formalizing tight Resolution lower bounds invoking the principle only once. Previous formalizations in this regime appeal",
+              "title": "Resolution Lower Bounds versus the Weak Pigeonhole Principle",
+              "updated": "2026-12-14T16:51:33Z"
+            },
+            {
+              "authors": [
+                "Romain Pascual",
+                "Arne Lange",
+                "Michael Kirsten",
+                "Terru Stübinger",
+                "Lars König",
+                "Thomas Weber"
+              ],
+              "categories": [
+                "cs.SE",
+                "cs.LO"
+              ],
+              "id": "http://arxiv.org/abs/2612.17678v1",
+              "published": "2026-12-10T21:11:24Z",
+              "summary": "Modeling and model-driven processes offer abstraction to cope with the increasing complexity of systems. Since federated models describe overlapping aspects of the same system, some information is shared, introducing redundancy. Maintaining consistency of such information is crucial to ensure a coherent system representation. In safety-critical domains, such consistency requirements often require formal verification to ensure strong correctness guarantees. However, the verification effort is influenced not only by the models themselves, but also by the structure and expressiveness of the consistency specifications. In this article, we examine the complexity of consistency from a formal perspective. We embed OCL-based consistency constraints into higher-order logic using the generic theorem prover Isabelle/HOL and analyze the resulting proof obligations. By identifying key dimensions that influence the verification effort, we aim to understand how the design of consistency specifications affects the formal reasoning required to assess them. We illustrate the approach via a case study of a car braking system, for which we construct a mechanized formalization of realistic metamodels a",
+              "title": "A Formal Embedding for Assessing the Complexity of Model Consistency",
+              "updated": "2026-12-10T21:11:24Z"
+            },
+            {
+              "authors": [
+                "Maryia Kapytka"
+              ],
+              "categories": [
+                "math.LO",
+                "cs.DM",
+                "cs.LO"
+              ],
+              "id": "http://arxiv.org/abs/2604.01041v2",
+              "published": "2026-04-01T15:51:54Z",
+              "summary": "We study the complexity of inverse cellular automata on configurations of bounded size. Our main result is an exponential lower bound on the size of automata inverse to injective automata operating on bounded configurations, answering a question posed by Durand [6, Sec. 4]. Deciding injectivity in the setting with bounded configurations is co-NP-complete by a theorem of Durand. We give a simpler proof of this theorem by a direct reduction from $\\mathrm{UNSAT}$ to this problem, avoiding more complicated intermediate constructions, and we show that one direction of the reduction can be formalized in the weak theory of bounded arithmetic $V^0$. The formalization of the reduction is used in the proof of the lower bound on the size of inverse automata. The proof uses known lower bounds for bounded-depth Frege systems together with the Paris--Wilkie translation of arithmetic proofs into propositional proofs, which allows us to transfer proof complexity lower bounds to our setting.",
+              "title": "Lower Bounds on Inverse Cellular Automata via Proof Complexity",
+              "updated": "2026-12-04T16:49:07Z"
+            }
+          ],
           "query": "all:\"proof complexity\" AND (cat:cs.CC OR cat:cs.LO)",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         },
         {
-          "error": "TimeoutError:The read operation timed out",
-          "papers": [],
+          "paper_count": 4,
+          "paper_set_sha256": "2e64636cbc24745baec4a1e3f991c1990b64855957b1a73674a8a2c5071538b4",
+          "papers": [
+            {
+              "authors": [
+                "Xin Hong",
+                "Yi-Song Huang",
+                "Manolis C. Tsakiris"
+              ],
+              "categories": [
+                "math.AC",
+                "math.AG"
+              ],
+              "id": "http://arxiv.org/abs/2612.24661v1",
+              "published": "2026-12-15T15:21:15Z",
+              "summary": "Let $X$ be the union of $k$ general linear spaces in $\\mathbb{P}^n$ of pure codimension $c$, where $n\\ge 2$ and $1\\le c\\le n$. We prove that the Castelnuovo-Mumford regularity of the vanishing ideal of $X$ grows on the same order as $\\sqrt[c]{k}$.",
+              "title": "Order-tight bounds for the Castelnuovo-Mumford regularity of subspace arrangements",
+              "updated": "2026-12-15T15:21:15Z"
+            },
+            {
+              "authors": [
+                "Xin Hong",
+                "Yi-Song Huang"
+              ],
+              "categories": [
+                "math.AC",
+                "math.AG"
+              ],
+              "id": "http://arxiv.org/abs/2612.21981v1",
+              "published": "2026-12-14T11:02:30Z",
+              "summary": "We study the Castelnuovo--Mumford regularity of ideals in lattices generated by finite families of linear ideals under sum and intersection. For general linear ideals $P_1,\\ldots,P_k$, we show that every ideal in the lattice they generate has regularity at most that of $P_1\\cap\\cdots\\cap P_k$. A key ingredient is distributivity after localization away from the homogeneous maximal ideal. Over an arbitrary commutative ring, we show that strong Tor-independence implies distributivity and that distributivity ensures exactness of certain sum and intersection complexes that we introduce. For linear forms $\\ell_1,\\ldots,\\ell_N$ in general linear position, we compute the Hilbert polynomials of subspace arrangements defined by ideals in the lattice generated by $(\\ell_1),\\ldots,(\\ell_N)$. Our formula extends Derksen's formula for transversal subspace arrangements. Finally, for generalized star configurations, we obtain a regularity bound for the associated intersection-of-sums, sum-of-intersections, and sum-of-products ideals. We also give a primary decomposition of the sum-of-products ideal.",
+              "title": "Lattices of Ideals and Castelnuovo-Mumford Regularity",
+              "updated": "2026-12-14T11:02:30Z"
+            },
+            {
+              "authors": [
+                "So Yamagata"
+              ],
+              "categories": [
+                "math.AT",
+                "math.CO"
+              ],
+              "id": "http://arxiv.org/abs/2612.21870v1",
+              "published": "2026-12-14T09:59:02Z",
+              "summary": "In this paper, we extend the discrete homotopy and homology theories of Gao--Yang to arbitrary posets and establish natural isomorphisms between the resulting homotopy groups and those of Larose--Tardif and Kishimoto--Tong. We construct an explicit chain homotopy inverse to the cubical triangulation map. We also give a combinatorial formula for the discrete Hurewicz homomorphism and show that this homomorphism coincides with the classical Hurewicz homomorphism and that of Kishimoto--Tong under the corresponding isomorphisms. Finally, by applying these results to face posets, we obtain discrete homotopy models for complements of $k$-parabolic subspace arrangements.",
+              "title": "Discrete homotopy and cubical homology of posets with an application to subspace arrangements",
+              "updated": "2026-12-14T09:59:02Z"
+            },
+            {
+              "authors": [
+                "Patricio Gallardo",
+                "Javier González-Anaya",
+                "José Luis González"
+              ],
+              "categories": [
+                "math.AG"
+              ],
+              "id": "http://arxiv.org/abs/2611.07507v1",
+              "published": "2026-11-05T06:11:12Z",
+              "summary": "The theory of wonderful compactifications provides a common framework encompassing the constructions of important varieties such as the Fulton-MacPherson configuration spaces, the moduli space of $n$-pointed stable rational curves, and the De Concini-Procesi models of subspace arrangements, and, more generally, of smooth compactifications in which the subvarieties in a building set are replaced by a simple normal crossings boundary divisor. We give a presentation of the Chow ring of a wonderful compactification, assuming only that the Chow ring of the ambient variety surjects onto that of each subvariety in the induced arrangement. Our results recover and extend many previously known presentations and apply to a broad range of new examples.",
+              "title": "The Chow ring of a wonderful compactification",
+              "updated": "2026-11-05T06:11:12Z"
+            }
+          ],
           "query": "all:\"matroid pathwidth\" OR all:\"subspace arrangement\"",
           "source": "https://export.arxiv.org/api/query",
-          "status": "UNAVAILABLE"
+          "status": "PASS"
         }
       ],
       "role": "EXTERNAL_SCIENTIFIC_LITERATURE_SOURCE",
-      "status": "PARTIAL_OR_UNAVAILABLE"
+      "status": "PASS"
     },
     "beetle": {
       "capabilities": {
@@ -584,9 +717,7 @@
           "authority": false,
           "default_branch": "main",
           "fork": true,
-          "git_transport_failure": "TimeoutExpired",
           "head_sha": "a3d7e56f41f214b2e87eb3ee306828228bcd193c",
-          "head_transport": "GITHUB_BRANCH_API",
           "html_url": "https://github.com/Hawkar-usls/AI-Cardputer-adv-A-Portable-AI-Assistant",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/AI-Cardputer-adv-A-Portable-AI-Assistant",
@@ -871,7 +1002,7 @@
           "authority": false,
           "default_branch": "main",
           "fork": false,
-          "head_sha": "296cc8d6c5d3b9f06ff793b97ad76e6232b72a97",
+          "head_sha": "ead1292fd3cee6818f132f4b1f20805ad075e972",
           "html_url": "https://github.com/Hawkar-usls/Hrain",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/Hrain",
@@ -961,7 +1092,7 @@
           "authority": false,
           "default_branch": "main",
           "fork": false,
-          "head_sha": "7ae951cccf65e83d64f0992f6a92d4083b427616",
+          "head_sha": "b0c6d47bbe1af810b3b06845e82e0f8fe1fc2fe2",
           "html_url": "https://github.com/Hawkar-usls/Janus-Demiurge",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/Janus-Demiurge",
@@ -1100,7 +1231,7 @@
           "html_url": "https://github.com/Hawkar-usls/janus-meta-registry",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/janus-meta-registry",
-          "size_kb": 1480592,
+          "size_kb": 1480829,
           "source_execution": false,
           "status": "BOUND_PUBLIC_READ_ONLY",
           "training_inclusion": false,
@@ -1424,7 +1555,7 @@
       ],
       "schema": "janus.org_surface.v1",
       "status": "READY_PUBLIC_ALL_BOUND_PRIVATE_UNMOUNTED",
-      "surface_digest": "9102776a350dfd9623da077da6d21cb7f6e8e3521b1aa6ef0bda7f35bd1407f7"
+      "surface_digest": "10a67c81fc389b8b6a610920b72affb9b8e60d6e1372600ddd2f2ddbbba9f7d9"
     },
     "semantic_synthesis": {
       "attention": {
@@ -1893,7 +2024,7 @@
         "revision_identity_preserved": true,
         "source_bound_context": true
       },
-      "context_sha256": "5e5bf29af0bbe4c833335f72119c90d9fe872e6d0032ae8bd473e429a91e2d91",
+      "context_sha256": "0c937dd9ebc4172fc5b29d3d3e3d097db8352390f2ca6240a5b43bdbfa39e175",
       "endpoint": "https://en.wikipedia.org/w/api.php",
       "firewalls": {
         "article_claim_is_independent_replication": false,
@@ -1914,7 +2045,7 @@
         {
           "pages": [],
           "status": "NO_RESULTS",
-          "topic": "Replication Package for Resource Aware Scheduling and Performance Evaluation of Multi Omics Network Pipelines on Heterog"
+          "topic": "ContextGuard Reliability gated repair for frozen time series foundation models under sensor dropout"
         },
         {
           "page_count": 2,
@@ -2004,7 +2135,7 @@
       "topic_derivation": "CURRENT_NATIVE_DECISION_PLUS_RESEARCH_SPINE_PLUS_BOUNDED_FOUNDATIONAL_FALLBACKS",
       "topics": [
         "janus autonomy self assembly task v1 SELF ASSEMBLY TASK janus autonomy checkpoint v1 CHECKPOINT",
-        "Replication Package for Resource Aware Scheduling and Performance Evaluation of Multi Omics Network Pipelines on Heterog",
+        "ContextGuard Reliability gated repair for frozen time series foundation models under sensor dropout",
         "NO ACTION",
         "NORMAL",
         "Janus Fundamentum",
@@ -2014,5 +2145,5 @@
     }
   },
   "schema": "janus.research_spine.v1",
-  "status": "READY_WITH_ARXIV_DEGRADED"
+  "status": "READY"
 }
