@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from scout_model_preflight import classify
 from demiurge_scout_snapshot_only import build_report
+from demiurge_scout_swarm import call_copilot
 
 
 def event(kind, content):
@@ -52,19 +53,28 @@ class ScoutModelPreflightTests(unittest.TestCase):
         self.assertFalse(report["evidence_gate"]["model_output_is_independent_confirmation"])
         self.assertEqual(report["synthesis_failure_reason"], "policy_hold")
 
-    def test_canary_and_least_privilege_contract(self):
+    def test_workflow_is_snapshot_only_and_has_no_provider_or_write_authority(self):
         workflow = (ROOT / ".github/workflows/janus-demiurge-scout-swarm.yml").read_text()
         self.assertIn("max-parallel: 4", workflow)
-        self.assertIn("default: snapshot_only", workflow)
-        self.assertIn("matrix.id == 'SCOUT_TERMINAL_07'", workflow)
-        self.assertIn("github.event.schedule == '41 0 * * *'", workflow)
         self.assertIn("schedule:", workflow)
-        self.assertIn("permissions:\n  contents: read", workflow)
-        self.assertIn("permissions:\n      contents: read\n      copilot-requests: write", workflow)
-        self.assertIn("tools/scout_model_preflight.py", workflow)
+        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertIn("KEY_GATEWAY_NOT_INTEGRATED", workflow)
+        self.assertIn("tools/demiurge_scout_snapshot_only.py", workflow)
         self.assertIn("failure_reason", workflow)
+        self.assertNotIn("copilot-requests: write", workflow)
+        self.assertNotIn("copilot -p", workflow)
+        self.assertNotIn("@github/copilot", workflow)
+        self.assertNotIn("git push origin HEAD:main", workflow)
+        self.assertNotIn("contents: write", workflow)
+        self.assertNotIn("matrix.id == 'SCOUT_TERMINAL_07'", workflow)
+        self.assertNotIn("default: snapshot_only", workflow)
         self.assertNotIn("grep -q 'PASS'", workflow)
-        self.assertNotIn("--no-remote", workflow)
+
+    def test_engine_refuses_direct_provider_call_without_key_gateway(self):
+        agent = {"id": "TEST", "role": "TEST", "target_repo": "owner/repo",
+                 "target_ref": "main", "focus": "read-only", "agent_file": "unused"}
+        with self.assertRaisesRegex(RuntimeError, "KEY_GATEWAY_NOT_INTEGRATED"):
+            call_copilot(agent, {"target_commit": "a" * 40}, {})
 
 
 if __name__ == "__main__":
