@@ -74,7 +74,13 @@ jobs:
               "context_type": type(context).__name__,
               "reason": "The bridge output has not been proven to expose a complete, byte-addressable source-record ledger for a disjoint train/holdout split. No synthetic corpus is permitted."
           }
-          (out / "admission-hold.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\\n")
+          receipt_path = out / "admission-hold.json"
+          receipt_path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
+          # Re-open the exact artifact before upload: serialization errors must fail CI.
+          receipt = json.loads(receipt_path.read_text())
+          assert receipt["status"] == "HOLD_NO_VERIFIED_SOURCE_RECORDS"
+          assert receipt["training_started"] is False
+          assert receipt["checkpoint_mutated"] is False
           print("JANUS_NATIVE_MEMORY_ADMISSION_HOLD", json.dumps(report, sort_keys=True))
           PY
       - name: Upload bounded metadata proof, not training text
