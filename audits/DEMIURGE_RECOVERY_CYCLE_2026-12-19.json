@@ -9,7 +9,7 @@
   },
   "branch": "recovery/key-failclosed-provenance-hold",
   "pull_request": 1218,
-  "head_before_audit_commit": "5a1301829289deb36b4cbabedc8d8dd890da828c",
+  "head_before_audit_commit": "810cd96f929c4317e4caccdec8867820431ae5a7",
   "changes": [
     {
       "path": ".github/workflows/janus-demiurge-scout-swarm.yml",
@@ -32,6 +32,16 @@
         "No training or checkpoint mutation",
         "Emits provenance HOLD with hashes of verify, packet, context"
       ]
+    },
+    {
+      "path": ".github/workflows/validate-scout-model-preflight.yml",
+      "base_blob": "80d3b3d58a7d9786393e872c465340233f0f3a92",
+      "head_blob": "ae3121a84e78cc50fb5d7e83a00a822007c49a99",
+      "verdict": "HOLD",
+      "details": [
+        "Removed stale assertions requiring the deleted shared model preflight",
+        "Added negative static assertions forbidding Copilot CLI, copilot-requests:write, contents:write and direct main push"
+      ]
     }
   ],
   "checks": [
@@ -52,6 +62,13 @@
       "job_id": 155812394123,
       "name": "validate",
       "state": "queued"
+    },
+    {
+      "run_id": 50497287038,
+      "job_id": 155812648063,
+      "name": "secret-persistence-guard",
+      "state": "queued",
+      "head_sha": "810cd96f929c4317e4caccdec8867820431ae5a7"
     }
   ],
   "known_blockers": [
@@ -64,6 +81,11 @@
       "issue": 1214,
       "verdict": "HOLD",
       "details": "native source record ledger and disjoint frozen holdout not proven; workflow now fails closed"
+    },
+    {
+      "issue": "PR base drift",
+      "verdict": "HOLD",
+      "details": "main advanced to 2f3c051ff2bf015c8c04e9002f56efd0f2dc1ad7 after PR base de5f36b2c7db9566ef56053ebf0736b284ebcaca; rebase/update and rerun checks required"
     }
   ],
   "not_claimed": [
