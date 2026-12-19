@@ -2,8 +2,8 @@
   "schema": "janus.demiurge.scout_agent.report.v2.spiral",
   "agent_id": "SCOUT_TERMINAL_07",
   "role": "TERMINAL_RECON",
-  "created_at_utc": "2026-12-19T05:43:36Z",
-  "status": "DEGRADED_MODEL_QUOTA_EXHAUSTED",
+  "created_at_utc": "2026-12-19T12:47:20Z",
+  "status": "DEGRADED_MODEL_POLICY_HOLD",
   "target": {
     "repository": "Hawkar-usls/-Terminal-for-Janus",
     "ref": "main"
@@ -12,7 +12,7 @@
   "repository_snapshot": {
     "target_repo": "Hawkar-usls/-Terminal-for-Janus",
     "target_ref": "main",
-    "target_commit": "993f9437eae673e8ac3c5d5df98449e3d635ac33",
+    "target_commit": "86f1cb9afb4b3e5cc55a21937a7c7a6e99c57378",
     "file_count": 187,
     "top_level": [
       ".github",
@@ -36,16 +36,16 @@
       "tools"
     ],
     "recent_commits": [
+      "86f1cb9afb4b3e5cc55a21937a7c7a6e99c57378\t2026-12-19T06:55:20Z\tSync Keymaster automation telemetry",
+      "8983bf39d9539c93d0d7dc4d6673b14b185cdab9\t2026-12-19T05:45:51Z\tReceipt: whole-constellation JANUS spiral run",
+      "275e0b343407276ead7e6773e483cb7779aada4e\t2026-12-19T05:45:34Z\tReceipt: JANUS constellation ring scan",
       "993f9437eae673e8ac3c5d5df98449e3d635ac33\t2026-12-19T01:33:18Z\tSync Keymaster automation telemetry",
       "254804b1f3242872fc7ae39860927c41e0fad7cc\t2026-12-18T22:28:34Z\tSync Keymaster automation telemetry",
       "8176b4e86abfea3a1d7a8f860b1984c883ff1dc4\t2026-12-18T22:27:54Z\tReceipt: whole-constellation JANUS spiral run",
       "9d1a1c805a54fd8f47eb3cc3bffa7211a222d539\t2026-12-18T22:27:38Z\tReceipt: JANUS constellation ring scan",
       "266c5e003ee41c6ab96e8e98420a579215a81b5e\t2026-12-18T18:43:46Z\tSync Keymaster automation telemetry",
       "037b0daa108540653b65a1d10eab739e72989f0f\t2026-12-18T13:58:47Z\tSync Keymaster automation telemetry",
-      "743e96df5dd149db8dccde27fa66abcfd1f6fc8f\t2026-12-18T13:25:16Z\tReceipt: whole-constellation JANUS spiral run",
-      "00e87b51b77e21bbdc42f9441943c08ea939a00f\t2026-12-18T13:24:56Z\tReceipt: JANUS constellation ring scan",
-      "97f719656dc429e0879a7d31058b856fdadaaa9e\t2026-12-18T07:13:19Z\tSync Keymaster automation telemetry",
-      "79d8fc8d96b380f7c8f3940029a41a8ee1a3263c\t2026-12-18T05:56:45Z\tReceipt: whole-constellation JANUS spiral run"
+      "743e96df5dd149db8dccde27fa66abcfd1f6fc8f\t2026-12-18T13:25:16Z\tReceipt: whole-constellation JANUS spiral run"
     ],
     "selected_sources": [
       {
@@ -102,7 +102,7 @@
       "schema": "janus.osiris.fragment_inventory.v1",
       "target_repo": "Hawkar-usls/-Terminal-for-Janus",
       "target_ref": "main",
-      "target_commit": "993f9437eae673e8ac3c5d5df98449e3d635ac33",
+      "target_commit": "86f1cb9afb4b3e5cc55a21937a7c7a6e99c57378",
       "tracked_regular_blob_count": 187,
       "categories": {
         "weights": {
@@ -152,11 +152,11 @@
             },
             {
               "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
-              "git_blob": "19d2cf01df659c99a4b5fab5efcdcede02302e24"
+              "git_blob": "a9d7f67521223b08f9493ef224a8ba6e2b2cc6b4"
             },
             {
               "path": "receipts/JANUS_SYSTEM_SPIRAL_RUN_LATEST.json",
-              "git_blob": "7c9819bde8ede73bc068efe7fe8b71ae60c6deb1"
+              "git_blob": "0c10256c3191453cb930132ba63233980804d390"
             },
             {
               "path": "receipts/JANUS_UNEXPLAINED_ALIGNMENT_LATEST.json",
@@ -402,9 +402,22 @@
         }
       },
       "expected": [],
-      "previous_target_commit": "254804b1f3242872fc7ae39860927c41e0fad7cc",
-      "previous_inventory_sha256": "c952e86954d4dc313c9c05f6ffe7d9820efee1cd1f8ae635418a56bdcbf90e7c",
-      "previous_sample_changes": [],
+      "previous_target_commit": "993f9437eae673e8ac3c5d5df98449e3d635ac33",
+      "previous_inventory_sha256": "abb755dc2e48fa56a4c63c7c85c5d6ad186bb9c400d4cfaf49dd2e328e474810",
+      "previous_sample_changes": [
+        {
+          "path": "receipts/JANUS_SYSTEM_SPIRAL_AUDIT_LATEST.json",
+          "previous_blob": "19d2cf01df659c99a4b5fab5efcdcede02302e24",
+          "current_blob": "a9d7f67521223b08f9493ef224a8ba6e2b2cc6b4",
+          "status": "CHANGED_BLOB"
+        },
+        {
+          "path": "receipts/JANUS_SYSTEM_SPIRAL_RUN_LATEST.json",
+          "previous_blob": "7c9819bde8ede73bc068efe7fe8b71ae60c6deb1",
+          "current_blob": "0c10256c3191453cb930132ba63233980804d390",
+          "status": "CHANGED_BLOB"
+        }
+      ],
       "scope": "BOUNDED_TRACKED_GIT_METADATA_ONLY",
       "weights_loaded": false,
       "compatibility_verified": false,
@@ -424,9 +437,9 @@
     "oracle_guidance": null
   },
   "spiral": {
-    "turn": 394,
-    "parent_report_sha256": "eac6cbc63fd999e5f591b7eb4fc74ac0616224ccfa61214adfe1e54bf69dadd1",
-    "previous_target_commit": "254804b1f3242872fc7ae39860927c41e0fad7cc",
+    "turn": 395,
+    "parent_report_sha256": "73a3890e0c1c23552086e5a6b23d106dce51ad982b2d11a685ff1a3d02e5eae4",
+    "previous_target_commit": "993f9437eae673e8ac3c5d5df98449e3d635ac33",
     "identity_persistent": true,
     "previous_report_is_evidence": false,
     "retained_lessons": [
@@ -479,18 +492,18 @@
     "ascent_status": "ASCENDED_NEW_EVIDENCE",
     "logical_ring": false
   },
-  "model_error": "MODEL_PREFLIGHT:QUOTA_EXHAUSTED",
-  "synthesis_failure_reason": "rate_limit",
+  "model_error": "MODEL_PREFLIGHT:SKIPPED_POLICY",
+  "synthesis_failure_reason": "policy_hold",
   "model_preflight": {
-    "status": "QUOTA_EXHAUSTED",
-    "failure_reason": "rate_limit",
+    "status": "SKIPPED_POLICY",
+    "failure_reason": "policy_hold",
     "scope": "ONE_SHARED_CHECK_PER_SWARM_RUN",
     "model_call_attempted_by_this_scout": false,
     "snapshot_survives_model_unavailability": true
   },
   "janus_agent_token": {
     "scope": "EPHEMERAL_GITHUB_RUN_AGENT",
-    "fingerprint": "184f4277c719d210",
+    "fingerprint": "10ba3d12dcb912a6",
     "raw_token_persisted": false
   },
   "evidence_gate": {
