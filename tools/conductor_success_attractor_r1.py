@@ -87,7 +87,7 @@ def summarize_centres(rows):
         "schema": POLICY["schema"],
         "success_feature_count": sum("success" in v["labels"] for v in pool.values()),
         "failure_feature_count": sum("failure" in v["labels"] for v in pool.values()),
-        "ambiguous_feature_count": len(rows) - sum(len(v["roots"]) for v in pool.values()),
+        "ambiguous_feature_count": len({sha(row["feature"]) for row in rows}) - len(pool),
         "centre_count": len(centres),
         "centres": [
             {
