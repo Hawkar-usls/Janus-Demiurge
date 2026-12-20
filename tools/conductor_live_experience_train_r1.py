@@ -379,10 +379,16 @@ def witnessed_schedule(result,rows,steps):
             else:
                 need(isinstance(trace["batch"],str) and HEX.fullmatch(trace["batch"]),"ECONOMY_OWN_BATCH")
         out[arm]=used
-    # Old published receipts retain their original sampler identity. New
-    # experiments must match the success-attractor curriculum above.
-    need(out in (live_schedule(rows,steps),legacy_live_schedule(rows,steps)),
-         "ECONOMY_TRACE_SCHEDULE")
+    # Old published receipts retain their original sampler identity. Check
+    # that deterministic historical schedule first: tuple construction would
+    # eagerly evaluate the new sampler and incorrectly HOLD legacy cohorts
+    # whose old schedule is valid but lacks a clean attractor contrast pool.
+    if out != legacy_live_schedule(rows,steps):
+        try:
+            current=live_schedule(rows,steps)
+        except ValueError:
+            current=None
+        need(out==current,"ECONOMY_TRACE_SCHEDULE")
     return out
 
 def published_experiment(canonical,plan,schedule,recipe):
