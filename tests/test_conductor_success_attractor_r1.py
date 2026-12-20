@@ -1,6 +1,6 @@
 import unittest
 
-from tools.conductor_success_attractor_r1 import POLICY, build_schedule
+from tools.conductor_success_attractor_r1 import POLICY, build_schedule, summarize_centres
 
 
 def row(root, feature, target):
@@ -33,6 +33,20 @@ class SuccessAttractorCurriculumTests(unittest.TestCase):
         schedule = build_schedule(rows, [1, 2, 3, 4])
         contradictory = __import__("tools.beacon_external_receiver", fromlist=["sha"]).sha([1, 2, 3])
         self.assertNotIn(contradictory, [entry[1] for entry in schedule])
+        report = summarize_centres(rows)
+        self.assertEqual(report["ambiguous_feature_count"], 1)
+        self.assertFalse(report["authority"])
+
+    def test_centre_similarity_preserves_local_order(self):
+        rows = [
+            row("run-a", [1, 2, 3, 4], "success"),
+            row("run-b", [4, 3, 2, 1], "success"),
+            row("run-c", [1, 2, 5, 6], "failure"),
+        ]
+        report = summarize_centres(rows)
+        self.assertEqual(report["centre_count"], 2)
+        self.assertAlmostEqual(sum(x["attention_share"] for x in report["centres"]), 1.0)
+        self.assertTrue(all(x["distinct_source_roots"] >= 1 for x in report["centres"]))
 
     def test_no_success_centre_holds_instead_of_fabricating(self):
         rows = [row("run-a", [1, 2], "failure"), row("run-b", [3, 4], "failure")]
