@@ -1,0 +1,38 @@
+name: Ennead Lattice R0 isolated tests
+
+on:
+  push:
+    branches:
+      - research/ennead-lattice-r0
+    paths:
+      - "experiments/ennead_lattice_r0/**"
+      - ".github/workflows/ennead-lattice-r0-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "experiments/ennead_lattice_r0/**"
+      - ".github/workflows/ennead-lattice-r0-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ennead-lattice-r0-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run isolated arithmetic and routing tests
+        env:
+          PYTHONPATH: experiments/ennead_lattice_r0
+        run: python -m unittest discover -s experiments/ennead_lattice_r0 -p "test_*.py" -v
+      - name: Emit scope boundary
+        run: python experiments/ennead_lattice_r0/ennead_lattice_r0.py
