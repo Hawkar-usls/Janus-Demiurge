@@ -1,0 +1,88 @@
+{
+  "schema": "janus.demiurge.engineering_audit.v1",
+  "cycle": "2026-12-20T07:08:07+02:00",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "verdict": "HOLD",
+  "reviewed": {
+    "1136": {
+      "head": "fa34e0ec36d393cc1bcaa1a1320d35185790f69a",
+      "base": "88e683a134962c85a0324fc27072b86e589ea4e2",
+      "draft": true,
+      "ci": "7 exact-head runs returned action_required; jobs endpoint returned zero jobs; no PASS"
+    },
+    "1140": {
+      "head": "413af986a40dd64c6bf1e2b6fca4909be1783b82",
+      "base": "360d126993f1d0fd78fc3b499f0fd55e5601c7d4",
+      "draft": true,
+      "ci": "12 exact-head runs returned action_required; jobs endpoint returned zero jobs; no PASS"
+    },
+    "1221": {
+      "reviewed_head": "4723cda8d1f394af22a18e5a8bd8e98f3d77c0e7",
+      "base": "46b375379def147574c31d0e1fbf1ec3c502b871",
+      "previous_tested_code_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+      "delta": "5 commits; compare endpoint shows only two audit JSON files added",
+      "exact_head_pr_runs": 0,
+      "verdict": "HOLD"
+    }
+  },
+  "findings": [
+    {
+      "id": "HA10_SSRF_1223",
+      "severity": "HIGH",
+      "file": "tools/demiurge_mail_research_swarm.py",
+      "line": 158,
+      "blob_sha256": "95ae13d57277d02d013b2a1f61b86214abdd5c96",
+      "description": "requests.get follows redirects before final URL validation; private/link-local targets can receive requests. DNS rebinding and mixed A/AAAA results are not constrained.",
+      "issue": 1223,
+      "action": "Added @copilot review comment to PR #1221; existing issue retained; no duplicate issue."
+    },
+    {
+      "id": "KEYMASTER_DIRECT_MAIN_1224",
+      "severity": "HIGH",
+      "issue": 1224,
+      "status": "OPEN",
+      "description": "Separate janus-keymaster-mechanism-composition workflow still has direct main writer; not modified."
+    },
+    {
+      "id": "MAIN_BRANCH_PROTECTION_1213",
+      "severity": "P0",
+      "issue": 1213,
+      "status": "OWNER_ACTION_REQUIRED",
+      "description": "Previously observed main protection disabled; this cycle did not mutate repository settings."
+    },
+    {
+      "id": "NATIVE_MEMORY_PROVENANCE_1214",
+      "severity": "HIGH",
+      "issue": 1214,
+      "status": "HOLD"
+    }
+  ],
+  "security_review": {
+    "1221_workflow_permissions": "Scout, HA10 and Beetle workflows now use contents:read and no copilot-requests:write in reviewed patches. Keymaster autonomous forge retains contents:write/actions:write but persists only to janus/autonomous-keymaster-lockpick in this workflow; a separate direct-main writer remains tracked by #1224.",
+    "ha10_ssrf": "NOT_FIXED; issue #1223 already exists; Copilot start failed for insufficient GitHub AI Credits."
+  },
+  "actions": {
+    "review_comment_attempt_inline": "rejected by GitHub 422 because line was not resolvable in diff",
+    "review_comment_top_level": "created on PR #1221, comment_id:7880950436",
+    "new_issues": [],
+    "code_changes": [],
+    "main_mutations": [],
+    "training": false,
+    "paid_overage": false,
+    "auto_merge": false
+  },
+  "limitations": {
+    "main_tip": "Not conclusively resolved in this connector read; latest repository commit search returned 62bad164..., but its branch membership was not established. Prior audit's main snapshot 21c5a43... is historical only.",
+    "independent_tests": "No exact-head hosted CI runs for 4723cda...; no artifact-backed test execution this cycle.",
+    "copilot": "Issue #1223 comment confirms agent could not start because GitHub AI Credits were insufficient."
+  },
+  "sources": {
+    "pr1136": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1136",
+    "pr1140": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1140",
+    "pr1221": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1221",
+    "issue1223": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1223",
+    "issue1224": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1224",
+    "issue1213": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1213",
+    "issue1214": "https://github.com/Hawkar-usls/Janus-Demiurge/issues/1214"
+  }
+}
