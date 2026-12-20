@@ -22,8 +22,16 @@ POLICY = {
 }
 
 
+def _shingles(values):
+    # Preserve local order; byte-set overlap alone would mistake unrelated
+    # prompts that merely share common characters for the same attractor.
+    if len(values) < 2:
+        return {(tuple(values),)}
+    return {tuple(values[i:i + 2]) for i in range(len(values) - 1)}
+
+
 def _similarity(left, right):
-    a, b = set(left), set(right)
+    a, b = _shingles(left), _shingles(right)
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
@@ -67,6 +75,33 @@ def _success_centres(pool):
                             "roots": set(item["roots"]), "key": item["key"]})
     centres.sort(key=lambda c: (-len(c["roots"]), -len(c["members"]), c["key"]))
     return centres
+
+
+def summarize_centres(rows):
+    """Expose the evidence-derived success and attention centres in the plan."""
+    pool = _pool(rows)
+    centres = _success_centres(pool)
+    weights = [(len(c["roots"]) ** 0.5) * (len(c["members"]) ** 0.5) for c in centres]
+    total = sum(weights) or 1.0
+    return {
+        "schema": POLICY["schema"],
+        "success_feature_count": sum("success" in v["labels"] for v in pool.values()),
+        "failure_feature_count": sum("failure" in v["labels"] for v in pool.values()),
+        "ambiguous_feature_count": len(rows) - sum(len(v["roots"]) for v in pool.values()),
+        "centre_count": len(centres),
+        "centres": [
+            {
+                "feature_sha256": c["key"],
+                "distinct_source_roots": len(c["roots"]),
+                "member_features": len(c["members"]),
+                "attention_weight": round(weights[i], 6),
+                "attention_share": round(weights[i] / total, 6),
+            }
+            for i, c in enumerate(centres)
+        ],
+        "policy": "ROOT_SUPPORT_X_FEATURE_COHERENCE__NO_MODEL_INTERNAL_ACTIVATION_CLAIM",
+        "authority": False,
+    }
 
 
 def _ordered(pool, centres, target, role):
