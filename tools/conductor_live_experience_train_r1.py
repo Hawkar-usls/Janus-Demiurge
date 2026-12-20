@@ -23,7 +23,8 @@ from janus_model.extensions.native_continuity import batch_digest
 from tools import conductor_closed_learning as lane
 from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 from tools import conductor_live_experience_intake_r1 as intake
-from tools.conductor_success_attractor_r1 import POLICY as SUCCESS_ATTRACTOR_POLICY, build_schedule as success_attractor_schedule
+from tools.conductor_success_attractor_r1 import (POLICY as SUCCESS_ATTRACTOR_POLICY,
+    build_schedule as success_attractor_schedule, summarize_centres as summarize_success_centres)
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
@@ -483,7 +484,8 @@ def train():
           "elastic_context":{"parent_context":model.config.context_length,"candidate_context":decision["chosen"],
                              "protected_context":protected_context},
           "method_comparison":METHOD_COMPARISON,
-          "live_curriculum":{"policy":SUCCESS_ATTRACTOR_POLICY,"schedule_sha256":sha(schedule),
+          "live_curriculum":{"policy":SUCCESS_ATTRACTOR_POLICY,"centres":summarize_success_centres(rows),
+                             "schedule_sha256":sha(schedule),
                              "success_examples":sum(x[2]=="success" for arm_rows in schedule.values() for x in arm_rows),
                              "failure_contrasts":sum(x[2]=="failure" for arm_rows in schedule.values() for x in arm_rows)},
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
