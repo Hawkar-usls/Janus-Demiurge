@@ -26,6 +26,7 @@ WORKFLOWS = {
     "recovery_a": "sentinel-node-a.yml",
     "recovery_b": "sentinel-node-b.yml",
     "recovery_c": "sentinel-node-c.yml",
+    "recovery_worker": "essence-v44-github-async.yml",
 }
 MAX_RESPONSE = 256_000
 RUN_ID = re.compile(r"^[1-9][0-9]{0,19}$")
@@ -80,7 +81,7 @@ def observe_workflow(key, filename, token, *, fetch=_request):
                 raise ValueError("INVALID_RUN_ID")
             if row.get("head_branch") not in ("main", None):
                 continue
-            if row.get("status") not in ("queued", "in_progress", "completed"):
+            if row.get("status") not in ("queued", "in_progress", "completed", "waiting", "requested", "pending"):
                 raise ValueError("INVALID_RUN_STATUS")
             if row.get("event") not in ("schedule", "push", "workflow_dispatch", "workflow_run"):
                 continue
@@ -142,7 +143,7 @@ def build_receipt(observations, *, now=None):
         ],
         "automatic_promotion": False,
     })
-    recovery_rows = [by_key.get("recovery_" + role, {}) for role in "abc"]
+    recovery_rows = [by_key.get("recovery_" + role, {}) for role in "abc"] + [by_key.get("recovery_worker", {})]
     recovery_status = (
         "SENTINEL_CYCLES_OBSERVED"
         if recovery_rows and all(x.get("status") in ("LATEST_RUN_SUCCESS", "RUNNING_OR_QUEUED")
