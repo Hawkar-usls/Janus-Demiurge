@@ -1,0 +1,128 @@
+name: JANUS Adaptive Semantic Symbiosis R3.6B.17
+on:
+  push:
+    branches: [feature/key-r36b17-adaptive-symbiosis]
+    paths: [.github/workflows/janus-adaptive-semantic-symbiosis.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-adaptive-symbiosis-r36b17
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  develop:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_model
+            tools
+            tests/fixtures
+            .github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/aura-oracle-tg
+          ref: 1477f3a72c0a26c2cfce846b81dc70d597e8620c
+          path: aura
+          sparse-checkout: tools/aura_semantic_predictive_core_v2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-distributed-ai-swarm
+          ref: dc3fc14bfeafd59c7d7b4ba1463527e34031ee7c
+          path: swarm
+          sparse-checkout: tools/kenshi_swarm_blackboard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: fdaac330d5671f50f26e9f11be94b9f14adaf69d
+          path: tachyon
+          sparse-checkout: |
+            tachyon_engine.py
+            config.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6 scikit-learn==1.6.1 joblib==1.4.2
+      - name: Retrieve original AGAPE by pinned SHA-256 Git blob
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir agape
+          gh api 'repos/Hawkar-usls/Janus-AGAPE/contents/agape_r1.py?ref=742ac4e1c415ff6c616fdba026b7e14e3c307db70fc30242c62c1d58af9ad472' > agape-source.json
+          python - <<'PY'
+          import hashlib,base64,json,pathlib
+          j=json.loads(pathlib.Path("agape-source.json").read_bytes());raw=base64.b64decode(j["content"])
+          assert hashlib.sha256(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==j["sha"]=="581f03475ba3c617cac257532ce40684ebfd6fa68a8a0740e4c632992cc48d8d"
+          pathlib.Path("agape/agape_r1.py").write_bytes(raw)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b16-compartment-candidates
+          run-id: 48598801495
+          github-token: ${{ github.token }}
+          path: compartment/
+      - name: Train original AGAPE and TACHYON on actual historical specialist outputs
+        run: |
+          (cd compartment && sha256sum -c manifest.sha256)
+          export JANUS_BASE_DIR="$RUNNER_TEMP/symbiosis"
+          python -m janus_model.adaptive_semantic_symbiosis prepare
+      - name: Freeze and verify predictors before development replay exam
+        run: |
+          (cd symbiosis && sha256sum agape.json tachyon.joblib development.json freeze.json > manifest.sha256)
+          (cd symbiosis && sha256sum -c manifest.sha256)
+          export JANUS_BASE_DIR="$RUNNER_TEMP/symbiosis"
+          python -m janus_model.adaptive_semantic_symbiosis exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b17-symbiosis
+          path: symbiosis/
+          if-no-files-found: error
+          retention-days: 30
+  teacher-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 26787209bf1a717c9e4ccd1d086b1f65364d55bd
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            protocol
+      - name: Original KEY plan and fail-closed billing gate for Copilot teacher
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.key_resource_immunity import request_plan
+          from tools.beacon_external_receiver import check,seal
+          p=request_plan("module:KEY","code","copilot-r36b17-routing-teacher")
+          check(p)
+          assert p["status"]=="PLAN_ONLY" and p["paid_budget"]==0 and p["execution_authority"] is False
+          r=seal({"schema":"janus.key.copilot.teacher_plan.r36b17","key_plan":p,"purpose":"Ask for general approaches to conservative routing and paraphrase transfer; no exam labels, private data or code execution","max_proposed_sessions":1,"proposed_soft_cap_credits":30,"remaining_billed_credits":None,"billing_verified":False,"provider_invocations":0,"status":"HOLD_CURRENT_BILLING_AND_RESERVATION_UNVERIFIED","paid_budget_usd":0,"production_authority":False})
+          Path("teacher-plan.json").write_text(json.dumps(r,sort_keys=True)+"\n")
+          print(json.dumps(r,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b17-key-teacher-plan
+          path: teacher-plan.json
+          retention-days: 30
+          if-no-files-found: error
