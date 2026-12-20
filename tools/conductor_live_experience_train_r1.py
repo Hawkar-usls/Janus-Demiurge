@@ -469,6 +469,15 @@ def train():
     # and the experiment must use the same committed receipt, not that file.
     published_queue=lane.published(intake.ROOT/"latest.json");check(published_queue)
     need(queue==published_queue["sha256"],"ECONOMY_PUBLISHED_SOURCE_BIND")
+    try:
+        schedule=live_schedule(rows)
+    except ValueError as exc:
+        diagnostic={"status":"HOLD_SUCCESS_ATTRACTOR_EVIDENCE",
+                    "reason":str(exc),"training_executed":False,
+                    "champion_modified":False,"production_promotion":False,
+                    "independent_exam":False,"authority":False}
+        print("LIVE_NATIVE_TRAIN",json.dumps(diagnostic,sort_keys=True),flush=True)
+        return
     work=Path("runtime/live-experience-train-r1")
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
@@ -491,7 +500,6 @@ def train():
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
     recipe=training_recipe(source_head)
-    schedule=live_schedule(rows)
     identity=experiment_key(plan,schedule,recipe)
     previous=published_experiment(canonical,plan,schedule,recipe)
     if previous is not None:
