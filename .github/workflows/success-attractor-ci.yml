@@ -1,0 +1,26 @@
+name: JANUS Success Attractor CI
+
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_success_attractor_r1.py'
+      - 'tools/conductor_live_experience_train_r1.py'
+      - 'tests/test_conductor_success_attractor_r1.py'
+      - '.github/workflows/success-attractor-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  curriculum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile learner and curriculum
+        run: python -m py_compile tools/conductor_success_attractor_r1.py tools/conductor_live_experience_train_r1.py
+      - name: Test success attractor curriculum
+        run: python -m unittest -v tests/test_conductor_success_attractor_r1.py
