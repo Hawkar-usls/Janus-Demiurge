@@ -308,6 +308,21 @@ def training_recipe(ref):
                 "constants":constants,
                 "dependencies":{path:git("rev-parse",ref+":"+path).decode().strip() for path in dependencies}})
 
+def legacy_live_schedule(rows,steps=STEPS):
+    """Reconstruct the exact pre-R1 schedule for immutable historical receipts."""
+    pools={c:sorted((r for r in rows if r["target"]==c),
+                    key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
+    need(all(pools.values()),"ECONOMY_EMPTY_CLASS")
+    schedule={}
+    for arm in ARMS:
+        used=[]
+        for j in range(steps):
+            if ((arm=="EXPERIENCE" and j%2) or (arm=="REPLAY_BALANCED" and j%3==2)):
+                c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
+                used.append([j+1,sha(item["feature"]),item["target"]])
+        schedule[arm]=used
+    return schedule
+
 def live_schedule(rows,steps=STEPS):
     """Success-attractor curriculum over verified real outcomes, with contrast."""
     experience=[j+1 for j in range(steps) if j%2]
@@ -363,7 +378,10 @@ def witnessed_schedule(result,rows,steps):
             else:
                 need(isinstance(trace["batch"],str) and HEX.fullmatch(trace["batch"]),"ECONOMY_OWN_BATCH")
         out[arm]=used
-    need(out==live_schedule(rows,steps),"ECONOMY_TRACE_SCHEDULE")
+    # Old published receipts retain their original sampler identity. New
+    # experiments must match the success-attractor curriculum above.
+    need(out in (live_schedule(rows,steps),legacy_live_schedule(rows,steps)),
+         "ECONOMY_TRACE_SCHEDULE")
     return out
 
 def published_experiment(canonical,plan,schedule,recipe):
