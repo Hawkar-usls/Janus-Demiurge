@@ -5,6 +5,7 @@ on:
     paths:
       - 'janus_model/**'
       - 'tests/test_janus_native_model.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
       - 'tests/test_dormammu_ramanujan.py'
       - 'tests/test_janus_native_prompt_budget.py'
       - 'tests/test_janus_trump_research_cycle.py'
@@ -15,6 +16,7 @@ on:
       - '.github/workflows/janus-trump-native-frontier-attention.yml'
       - '.github/workflows/janus-trump-frontier-memory.yml'
       - '.github/workflows/janus-self-evolution-v2-ci.yml'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
   workflow_dispatch:
 
 permissions:
@@ -49,6 +51,9 @@ jobs:
 
       - name: Verify native promotion and organ policy
         run: python -m unittest -v tests/test_janus_native_model.py
+
+      - name: Verify TACHYON temporal intelligence contracts
+        run: python -m unittest -v tests/test_tachyon_temporal_intelligence.py
 
       - name: Cold replay actual historical MAAT archive (read-only, no training)
         if: github.event.repository.private == false

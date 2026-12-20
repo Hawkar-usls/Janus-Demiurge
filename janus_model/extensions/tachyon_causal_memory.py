@@ -142,3 +142,161 @@ def compare_completed(plan, control_root, memory_root):
         "control_gate": a["status"], "memory_gate": b["status"],
         "training_label_admitted": False, "authority_delta": 0,
         "promotion_authority": False, "delete_authority": False})
+
+
+# TACHYON R1 — temporal information integrity and prospective evaluation.
+# This is an informational/statistical capability, not a physical retrocausal claim.
+from datetime import datetime, timezone
+import re
+
+TEMPORAL_EVENT_SCHEMA = "janus.tachyon.temporal_event.r1.v1"
+TEMPORAL_VIEW_SCHEMA = "janus.tachyon.temporal_as_of_view.r1.v1"
+PROSPECTIVE_PLAN_SCHEMA = "janus.tachyon.prospective_prediction.plan.r1.v1"
+PROSPECTIVE_RESULT_SCHEMA = "janus.tachyon.prospective_prediction.result.r1.v1"
+_SHA1 = re.compile(r"[0-9a-f]{40}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _utc(value, field):
+    if not isinstance(value, str) or not value:
+        raise ValueError("TACHYON_TIME:" + field)
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("TACHYON_TIME:" + field) from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("TACHYON_TIMEZONE_REQUIRED:" + field)
+    return parsed.astimezone(timezone.utc)
+
+
+def validate_temporal_event(event):
+    """Validate event-time vs knowledge-time provenance; never infer a carrier."""
+    if not isinstance(event, dict) or not t.verified(event):
+        raise ValueError("TACHYON_EVENT_SEAL")
+    if event.get("schema") != TEMPORAL_EVENT_SCHEMA:
+        raise ValueError("TACHYON_EVENT_SCHEMA")
+    for key in ("event_id", "source_id"):
+        if not isinstance(event.get(key), str) or not event[key].strip():
+            raise ValueError("TACHYON_EVENT_ID:" + key)
+    if not isinstance(event.get("source_commit"), str) or not _SHA1.fullmatch(event["source_commit"]):
+        raise ValueError("TACHYON_EVENT_SOURCE_COMMIT")
+    if not isinstance(event.get("evidence_sha256"), str) or not _SHA256.fullmatch(event["evidence_sha256"]):
+        raise ValueError("TACHYON_EVENT_EVIDENCE_SHA")
+    occurred = _utc(event.get("occurred_at"), "occurred_at")
+    observed = _utc(event.get("observed_at"), "observed_at")
+    recorded = _utc(event.get("recorded_at"), "recorded_at")
+    if not occurred <= observed <= recorded:
+        raise ValueError("TACHYON_EVENT_TIME_ORDER")
+    return {"event_id": event["event_id"], "occurred": occurred,
+            "observed": observed, "recorded": recorded}
+
+
+def build_as_of_view(events, as_of):
+    """Reconstruct only what JANUS had recorded by a frozen knowledge cutoff."""
+    cutoff = _utc(as_of, "as_of")
+    if not isinstance(events, (list, tuple)):
+        raise ValueError("TACHYON_EVENTS_TYPE")
+    included, withheld = [], []
+    seen = set()
+    for event in events:
+        parsed = validate_temporal_event(event)
+        if parsed["event_id"] in seen:
+            raise ValueError("TACHYON_DUPLICATE_EVENT")
+        seen.add(parsed["event_id"])
+        if parsed["recorded"] <= cutoff and parsed["occurred"] <= cutoff:
+            included.append(event)
+        else:
+            withheld.append(parsed["event_id"])
+    included.sort(key=lambda row: (_utc(row["occurred_at"], "occurred_at"), row["event_id"]))
+    return t.seal({
+        "schema": TEMPORAL_VIEW_SCHEMA,
+        "as_of": cutoff.isoformat().replace("+00:00", "Z"),
+        "event_ids": [row["event_id"] for row in included],
+        "withheld_event_ids": sorted(withheld),
+        "included_count": len(included),
+        "withheld_count": len(withheld),
+        "scope": "KNOWLEDGE_AVAILABLE_BY_CUTOFF_ONLY",
+        "retrocausal_inference": False,
+        "training_admission": False,
+        "promotion_authority": False,
+        "authority_delta": 0,
+    })
+
+
+def freeze_prospective_prediction(prediction_id, *, issued_at, data_cutoff,
+                                  target_window_start, target_window_end,
+                                  probability, model_sha256):
+    """Freeze a forecast before the target window; caller must preserve this receipt."""
+    issued = _utc(issued_at, "issued_at")
+    cutoff = _utc(data_cutoff, "data_cutoff")
+    start = _utc(target_window_start, "target_window_start")
+    end = _utc(target_window_end, "target_window_end")
+    if not isinstance(prediction_id, str) or not prediction_id.strip():
+        raise ValueError("TACHYON_PREDICTION_ID")
+    if not cutoff <= issued < start <= end:
+        raise ValueError("TACHYON_PREDICTION_TIME_ORDER")
+    if type(probability) not in (int, float) or not math.isfinite(probability) or not 0 <= probability <= 1:
+        raise ValueError("TACHYON_PREDICTION_PROBABILITY")
+    if not isinstance(model_sha256, str) or not _SHA256.fullmatch(model_sha256):
+        raise ValueError("TACHYON_PREDICTION_MODEL_SHA")
+    return t.seal({
+        "schema": PROSPECTIVE_PLAN_SCHEMA,
+        "prediction_id": prediction_id,
+        "issued_at": issued.isoformat().replace("+00:00", "Z"),
+        "data_cutoff": cutoff.isoformat().replace("+00:00", "Z"),
+        "target_window_start": start.isoformat().replace("+00:00", "Z"),
+        "target_window_end": end.isoformat().replace("+00:00", "Z"),
+        "probability": float(probability),
+        "model_sha256": model_sha256,
+        "scope": "PROSPECTIVE_STATISTICAL_FORECAST",
+        "training_admission": False,
+        "promotion_authority": False,
+        "authority_delta": 0,
+    })
+
+
+def score_prospective_prediction(plan, *, outcome, finalized_at, target_event=None):
+    """Score only after the frozen target window; post-issue evidence cannot leak in."""
+    if (not isinstance(plan, dict) or not t.verified(plan)
+            or plan.get("schema") != PROSPECTIVE_PLAN_SCHEMA
+            or plan.get("scope") != "PROSPECTIVE_STATISTICAL_FORECAST"
+            or plan.get("training_admission") is not False
+            or plan.get("promotion_authority") is not False
+            or plan.get("authority_delta") != 0):
+        raise ValueError("TACHYON_PREDICTION_PLAN")
+    issued = _utc(plan["issued_at"], "issued_at")
+    start = _utc(plan["target_window_start"], "target_window_start")
+    end = _utc(plan["target_window_end"], "target_window_end")
+    finalized = _utc(finalized_at, "finalized_at")
+    if finalized < end or finalized <= issued:
+        raise ValueError("TACHYON_PREDICTION_NOT_MATURE")
+    if type(outcome) is not int or outcome not in (0, 1):
+        raise ValueError("TACHYON_PREDICTION_OUTCOME")
+    target_id = None
+    if outcome == 1:
+        if target_event is None:
+            raise ValueError("TACHYON_POSITIVE_OUTCOME_NEEDS_EVENT")
+        parsed = validate_temporal_event(target_event)
+        if not (issued < parsed["occurred"] and start <= parsed["occurred"] <= end
+                and parsed["observed"] > issued and parsed["recorded"] > issued):
+            raise ValueError("TACHYON_TARGET_NOT_PROSPECTIVE")
+        target_id = parsed["event_id"]
+    elif target_event is not None:
+        raise ValueError("TACHYON_NEGATIVE_OUTCOME_HAS_TARGET")
+    p = float(plan["probability"])
+    brier = (p - outcome) ** 2
+    return t.seal({
+        "schema": PROSPECTIVE_RESULT_SCHEMA,
+        "prediction_plan_sha256": plan["sha256"],
+        "prediction_id": plan["prediction_id"],
+        "target_event_id": target_id,
+        "outcome": outcome,
+        "probability": p,
+        "brier_score": brier,
+        "finalized_at": finalized.isoformat().replace("+00:00", "Z"),
+        "status": "SCORED_PROSPECTIVE_OBSERVATION",
+        "scope": "SINGLE_CASE_SCORE_NOT_VALIDATED_PREDICTIVE_CAPABILITY",
+        "training_admission": False,
+        "promotion_authority": False,
+        "authority_delta": 0,
+    })
