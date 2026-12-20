@@ -1,0 +1,109 @@
+{
+  "schema": "janus.demiurge.engineering_audit.v1",
+  "cycle": "2026-12-20T06:08:07+02:00",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "verdict": "HOLD",
+  "reviewed_prs": {
+    "1136": {
+      "head": "fa34e0ec36d393cc1bcaa1a1320d35185790f69a",
+      "base": "88e683a134962c85a0324fc27072b86e589ea4e2",
+      "status": "HOLD",
+      "current_main": "21c5a43eeef375f9bd802d2161b55ed76d515423",
+      "compare": "diverged",
+      "ahead_by": 12,
+      "behind_by": 3817,
+      "merge_base": "88e683a134962c85a0324fc27072b86e589ea4e2",
+      "ci": "exact-head run action_required; zero jobs"
+    },
+    "1140": {
+      "head": "413af986a40dd64c6bf1e2b6fca4909be1783b82",
+      "base": "360d126993f1d0fd78fc3b499f0fd55e5601c7d4",
+      "status": "HOLD",
+      "current_main": "21c5a43eeef375f9bd802d2161b55ed76d515423",
+      "compare": "diverged",
+      "ahead_by": 22,
+      "behind_by": 3813,
+      "merge_base": "360d126993f1d0fd78fc3b499f0fd55e5601c7d4",
+      "ci": "prior exact-head runs action_required; zero jobs",
+      "provenance_issue": 1214
+    },
+    "1221": {
+      "head": "e4f6d63d351795b7721a0c644eea18f1209fea65",
+      "base": "46b375379def147574c31d0e1fbf1ec3c502b871",
+      "previously_tested_code_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+      "status": "HOLD",
+      "current_main": "21c5a43eeef375f9bd802d2161b55ed76d515423",
+      "compare": "diverged",
+      "ahead_by": 22,
+      "behind_by": 37,
+      "merge_base": "46b375379def147574c31d0e1fbf1ec3c502b871",
+      "delta_from_tested_code": "4 commits; only audit JSON added"
+    }
+  },
+  "hosted_validation": {
+    "tested_code_sha": "a8c0caa75435b5a8a3406016f44337a08dc337fa",
+    "runs": [
+      {
+        "id": 50554248396,
+        "name": "JANUS Scout KEY Containment CI",
+        "conclusion": "success",
+        "job": 155989959222,
+        "negative_tests": "Scout KEY, mail KEY boundary, repo-wide allowlist, SPIRAL, observation health, snapshot-only and Scout self-test all passed"
+      },
+      {
+        "id": 50554254102,
+        "name": "JANUS Secret Persistence Guard",
+        "conclusion": "success",
+        "job": 155989979647
+      },
+      {
+        "id": 50554254528,
+        "name": "Restoration Probation CI",
+        "conclusion": "success",
+        "jobs": [
+          155989980486,
+          155989980783,
+          155989981012
+        ],
+        "qualification": "77 tests passed on Python 3.13; 46 tests passed on Python 3.11; native CPU/runtime queue contract ran on 3.11 only; specific neural runtime steps skipped on 3.12 and 3.13"
+      }
+    ],
+    "artifacts": [],
+    "exact_audit_head_runs": [],
+    "interpretation": "PASS applies only to code SHA a8c0caa... and the listed test scopes; it does not certify audit head e4f6d63..., full KEY routing, SPIRAL durable CAS, or native learning."
+  },
+  "repository_controls": {
+    "main_sha": "21c5a43eeef375f9bd802d2161b55ed76d515423",
+    "main_protected": false,
+    "required_status_checks_enforcement": "off",
+    "direct_main_writer": "janus-keymaster-mechanism-composition.yml still has contents:write and git push origin HEAD:main",
+    "owner_action_issue": 1213,
+    "keymaster_writer_issue": 1224
+  },
+  "open_blockers": {
+    "1213": "Owner must enable effective main branch protection/ruleset; connector can read but cannot write protection settings.",
+    "1214": "Native-memory train/holdout corpus provenance remains untrusted; no training or promotion.",
+    "1223": "HA10 SSRF remains open; Copilot start failed due insufficient GitHub AI Credits.",
+    "1224": "Keymaster direct-main writer remains open; Copilot start failed due insufficient GitHub AI Credits."
+  },
+  "science_gates": {
+    "KEY": "HOLD: original KEY route exists but dated operator proof expired; no provider invocation authorized",
+    "SPIRAL": "HOLD: durable CAS, monotonic parent binding, crash recovery and missing-head/outbox recovery not proven",
+    "ASCENT": "HOLD: observations are not verified capability gains",
+    "HERITAGE": "HOLD: native source-bound training and independent retention/holdout gates not proven",
+    "SAL": "HOLD: user-reported values not independently reproduced from original exams",
+    "Blueprint_R1_9": "HOLD: source exam receipts and independent reproduction missing",
+    "GEAR_SCORE": "UNQUALIFIED; no promotion",
+    "champion": "UNCHANGED"
+  },
+  "actions_this_cycle": {
+    "repository_reads": "PR metadata/diffs, prior comments, issue backlog, current main branch metadata, changed workflow and source files, exact-head runs, jobs, logs and artifacts",
+    "writes": "Added this audit record to PR #1221 branch only",
+    "issues_created": [],
+    "reviews_submitted": [],
+    "main_mutations": [],
+    "paid_overage": false,
+    "local_training": false,
+    "auto_merge": false
+  }
+}
