@@ -50,7 +50,7 @@ jobs:
       - name: Verify exact G66 weights, AdamW, and RNG recovery
         run: |
           python -m py_compile tools/native_g66_state_recovery_r1.py
-          python tools/native_g66_state_recovery_r1.py \
+          PYTHONPATH=. python tools/native_g66_state_recovery_r1.py \
             --artifact-dir runtime/g66-recovery \
             --out runtime/g66-recovery/recovery-audit.json \
             --run-id 49035906207
