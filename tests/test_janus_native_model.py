@@ -1371,6 +1371,41 @@ class G67PanelPlannerTests(unittest.TestCase):
         self.assertEqual(hold["status"],"HOLD_PROSPECTIVE_PANELS")
         self.assertFalse(hold["acquisition"]["rows"])
 
+    def test_conflicting_receipt_provenance_and_validation_overlap_refused(self):
+        from janus_model.extensions import generation67_proof as g
+        from janus_model.extensions import g67_prospective_panels as m
+        contract=g.load_protocol()
+        repo=contract["baseline"]["repository"]
+        def row(i,day=2):
+            ident={"repository":repo,"workflow":".github/workflows/test.yml","run":i,
+                   "attempt":1,"head":f"{i:040x}"}
+            return {**ident,"root":g.sha(ident),"task":g.sha(["task",i]),
+                    "feature_sha256":g.sha(["feature",i]),"target":"failure",
+                    "created_at":f"2026-12-{day:02d}T00:00:00Z",
+                    "source_receipt_sha256":g.sha(["receipt",i])}
+        fit=row(1,1);val=row(2,1);fresh=row(3)
+        kwargs=dict(contract=contract,candidate_sha256="f"*64,
+                    candidate_published_at="2026-12-01T12:00:00Z",
+                    observations=[fresh],training=[fit],validation=[val],spent=[])
+        task2={**fresh,"task":g.sha(["task",4]),"feature_sha256":g.sha(["feature",4])}
+        # Legitimate multiple tasks in one immutable source receipt.
+        self.assertEqual(m.plan(**{**kwargs,"observations":[fresh,task2]})["status"],
+                         "HOLD_PROSPECTIVE_PANELS")
+        for changed in ({**task2,"created_at":"2026-12-03T00:00:00Z"},
+                        {**task2,"source_receipt_sha256":g.sha("other receipt")}):
+            with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_ROOT_RECEIPT"):
+                m.plan(**{**kwargs,"observations":[fresh,changed]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_RECEIPT_REUSED_FOR_OTHER_ROOT"):
+            m.plan(**{**kwargs,"observations":[fresh,{**row(5),"source_receipt_sha256":fresh["source_receipt_sha256"]}]})
+        alternate={**fresh,"head":"a"*40,"task":g.sha("different task")}
+        alternate["root"]=g.sha({k:alternate[k] for k in ("repository","workflow","run","attempt","head")})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_RUN_IDENTITY"):
+            m.plan(**{**kwargs,"observations":[fresh,alternate]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_TASK_RECORD"):
+            m.plan(**{**kwargs,"observations":[{**fit,"target":"success"}]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_TRAIN_VALIDATION_OVERLAP"):
+            m.plan(**{**kwargs,"validation":[{**val,"feature_sha256":fit["feature_sha256"]}]})
+
 
 if __name__ == "__main__":
     unittest.main()
