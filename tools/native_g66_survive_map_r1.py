@@ -161,7 +161,9 @@ def verify_map(path: Path, kind: str, identity: dict, expected: dict):
         raise ValueError("G66_SURVIVE_MAP_IDENTITY")
     raw = base64.b64decode(wrapper["payload"], validate=True)
     if (len(raw) != manifest["payload_bytes"]
+            or len(raw) != expected["payload_bytes"]
             or portable.digest(raw) != manifest["payload_sha256"]
+            or manifest["payload_sha256"] != expected["payload_sha256"]
             or manifest["sha256"] != expected["manifest_sha256"]):
         raise ValueError("G66_SURVIVE_MAP_PAYLOAD")
     return portable.unpack(manifest["tree"], raw)
