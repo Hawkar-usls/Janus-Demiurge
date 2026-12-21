@@ -7,6 +7,21 @@ no outcome leakage into features, and no admission/promotion authority.
 from collections import defaultdict
 from tools.beacon_external_receiver import sha
 
+OWN_REPOSITORY = "Hawkar-usls/Janus-Demiurge"
+
+
+def scope_source_objects(objects):
+    """Keep only verified live events originating in the canonical JANUS repo."""
+    selected = []
+    for obj in objects:
+        identity = obj.get("identity") if isinstance(obj, dict) else None
+        repository = identity.get("repository") if isinstance(identity, dict) else None
+        if not isinstance(repository, str) or not repository:
+            raise ValueError("SUCCESS_ATTRACTOR_SOURCE_REPOSITORY")
+        if repository == OWN_REPOSITORY:
+            selected.append(obj)
+    return selected
+
 POLICY = {
     "schema": "janus.success_attractor.curriculum.r1",
     "success_attractor_fraction": 0.60,
@@ -14,6 +29,7 @@ POLICY = {
     "novel_success_fraction": 0.15,
     "cluster_jaccard_threshold": 0.50,
     "source": "VERIFIED_REAL_LIVE_EXPERIENCE_ONLY",
+    "repository_scope": OWN_REPOSITORY,
     "synthetic_examples": False,
     "independent_exam": False,
     "training_admission": False,

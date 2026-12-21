@@ -24,7 +24,8 @@ from tools import conductor_closed_learning as lane
 from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 from tools import conductor_live_experience_intake_r1 as intake
 from tools.conductor_success_attractor_r1 import (POLICY as SUCCESS_ATTRACTOR_POLICY,
-    build_schedule as success_attractor_schedule, summarize_centres as summarize_success_centres)
+    build_schedule as success_attractor_schedule, summarize_centres as summarize_success_centres,
+    scope_source_objects)
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
@@ -148,6 +149,17 @@ def cohort(parent_context):
         intake.validate_candidate(obj,ref["root"])
         need(obj["sha256"]==ref["receipt_sha256"],"ROOT_RECEIPT")
         objects.append(obj)
+    # Training evidence must originate in this canonical repository only.
+    # Other repositories may remain in the global intake queue, but cannot
+    # contribute rows, labels, or group counts to this native JANUS learner.
+    published_objects = len(objects)
+    objects = scope_source_objects(objects)
+    print("LIVE_SOURCE_REPOSITORY_SCOPE", json.dumps({
+        "required_repository": SUCCESS_ATTRACTOR_POLICY["repository_scope"],
+        "published_objects": published_objects,
+        "eligible_janus_objects": len(objects),
+        "excluded_other_repositories": published_objects - len(objects),
+    }, sort_keys=True), flush=True)
     # Keep whole run groups; one source version/run head per group, balanced
     # selection across run outcomes and comparable workflows.
     by=defaultdict(lambda:defaultdict(list))
