@@ -1,4 +1,5 @@
 import copy
+import random
 import sys
 import tempfile
 import types
@@ -13,6 +14,9 @@ sys.modules.setdefault("config", config_stub)
 
 from auto_evolution import AutoEvolution
 from janus_core.convergence_engine import SolutionField
+from janus_core.janus_core import JanusCore
+from janus_environment import JanusEnvironment
+from meta_goal_engine import MetaGoalEngine
 from species_engine import Species, SpeciesEngine
 from spiral_evolution import PreservingWindow, SpiralLedger
 from swarm_optimizer import SwarmOptimizer
@@ -25,20 +29,20 @@ class FakeCore:
         self.epsilon = 0.2
         self.utility = utility
 
-    def select_action(self, _state):
+    def select_action(self, _state, *, rng=None):
         return None
 
-    def compute_utility(self, _state):
+    def compute_utility(self, _state, *, rng=None):
         return self.utility
 
 
 class FakeEnv:
-    def step(self, _state, _action):
+    def step(self, _state, _action, *, rng=None):
         return None
 
 
 class DeterministicEvolution(AutoEvolution):
-    def mutate_core(self, core):
+    def mutate_core(self, core, *, rng=None, scale=1.0):
         candidate = copy.deepcopy(core)
         candidate.utility = core.utility - 0.25
         candidate.alpha += 0.01
@@ -71,6 +75,106 @@ class SpiralEvolutionTests(unittest.TestCase):
         self.assertEqual(len(evolution.history), 1)
         self.assertEqual(evolution.history[0]["outcome"], "INTEGRATED_LESSON")
         self.assertTrue(evolution.history[0]["lessons"])
+
+    def test_real_paired_simulation_preserves_live_policy_environment_and_rng(self):
+        class Memory:
+            def record(self, *args):
+                raise AssertionError("simulation wrote to live memory")
+
+        goal = MetaGoalEngine()
+        goal.current_goal = "UNDERSTAND_WORLD"
+        core = JanusCore(tachyon=object(), meta_goal=goal)
+        initial = types.SimpleNamespace(health=100, max_health=100, max_best=0.2, lethal_count=0)
+        core.Q[core.encode_state(initial)]["EXPLORE"] = 2.0
+        core.replay_buffer.append(([0.1], "EXPLORE", 0.2, [0.3]))
+        env = JanusEnvironment(world_memory=Memory())
+        before_state = copy.deepcopy(vars(initial))
+        before_env = {k: copy.deepcopy(v) for k, v in vars(env).items() if k != "world_memory"}
+        before_core = copy.deepcopy(core.spiral_learning_state())
+        before_rng = random.getstate()
+        evolution = AutoEvolution()
+        first = evolution.evaluate_core(core, initial, env, seed=17)
+        second = evolution.evaluate_core(core, initial, env, seed=17)
+        self.assertEqual(first, second)
+        self.assertEqual(before_core, core.spiral_learning_state())
+        self.assertEqual(before_state, vars(initial))
+        self.assertEqual(before_env, {k: v for k, v in vars(env).items() if k != "world_memory"})
+        self.assertEqual(before_rng, random.getstate())
+        candidate = evolution.mutate_core(core, rng=random.Random(17))
+        self.assertEqual((candidate.alpha, candidate.gamma), (core.alpha, core.gamma))
+        self.assertIs(candidate.tachyon, core.tachyon)
+        self.assertIsNot(candidate.Q, core.Q)
+        self.assertIsNot(candidate.replay_buffer, core.replay_buffer)
+
+    def test_repeated_failed_candidate_is_not_rescored_after_reload(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "spiral.jsonl"
+            first = DeterministicEvolution(ledger_path=path)
+            core = FakeCore()
+            active, improved = first.evolve(core, object(), FakeEnv())
+            self.assertFalse(improved)
+            self.assertIs(active, core)
+            trial = first.history[0]["candidate_state"]["trial"]
+            self.assertEqual(len(trial["evaluation_seeds"]), AutoEvolution.REPEATS)
+            self.assertEqual(len(trial["paired_differences"]), AutoEvolution.REPEATS)
+            self.assertTrue(trial["evaluated"])
+
+            second = DeterministicEvolution(ledger_path=path)
+            self.assertEqual(second.history, first.history)
+            def forbidden(*args, **kwargs):
+                raise AssertionError("failed candidate was evaluated again")
+            second.evaluate_core = forbidden
+            active, improved = second.evolve(core, object(), FakeEnv())
+            self.assertIs(active, core)
+            self.assertFalse(improved)
+            self.assertEqual(second.history[-1]["outcome"], "NO_ASCENT")
+            again = second.history[-1]["candidate_state"]["trial"]
+            self.assertEqual(again["rejected_mutations_consulted"], 1)
+            self.assertEqual(again["mutation_scale"], 0.5)
+            self.assertEqual(len(again["skipped_proposals"]), AutoEvolution.MAX_PROPOSALS)
+            self.assertEqual(second.history[-1]["parent_fingerprint"], first.history[0]["fingerprint"])
+            self.assertEqual(len(path.read_text().splitlines()), 2)
+
+    def test_tiny_float_gain_does_not_promote(self):
+        class TinyGain(AutoEvolution):
+            def mutate_core(self, core, *, rng=None, scale=1.0):
+                candidate = copy.deepcopy(core)
+                candidate.epsilon += 0.01
+                candidate.utility += 1e-12
+                return candidate
+
+        core = FakeCore()
+        evolution = TinyGain()
+        active, improved = evolution.evolve(core, object(), FakeEnv())
+        self.assertFalse(improved)
+        self.assertIs(active, core)
+
+    def test_seeded_positive_local_gain_can_admit_without_mutating_parent(self):
+        class Gain(AutoEvolution):
+            def mutate_core(self, core, *, rng=None, scale=1.0):
+                candidate = copy.deepcopy(core)
+                candidate.epsilon += 0.01
+                candidate.utility += 0.25
+                return candidate
+
+        core = FakeCore()
+        evolution = Gain()
+        active, improved = evolution.evolve(core, object(), FakeEnv())
+        self.assertTrue(improved)
+        self.assertIsNot(active, core)
+        self.assertEqual(core.epsilon, 0.2)
+        self.assertEqual(core.utility, 1.0)
+        self.assertIn("LOCAL_SIMULATION_ONLY__NO_NATIVE_PROMOTION", evolution.history[-1]["constraints"])
+
+    def test_corrupt_ledger_fails_closed_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "spiral.jsonl"
+            path.write_text("not-json\\n")
+            before = path.read_bytes()
+            evo = AutoEvolution(ledger_path=path)
+            core = FakeCore()
+            self.assertEqual(evo.evolve(core, object(), FakeEnv()), (core, False))
+            self.assertEqual(path.read_bytes(), before)
 
     def test_species_cull_alias_never_extinguishes_identity(self):
         with tempfile.TemporaryDirectory() as td:
