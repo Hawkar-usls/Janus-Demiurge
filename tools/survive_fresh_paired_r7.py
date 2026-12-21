@@ -27,7 +27,7 @@ def paired_schedule(fit):
              "R7_PAIR_DUPLICATION")
     return pairs
 
-def plan_fresh(context, intake, historical_rows, cutoff, encoding):
+def plan_fresh(context, intake, historical_rows, cutoff, encoding, *, canonical_only=False):
     """Return a new balanced time-separated cohort or HOLD.
 
     intake is the existing real-experience trainer module; no synthetic rows.
@@ -38,7 +38,8 @@ def plan_fresh(context, intake, historical_rows, cutoff, encoding):
                   for r in historical_rows}
     data = g1.source_rows(context, intake, excluded=seen_roots,
                           excluded_features=seen_features, after=cutoff,
-                          encoding=encoding, excluded_heads=seen_heads)
+                          encoding=encoding, excluded_heads=seen_heads,
+                          canonical_only=canonical_only)
     if data is None:
         return None
     queue, train, held = data
