@@ -1286,12 +1286,15 @@ class ArxivReservedSamplingTests(unittest.TestCase):
         )
         records = [b"A"*80, b"B"*80]
         pack = b"".join(records)
+        prefix = "проверка".encode("utf-8") + b"C"*128
+        supplement = b"OTHER_ADMITTED_MEMORY"
         report = {
             "sampling_policy": ARXIV_SAMPLING_POLICY,
             "status": "READY_PRIMARY_METADATA_TRAIN_ONLY", "training_only": True,
             "adaptive_holdout_inclusion": False, "frozen_anchor_inclusion": False,
             "operational_label_authority": False, "independent_exam": False,
             "production_authority": False, "paper_count": 2, "training_bytes": len(pack),
+            "training_pack_offset_bytes": len(prefix),
             "training_pack_sha256": hashlib.sha256(pack).hexdigest(),
             "papers": [
                 {"id": f"https://arxiv.org/abs/2501.1234{i}v1",
@@ -1302,7 +1305,7 @@ class ArxivReservedSamplingTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"train.txt"
-            path.write_bytes(b"C"*128+pack)
+            path.write_bytes(prefix+pack+supplement)
             self.assertEqual(arxiv_sampling_streams({}, path), [])
             streams = arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
             general = torch.full((128,), ord("C"), dtype=torch.long)
@@ -1322,7 +1325,7 @@ class ArxivReservedSamplingTests(unittest.TestCase):
             legacy = batch_from(general, 3, 12, old)
             normal = native_training_batch(general, 3, 12, new, 0, [])
             self.assertTrue(all(torch.equal(a, b) for a, b in zip(legacy, normal)))
-            path.write_bytes(b"C"*128+pack[:-1]+b"X")
+            path.write_bytes(prefix+pack[:-1]+b"X"+supplement)
             with self.assertRaisesRegex(RuntimeError, "ARXIV_SAMPLING_PACK_MISMATCH"):
                 arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
 

@@ -373,7 +373,7 @@ ARXIV_SAMPLING_POLICY = "ONE_ARXIV_ROW_PER_NATIVE_BATCH_ROUND_ROBIN_V1"
 
 
 def arxiv_sampling_streams(corpus, train_path):
-    """Bind the reserved row to exact per-paper bytes at the end of train.txt."""
+    """Bind reserved rows to the exact range, even after other memory appends."""
     report = corpus.get("arxiv_primary_learning") or {}
     if "sampling_policy" not in report:
         return []
@@ -385,13 +385,15 @@ def arxiv_sampling_streams(corpus, train_path):
                 "operational_label_authority", "independent_exam", "production_authority"))):
         raise RuntimeError("ARXIV_SAMPLING_FIREWALL_NOT_SEALED")
     size, papers = report.get("training_bytes"), report.get("papers")
+    start = report.get("training_pack_offset_bytes")
     if (type(size) is not int or not 1 <= size <= 24000
+            or type(start) is not int or start < 0
             or not isinstance(papers, list) or not 1 <= len(papers) <= 8
             or report.get("paper_count") != len(papers)
-            or Path(train_path).stat().st_size < size):
+            or Path(train_path).stat().st_size < start + size):
         raise RuntimeError("ARXIV_SAMPLING_MANIFEST_INVALID")
     with Path(train_path).open("rb") as handle:
-        handle.seek(-size, 2)
+        handle.seek(start)
         pack = handle.read(size)
     if hashlib.sha256(pack).hexdigest() != report.get("training_pack_sha256"):
         raise RuntimeError("ARXIV_SAMPLING_PACK_MISMATCH")

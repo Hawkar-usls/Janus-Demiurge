@@ -198,7 +198,9 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
             anchor_text=DEFAULT_ANCHOR.read_text(encoding='utf-8'),sanitize=scrub,
             other_training_text=''.join(train))
         arxiv_summary['capture_mode']=acquisition
-        if literature:train.append(literature)
+        if literature:
+            arxiv_summary['training_pack_offset_bytes']=len(''.join(train).encode('utf-8'))
+            train.append(literature)
     train_text=''.join(train)
     if len(train_text.encode())<50_000: raise RuntimeError('TRAIN_CORPUS_TOO_SMALL')
     if len(holdout_text.encode())<10_000: raise RuntimeError('HOLDOUT_CORPUS_TOO_SMALL')
