@@ -640,7 +640,7 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
-def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None):
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None, preferred_workflows=()):
     """Reverse control discovery: fresh known success -> actual failure.
     
     One exact-family probe per cycle, sharing the existing success-control
@@ -666,8 +666,10 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     choices = [(key, fam) for key, fam in families.items() if fam["success"] and key not in skipped]
     if not choices:
         return out, holds, reads, probe
+    # Break equal-age ties only; retain fair rotation across every family.
+    preferred = set(preferred_workflows)
     key, fam = min(choices, key=lambda v: (
-        history.get(v[0], 0), bool(v[1]["failure"]),
+        history.get(v[0], 0), v[0][1] not in preferred, bool(v[1]["failure"]),
         -len({o["identity"]["head"] for o in v[1]["success"]}), v[0]))
     repo, workflow = key
     probe = list(key)
@@ -916,7 +918,80 @@ def g66_canonical_failure_inventory(seen, cutoff, *, encode, context):
             "excluded":excluded,"distinct_encoded_features":len(by_feature),
             "prioritize_failure_discovery":need_more,
             "failure_workflows":sorted(clean["failure"]["workflows"]),
+            "success_workflows":sorted(clean["success"]["workflows"]),
             "authority":False,"training_admitted":False,"independent_exam":False}
+
+
+def g66_encoding_exclusion_audit(seen, cutoff, *, encode, compact_encode, explain_rejection, context):
+    """Exact original-encoder exclusion accounting, compact representation shadow.
+    Rows are not independent novel features. Never persist rejected text/secrets.
+    """
+    def bucket():
+        return {"rows":0,"canonical_fit":0,"over_context":0,
+                "invalid_parts":0,"leak_pattern":0,"secret_scrub":0,
+                "compact_rescue":0,"compact_over_context":0,"compact_unavailable":0}
+    by_age={age:{label:bucket() for label in ("success","failure")}
+            for age in ("fresh","historical")}
+    fresh_workflows={}
+    for obj in seen.values():
+        ident=obj["identity"]
+        if ident["repository"]!=DIRECT_REPO or ident["attempt"]!=1:
+            continue
+        age="fresh" if event_time(obj["run_metadata"]["created_at"])>cutoff else "historical"
+        for task in obj["tasks"]:
+            label=task["observed_target"]
+            need(label in ("success","failure"),"G66_AUDIT_LABEL")
+            q=task["input"]
+            args=(ident["workflow"],q["job"],q["step"])
+            targets=[by_age[age][label]]
+            if age=="fresh":
+                family=fresh_workflows.setdefault(ident["workflow"],
+                         {c:bucket() for c in ("success","failure")})
+                targets.append(family[label])
+            def count(key):
+                for row in targets:
+                    row[key]+=1
+            count("rows")
+            original=encode(*args,None)
+            fixed=encode(*args,context)
+            if original is None:
+                need(fixed is None,"G66_AUDIT_ENCODER_MISMATCH")
+                reason=explain_rejection(*args)
+                need(reason in ("invalid_parts","leak_pattern","secret_scrub"),
+                     "G66_AUDIT_UNKNOWN_ENCODING_REJECTION")
+                count(reason)
+                continue
+            if len(original)<=context:
+                need(fixed==original,"G66_AUDIT_ENCODER_MISMATCH")
+                count("canonical_fit")
+                continue
+            need(fixed is None,"G66_AUDIT_ENCODER_MISMATCH")
+            count("over_context")
+            compact=compact_encode(*args,context)
+            if compact is None:
+                count("compact_unavailable")
+            elif len(compact)<=context:
+                count("compact_rescue")
+            else:
+                count("compact_over_context")
+    rejected=0
+    for group in by_age.values():
+        for row in group.values():
+            excluded=sum(row[k] for k in ("over_context","invalid_parts","leak_pattern","secret_scrub"))
+            need(row["rows"]==row["canonical_fit"]+excluded,"G66_AUDIT_ROW_ACCOUNTING")
+            need(row["over_context"]==sum(row[k] for k in
+                 ("compact_rescue","compact_over_context","compact_unavailable")),
+                 "G66_AUDIT_COMPACT_ACCOUNTING")
+            rejected+=excluded
+    return {"scope":"EXACT_CANONICAL_EXCLUSION_ACCOUNTING__COMPACT_RESEARCH_ONLY",
+            "context":context,"excluded_encoding_total":rejected,
+            "by_age":by_age,"fresh_workflows":fresh_workflows,
+            "authority":False,"training_admitted":False,"independent_exam":False}
+
+
+def g66_control_preference(report):
+    """Uncovered canonical control families, without changing admission."""
+    return sorted(set(report.get("success_workflows",()))-set(report.get("failure_workflows",())))
 
 
 def g66_active_failure_inventory(seen, cutoff):
@@ -938,6 +1013,38 @@ def g66_active_failure_inventory(seen, cutoff):
                                                context=baseline["configuration"]["context_length"])
         report["parent_checkpoint_sha256"]=baseline["checkpoint_sha256"]
         report["protocol_git_blob"]=g67.PROTOCOL_BLOB
+        # Additive diagnostics: neither the canonical encoder nor MAAT changes.
+        try:
+            from tools import conductor_hereditary_civilization_r1 as g1
+            def explain(workflow,job,step):
+                parts=[workflow.rsplit("/",1)[-1],job,step]
+                if any(not isinstance(x,str) or not x for x in parts):
+                    return "invalid_parts"
+                if any(t.corpus.scrub(x)!=x for x in parts):
+                    return "secret_scrub"
+                if any(t.LEAK.search(x) for x in parts):
+                    return "leak_pattern"
+                return None
+            def compact(workflow,job,step,context):
+                ids,_=g1.encode_feature(workflow,job,step,t,g1.COMPACT_ENCODING)
+                return ids
+            audit=g66_encoding_exclusion_audit(seen,cutoff,encode=t.feature,
+                compact_encode=compact,explain_rejection=explain,context=report["context"])
+            need(audit["excluded_encoding_total"]==report["excluded"]["encoding"],
+                 "G66_AUDIT_CANONICAL_ACCOUNTING")
+            def compact_bounded(workflow,job,step,context):
+                ids=compact(workflow,job,step,context)
+                return ids if ids is not None and len(ids)<=context else None
+            audit["compact_shadow_inventory"]=g66_canonical_failure_inventory(
+                seen,cutoff,encode=compact_bounded,context=report["context"])
+            audit["compact_shadow_inventory"]["scope"]="LOSSLESS_COMPACT_SHADOW__NOT_CANONICAL_ADMISSION"
+            audit["compact_encoding"]=g1.COMPACT_ENCODING
+            report["encoding_exclusion_audit"]=audit
+        except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError) as exc:
+            # Optional diagnostics fail closed without blocking canonical intake.
+            report["encoding_exclusion_audit"]={"scope":"G66_ENCODING_AUDIT_HOLD",
+                "reason":type(exc).__name__,"training_admitted":False,
+                "authority":False,"independent_exam":False}
         return report
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError) as exc:
         return {"scope":"G66_ROUTING_HOLD_UNVERIFIED_INPUT",
@@ -1141,7 +1248,7 @@ def main():
     if g66_before is not None and g66_before["prioritize_failure_discovery"]:
         p0_reverse,p0_holds,p0_reads,p0_probe=fresh_failure_controls(
             seen,ledger,cutoff,max_reads=4,history=reverse_history,
-            repository_scope=DIRECT_REPO)
+            repository_scope=DIRECT_REPO,preferred_workflows=g66_control_preference(g66_before))
     need(0<=p0_reads<=4,"G66_REVERSE_READ_BUDGET")
     p0_probes=[p0_probe] if p0_probe is not None else []
     working=dict(seen)

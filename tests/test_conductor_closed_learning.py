@@ -910,6 +910,57 @@ class G66CanonicalFailureInventoryTests(unittest.TestCase):
         self.assertTrue(out["prioritize_failure_discovery"])
         self.assertFalse(out["training_admitted"] or out["authority"] or out["independent_exam"])
 
+
+    def test_encoding_audit_accounts_for_class_and_age_without_admission(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        def obj(repo,stamp,entries,attempt=1):
+            return {"identity":{"repository":repo,"workflow":".github/workflows/a.yml",
+                                "head":"a"*40,"attempt":attempt},
+                    "run_metadata":{"created_at":stamp},
+                    "tasks":[{"input":{"job":"job","step":name},"observed_target":label}
+                             for name,label in entries]}
+        fresh="2026-12-16T00:00:00Z";old="2026-12-14T00:00:00Z"
+        data={
+            "fresh":obj(i.DIRECT_REPO,fresh,[("fits","success"),("rescue","failure"),
+                    ("long","failure"),("secret","failure"),("leak","success")]),
+            "old":obj(i.DIRECT_REPO,old,[("leak","failure")]),
+            "external":obj("Hawkar-usls/other",fresh,[("rescue","failure")]),
+            "retry":obj(i.DIRECT_REPO,fresh,[("rescue","failure")],attempt=2),
+        }
+        def encode(w,j,s,c):
+            if s in ("secret","leak"):return None
+            ids=[1]*(4 if s=="fits" else 20)
+            return None if c is not None and len(ids)>c else ids
+        def compact(w,j,s,c):
+            return [1]*(8 if s=="rescue" else 16)
+        audit=i.g66_encoding_exclusion_audit(data,cutoff,encode=encode,
+            compact_encode=compact,explain_rejection=lambda w,j,s:
+                {"secret":"secret_scrub","leak":"leak_pattern"}[s],context=10)
+        self.assertEqual(audit["excluded_encoding_total"],5)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["compact_rescue"],1)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["compact_over_context"],1)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["secret_scrub"],1)
+        self.assertEqual(audit["by_age"]["historical"]["failure"]["leak_pattern"],1)
+        self.assertFalse(audit["training_admitted"] or audit["independent_exam"] or audit["authority"])
+
+    def test_control_preference_only_breaks_fair_rotation_ties(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        repo=i.DIRECT_REPO
+        a=".github/workflows/a.yml";b=".github/workflows/b.yml"
+        seen={w:{"identity":{"repository":repo,"head":str(n)*40,"workflow":w,"attempt":1},
+                 "run_metadata":{"created_at":"2026-12-16T00:00:00Z","conclusion":"success"}}
+              for n,w in enumerate((a,b),1)}
+        pref=i.g66_control_preference({"success_workflows":[a,b],"failure_workflows":[a]})
+        self.assertEqual(pref,[b])
+        def probe(history):
+            return i.fresh_failure_controls(seen,{},cutoff,max_reads=4,history=history,
+                repository_scope=repo,preferred_workflows=pref,
+                read_api=lambda endpoint:{"workflow_runs":[]})[3]
+        self.assertEqual(probe({}),[repo,b])
+        self.assertEqual(probe({(repo,b):2}),[repo,a])
+
     def test_scoped_reverse_probe_never_queries_external_organ(self):
         from tools import conductor_live_experience_intake_r1 as i
         stamp="2026-12-16T00:00:00Z"
