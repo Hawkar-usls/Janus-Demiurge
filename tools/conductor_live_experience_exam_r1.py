@@ -5,6 +5,7 @@ import json
 import os
 import resource
 import time
+from pathlib import Path
 from collections import Counter, defaultdict
 from urllib.parse import quote
 import torch
@@ -14,6 +15,7 @@ from tools.conductor_organism_observation import gh_read
 from tools.beacon_external_receiver import sha,check
 from tools.demiurge_agent_r53 import tensors
 from tools.arcus_elastic_context import recommend_budget
+from tools.conductor_live_experience_source_policy import source_round_robin, POLICY_PATH, POLICY_ID
 
 MAX_WORKFLOWS=6
 MAX_RUNS=12
@@ -83,7 +85,25 @@ def main():
     # Prefer server-observed commit time from exact public commit metadata.
     meta=gh_read(f"repos/Hawkar-usls/Janus-Demiurge/commits/{publication}")
     t.need(isinstance(meta,dict) and meta.get("sha")==publication,"PUBLICATION_API")
-    cutoff=t.utc(meta["commit"]["committer"]["date"])
+    candidate_cutoff=t.utc(meta["commit"]["committer"]["date"])
+    # A revised collection policy may not retrospectively select outcomes already
+    # observed under the former policy. Bind this version before new events exist.
+    revisions=t.git("log","--diff-filter=A","--format=%H","HEAD","--",POLICY_PATH).decode().splitlines()
+    t.need(len(revisions)==1,"EXAM_COLLECTION_PRECOMMIT")
+    precommit=revisions[0]
+    for path in (POLICY_PATH,"tools/conductor_live_experience_exam_r1.py",
+                 "tools/conductor_live_experience_source_policy.py"):
+        t.need(t.git("rev-parse",f"{precommit}:{path}")==t.git("rev-parse",f"HEAD:{path}")
+               and t.git("show",f"HEAD:{path}")==Path(path).read_bytes(),
+               "EXAM_COLLECTION_POLICY_CHANGED")
+    binding=json.loads(t.git("show",f"{precommit}:{POLICY_PATH}"))
+    t.need(binding["id"]==POLICY_ID and binding["max_workflows"]==MAX_WORKFLOWS
+           and binding["max_runs"]==MAX_RUNS and binding["max_source_reads"]==MAX_SOURCE_READS
+           and binding["min_runs"]==MIN_RUNS and binding["min_per_class"]==MIN_PER_CLASS,
+           "EXAM_COLLECTION_POLICY_BUDGET")
+    policy_meta=gh_read(f"repos/Hawkar-usls/Janus-Demiurge/commits/{precommit}")
+    t.need(isinstance(policy_meta,dict) and policy_meta.get("sha")==precommit,"EXAM_COLLECTION_PRECOMMIT_API")
+    cutoff=max(candidate_cutoff,t.utc(policy_meta["commit"]["committer"]["date"]))
     # Guard both the frozen plan and weights against post-publication changes.
     arm_names=tuple(sorted(result["arms"]))
     t.need({"OWN","EXPERIENCE"}.issubset(arm_names) and set(arm_names).issubset({"OWN","EXPERIENCE","REPLAY_BALANCED"}),"EXAM_ARM_POLICY")
@@ -120,12 +140,13 @@ def main():
     train_roots={g["root"] for g in plan["groups"]}
     workflows=sorted({(g["identity"]["repository"],g["identity"]["workflow"]) for g in plan["groups"]})
     t.need(len(workflows)<=MAX_WORKFLOWS,"WORKFLOW_BUDGET")
-    runs=[];seen=set();rows=[];excluded=[];reads=1
+    runs=[];seen=set();rows=[];excluded=[];reads=2
     observed_over_cap=set()
-    coverage=[]
+    coverage=[];source_lists=[]
     budget_cap=(elastic.get('demand_decision',{}).get('execution_cap',ctx) if elastic else ctx)
     # Collect all completed outcomes from fixed workflows, not failure-selected lists.
     # Only score newly observed workflow definitions, disjoint from training.
+    # List every fixed source before allocating the bounded run-read budget.
     for repo,workflow in workflows:
         if reads>=MAX_SOURCE_READS:break
         diagnostic={"repository":repo,"workflow":workflow,"list_source":None,
@@ -134,7 +155,8 @@ def main():
                     "no_eligible_features":0,"accepted":0,"duplicates":0}
         coverage.append(diagnostic)
         # Query the exact frozen workflow, not the repository's noisy latest
-        # 50 runs. Preserve the original cutoff, version exclusion and labels.
+        # 50 runs. Preserve candidate cutoff, also requiring new events after
+        # the collection-policy precommit; version exclusion and labels unchanged.
         reads+=1
         filename=quote(workflow.rsplit("/",1)[-1],safe="")
         created=quote(">"+cutoff.isoformat().replace("+00:00","Z"),safe="")
@@ -152,55 +174,60 @@ def main():
         if not isinstance(obj,dict) or not isinstance(obj.get("workflow_runs"),list):
             excluded.append({"repository":repo,"workflow":workflow,"reason":"RUN_LIST_UNAVAILABLE"});continue
         diagnostic["listed"]=len(obj["workflow_runs"])
+        eligible_runs=[]
         for m in sorted(obj["workflow_runs"],key=lambda x:(x["created_at"],x["id"])):
-            if len(runs)>=MAX_RUNS or reads+2>MAX_SOURCE_READS:break
             if (m.get("path")!=workflow or m.get("status")!="completed"
                 or m.get("conclusion") not in t.LABEL or m.get("head_branch")!="main"
                 or (m.get("repository") or {}).get("full_name")!=repo
                 or (m.get("head_repository") or {}).get("full_name")!=repo
                 or t.utc(m["created_at"])<=cutoff):continue
-            ident=t.intake.identity({"repository":repo,"workflow":workflow,"run_id":m["id"],
-                                  "run_attempt":m["run_attempt"],"head":m["head_sha"]})
-            diagnostic["post_cutoff"]+=1
-            root=sha(ident)
-            if root in train_roots or root in seen:
-                diagnostic["duplicates"]+=1;continue
-            seen.add(root)
-            reads+=1
-            try:v=t.version(ident)
-            except ValueError:
-                diagnostic["version_unavailable"]+=1;continue
-            if v in train_versions:
-                diagnostic["known_version"]+=1;continue
-            reads+=1
-            jobs=gh_read(f"repos/{repo}/actions/runs/{ident['run']}/attempts/{ident['attempt']}/jobs?per_page=50")
-            if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:
-                diagnostic["job_list_unavailable"]+=1;continue
-            local=[];keys=set()
-            for job in jobs["jobs"]:
-                if job.get("run_id")!=ident["run"] or job.get("status")!="completed":continue
-                for step in job.get("steps") or []:
-                    target=step.get("conclusion")
-                    if target not in t.LABEL or step.get("status")!="completed":continue
-                    ids=t.feature(workflow,job["name"],step["name"])
-                    if ids is None:continue
-                    if len(ids)>budget_cap:observed_over_cap.add(sha(ids))
-                    if len(ids)>ctx:continue
-                    key=sha([ids,target])
-                    if key in keys:continue
-                    keys.add(key)
-                    local.append({"root":root,"feature":ids,"target":target})
-            if not local or len(local)>256:
-                diagnostic["no_eligible_features"]+=1;continue
-            diagnostic["accepted"]+=1
-            runs.append({"identity":ident,"root":root,"workflow_blob":v,"created_at":m["created_at"],
-                         "jobs_observation_sha256":sha(jobs),"rows":len(local)})
-            rows.extend(local)
+            eligible_runs.append((repo,workflow,diagnostic,m))
+        source_lists.append(eligible_runs)
+    for repo,workflow,diagnostic,m in source_round_robin(source_lists):
+        if len(runs)>=MAX_RUNS or reads+2>MAX_SOURCE_READS:break
+        ident=t.intake.identity({"repository":repo,"workflow":workflow,"run_id":m["id"],
+                              "run_attempt":m["run_attempt"],"head":m["head_sha"]})
+        diagnostic["post_cutoff"]+=1
+        root=sha(ident)
+        if root in train_roots or root in seen:
+            diagnostic["duplicates"]+=1;continue
+        seen.add(root)
+        reads+=1
+        try:v=t.version(ident)
+        except ValueError:
+            diagnostic["version_unavailable"]+=1;continue
+        if v in train_versions:
+            diagnostic["known_version"]+=1;continue
+        reads+=1
+        jobs=gh_read(f"repos/{repo}/actions/runs/{ident['run']}/attempts/{ident['attempt']}/jobs?per_page=50")
+        if not isinstance(jobs,dict) or not isinstance(jobs.get("jobs"),list) or jobs.get("total_count")!=len(jobs["jobs"]) or len(jobs["jobs"])>50:
+            diagnostic["job_list_unavailable"]+=1;continue
+        local=[];keys=set()
+        for job in jobs["jobs"]:
+            if job.get("run_id")!=ident["run"] or job.get("status")!="completed":continue
+            for step in job.get("steps") or []:
+                target=step.get("conclusion")
+                if target not in t.LABEL or step.get("status")!="completed":continue
+                ids=t.feature(workflow,job["name"],step["name"])
+                if ids is None:continue
+                if len(ids)>budget_cap:observed_over_cap.add(sha(ids))
+                if len(ids)>ctx:continue
+                key=sha([ids,target])
+                if key in keys:continue
+                keys.add(key)
+                local.append({"root":root,"feature":ids,"target":target})
+        if not local or len(local)>256:
+            diagnostic["no_eligible_features"]+=1;continue
+        diagnostic["accepted"]+=1
+        runs.append({"identity":ident,"root":root,"workflow_blob":v,"created_at":m["created_at"],
+                     "jobs_observation_sha256":sha(jobs),"rows":len(local)})
+        rows.extend(local)
     counts=Counter(r["target"] for r in rows)
     if len(runs)<MIN_RUNS or any(counts[c]<MIN_PER_CLASS for c in t.LABEL):
         report={"schema":"janus.live_experience.prospective_hold.v1",
                 "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
-                "cutoff_utc":cutoff.isoformat(),"run":os.environ["GITHUB_RUN_ID"],
+                "cutoff_utc":cutoff.isoformat(),"candidate_cutoff_utc":candidate_cutoff.isoformat(),
+                "collection_policy":POLICY_ID,"collection_precommit":precommit,"run":os.environ["GITHUB_RUN_ID"],
                 "counts":dict(counts),"admitted_runs":len(runs),"required_runs":MIN_RUNS,
                 "required_per_class":MIN_PER_CLASS,"coverage":coverage,
                 "network_reads":reads,"excluded":excluded,
@@ -253,7 +280,8 @@ def main():
     # This is a prospective measurement, not independent MAAT attestation.
     t.write(t.ROOT/"exam.json",{"schema":"janus.live_experience.prospective_observation.v1",
         "plan":plan["sha256"],"result":result["sha256"],"publication":publication,
-        "cutoff_utc":cutoff.isoformat(),"exam_run":os.environ["GITHUB_RUN_ID"],
+        "cutoff_utc":cutoff.isoformat(),"candidate_cutoff_utc":candidate_cutoff.isoformat(),
+                "collection_policy":POLICY_ID,"collection_precommit":precommit,"exam_run":os.environ["GITHUB_RUN_ID"],
         "source_runs":runs,"network_reads":reads,"counts":dict(counts),"rows":rows,"metrics":metrics,"excluded":excluded,"coverage":coverage,
         "context_exam":context_exam,"budget_recommendation":budget,"budget_paired_rows":paired,
         "status":"PROSPECTIVE_MEASURED__INDEPENDENT_MAAT_REVIEW_HOLD",

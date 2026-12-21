@@ -862,3 +862,20 @@ class FreshDeficitPriorityTests(unittest.TestCase):
             rows,audit=replay({})
             self.assertFalse(rows)
             self.assertIn("FLEET_JOB",audit["holds"][0]["reason"])
+
+
+class ProspectiveFairSourceSchedulingTests(unittest.TestCase):
+    # Structural scheduling fixtures only: not training or exam evidence.
+    def test_no_first_workflow_monopoly(self):
+        from tools.conductor_live_experience_source_policy import source_round_robin
+        first = [("first", i) for i in range(15)]
+        second = [("second", i) for i in range(5)]
+        third = [("third", i) for i in range(4)]
+        got = list(source_round_robin([first, second, third]))[:12]
+        self.assertEqual(got, [(source, i) for i in range(4)
+                               for source in ("first", "second", "third")])
+
+    def test_empty_and_exhausted_sources_preserve_remaining_events(self):
+        from tools.conductor_live_experience_source_policy import source_round_robin
+        self.assertEqual(list(source_round_robin([[], [1], [2, 3, 4], []])), [1, 2, 3, 4])
+        self.assertEqual(list(source_round_robin([])), [])
