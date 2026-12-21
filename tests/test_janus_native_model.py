@@ -1407,5 +1407,31 @@ class G67PanelPlannerTests(unittest.TestCase):
             m.plan(**{**kwargs,"validation":[{**val,"feature_sha256":fit["feature_sha256"]}]})
 
 
+class LiveNativeSourceIsolationTests(unittest.TestCase):
+    def test_canonical_first_attempt_and_conflicting_features_fail_closed(self):
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        def obj(root,repository,attempt,entries):
+            return {"root":root,"identity":{"repository":repository,"attempt":attempt,
+                    "workflow":".github/workflows/a.yml"},
+                    "tasks":[{"input":{"job":"job","step":f},"observed_target":y} for f,y in entries]}
+        own=[obj("a",repo,1,[("ambiguous","success"),("good","success")]),
+             obj("b",repo,1,[("ambiguous","failure"),("bad","failure")])]
+        external=obj("c","Hawkar-usls/other",1,[("good","failure")])
+        retry=obj("d",repo,2,[("bad","success")])
+        selected=m.scoped_live_objects(own+[external,retry])
+        self.assertEqual(selected,own)
+        cached,conflicts=m.source_feature_inventory(selected,128)
+        def key(step):
+            return m.sha(m.feature(".github/workflows/a.yml","job",step,128))
+        self.assertEqual(conflicts,{key("ambiguous")})
+        self.assertEqual(cached["a"],{(key("good"),"success")})
+        self.assertEqual(cached["b"],{(key("bad"),"failure")})
+        with self.assertRaisesRegex(ValueError,"LIVE_SOURCE_IDENTITY"):
+            m.scoped_live_objects([obj("x",repo,True,[])])
+        with self.assertRaisesRegex(ValueError,"LIVE_DUPLICATE_SOURCE_ROOT"):
+            m.scoped_live_objects([own[0],own[0]])
+
+
 if __name__ == "__main__":
     unittest.main()
