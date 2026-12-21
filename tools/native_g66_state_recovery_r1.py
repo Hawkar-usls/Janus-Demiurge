@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+from pathlib import Path
+
+import torch
+
+from janus_model import train_registry as native
+from janus_model.extensions import native_continuity as continuity
+from janus_model.extensions import native_portable as portable
+
+EXPECTED_RUN = "49035906207"
+EXPECTED_G66 = "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+EXPECTED_PARENT = "2183ee47b71eb3b3a801ba28b93a314b8241204fd05247210a73995cec5c3919"
+
+
+def sha(value) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def runtime_match(expected: dict, actual: dict) -> bool:
+    keys = ("torch", "python", "machine", "threads", "interop_threads",
+            "deterministic", "mkldnn")
+    return all(expected.get(k) == actual.get(k) for k in keys) and expected.get("cpu") == actual.get("cpu")
+
+
+def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict:
+    if run_id != EXPECTED_RUN:
+        raise ValueError("G66_SOURCE_RUN_NOT_ALLOWLISTED")
+    runtime = artifact_root / "runtime"
+    training_path = runtime / "training-receipt.json"
+    continuity_path = runtime / "native-continuity" / "latest.json"
+    continuity_receipt_path = runtime / "native-continuity" / "latest-receipt.json"
+    brain_base_path = runtime / "brain-base.json"
+    for path in (training_path, continuity_path, continuity_receipt_path, brain_base_path):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:
+            raise ValueError("G66_ARTIFACT_FILE_MISSING:" + str(path))
+    training = json.loads(training_path.read_bytes())
+    wrapper = json.loads(continuity_path.read_bytes())
+    receipt = json.loads(continuity_receipt_path.read_bytes())
+    brain_base = json.loads(brain_base_path.read_bytes())
+    manifest = wrapper.get("manifest")
+    if not isinstance(manifest, dict) or not portable.verify(manifest):
+        raise ValueError("G66_CONTINUITY_MANIFEST_INVALID")
+    identity = manifest.get("identity")
+    if not isinstance(identity, dict):
+        raise ValueError("G66_CONTINUITY_IDENTITY_MISSING")
+    if (training.get("schema") != "janus.model.training_receipt.v2"
+            or training.get("status") != "PROMOTED"
+            or training.get("candidate_checkpoint_sha256") != EXPECTED_G66
+            or training.get("parent_checkpoint_sha256") != EXPECTED_PARENT
+            or training.get("continuity", {}).get("receipt", {}).get("manifest_sha256") != manifest.get("sha256")
+            or training.get("continuity", {}).get("receipt", {}).get("step") != 24
+            or training.get("continuity", {}).get("new_steps") != 12
+            or training.get("continuity", {}).get("resumed_from_step") != 12):
+        raise ValueError("G66_TRAINING_RECEIPT_BINDING")
+    if (manifest.get("schema") != continuity.SCHEMA
+            or manifest.get("step") != 24
+            or identity.get("parent") != EXPECTED_PARENT
+            or identity.get("steps") != 24
+            or identity.get("lr") != 7.5e-6
+            or identity.get("config") != training.get("config")
+            or brain_base.get("checkpoint_sha256") != EXPECTED_PARENT):
+        raise ValueError("G66_CONTINUITY_PARENT_OR_STEP_BINDING")
+    if (not portable.verify(receipt)
+            or receipt.get("schema") != "janus.native.training-continuity.receipt.v1"
+            or receipt.get("manifest_sha256") != manifest.get("sha256")
+            or receipt.get("payload_sha256") != manifest.get("payload_sha256")
+            or receipt.get("step") != 24
+            or receipt.get("target") != 24):
+        raise ValueError("G66_CONTINUITY_RECEIPT_BINDING")
+
+    state, decoded_manifest = continuity.read(
+        continuity_path.parent, identity, manifest["sha256"])
+    if decoded_manifest != manifest:
+        raise ValueError("G66_CONTINUITY_READBACK_BINDING")
+    if set(state) != {"model", "optimizer", "python_rng", "torch_rng", "batch_rng", "trace"}:
+        raise ValueError("G66_CONTINUITY_STATE_SCHEMA")
+    if sha(portable.canonical(state["trace"])) != receipt.get("trace_sha256"):
+        raise ValueError("G66_CONTINUITY_TRACE_HASH")
+
+    model_path = Path("janus_model/checkpoints/promoted.pt")
+    model_sha = native.sha256_file(model_path)
+    if model_sha != EXPECTED_G66:
+        raise ValueError("G66_CURRENT_CHECKPOINT_CHANGED")
+    incumbent, _ = native.load_checkpoint(model_path, expected_sha256=EXPECTED_G66)
+    current = incumbent.state_dict()
+    archived = state["model"]
+    if (set(current) != set(archived)
+            or any(not torch.equal(current[k], archived[k]) for k in current)):
+        raise ValueError("G66_ARCHIVED_MODEL_DOES_NOT_MATCH_PROMOTED_CHECKPOINT")
+
+    # Rehydrate the exact historical AdamW state into an isolated model copy.
+    candidate = type(incumbent)(incumbent.config)
+    candidate.load_state_dict(current, strict=True)
+    optimizer = torch.optim.AdamW(candidate.parameters(), lr=identity["lr"], weight_decay=0.01)
+    batch_generator = torch.Generator()
+    trace = continuity.restore(continuity_path.parent, identity, manifest["sha256"],
+                               candidate, optimizer, batch_generator)
+    if (len(trace) != 24
+            or any(not torch.equal(candidate.state_dict()[k], current[k]) for k in current)
+            or random.getstate() != state["python_rng"]
+            or not torch.equal(torch.get_rng_state(), state["torch_rng"])
+            or not torch.equal(batch_generator.get_state(), state["batch_rng"])):
+        raise ValueError("G66_EXACT_MODEL_OR_RNG_RESTORE")
+    opt_state = optimizer.state_dict()
+    if (len(opt_state["state"]) != len(list(candidate.parameters()))
+            or any(set(v) != {"step", "exp_avg", "exp_avg_sq"} for v in opt_state["state"].values())):
+        raise ValueError("G66_ADAMW_STATE_SHAPE")
+    steps = {int(v["step"].item()) for v in opt_state["state"].values()}
+    if steps != {24}:
+        raise ValueError("G66_ADAMW_STEP_INCONSISTENT")
+    if not all(torch.isfinite(v).all().item()
+               for row in opt_state["state"].values() for v in row.values()):
+        raise ValueError("G66_ADAMW_NONFINITE")
+    # The historical native continuity state did not include SURVIVE maps.
+    # Do not fabricate or substitute scout-agent maps for the native model.
+    survive_maps_present = all(k in state for k in ("survive_fisher", "survive_mas",
+                                                     "survive_combined", "survive_anchor"))
+    actual_runtime = continuity.fingerprint()
+    compatible = runtime_match(identity.get("runtime", {}), actual_runtime)
+    result = {
+        "schema": "janus.native.g66.state_recovery.audit.r1",
+        "status": "PARTIAL_RECOVERY__SURVIVE_MAPS_REQUIRED",
+        "run_id": run_id,
+        "parent_checkpoint_sha256": EXPECTED_PARENT,
+        "g66_checkpoint_sha256": EXPECTED_G66,
+        "continuity_manifest_sha256": manifest["sha256"],
+        "continuity_receipt_sha256": receipt["sha256"],
+        "optimizer": {
+            "restored_exactly": True,
+            "kind": "AdamW",
+            "parameter_states": len(opt_state["state"]),
+            "optimizer_steps": sorted(steps),
+            "state_sha256": sha(portable.canonical(portable.pack(opt_state)[0]) + portable.pack(opt_state)[1]),
+        },
+        "rng": {
+            "python_state_valid": True,
+            "torch_state_sha256": sha(bytes(state["torch_rng"].tolist())),
+            "batch_state_sha256": sha(bytes(state["batch_rng"].tolist())),
+            "python_state_sha256": sha(repr(state["python_rng"]).encode()),
+            "restored_exactly": True,
+        },
+        "model": {
+            "tensor_count": len(current),
+            "exact_match_to_promoted_g66": True,
+        },
+        "survive": {
+            "maps_present_in_historical_capsule": survive_maps_present,
+            "status": "PRESENT" if survive_maps_present else "HOLD_NATIVE_G66_SURVIVE_MAPS_NOT_ARCHIVED",
+            "scout_agent_maps_substituted": False,
+        },
+        "runtime": {
+            "historical_fingerprint": identity.get("runtime"),
+            "current_fingerprint": actual_runtime,
+            "exact_replay_runtime_compatible": compatible,
+        },
+        "training_started": False,
+        "candidate_created": False,
+        "champion_modified": False,
+        "maat_changed": False,
+        "survive_gate_changed": False,
+        "production_promotion": False,
+        "authority": False,
+    }
+    result["sha256"] = portable.digest(portable.canonical(result))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--artifact-dir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--run-id", default=EXPECTED_RUN)
+    args = parser.parse_args()
+    result = audit(args.artifact_dir, args.out, args.run_id)
+    print("G66_STATE_RECOVERY_AUDIT=" + json.dumps(result, sort_keys=True), flush=True)
+    if result["survive"]["maps_present_in_historical_capsule"] is not True:
+        print("G66_HEREDITARY_TRAINING_HOLD=SURVIVE_MAPS_NOT_ARCHIVED", flush=True)
+
+
+if __name__ == "__main__":
+    main()
