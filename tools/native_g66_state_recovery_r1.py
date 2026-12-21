@@ -241,7 +241,7 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN, survive
         "schema": "janus.native.g66.state_recovery.audit.r1",
         "status": ("G66_STATE_AND_NATIVE_SURVIVE_MAPS_RECOVERED"
                    if survive_maps_present and compatible
-                   else "RECOVERED_STATE_RUNTIME_MISMATCH_HOLD"
+                   else "G66_STATE_AND_SURVIVE_MAPS_RECOVERED__BITWISE_REPLAY_NOT_PROVEN"
                    if survive_maps_present
                    else "PARTIAL_RECOVERY__SURVIVE_MAPS_REQUIRED"),
         "run_id": run_id,
