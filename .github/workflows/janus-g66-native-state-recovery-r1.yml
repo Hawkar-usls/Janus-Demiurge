@@ -1,0 +1,95 @@
+name: JANUS G66 Native State Recovery Audit
+
+on:
+  push:
+    branches: [janus/g66-native-state-recovery-main-r1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: janus-g66-native-state-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout JANUS
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore the exact historical G66 training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g66-recovery
+          gh run download 49035906207 \
+            --name janus-native-model-49035906207 \
+            --dir runtime/g66-recovery
+          test -s runtime/g66-recovery/runtime/training-receipt.json
+          test -s runtime/g66-recovery/runtime/native-continuity/latest.json
+          test -s runtime/g66-recovery/runtime/native-continuity/latest-receipt.json
+          echo "G66_HISTORICAL_CONTINUITY_ARCHIVE=RESTORED"
+
+      - name: Install native CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+
+      - name: Snapshot the current canonical JANUS main repository
+        id: main-source
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          main_head="$(git rev-parse FETCH_HEAD)"
+          mkdir -p runtime/g66-recovery/main-source
+          git archive "$main_head" | tar -x -C runtime/g66-recovery/main-source
+          echo "main_head=$main_head" >> "$GITHUB_OUTPUT"
+          echo "G66_SURVIVE_SOURCE_HEAD=$main_head"
+
+      - name: Derive native G66 SURVIVE maps from real JANUS source (read-only)
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/native_g66_state_recovery_r1.py tools/native_g66_survive_map_r1.py
+          PYTHONPATH=. python tools/native_g66_survive_map_r1.py \
+            --source-root runtime/g66-recovery/main-source \
+            --out runtime/g66-recovery/survive-maps \
+            --source-head "${{ steps.main-source.outputs.main_head }}"
+
+      - name: Compile and test hereditary trainer without starting training
+        run: |
+          python -m py_compile janus_model/train_registry.py janus_model/extensions/native_continuity.py tools/native_g66_state_recovery_r1.py tools/native_g66_survive_map_r1.py
+          python -m unittest -v tests/test_native_continuity.py
+          python -m unittest -v tests/test_janus_native_model.py
+
+      - name: Verify exact G66 weights, AdamW, RNG, and SURVIVE maps
+        run: |
+          PYTHONPATH=. python tools/native_g66_state_recovery_r1.py \
+            --artifact-dir runtime/g66-recovery \
+            --out runtime/g66-recovery/recovery-audit.json \
+            --run-id 49035906207 \
+            --survive-map-dir runtime/g66-recovery/survive-maps
+
+      - name: Remove temporary source snapshot after map verification
+        run: |
+          rm -rf runtime/g66-recovery/main-source
+          test ! -e runtime/g66-recovery/main-source
+
+      - name: Publish read-only recovery evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g66-native-state-recovery-${{ github.run_id }}
+          path: runtime/g66-recovery/
+          if-no-files-found: error
+          retention-days: 90
