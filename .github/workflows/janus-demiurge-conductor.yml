@@ -276,9 +276,10 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    # Full immutable-history replay hit the old ten-minute job deadline twice.
-    # Preserve all real-history checks; only the bounded PR CI wall time changes.
-    timeout-minutes: 20
+    # Run 50916117974 reached the 20-minute job deadline after successful
+    # immutable-history reconstruction (~11m) and while broker tests were running (~8m).
+    # Preserve all real-history checks and measure duration; bound CI wall time only.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -354,7 +355,7 @@ jobs:
               env.write("JANUS_EGO_TEST_SOURCE="+str(source)+"\nJANUS_EGO_TEST_JOURNAL="+str(path)+"\nJANUS_EGO_TEST_PREVIOUS="+str(previous_path)+"\n")
           PY
       - name: Run required real-history broker tests
-        run: python -m pytest -q -rs tests/test_conductor_ego_dormammu.py tests/test_key_copilot_admission_r12a.py
+        run: python -m pytest -q -rs --durations=10 tests/test_conductor_ego_dormammu.py tests/test_key_copilot_admission_r12a.py
       - uses: actions/upload-artifact@v4
         with:
           name: dormammu-shadow-feedback-${{ github.run_id }}-${{ github.run_attempt }}
