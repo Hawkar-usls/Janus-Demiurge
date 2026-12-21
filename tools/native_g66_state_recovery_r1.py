@@ -30,7 +30,7 @@ def runtime_match(expected: dict, actual: dict) -> bool:
     return all(expected.get(k) == actual.get(k) for k in keys) and expected.get("cpu") == actual.get("cpu")
 
 
-def verify_survive_maps(root: Path, model) -> dict:
+def verify_survive_maps(root: Path, model, *, return_maps: bool = False):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("G66_SURVIVE_CAPSULE_ROOT")
     capsule_path = root / "capsule.json"
@@ -124,7 +124,7 @@ def verify_survive_maps(root: Path, model) -> dict:
             or receipt.get("gradient_updates") != 0
             or receipt.get("training_started") is not False):
         raise ValueError("G66_SURVIVE_PROTECTION_RECEIPT")
-    return {
+    info = {
         "maps_bound_to_g66": True,
         "capsule_sha256": capsule["sha256"],
         "source_head": identity["source_head"],
@@ -136,6 +136,7 @@ def verify_survive_maps(root: Path, model) -> dict:
         "map_roundtrip": "EXACT",
         "scope": "G66_SENSITIVITY_SNAPSHOT_ON_REAL_MAIN_REPO_SOURCE__NOT_ALL_PRIOR_SKILLS_PROOF",
     }
+    return (info, decoded) if return_maps else info
 
 
 def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN, survive_map_dir: Path | None = None) -> dict:
