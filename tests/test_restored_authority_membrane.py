@@ -93,3 +93,28 @@ def test_sender_membrane_remains_request_only_by_source_contract():
     assert "NETWORK_SEND_REQUEST_UNAUTHORIZED" in string_literals
     assert "REQUEST_ENVELOPE_NE_NETWORK_AUTHORITY" in string_literals
     assert "APPROVAL_MUST_BIND_TO_EXACT_ENVELOPE_HASH" in string_literals
+
+
+def test_scoped_self_writer_process_adapter_is_outside_restored_and_cannot_overwrite(tmp_path):
+    from restored import anti_stub_scoped_recovery as policy
+    from tools import anti_stub_scoped_recovery_cli as adapter
+    import pytest
+
+    assert adapter.assess is policy.assess
+    assert adapter.GOOD_BLOB == policy.GOOD_BLOB
+    assert adapter.ARCHIVE_FILE_BLOB == policy.ARCHIVE_FILE_BLOB
+    assert adapter.scoped_output(tmp_path / "runtime/anti-stub-scoped-recovery/new.json", tmp_path) == (
+        tmp_path / "runtime/anti-stub-scoped-recovery/new.json"
+    )
+    protected = tmp_path / "janus_model/checkpoints/promoted.pt"
+    protected.parent.mkdir(parents=True)
+    protected.write_bytes(b"protected fixture")
+    with pytest.raises(policy.Hold, match="OUTPUT_OUTSIDE_SCOPED_RUNTIME"):
+        adapter.scoped_output(protected, tmp_path)
+    existing = tmp_path / "runtime/anti-stub-scoped-recovery/old.json"
+    existing.parent.mkdir(parents=True)
+    existing.write_text("original")
+    with pytest.raises(policy.Hold, match="OUTPUT_IMMUTABLE"):
+        adapter.scoped_output(existing, tmp_path)
+    assert protected.read_bytes() == b"protected fixture"
+    assert existing.read_text() == "original"
