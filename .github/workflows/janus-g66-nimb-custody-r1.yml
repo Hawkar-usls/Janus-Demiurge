@@ -1,0 +1,117 @@
+name: JANUS G66 NIMB immutable custody R1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/janus-g66-nimb-custody-r1.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: janus-g66-nimb-custody-r1
+  cancel-in-progress: false
+jobs:
+  custody:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify first custody request and download original evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- .github/workflows/janus-g66-nimb-custody-r1.yml)" = ".github/workflows/janus-g66-nimb-custody-r1.yml"
+          mkdir -p runtime/g66-custody/source runtime/g66-custody/exam runtime/g66-custody/bundle
+          gh run download 50791702496 --name janus-g66-arxiv-hereditary-r1-50791702496 --dir runtime/g66-custody/source
+          gh run download 50791938622 --name janus-g66-independent-readback-50791938622 --dir runtime/g66-custody/exam
+      - name: Seal exact model, optimizer, RNG, SURVIVE and corpus archive
+        run: |
+          python - <<'PY'
+          import gzip, hashlib, io, json, tarfile
+          from pathlib import Path
+          root=Path("runtime/g66-custody")
+          src=root/"source"
+          dst=root/"bundle"
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          canonical=lambda o:json.dumps(o,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
+          def read(base,name):
+              p=base/name
+              assert p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(base.resolve())
+              assert 0<p.stat().st_size<=32_000_000
+              return p.read_bytes()
+          exam=read(root/"exam","report.json")
+          report=json.loads(exam)
+          assert report["sha256"]=="6b8a37df601f7f14f43f4f68695db0f3efaf6f67ca39d1af4149edced5647204"
+          assert sha(canonical({k:v for k,v in report.items() if k!="sha256"}))==report["sha256"]
+          assert report["cold_restore"]=="PASS" and report["optimizer_steps"]==36 and report["production_authority"] is False
+          names=["candidate.pt","training-receipt.json","recovery-audit.json",
+                 "continuity/latest.json","continuity/latest-receipt.json",
+                 "continuity/survive-maps/capsule.json","continuity/survive-maps/receipt.json",
+                 "continuity/survive-maps/source-manifest.json"]
+          names += ["continuity/survive-maps/maps/"+k+".json.gz" for k in ("fisher","mas","combined","anchor")]
+          names += ["corpus/train.txt","corpus/holdout.txt","corpus/corpus_manifest.json","corpus/arxiv-primary-source.json"]
+          files={name:read(src,name) for name in names}
+          files["independent-readback.json"]=exam
+          assert sha(files["candidate.pt"])==report["candidate_checkpoint_sha256"]=="a6cd9566cfb5ce6bc002cb48dd13c828eec0eb1f662e23e45e7a272295415133"
+          assert sha(files["training-receipt.json"])==report["producer_receipt_sha256"]
+          m=json.loads(files["continuity/latest.json"])["manifest"]
+          assert m["sha256"]==report["candidate_continuity_manifest_sha256"] and m["step"]==12
+          assert m["identity"]["optimizer_step_offset"]==24 and not m["promotion_authority"]
+          assert json.loads(files["continuity/survive-maps/capsule.json"])["sha256"]=="2164abda5d90a79061b0b904e75a08625c44c11b65059409d3c4482e2da64c51"
+          for k,p in (("train","corpus/train.txt"),("holdout","corpus/holdout.txt"),("corpus","corpus/corpus_manifest.json")):
+              assert sha(files[p])==report["input_hashes"][k]
+          index={k:{"sha256":sha(v),"bytes":len(v)} for k,v in sorted(files.items())}
+          archive=dst/"inheritance.tar.gz"
+          with archive.open("xb") as out:
+              with gzip.GzipFile(filename="",fileobj=out,mode="wb",mtime=0) as compressed:
+                  with tarfile.open(fileobj=compressed,mode="w") as tar:
+                      for name,raw in sorted(files.items()):
+                          info=tarfile.TarInfo(name);info.size=len(raw);info.mtime=0;info.mode=0o444
+                          tar.addfile(info,io.BytesIO(raw))
+          assert archive.stat().st_size<45_000_000
+          with tarfile.open(archive,"r:gz") as tar:
+              assert {m.name for m in tar.getmembers()}==set(files)
+              for m in tar.getmembers():
+                  assert m.isfile() and sha(tar.extractfile(m).read())==index[m.name]["sha256"]
+          manifest={"schema":"janus.native.g66.nimb.custody.r1","producer_run":"50791702496",
+                    "independent_run":"50791938622","candidate_checkpoint_sha256":report["candidate_checkpoint_sha256"],
+                    "independent_receipt_sha256":report["sha256"],"archive_sha256":sha(archive.read_bytes()),
+                    "archive_bytes":archive.stat().st_size,"files":index,"archive_roundtrip":"PASS",
+                    "scope":"IMMUTABLE_ARCHIVE_ONLY__NO_TRAINING_SOURCE_OR_PROMOTION",
+                    "production_authority":False,"full_maat":"HOLD"}
+          manifest["sha256"]=sha(canonical(manifest))
+          (dst/"custody.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
+          print("NIMB_G66_CUSTODY="+json.dumps(manifest,sort_keys=True))
+          PY
+      - name: Append immutable custody to canonical main with bounded fast-forward retries
+        run: |
+          set -euo pipefail
+          SRC="$PWD/runtime/g66-custody/bundle"
+          DEST=janus_model/state/g66-arxiv-hereditary-r1/50791702496/nimb-custody
+          for retry in 1 2 3; do
+            git fetch --depth=1 origin main
+            git checkout --detach FETCH_HEAD
+            if git cat-file -e "HEAD:$DEST/custody.json" 2>/dev/null; then
+              git show "HEAD:$DEST/custody.json" | cmp - "$SRC/custody.json"
+              git show "HEAD:$DEST/inheritance.tar.gz" | cmp - "$SRC/inheritance.tar.gz"
+              echo 'NIMB_IDENTICAL_CUSTODY_ALREADY_PRESENT'
+              exit 0
+            fi
+            test ! -e "$DEST"
+            mkdir -p "$DEST"
+            cp "$SRC/custody.json" "$SRC/inheritance.tar.gz" "$DEST/"
+            git add -f "$DEST/custody.json" "$DEST/inheritance.tar.gz"
+            test "$(git diff --cached --name-only | wc -l)" -eq 2
+            git -c user.name=janus-nimb-custody -c user.email=janus-nimb-custody@users.noreply.github.com commit -m 'NIMB: preserve exact G66 research descendant 50791702496'
+            if git push origin HEAD:main; then
+              git fetch --depth=1 origin main
+              git show "FETCH_HEAD:$DEST/custody.json" | cmp - "$SRC/custody.json"
+              git show "FETCH_HEAD:$DEST/inheritance.tar.gz" | cmp - "$SRC/inheritance.tar.gz"
+              echo 'NIMB_G66_MAIN_READBACK=PASS'
+              exit 0
+            fi
+          done
+          exit 1
