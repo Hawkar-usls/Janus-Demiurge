@@ -879,3 +879,49 @@ class ProspectiveFairSourceSchedulingTests(unittest.TestCase):
         from tools.conductor_live_experience_source_policy import source_round_robin
         self.assertEqual(list(source_round_robin([[], [1], [2, 3, 4], []])), [1, 2, 3, 4])
         self.assertEqual(list(source_round_robin([])), [])
+
+
+class G66CanonicalFailureInventoryTests(unittest.TestCase):
+    # Source-routing unit doubles only. No training or exam evidence.
+    def test_excludes_conflicting_historical_duplicate_and_external_features(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        def obs(root,repo,head,stamp,workflow,entries,attempt=1):
+            return {"identity":{"repository":repo,"head":head,"workflow":workflow,"attempt":attempt},
+                    "run_metadata":{"created_at":stamp},
+                    "tasks":[{"input":{"job":"job","step":feature},"observed_target":target}
+                             for feature,target in entries]}
+        repo=i.DIRECT_REPO
+        fresh="2026-12-16T00:00:00Z";old="2026-12-14T00:00:00Z"
+        workflow=".github/workflows/a.yml"
+        data={
+            "old":obs("old",repo,"a",old,workflow,[("known","failure")]),
+            "one":obs("one",repo,"b",fresh,workflow,[("known","failure"),("ambiguous","failure"),("new","failure")]),
+            "two":obs("two",repo,"b",fresh,workflow,[("new","failure"),("ambiguous","success")]),
+            "external":obs("external","Hawkar-usls/other","c",fresh,workflow,[("external","failure")]),
+            "retry":obs("retry",repo,"d",fresh,workflow,[("retry","failure")],attempt=2),
+        }
+        out=i.g66_canonical_failure_inventory(data,cutoff,
+                   encode=lambda w,j,s,c:list(s.encode()),context=128)
+        self.assertEqual(out["counts"]["failure"],{"features":1,"roots":2,"heads":1,"workflows":1})
+        self.assertEqual(out["counts"]["success"]["features"],0)
+        self.assertEqual(out["excluded"],{"external":1,"retry":1,"encoding":0,
+                                          "historical_feature":1,"conflicting_feature":1})
+        self.assertTrue(out["prioritize_failure_discovery"])
+        self.assertFalse(out["training_admitted"] or out["authority"] or out["independent_exam"])
+
+    def test_scoped_reverse_probe_never_queries_external_organ(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        stamp="2026-12-16T00:00:00Z"
+        seen={}
+        for repo in ("Hawkar-usls/other",i.DIRECT_REPO):
+            ident={"repository":repo,"workflow":".github/workflows/a.yml","head":"a"*40,
+                   "run":1,"attempt":1}
+            seen[i.sha(ident)]={"identity":ident,"run_metadata":{"created_at":stamp,"conclusion":"success"}}
+        calls=[]
+        out,holds,reads,probe=i.fresh_failure_controls(seen,{},i.event_time("2026-12-15T00:00:00Z"),
+            max_reads=4,history={},repository_scope=i.DIRECT_REPO,
+            read_api=lambda endpoint:(calls.append(endpoint) or {"workflow_runs":[]}))
+        self.assertEqual((out,holds,reads,probe),([],[],1,[i.DIRECT_REPO,".github/workflows/a.yml"]))
+        self.assertEqual(len(calls),1)
+        self.assertTrue(calls[0].startswith("repos/"+i.DIRECT_REPO+"/"))

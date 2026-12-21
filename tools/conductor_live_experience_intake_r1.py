@@ -640,7 +640,7 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
-def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=()):
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None):
     """Reverse control discovery: fresh known success -> actual failure.
     
     One exact-family probe per cycle, sharing the existing success-control
@@ -653,6 +653,8 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     heads = set()
     for obj in seen.values():
         i = obj["identity"]
+        if repository_scope is not None and i["repository"] != repository_scope:
+            continue
         if event_time(obj["run_metadata"]["created_at"]) <= cutoff:
             continue
         heads.add((i["repository"], i["head"]))
@@ -855,6 +857,95 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
             "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
 
 
+def g66_canonical_failure_inventory(seen, cutoff, *, encode, context):
+    """Routing inventory, not a training cohort or an independent MAAT panel.
+
+    Use exactly the existing native task encoding at G66's fixed context.
+    Conflicting feature labels are quarantined in the inventory (both labels);
+    repeated roots, heads and features are not counted as new abilities.
+    The immutable archive is never rewritten or relabeled.
+    """
+    if cutoff is None:
+        return None
+    by_feature={}
+    excluded={"external":0,"retry":0,"encoding":0,"historical_feature":0,"conflicting_feature":0}
+    for root,obj in seen.items():
+        ident=obj["identity"]
+        if ident["repository"]!=DIRECT_REPO:
+            excluded["external"]+=1
+            continue
+        if ident["attempt"]!=1:
+            excluded["retry"]+=1
+            continue
+        fresh=event_time(obj["run_metadata"]["created_at"])>cutoff
+        for task in obj["tasks"]:
+            label=task["observed_target"]
+            need(label in ("success","failure"),"G66_INVENTORY_LABEL")
+            q=task["input"]
+            ids=encode(ident["workflow"],q["job"],q["step"],context)
+            if ids is None:
+                excluded["encoding"]+=1
+                continue
+            key=sha(ids)
+            entry=by_feature.setdefault(key,{"labels":set(),"old":False,"fresh":[]})
+            entry["labels"].add(label)
+            if not fresh:
+                entry["old"]=True
+            else:
+                entry["fresh"].append((root,ident["head"],ident["workflow"]))
+    clean={c:{"features":set(),"roots":set(),"heads":set(),"workflows":set()} for c in ("success","failure")}
+    for key,entry in by_feature.items():
+        if len(entry["labels"])!=1:
+            excluded["conflicting_feature"]+=1
+            continue
+        if entry["old"]:
+            excluded["historical_feature"]+=1
+            continue
+        label=next(iter(entry["labels"]))
+        if not entry["fresh"]:continue
+        v=clean[label];v["features"].add(key)
+        for root,head,workflow in entry["fresh"]:
+            v["roots"].add(root);v["heads"].add(head);v["workflows"].add(workflow)
+    counts={label:{field:len(values) for field,values in group.items()}
+            for label,group in clean.items()}
+    failure=counts["failure"]
+    # Discovery-only target, not a relaxation or addition to the G67 exam.
+    need_more=(failure["features"]<6 or failure["heads"]<3 or failure["workflows"]<2)
+    return {"scope":"G66_CANONICAL_ROUTING_ONLY__NOT_TRAINING_ADMISSION",
+            "cutoff_utc":cutoff.isoformat(),"context":context,"counts":counts,
+            "excluded":excluded,"distinct_encoded_features":len(by_feature),
+            "prioritize_failure_discovery":need_more,
+            "failure_workflows":sorted(clean["failure"]["workflows"]),
+            "authority":False,"training_admitted":False,"independent_exam":False}
+
+
+def g66_active_failure_inventory(seen, cutoff):
+    """Bind the routing target without suppressing the other intake lanes."""
+    if cutoff is None:return None
+    try:
+        from janus_model.extensions import generation67_proof as g67
+        from tools import conductor_live_experience_train_r1 as t
+        plan=g67.load_protocol()
+        baseline=plan["baseline"]
+        state=json.loads(Path(baseline["model_state_path"]).read_bytes())
+        if (state.get("promotion_count")!=baseline["generation"]
+            or state.get("checkpoint_sha256")!=baseline["checkpoint_sha256"]
+            or state.get("config")!=baseline["configuration"]):
+            return None
+        checkpoint=Path(baseline["checkpoint_path"])
+        need(t.filehash(checkpoint)==baseline["checkpoint_sha256"],"G66_INVENTORY_PARENT_SHA")
+        report=g66_canonical_failure_inventory(seen,cutoff,encode=t.feature,
+                                               context=baseline["configuration"]["context_length"])
+        report["parent_checkpoint_sha256"]=baseline["checkpoint_sha256"]
+        report["protocol_git_blob"]=g67.PROTOCOL_BLOB
+        return report
+    except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError) as exc:
+        return {"scope":"G66_ROUTING_HOLD_UNVERIFIED_INPUT",
+                "reason":type(exc).__name__+":"+str(exc)[:100],
+                "prioritize_failure_discovery":False,"authority":False,
+                "training_admitted":False,"independent_exam":False}
+
+
 def reverse_probe_allowance(feasibility, budget):
     """Redistribute, never enlarge, the shared success/control read budget.
 
@@ -883,7 +974,7 @@ def reverse_probe_allowance(feasibility, budget):
 
 def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
                               budget=SUCCESS_READ_LIMIT, read_api=gh_read,
-                              assess=None):
+                              assess=None, initial_skip_probes=()):
     """Rotate across distinct real workflow families using actual read cost.
 
     The working view only deduplicates candidates within this intake.
@@ -900,7 +991,8 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
     while allowance - reads >= 4:
         out, blocked, used, probe = fresh_failure_controls(
             working, ledger, cutoff, max_reads=min(4, allowance - reads),
-            history=history, read_api=read_api, skip_probes={tuple(x) for x in probes})
+            history=history, read_api=read_api,
+            skip_probes={tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes})
         need(type(used) is int and 0 <= used <= 4 and reads + used <= allowance,
              "REVERSE_SWEEP_READ_BUDGET")
         reads += used
@@ -908,7 +1000,8 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
         if probe is None:
             need(not out and used == 0, "REVERSE_SWEEP_NO_PROBE")
             break
-        need(tuple(probe) not in {tuple(x) for x in probes}, "REVERSE_SWEEP_DUPLICATE_PROBE")
+        need(tuple(probe) not in {tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes},
+             "REVERSE_SWEEP_DUPLICATE_PROBE")
         probes.append(probe)
         for obj in out:
             root = obj["root"]
@@ -1040,9 +1133,33 @@ def main():
     # Reuse the precise existing encoder and source gates before assigning
     # the shared control budget. Failed control deficit, not queue size,
     # determines the reverse search aperture.
-    reverse_before=r6c_fresh_failure_feasibility(seen,cutoff)
+    # P0: reserve at most one complete canonical reverse capture inside the
+    # old shared 12-read allowance. Remaining actual budget still serves R6C/R7.
+    # No new workflow, synthetic failure, task admission, or budget expansion.
+    g66_before=g66_active_failure_inventory(seen,cutoff)
+    p0_reverse=[];p0_holds=[];p0_reads=0;p0_probe=None
+    if g66_before is not None and g66_before["prioritize_failure_discovery"]:
+        p0_reverse,p0_holds,p0_reads,p0_probe=fresh_failure_controls(
+            seen,ledger,cutoff,max_reads=4,history=reverse_history,
+            repository_scope=DIRECT_REPO)
+    need(0<=p0_reads<=4,"G66_REVERSE_READ_BUDGET")
+    p0_probes=[p0_probe] if p0_probe is not None else []
+    working=dict(seen)
+    for obj in p0_reverse:
+        need(obj["root"] not in working and obj["identity"]["repository"]==DIRECT_REPO,
+             "G66_REVERSE_CANONICAL_ROOT")
+        working[obj["root"]]=obj
+    reverse_before=r6c_fresh_failure_feasibility(working,cutoff)
     reverse,reverse_holds,reverse_reads,reverse_probes,reverse_allowance=adaptive_reverse_controls(
-        seen,ledger,cutoff,history=reverse_history,feasibility=reverse_before)
+        working,ledger,cutoff,history=reverse_history,feasibility=reverse_before,
+        budget=SUCCESS_READ_LIMIT-p0_reads,initial_skip_probes=p0_probes)
+    reverse=p0_reverse+reverse
+    reverse_holds=p0_holds+reverse_holds
+    reverse_reads+=p0_reads
+    reverse_probes=p0_probes+reverse_probes
+    reverse_allowance+=p0_reads
+    need(reverse_reads<=SUCCESS_READ_LIMIT and reverse_allowance<=SUCCESS_READ_LIMIT,
+         "G66_SHARED_REVERSE_READ_BUDGET")
     success_reads+=reverse_reads
     holds.extend(reverse_holds)
     reverse_new=[]
@@ -1155,7 +1272,11 @@ def main():
         feasibility=r6c_fresh_failure_feasibility(seen,cutoff)
         feasibility_report={**feasibility,"families":[{"key":list(k),**v}
                             for k,v in sorted(feasibility["families"].items())]}
-    report=seal({"fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
+    g66_after=g66_active_failure_inventory(seen,cutoff)
+    report=seal({"g66_canonical_failure_inventory":{"before":g66_before,"after":g66_after,
+                 "canonical_reverse_reads":p0_reads,"canonical_reverse_probe":p0_probe,
+                 "canonical_new_roots":[obj["root"] for obj in p0_reverse]},
+                 "fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
                  "fresh_control_only":fresh_only,"fresh_control_misses":fresh_control_misses,
                  "historical_control_deferred_families":deferred_families,
                  "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_probes":reverse_probes,"reverse_control_budget_allocated":reverse_allowance,"reverse_control_balance_before":reverse_before["balance_bound"] if reverse_before is not None else None,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R8_ADAPTIVE_REVERSE_APERTURE","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":max(0,LIMIT-len(refs)),"archived_candidate_groups":len(seen),"admission_window":"NEWEST_VERIFIED_RUNS__ARCHIVE_IMMUTABLE","candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})
