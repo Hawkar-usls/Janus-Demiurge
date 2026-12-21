@@ -246,6 +246,7 @@ def build(source_root: Path, output: Path, source_head: str):
         "batch_size": BATCH_SIZE,
         "context_length": model.config.context_length,
         "parameter_count": sum(p.numel() for _, p in params),
+        "runtime": continuity.fingerprint(),
     }
     maps_dir = output / "maps"
     maps_dir.mkdir()
