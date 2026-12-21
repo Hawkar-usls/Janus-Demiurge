@@ -75,6 +75,11 @@ def main():
         created = intake.utc(obj["run_metadata"]["created_at"])
         label = obj["run_metadata"]["conclusion"]
         reasons = []
+        from tools.conductor_live_experience_intake_r1 import DIRECT_REPO
+        if ident["repository"]!=DIRECT_REPO:
+            reasons.append("NONCANONICAL_REPOSITORY")
+        if type(ident["attempt"]) is not int or ident["attempt"]!=1:
+            reasons.append("NOT_FIRST_ATTEMPT")
         if root in prior_roots:
             reasons.append("HISTORICAL_ROOT")
         if (ident["repository"], ident["head"]) in prior_heads:
@@ -137,7 +142,7 @@ def main():
     import json
     print("R8_NEW_ROOT_WITNESS", json.dumps(witness, sort_keys=True), flush=True)
     candidate = r7.plan_fresh(q["inherited_context"], intake, prior_rows,
-                              latest, encoding)
+                              latest, encoding, canonical_only=True)
     if candidate is None:
         # Diagnose intake freshness from sealed source metadata only; never
         # treat a green CI or historical cohort as a new training receipt.
@@ -156,6 +161,7 @@ def main():
               "training_executed=false", flush=True)
         return
     candidate.update(schema="janus.survive.r8.fresh.paired.plan.v1",
+                     source_scope="CANONICAL_FIRST_ATTEMPT__ALL_PUBLISHED_CONFLICT_QUARANTINE",
                      source_g2=frozen["sha256"], source_r7_plan=plan7["sha256"],
                      source_r7_result=result7["sha256"], source_r7_publication=pub,
                      source_cutoff=latest.isoformat(),
