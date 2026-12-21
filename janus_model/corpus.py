@@ -115,7 +115,7 @@ def _learning_cycle_digest(registry_digest:str,keymaster_digest:str,frontier_dig
     ).encode('utf-8')
     return hashlib.sha256(raw).hexdigest()
 
-def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_bytes=300_000,keymaster_training_path:Path|None=None,keymaster_manifest_path:Path|None=None,keymaster_config_path:Path|None=None,frontier_training_path:Path|None=None,frontier_manifest_path:Path|None=None,history_manifest_path:Path|None=None,training_state_path:Path|None=None):
+def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_bytes=300_000,keymaster_training_path:Path|None=None,keymaster_manifest_path:Path|None=None,keymaster_config_path:Path|None=None,frontier_training_path:Path|None=None,frontier_manifest_path:Path|None=None,history_manifest_path:Path|None=None,training_state_path:Path|None=None,arxiv_spine_path:Path|None=None):
     out_dir.mkdir(parents=True,exist_ok=True)
     train=[]; holdout=[]; records=[]; tb=hb=0
     train_sources=[]; adaptive_curriculum=None
@@ -181,7 +181,17 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
         frontier_text,frontier_manifest=_load_frontier_memory(frontier_training_path,frontier_manifest_path)
         train.append(frontier_text)
 
-    train_text=''.join(train); holdout_text=''.join(holdout)
+    holdout_text=''.join(holdout)
+    arxiv_summary=None
+    if arxiv_spine_path is not None:
+        from janus_model.extensions import arxiv_learning_memory
+        from janus_model.eval_contract import DEFAULT_ANCHOR
+        literature,arxiv_summary=arxiv_learning_memory.load(
+            arxiv_spine_path,holdout_text=holdout_text,
+            anchor_text=DEFAULT_ANCHOR.read_text(encoding='utf-8'),sanitize=scrub,
+            other_training_text=''.join(train))
+        if literature:train.append(literature)
+    train_text=''.join(train)
     if len(train_text.encode())<50_000: raise RuntimeError('TRAIN_CORPUS_TOO_SMALL')
     if len(holdout_text.encode())<10_000: raise RuntimeError('HOLDOUT_CORPUS_TOO_SMALL')
     (out_dir/'train.txt').write_text(train_text,encoding='utf-8')
@@ -195,6 +205,11 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
     # Inventory provenance is separate from the *actual* training/evaluation material.
     cycle_registry_digest=registry_material_digest if adaptive_curriculum is not None else registry_source_digest
     learning_cycle_digest=_learning_cycle_digest(cycle_registry_digest,keymaster_digest,frontier_digest,evaluation_contract['contract_sha256'])
+    if arxiv_summary and arxiv_summary.get('training_pack_sha256'):
+        # Same metadata never creates a new source digest merely because the
+        # API was queried again. Preserve existing V4 identities when held.
+        learning_cycle_digest=sha256_bytes(('JANUS_LEARNING_CYCLE_V5_ARXIV_PRIMARY\n'
+            +learning_cycle_digest+'\n'+arxiv_summary['training_pack_sha256']+'\n').encode())
     contributor_summary=[{
         'id':row['id'],'repository':row['repository'],'ref':row['ref'],'head_sha':row['head_sha'],
         'provenance':row['provenance'],'cohort':row['cohort'],'contributed_bytes':row['contributed_bytes'],
@@ -253,13 +268,18 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
         'eye_exclusions_enforced':True,
         'records':records
     }
+    if arxiv_summary is not None:
+        manifest['arxiv_primary_learning']=arxiv_summary
+        if arxiv_summary.get('training_pack_sha256'):
+            manifest['source_digest_scope']+='__DIRECT_ARXIV_PRIMARY_TRAIN_ONLY_V5'
+            manifest['split']+='__ARXIV_PRIMARY_TRAIN_ONLY'
     (out_dir/'corpus_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,sort_keys=True),encoding='utf-8')
     return manifest
 
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument('--registry',required=True); ap.add_argument('--out',required=True); ap.add_argument('--max-train-bytes',type=int,default=None,help='Explicit fixed cap only for controlled historical replay; default is adaptive'); ap.add_argument('--max-holdout-bytes',type=int,default=300_000); ap.add_argument('--keymaster-training'); ap.add_argument('--keymaster-manifest'); ap.add_argument('--keymaster-config'); ap.add_argument('--frontier-training'); ap.add_argument('--frontier-manifest'); ap.add_argument('--history-manifest'); ap.add_argument('--training-state')
-    a=ap.parse_args(); m=build_corpus(Path(a.registry),Path(a.out),a.max_train_bytes,a.max_holdout_bytes,Path(a.keymaster_training) if a.keymaster_training else None,Path(a.keymaster_manifest) if a.keymaster_manifest else None,Path(a.keymaster_config) if a.keymaster_config else None,Path(a.frontier_training) if a.frontier_training else None,Path(a.frontier_manifest) if a.frontier_manifest else None,Path(a.history_manifest) if a.history_manifest else None,Path(a.training_state) if a.training_state else None)
+    ap=argparse.ArgumentParser(); ap.add_argument('--registry',required=True); ap.add_argument('--out',required=True); ap.add_argument('--max-train-bytes',type=int,default=None,help='Explicit fixed cap only for controlled historical replay; default is adaptive'); ap.add_argument('--max-holdout-bytes',type=int,default=300_000); ap.add_argument('--keymaster-training'); ap.add_argument('--keymaster-manifest'); ap.add_argument('--keymaster-config'); ap.add_argument('--frontier-training'); ap.add_argument('--frontier-manifest'); ap.add_argument('--history-manifest'); ap.add_argument('--training-state'); ap.add_argument('--arxiv-spine')
+    a=ap.parse_args(); m=build_corpus(Path(a.registry),Path(a.out),a.max_train_bytes,a.max_holdout_bytes,Path(a.keymaster_training) if a.keymaster_training else None,Path(a.keymaster_manifest) if a.keymaster_manifest else None,Path(a.keymaster_config) if a.keymaster_config else None,Path(a.frontier_training) if a.frontier_training else None,Path(a.frontier_manifest) if a.frontier_manifest else None,Path(a.history_manifest) if a.history_manifest else None,Path(a.training_state) if a.training_state else None,Path(a.arxiv_spine) if a.arxiv_spine else None)
     keys=('source_commit','source_digest','registry_source_digest','keymaster_contribution_sha256','keymaster_contributor_count','keymaster_training_bytes','evaluation_contract_sha256','source_file_count','source_total_bytes','selected_record_count','registry_train_bytes','train_bytes','holdout_bytes')
-    summary={k:m[k] for k in keys}; summary['frontier_memory']=m['frontier_memory']; policy=m.get('adaptive_registry_curriculum'); summary['adaptive_registry_curriculum']={k:v for k,v in policy.items() if k not in ('known_sha256','coverage')} if policy else None; print(json.dumps(summary,indent=2))
+    summary={k:m[k] for k in keys}; summary['frontier_memory']=m['frontier_memory']; summary['arxiv_primary_learning']=m.get('arxiv_primary_learning'); policy=m.get('adaptive_registry_curriculum'); summary['adaptive_registry_curriculum']={k:v for k,v in policy.items() if k not in ('known_sha256','coverage')} if policy else None; print(json.dumps(summary,indent=2))
 
 if __name__=='__main__': main()

@@ -5,6 +5,8 @@ import hashlib
 import json
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -15,7 +17,11 @@ SCHEMA = "janus.research_spine.v1"
 ARXIV_ENDPOINT = "https://export.arxiv.org/api/query"
 PRIMARY_TARGET = "Hawkar-usls/Janus-Fundamentum"
 CRITICAL_OVERRIDE_CLASSES = ("CRITICAL_INTEGRITY", "CRITICAL_SECURITY", "CRITICAL_SAFETY")
+# The native learning question is first in the existing direct API route.
+# Neither registry, Beetle nor TOPA is required to supply these records.
+PRIMARY_LEARNING_QUERY = '(ti:"continual learning" OR ti:"lifelong learning") AND (abs:"replay" OR abs:"catastrophic forgetting" OR abs:"imbalanced") AND (cat:cs.LG OR cat:cs.AI OR cat:stat.ML)'
 DEFAULT_ARXIV_QUERIES = (
+    PRIMARY_LEARNING_QUERY,
     'all:"formula caching" AND (cat:cs.CC OR cat:cs.LO)',
     'all:"proof complexity" AND (cat:cs.CC OR cat:cs.LO)',
     'all:"matroid pathwidth" OR all:"subspace arrangement"',
@@ -144,7 +150,11 @@ def query_arxiv(query: str, max_results: int, timeout: float) -> dict:
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
-            raw = response.read(1_500_000)
+            endpoint=urllib.parse.urlsplit(response.geturl())
+            if (endpoint.scheme,endpoint.hostname,endpoint.path)!=("https","export.arxiv.org","/api/query"):
+                raise ValueError("ARXIV_REDIRECT_OUTSIDE_PRIMARY_ENDPOINT")
+            raw = response.read(1_500_001)
+            if len(raw)>1_500_000:raise ValueError("ARXIV_RESPONSE_BOUND")
     except Exception as exc:
         return {
             "query": query,
@@ -182,6 +192,8 @@ def query_arxiv(query: str, max_results: int, timeout: float) -> dict:
         "query": query,
         "status": "PASS",
         "source": ARXIV_ENDPOINT,
+        "response_sha256": sha256_bytes(raw),
+        "observed_at": datetime.now(timezone.utc).isoformat(),
         "paper_set_sha256": sha256_bytes(canonical_bytes(papers)),
         "paper_count": len(papers),
         "papers": papers,
@@ -224,7 +236,12 @@ def build_research_spine(
     }
 
     if enable_arxiv:
-        arxiv_results = [query_arxiv(q, max_results=max_results, timeout=timeout) for q in arxiv_queries]
+        arxiv_results = []
+        for query in arxiv_queries:
+            # arXiv legacy API: single connection, at least three seconds
+            # between requests; reuse this existing canonical fetcher.
+            if arxiv_results:time.sleep(3.1)
+            arxiv_results.append(query_arxiv(query,max_results=max_results,timeout=timeout))
     else:
         arxiv_results = [{"query": None, "status": "DISABLED", "source": ARXIV_ENDPOINT, "papers": []}]
     if enable_arxiv and arxiv_results and all(r["status"] == "PASS" for r in arxiv_results):

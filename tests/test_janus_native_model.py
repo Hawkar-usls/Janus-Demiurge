@@ -1215,5 +1215,40 @@ class Generation67ProofTests(unittest.TestCase):
                 g.load_protocol(root)
 
 
+class ArxivDirectLearningTests(unittest.TestCase):
+    # Metadata transport contract doubles only; never real training evidence.
+    def test_primary_query_pack_and_holdout_overlap(self):
+        from janus_model.extensions import arxiv_learning_memory as a
+        from janus_model.extensions import research_spine as rs
+        row={"id":"http://arxiv.org/abs/2501.12345v1","title":"Test metadata title",
+             "authors":["Test Author"],"categories":["cs.LG"],"published":"2025-01-01T00:00:00Z",
+             "updated":"2025-01-02T00:00:00Z","summary":"Test metadata abstract."}
+        q={"query":rs.PRIMARY_LEARNING_QUERY,"status":"PASS","source":rs.ARXIV_ENDPOINT,
+           "paper_count":1,"papers":[row],"response_sha256":"a"*64,"observed_at":"2025-02-01T00:00:00Z",
+           "paper_set_sha256":rs.sha256_bytes(rs.canonical_bytes([row]))}
+        obj={"schema":rs.SCHEMA,"claim_ceiling":{"arxiv_presence_is_truth":False},
+             "research_spine":{"arxiv":{"endpoint":rs.ARXIV_ENDPOINT,
+                 "authority":{"paper_claims_are_automatically_true":False},"queries":[q]}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"spine.json"
+            def write():
+                obj.pop("context_sha256",None)
+                obj["context_sha256"]=rs.sha256_bytes(rs.canonical_bytes(obj))
+                path.write_text(json.dumps(obj))
+            write()
+            out,r=a.load(path,holdout_text="",anchor_text="",sanitize=lambda x:x)
+            self.assertEqual(r["status"],"READY_PRIMARY_METADATA_TRAIN_ONLY")
+            self.assertIn("https://arxiv.org/abs/2501.12345v1",out)
+            self.assertFalse(r["operational_label_authority"] or r["independent_exam"] or r["production_authority"])
+            for protected in ("2501.12345v2","Test metadata title","Test metadata abstract."):
+                self.assertEqual(a.load(path,holdout_text=protected,anchor_text="",sanitize=lambda x:x)[0],"")
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="2501.12345",sanitize=lambda x:x)[0],"")
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="",other_training_text="2501.12345",sanitize=lambda x:x)[0],"")
+            q["paper_set_sha256"]="b"*64
+            write()
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="",sanitize=lambda x:x)[1]["status"],
+                             "HOLD_ARXIV_QUERY_INTEGRITY")
+
+
 if __name__ == "__main__":
     unittest.main()
