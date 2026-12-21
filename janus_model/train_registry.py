@@ -593,7 +593,21 @@ def main():
     ap.add_argument("--continuity-interval", type=int, default=40)
     ap.add_argument("--resume-seal")
     ap.add_argument("--stop-after", type=int)
+    ap.add_argument("--g66-inheritance-dir",
+                     help="Read-only historical G66 continuity archive; enables isolated hereditary research mode.")
+    ap.add_argument("--g66-inheritance-manifest-sha256")
+    ap.add_argument("--g66-survive-map-dir")
+    ap.add_argument("--g66-inheritance-run-id", default="49035906207")
     a = ap.parse_args()
+    inherited_mode = bool(a.g66_inheritance_dir)
+    if inherited_mode and (not a.g66_inheritance_manifest_sha256
+                           or not a.g66_survive_map_dir
+                           or a.g66_inheritance_run_id != "49035906207"
+                           or not a.continuity_dir
+                           or a.steps != 36):
+        raise SystemExit("G66_HEREDITARY_MODE_REQUIRES_PINNED_ARCHIVE_MAPS_AND_12_STEP_DOSE")
+    if not inherited_mode and (a.g66_inheritance_manifest_sha256 or a.g66_survive_map_dir):
+        raise SystemExit("G66_HEREDITARY_ARGUMENTS_WITHOUT_ARCHIVE")
     if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
         raise SystemExit("CONTINUITY_DIR_REQUIRED")
     if a.continuity_dir:
@@ -649,26 +663,127 @@ def main():
         candidate = JanusTinyTransformer(incumbent_model.config)
         candidate.load_state_dict(incumbent_model.state_dict())
         parent_sha = sha256_file(incumbent_path)
-        mode = "CONTINUE_PROMOTED_WEIGHTS"
+        if inherited_mode and parent_sha != "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084":
+            raise RuntimeError("G66_HEREDITARY_PARENT_CHECKPOINT_MISMATCH")
+        mode = "CONTINUE_G66_EXACT_INHERITED_STATE" if inherited_mode else "CONTINUE_PROMOTED_WEIGHTS"
     else:
         candidate = JanusTinyTransformer(JanusModelConfig())
         mode = "BOOTSTRAP_FROM_SCRATCH"
 
     candidate.train()
-    opt = torch.optim.AdamW(candidate.parameters(), lr=a.lr, weight_decay=0.01)
-    g = torch.Generator().manual_seed(training_seed + 1)
-    losses = []
-    trace = []
-    continuity_receipt = None
-    resume_step = 0
-    if a.continuity_dir:
+    inheritance_info = None
+    survive_info = None
+    gradient_transform = None
+    inherited_trace = []
+    source_optimizer_state_sha256 = None
+    source_rng_sha256 = None
+    if inherited_mode:
+        from janus_model.extensions import native_portable as portable
+        from tools.native_g66_state_recovery_r1 import verify_survive_maps
+        source_root = Path(a.g66_inheritance_dir)
+        source_identity_path = source_root / "latest.json"
+        source_receipt_path = source_root / "latest-receipt.json"
+        for source_path in (source_identity_path, source_receipt_path):
+            if source_path.is_symlink() or not source_path.is_file() or not 0 < source_path.stat().st_size <= 16_000_000:
+                raise RuntimeError("G66_HEREDITARY_SOURCE_ARCHIVE_MISSING_OR_BOUNDED")
+        source_wrapper = json.loads(source_identity_path.read_bytes())
+        source_manifest = source_wrapper.get("manifest")
+        source_identity = source_manifest.get("identity") if isinstance(source_manifest, dict) else None
+        if (not portable.verify(source_manifest)
+                or source_manifest.get("schema") != "janus.native.training-continuity.v1"
+                or source_manifest.get("sha256") != a.g66_inheritance_manifest_sha256
+                or source_manifest.get("step") != 24
+                or source_identity.get("steps") != 24
+                or source_identity.get("parent") != "2183ee47b71eb3b3a801ba28b93a314b8241204fd05247210a73995cec5c3919"
+                or source_identity.get("lr") != a.lr):
+            raise RuntimeError("G66_HEREDITARY_ARCHIVE_IDENTITY_OR_DOSE_MISMATCH")
+        source_receipt = json.loads(source_receipt_path.read_bytes())
+        if (not portable.verify(source_receipt)
+                or source_receipt.get("schema") != "janus.native.training-continuity.receipt.v1"
+                or source_receipt.get("manifest_sha256") != source_manifest["sha256"]
+                or source_receipt.get("step") != 24
+                or source_receipt.get("target") != 24):
+            raise RuntimeError("G66_HEREDITARY_SOURCE_RECEIPT")
+        optimizer_lr = source_identity["lr"]
+        opt = torch.optim.AdamW(candidate.parameters(), lr=optimizer_lr, weight_decay=0.01)
+        g = torch.Generator()
+        inherited_trace = continuity.restore(
+            source_root, source_identity, a.g66_inheritance_manifest_sha256,
+            candidate, opt, g
+        )
+        if (len(inherited_trace) != 24
+                or any(not torch.equal(candidate.state_dict()[k], incumbent_model.state_dict()[k])
+                       for k in incumbent_model.state_dict())):
+            raise RuntimeError("G66_HEREDITARY_EXACT_PARENT_OR_TRACE")
+        source_optimizer_state = opt.state_dict()
+        source_optimizer_state_sha256 = hashlib.sha256(
+            json.dumps(portable.pack(source_optimizer_state)[0], sort_keys=True,
+                       separators=(",", ":")).encode()
+            + portable.pack(source_optimizer_state)[1]
+        ).hexdigest()
+        source_rng_sha256 = {
+            "python": hashlib.sha256(repr(random.getstate()).encode()).hexdigest(),
+            "torch": hashlib.sha256(bytes(torch.get_rng_state().tolist())).hexdigest(),
+            "batch": hashlib.sha256(bytes(g.get_state().tolist())).hexdigest(),
+        }
+        survive_info, survive_maps = verify_survive_maps(
+            Path(a.g66_survive_map_dir), candidate, return_maps=True
+        )
+        named_parameters = dict(candidate.named_parameters())
+        importance = survive_maps["combined"]
+        anchors = survive_maps["anchor"]
+        if set(importance) != set(named_parameters) or set(anchors) != set(named_parameters):
+            raise RuntimeError("G66_SURVIVE_TRAINER_PARAMETER_BINDING")
+        def gradient_transform(model):
+            for name, parameter in model.named_parameters():
+                if parameter.grad is None:
+                    raise RuntimeError("G66_SURVIVE_MISSING_PARAMETER_GRADIENT")
+                weights = importance[name].to(device=parameter.grad.device,
+                                               dtype=parameter.grad.dtype)
+                parameter.grad.mul_(torch.reciprocal(1.0 + weights))
         ident = continuity.identity(a, parent_sha, training_seed, candidate.config.to_dict())
-        if a.resume_seal:
-            trace = continuity.restore(a.continuity_dir, ident, a.resume_seal, candidate, opt, g)
-            resume_step = len(trace)
-            losses = [float.fromhex(r["loss_hex"]) for r in trace]
+        ident["g66_inherited_state_manifest_sha256"] = a.g66_inheritance_manifest_sha256
+        ident["g66_inherited_run_id"] = a.g66_inheritance_run_id
+        ident["g66_source_optimizer_step"] = 24
+        ident["g66_survive_capsule_sha256"] = survive_info["capsule_sha256"]
+        ident["g66_survive_source_head"] = survive_info["source_head"]
+        ident["g66_survive_gradient_rule"] = "GRADIENT_DIVIDED_BY_ONE_PLUS_NORMALIZED_COMBINED_FISHER_MAS"
+        ident["g66_survive_gradient_rule_strength"] = 1.0
+        inheritance_info = {
+            "source_run_id": a.g66_inheritance_run_id,
+            "source_manifest_sha256": a.g66_inheritance_manifest_sha256,
+            "source_receipt_sha256": source_receipt["sha256"],
+            "source_optimizer_state_sha256": source_optimizer_state_sha256,
+            "source_rng_sha256": source_rng_sha256,
+            "source_optimizer_steps": sorted({int(v["step"].item()) for v in opt.state.values()}),
+            "historical_runtime": source_identity.get("runtime"),
+            "current_runtime": continuity.fingerprint(),
+            "bitwise_cross_hardware_replay_claimed": False,
+            "survive": survive_info,
+            "production_promotion": False,
+        }
+        resume_step = 24
+        trace = list(inherited_trace)
+        losses = [float.fromhex(row["loss_hex"]) for row in trace]
+        continuity_receipt = None
+    else:
+        opt = torch.optim.AdamW(candidate.parameters(), lr=a.lr, weight_decay=0.01)
+        g = torch.Generator().manual_seed(training_seed + 1)
+        losses = []
+        trace = []
+        continuity_receipt = None
+        resume_step = 0
+    if a.continuity_dir:
+        if not inherited_mode:
+            ident = continuity.identity(a, parent_sha, training_seed, candidate.config.to_dict())
+            if a.resume_seal:
+                trace = continuity.restore(a.continuity_dir, ident, a.resume_seal, candidate, opt, g)
+                resume_step = len(trace)
+                losses = [float.fromhex(r["loss_hex"]) for r in trace]
+            elif (Path(a.continuity_dir) / "latest.json").exists():
+                raise SystemExit("EXISTING_CONTINUITY_REQUIRES_SEAL")
         elif (Path(a.continuity_dir) / "latest.json").exists():
-            raise SystemExit("EXISTING_CONTINUITY_REQUIRES_SEAL")
+            raise SystemExit("G67_CANDIDATE_CONTINUITY_MUST_BE_NEW")
     if a.stop_after is not None and a.stop_after <= resume_step:
         raise SystemExit("STOP_ALREADY_REACHED")
     activity_identity = None
@@ -685,7 +800,8 @@ def main():
         with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
             logits, loss = candidate(x, y)
             loss_value = maat_guarded_step(candidate, opt, logits, loss, index + 1,
-                                           training_identity=activity_identity)
+                                           training_identity=activity_identity,
+                                           gradient_transform=gradient_transform)
         losses.append(loss_value)
         if a.continuity_dir:
             step = index + 1
@@ -720,6 +836,10 @@ def main():
     )
     promote = gate["promote"]
     reason = gate["reason"]
+    if inherited_mode:
+        # This path always creates a research-only child artifact. It has no
+        # authority to alter promoted.pt, JANUS_MODEL_STATE, or CHAMPION.
+        reason = "G67_RESEARCH_CANDIDATE__INDEPENDENT_MAAT_AND_SURVIVE_REQUIRED"
 
     evaluation_contract = {
         **local_contract,
@@ -757,7 +877,7 @@ def main():
 
     out = Path(a.out)
     checkpoint_sha = None
-    if promote:
+    if promote or inherited_mode:
         meta = {
             "source_repository": corpus["source_repository"],
             "source_commit": corpus["source_commit"],
@@ -766,6 +886,9 @@ def main():
             "evaluation_contract_sha256": local_contract["contract_sha256"],
             "parent_checkpoint_sha256": parent_sha,
             "training_mode": mode,
+            "g66_inheritance": inheritance_info,
+            "research_only": inherited_mode,
+            "production_promotion": False if inherited_mode else promote,
             "seed": training_seed,
             "training_seed": training_seed,
             "training_seed_source": training_seed_source,
@@ -803,8 +926,13 @@ def main():
 
     receipt = {
         "schema": "janus.model.training_receipt.v2",
-        "status": "PROMOTED" if promote else "REJECTED",
+        "status": ("RESEARCH_CANDIDATE" if promote else "RESEARCH_CANDIDATE_REJECTED")
+                   if inherited_mode else ("PROMOTED" if promote else "REJECTED"),
         "promotion_reason": reason,
+        "research_only": inherited_mode,
+        "production_promotion": False if inherited_mode else promote,
+        "independent_maat_required": inherited_mode,
+        "g66_inheritance": inheritance_info,
         "promotion_gate": gate,
         "training_mode": mode,
         "source_commit": corpus["source_commit"],
@@ -833,7 +961,8 @@ def main():
             "anchor": anchor_eval_seed,
         },
         "sample": sample[-500:],
-        "continuity": {"receipt": continuity_receipt, "resumed_from_step": resume_step, "new_steps": a.steps-resume_step} if a.continuity_dir else None,
+        "continuity": {"receipt": continuity_receipt, "resumed_from_step": resume_step, "new_steps": a.steps-resume_step,
+                       "candidate_state_sha256": continuity_receipt.get("manifest_sha256") if continuity_receipt else None} if a.continuity_dir else None,
         "claim_ceiling": {
             "own_weights_trained": True,
             "external_llm_used_for_training_or_inference": False,
@@ -881,7 +1010,7 @@ def main():
             indent=2,
         )
     )
-    raise SystemExit(0 if promote else 2)
+    raise SystemExit(0 if (promote or inherited_mode) else 2)
 
 
 if __name__ == "__main__":
