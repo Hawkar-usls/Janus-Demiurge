@@ -75,6 +75,11 @@ jobs:
             --run-id 49035906207 \
             --survive-map-dir runtime/g66-recovery/survive-maps
 
+      - name: Remove temporary source snapshot after map verification
+        run: |
+          rm -rf runtime/g66-recovery/main-source
+          test ! -e runtime/g66-recovery/main-source
+
       - name: Publish read-only recovery evidence
         uses: actions/upload-artifact@v4
         with:
