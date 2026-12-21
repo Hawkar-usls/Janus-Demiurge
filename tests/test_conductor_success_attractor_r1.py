@@ -1,6 +1,6 @@
 import unittest
 
-from tools.conductor_success_attractor_r1 import POLICY, build_schedule, summarize_centres
+from tools.conductor_success_attractor_r1 import (POLICY, build_schedule, summarize_centres, scope_source_objects, OWN_REPOSITORY)
 
 
 def row(root, feature, target):
@@ -8,6 +8,20 @@ def row(root, feature, target):
 
 
 class SuccessAttractorCurriculumTests(unittest.TestCase):
+    def test_only_canonical_janus_repository_contributes_training_sources(self):
+        objects = [
+            {"identity": {"repository": OWN_REPOSITORY}, "root": "janus-root"},
+            {"identity": {"repository": "Hawkar-usls/Janus-Cosmos"}, "root": "cosmos-root"},
+            {"identity": {"repository": "Hawkar-usls/Janus-AGAPE"}, "root": "agape-root"},
+        ]
+        selected = scope_source_objects(objects)
+        self.assertEqual([x["root"] for x in selected], ["janus-root"])
+        self.assertEqual(POLICY["repository_scope"], OWN_REPOSITORY)
+
+    def test_missing_repository_identity_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "SUCCESS_ATTRACTOR_SOURCE_REPOSITORY"):
+            scope_source_objects([{"identity": {"workflow": "workflow.yml"}}])
+
     def test_more_successes_than_failures_without_erasing_contrast(self):
         rows = [
             row("run-a", [1, 2, 3, 4], "success"),
