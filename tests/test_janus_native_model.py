@@ -1250,6 +1250,33 @@ class ArxivDirectLearningTests(unittest.TestCase):
                              "HOLD_ARXIV_QUERY_INTEGRITY")
 
 
+    def test_native_primary_fetch_does_not_depend_on_research_organs(self):
+        from datetime import datetime, timezone
+        from janus_model.extensions import arxiv_learning_memory as a
+        from janus_model.extensions import research_spine as rs
+        calls=[]
+        def direct(query,**kwargs):
+            calls.append((query,kwargs))
+            return {"query":query,"source":rs.ARXIV_ENDPOINT,"status":"PASS",
+                    "paper_count":0,"papers":[],"paper_set_sha256":rs.sha256_bytes(rs.canonical_bytes([])),
+                    "response_sha256":"a"*64,"observed_at":"2026-12-21T01:00:00Z"}
+        with tempfile.TemporaryDirectory() as tmp:
+            prior=Path(tmp)/"unavailable-topa.json"
+            out=Path(tmp)/"direct.json"
+            stamp=datetime(2026,12,21,2,tzinfo=timezone.utc)
+            mode=a.prepare_primary_snapshot(prior,out,allow_direct=True,fetch=direct,now=stamp)
+            self.assertEqual(mode,"NATIVE_DIRECT_ARXIV_FETCH")
+            self.assertEqual(len(calls),1)
+            self.assertIn(rs.PRIMARY_LEARNING_QUERY,out.read_text())
+            cached=Path(tmp)/"cached.json"
+            self.assertEqual(a.prepare_primary_snapshot(out,cached,allow_direct=True,fetch=direct,now=stamp),
+                             "REUSE_FRESH_DIRECT_ARXIV_CAPTURE")
+            self.assertEqual(len(calls),1)
+            self.assertEqual(a.prepare_primary_snapshot(prior,cached,allow_direct=False,fetch=direct,now=stamp),
+                             "HOLD_NO_FRESH_CACHE_AND_OUTSIDE_NATIVE_SCOPE")
+            self.assertEqual(len(calls),1)
+
+
 class G67PanelPlannerTests(unittest.TestCase):
     # Structural source-record fixtures only. No model inference, labels
     # claimed as real observations, or training/exam credit.

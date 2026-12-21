@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 import argparse, hashlib, json, re, subprocess
 from pathlib import Path
 from typing import Iterable
@@ -186,10 +187,17 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
     if arxiv_spine_path is not None:
         from janus_model.extensions import arxiv_learning_memory
         from janus_model.eval_contract import DEFAULT_ANCHOR
+        arxiv_source=out_dir/'arxiv-primary-source.json'
+        acquisition=arxiv_learning_memory.prepare_primary_snapshot(
+            arxiv_spine_path,arxiv_source,allow_direct=(
+                os.getenv('GITHUB_ACTIONS')=='true'
+                and os.getenv('GITHUB_REPOSITORY')=='Hawkar-usls/Janus-Demiurge'
+                and os.getenv('GITHUB_REF')=='refs/heads/main'))
         literature,arxiv_summary=arxiv_learning_memory.load(
-            arxiv_spine_path,holdout_text=holdout_text,
+            arxiv_source,holdout_text=holdout_text,
             anchor_text=DEFAULT_ANCHOR.read_text(encoding='utf-8'),sanitize=scrub,
             other_training_text=''.join(train))
+        arxiv_summary['capture_mode']=acquisition
         if literature:train.append(literature)
     train_text=''.join(train)
     if len(train_text.encode())<50_000: raise RuntimeError('TRAIN_CORPUS_TOO_SMALL')
