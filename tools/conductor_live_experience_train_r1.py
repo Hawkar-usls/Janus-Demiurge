@@ -23,6 +23,8 @@ from janus_model.extensions.native_continuity import batch_digest
 from tools import conductor_closed_learning as lane
 from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 from tools import conductor_live_experience_intake_r1 as intake
+from tools.conductor_success_attractor_r1 import (POLICY as SUCCESS_ATTRACTOR_POLICY,
+    build_schedule as success_attractor_schedule, summarize_centres as summarize_success_centres)
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
@@ -300,14 +302,15 @@ def training_recipe(ref):
     dependencies=("janus_model/train_registry.py","janus_model/model.py",
                   "janus_model/eval_contract.py","janus_model/checkpoint_admission.py",
                   "janus_model/corpus.py","janus_model/extensions/native_continuity.py",
-                  "janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt")
+                  "janus_model/eval/JANUS_ANCHOR_EVAL-v1.txt",
+                  "tools/conductor_success_attractor_r1.py")
     return sha({"scope":"MATCHED_NATIVE_TRAINING_RECIPE_R1","loop":loop,
                 "functions":{name:functions[name] for name in ("feature","elastic_parent","fixed_eval","own_streams")},
                 "constants":constants,
                 "dependencies":{path:git("rev-parse",ref+":"+path).decode().strip() for path in dependencies}})
 
-def live_schedule(rows,steps=STEPS):
-    """Ordered actual learner inputs; origin run IDs are provenance, not tokens."""
+def legacy_live_schedule(rows,steps=STEPS):
+    """Reconstruct the exact pre-R1 schedule for immutable historical receipts."""
     pools={c:sorted((r for r in rows if r["target"]==c),
                     key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
     need(all(pools.values()),"ECONOMY_EMPTY_CLASS")
@@ -320,6 +323,16 @@ def live_schedule(rows,steps=STEPS):
                 used.append([j+1,sha(item["feature"]),item["target"]])
         schedule[arm]=used
     return schedule
+
+def live_schedule(rows,steps=STEPS):
+    """Success-attractor curriculum over verified real outcomes, with contrast."""
+    experience=[j+1 for j in range(steps) if j%2]
+    replay=[j+1 for j in range(steps) if j%3==2]
+    return {
+        "OWN": [],
+        "EXPERIENCE": success_attractor_schedule(rows,experience),
+        "REPLAY_BALANCED": success_attractor_schedule(rows,replay),
+    }
 
 def experiment_key(plan,schedule,recipe):
     elastic=plan["elastic_context"]
@@ -366,7 +379,16 @@ def witnessed_schedule(result,rows,steps):
             else:
                 need(isinstance(trace["batch"],str) and HEX.fullmatch(trace["batch"]),"ECONOMY_OWN_BATCH")
         out[arm]=used
-    need(out==live_schedule(rows,steps),"ECONOMY_TRACE_SCHEDULE")
+    # Old published receipts retain their original sampler identity. Check
+    # that deterministic historical schedule first: tuple construction would
+    # eagerly evaluate the new sampler and incorrectly HOLD legacy cohorts
+    # whose old schedule is valid but lacks a clean attractor contrast pool.
+    if out != legacy_live_schedule(rows,steps):
+        try:
+            current=live_schedule(rows,steps)
+        except ValueError:
+            current=None
+        need(out==current,"ECONOMY_TRACE_SCHEDULE")
     return out
 
 def published_experiment(canonical,plan,schedule,recipe):
@@ -453,6 +475,15 @@ def train():
     # and the experiment must use the same committed receipt, not that file.
     published_queue=lane.published(intake.ROOT/"latest.json");check(published_queue)
     need(queue==published_queue["sha256"],"ECONOMY_PUBLISHED_SOURCE_BIND")
+    try:
+        schedule=live_schedule(rows)
+    except ValueError as exc:
+        diagnostic={"status":"HOLD_SUCCESS_ATTRACTOR_EVIDENCE",
+                    "reason":str(exc),"training_executed":False,
+                    "champion_modified":False,"production_promotion":False,
+                    "independent_exam":False,"authority":False}
+        print("LIVE_NATIVE_TRAIN",json.dumps(diagnostic,sort_keys=True),flush=True)
+        return
     work=Path("runtime/live-experience-train-r1")
     work.mkdir(parents=True,exist_ok=False)
     streams,documents=own_streams(work)
@@ -468,10 +499,13 @@ def train():
           "elastic_context":{"parent_context":model.config.context_length,"candidate_context":decision["chosen"],
                              "protected_context":protected_context},
           "method_comparison":METHOD_COMPARISON,
+          "live_curriculum":{"policy":SUCCESS_ATTRACTOR_POLICY,"centres":summarize_success_centres(rows),
+                             "schedule_sha256":sha(schedule),
+                             "success_examples":sum(x[2]=="success" for arm_rows in schedule.values() for x in arm_rows),
+                             "failure_contrasts":sum(x[2]=="failure" for arm_rows in schedule.values() for x in arm_rows)},
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
     recipe=training_recipe(source_head)
-    schedule=live_schedule(rows)
     identity=experiment_key(plan,schedule,recipe)
     previous=published_experiment(canonical,plan,schedule,recipe)
     if previous is not None:
@@ -516,8 +550,8 @@ def train():
           "anchor":fixed_eval(model,anchor,protected_context,SEED+3)}
     g=torch.Generator().manual_seed(SEED+1)
     batches=[n.batch_from(streams[0],4,protected_context,g) for _ in range(STEPS)]
-    pools={c:sorted((r for r in rows if r["target"]==c),
-                    key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
+    selected={(entry[1],entry[2]):next(r for r in rows if sha(r["feature"])==entry[1] and r["target"]==entry[2])
+              for arm_rows in schedule.values() for entry in arm_rows}
     traces={};arms={}
     for arm in ("OWN","EXPERIENCE","REPLAY_BALANCED"):
         wall_start=time.perf_counter_ns();cpu_start=time.process_time_ns()
@@ -527,7 +561,8 @@ def train():
         for j,(x,y) in enumerate(batches):
             n.seed_everything(SEED+j)
             if ((arm=="EXPERIENCE" and j%2) or (arm=="REPLAY_BALANCED" and j%3==2)):
-                c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
+                scheduled=next(entry for entry in schedule[arm] if entry[0]==j+1)
+                item=selected[(scheduled[1],scheduled[2])]
                 inp=torch.tensor([item["feature"]],dtype=torch.long)
                 logits,_=child(inp)
                 pair=logits[:,-1,[LABEL["success"],LABEL["failure"]]]

@@ -85,8 +85,9 @@ jobs:
         if: matrix.python-version == '3.11'
         run: |
           set -euo pipefail
-          python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py
+          python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py tools/conductor_success_attractor_r1.py
           python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
+          python -m unittest discover -s tests -p test_conductor_success_attractor_r1.py -v
           python -m unittest discover -s tests -p test_arcus_elastic_context.py -v
           python -m py_compile tools/conductor_live_experience_transfer_r1.py
           python -m unittest discover -s tests -p test_live_experience_transfer_r1.py -v
