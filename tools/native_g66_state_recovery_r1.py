@@ -28,6 +28,8 @@ def runtime_match(expected: dict, actual: dict) -> bool:
 
 
 def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict:
+    # Recreate the deterministic execution profile used by the G66 continuity run.
+    continuity.configure()
     if run_id != EXPECTED_RUN:
         raise ValueError("G66_SOURCE_RUN_NOT_ALLOWLISTED")
     runtime = artifact_root / "runtime"
