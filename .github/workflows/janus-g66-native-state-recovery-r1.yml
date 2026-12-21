@@ -1,0 +1,64 @@
+name: JANUS G66 Native State Recovery Audit
+
+on:
+  push:
+    branches: [janus/g66-native-state-recovery-r1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: janus-g66-native-state-recovery-audit
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout JANUS
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore the exact historical G66 training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g66-recovery
+          gh run download 49035906207 \
+            --name janus-native-model-49035906207 \
+            --dir runtime/g66-recovery
+          test -s runtime/g66-recovery/runtime/training-receipt.json
+          test -s runtime/g66-recovery/runtime/native-continuity/latest.json
+          test -s runtime/g66-recovery/runtime/native-continuity/latest-receipt.json
+          echo "G66_HISTORICAL_CONTINUITY_ARCHIVE=RESTORED"
+
+      - name: Install native CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+
+      - name: Verify exact G66 weights, AdamW, and RNG recovery
+        run: |
+          python -m py_compile tools/native_g66_state_recovery_r1.py
+          python tools/native_g66_state_recovery_r1.py \
+            --artifact-dir runtime/g66-recovery \
+            --out runtime/g66-recovery/recovery-audit.json \
+            --run-id 49035906207
+
+      - name: Publish read-only recovery evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g66-native-state-recovery-${{ github.run_id }}
+          path: runtime/g66-recovery/
+          if-no-files-found: error
+          retention-days: 90
