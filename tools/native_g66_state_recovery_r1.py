@@ -100,8 +100,12 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
     batch_generator = torch.Generator()
     trace = continuity.restore(continuity_path.parent, identity, manifest["sha256"],
                                candidate, optimizer, batch_generator)
-    if len(trace) != 24 or any(not torch.equal(candidate.state_dict()[k], current[k]) for k in current):
-        raise ValueError("G66_EXACT_MODEL_RESTORE")
+    if (len(trace) != 24
+            or any(not torch.equal(candidate.state_dict()[k], current[k]) for k in current)
+            or random.getstate() != state["python_rng"]
+            or not torch.equal(torch.get_rng_state(), state["torch_rng"])
+            or not torch.equal(batch_generator.get_state(), state["batch_rng"])):
+        raise ValueError("G66_EXACT_MODEL_OR_RNG_RESTORE")
     opt_state = optimizer.state_dict()
     if (len(opt_state["state"]) != len(list(candidate.parameters()))
             or any(set(v) != {"step", "exp_avg", "exp_avg_sq"} for v in opt_state["state"].values())):
