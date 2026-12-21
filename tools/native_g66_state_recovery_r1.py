@@ -103,8 +103,7 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
     if len(trace) != 24 or any(not torch.equal(candidate.state_dict()[k], current[k]) for k in current):
         raise ValueError("G66_EXACT_MODEL_RESTORE")
     opt_state = optimizer.state_dict()
-    if (opt_state != optimizer.state_dict()
-            or len(opt_state["state"]) != len(list(candidate.parameters()))
+    if (len(opt_state["state"]) != len(list(candidate.parameters()))
             or any(set(v) != {"step", "exp_avg", "exp_avg_sq"} for v in opt_state["state"].values())):
         raise ValueError("G66_ADAMW_STATE_SHAPE")
     steps = {int(v["step"].item()) for v in opt_state["state"].values()}
@@ -132,7 +131,7 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
             "kind": "AdamW",
             "parameter_states": len(opt_state["state"]),
             "optimizer_steps": sorted(steps),
-            "state_sha256": sha(portable.canonical(opt_state)),
+            "state_sha256": sha(portable.canonical(portable.pack(opt_state)[0]) + portable.pack(opt_state)[1]),
         },
         "rng": {
             "python_state_valid": True,
