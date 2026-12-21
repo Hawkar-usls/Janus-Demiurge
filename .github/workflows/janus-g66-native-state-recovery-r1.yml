@@ -67,6 +67,12 @@ jobs:
             --out runtime/g66-recovery/survive-maps \
             --source-head "${{ steps.main-source.outputs.main_head }}"
 
+      - name: Compile and test hereditary trainer without starting training
+        run: |
+          python -m py_compile janus_model/train_registry.py janus_model/extensions/native_continuity.py tools/native_g66_state_recovery_r1.py tools/native_g66_survive_map_r1.py
+          python -m unittest -v tests/test_native_continuity.py
+          python -m unittest -v tests/test_janus_native_model.py
+
       - name: Verify exact G66 weights, AdamW, RNG, and SURVIVE maps
         run: |
           PYTHONPATH=. python tools/native_g66_state_recovery_r1.py \
