@@ -137,7 +137,7 @@ def verify_survive_maps(root: Path, model) -> dict:
     }
 
 
-def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict:
+def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN, survive_map_dir: Path | None = None) -> dict:
     # Recreate the deterministic execution profile used by the G66 continuity run.
     continuity.configure()
     if run_id != EXPECTED_RUN:
@@ -230,13 +230,19 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
         raise ValueError("G66_ADAMW_NONFINITE")
     # The historical native continuity state did not include SURVIVE maps.
     # Do not fabricate or substitute scout-agent maps for the native model.
-    survive_maps_present = all(k in state for k in ("survive_fisher", "survive_mas",
-                                                     "survive_combined", "survive_anchor"))
+    historical_survive_maps = all(k in state for k in ("survive_fisher", "survive_mas",
+                                                        "survive_combined", "survive_anchor"))
+    survive_info = verify_survive_maps(survive_map_dir, incumbent) if survive_map_dir else None
+    survive_maps_present = historical_survive_maps or survive_info is not None
     actual_runtime = continuity.fingerprint()
     compatible = runtime_match(identity.get("runtime", {}), actual_runtime)
     result = {
         "schema": "janus.native.g66.state_recovery.audit.r1",
-        "status": "PARTIAL_RECOVERY__SURVIVE_MAPS_REQUIRED",
+        "status": ("G66_STATE_AND_NATIVE_SURVIVE_MAPS_RECOVERED"
+                   if survive_maps_present and compatible
+                   else "RECOVERED_STATE_RUNTIME_MISMATCH_HOLD"
+                   if survive_maps_present
+                   else "PARTIAL_RECOVERY__SURVIVE_MAPS_REQUIRED"),
         "run_id": run_id,
         "parent_checkpoint_sha256": EXPECTED_PARENT,
         "g66_checkpoint_sha256": EXPECTED_G66,
@@ -261,8 +267,11 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
             "exact_match_to_promoted_g66": True,
         },
         "survive": {
-            "maps_present_in_historical_capsule": survive_maps_present,
-            "status": "PRESENT" if survive_maps_present else "HOLD_NATIVE_G66_SURVIVE_MAPS_NOT_ARCHIVED",
+            "maps_present_in_historical_capsule": historical_survive_maps,
+            "maps_bound_from_main_repo_snapshot": survive_info,
+            "maps_present_and_verified": survive_maps_present,
+            "status": ("VERIFIED_G66_MAIN_REPO_PROTECTION_SNAPSHOT"
+                       if survive_info else "HOLD_NATIVE_G66_SURVIVE_MAPS_NOT_ARCHIVED"),
             "scout_agent_maps_substituted": False,
         },
         "runtime": {
@@ -276,6 +285,7 @@ def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict
         "maat_changed": False,
         "survive_gate_changed": False,
         "production_promotion": False,
+        "candidate_training_admission": False,
         "authority": False,
     }
     result["sha256"] = portable.digest(portable.canonical(result))
@@ -289,8 +299,9 @@ def main() -> None:
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--run-id", default=EXPECTED_RUN)
+    parser.add_argument("--survive-map-dir", type=Path)
     args = parser.parse_args()
-    result = audit(args.artifact_dir, args.out, args.run_id)
+    result = audit(args.artifact_dir, args.out, args.run_id, args.survive_map_dir)
     print("G66_STATE_RECOVERY_AUDIT=" + json.dumps(result, sort_keys=True), flush=True)
     if result["survive"]["maps_present_in_historical_capsule"] is not True:
         print("G66_HEREDITARY_TRAINING_HOLD=SURVIVE_MAPS_NOT_ARCHIVED", flush=True)
