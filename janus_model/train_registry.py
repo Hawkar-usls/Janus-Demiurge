@@ -725,22 +725,31 @@ def main():
                        for k in incumbent_model.state_dict())):
             raise RuntimeError("G66_HEREDITARY_EXACT_PARENT_OR_TRACE")
         source_optimizer_state = opt.state_dict()
+        optimizer_tree, optimizer_payload = portable.pack(source_optimizer_state)
         source_optimizer_state_sha256 = hashlib.sha256(
-            json.dumps(portable.pack(source_optimizer_state)[0], sort_keys=True,
-                       separators=(",", ":")).encode()
-            + portable.pack(source_optimizer_state)[1]
+            portable.canonical(optimizer_tree) + optimizer_payload
         ).hexdigest()
         source_rng_sha256 = {
             "python": hashlib.sha256(repr(random.getstate()).encode()).hexdigest(),
             "torch": hashlib.sha256(bytes(torch.get_rng_state().tolist())).hexdigest(),
             "batch": hashlib.sha256(bytes(g.get_state().tolist())).hexdigest(),
         }
+        if (source_optimizer_state_sha256 != "411f9fd873aea1f995dc7f55aed0d52604272a45af7b9156f3481da3390d2243"
+                or source_rng_sha256 != {
+                    "python": "a91554edfa67c35a7a2b2959a06b6597f7ce46ae837cda90c172596d3670e4d4",
+                    "torch": "4abf31c72feeecce563473fe3dffdd84686a92c077f444440628b8f84fb9687d",
+                    "batch": "d722811954dfd8c347fd35359661855a45f7456295aad783d11fd42f6541154b",
+                }):
+            raise RuntimeError("G66_HEREDITARY_OPTIMIZER_OR_RNG_DIGEST_MISMATCH")
         candidate_state_dir = Path(a.continuity_dir)
         if candidate_state_dir.exists() or candidate_state_dir.is_symlink():
             raise RuntimeError("G67_CANDIDATE_STATE_DIRECTORY_MUST_BE_NEW")
         survive_info, survive_maps = verify_survive_maps(
             Path(a.g66_survive_map_dir), candidate, return_maps=True
         )
+        if (survive_info.get("capsule_sha256") != "2164abda5d90a79061b0b904e75a08625c44c11b65059409d3c4482e2da64c51"
+                or survive_info.get("source_head") != "0f041c3caa26868dbafd6b29a72496c290866ee4"):
+            raise RuntimeError("G66_SURVIVE_CAPSULE_NOT_THE_AUDITED_MAIN_SNAPSHOT")
         # Carry the exact verified protection capsule alongside the child's
         # checkpoint, optimizer/RNG state and lineage receipt.
         candidate_state_dir.parent.mkdir(parents=True, exist_ok=True)
