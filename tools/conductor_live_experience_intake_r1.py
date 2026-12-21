@@ -12,6 +12,7 @@ HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
 # Bounded capacity extension; historical receipts stay immutable. API budgets unchanged.
 # Bounded active admission window, not a lifetime archive capacity.
+# Discovery is bounded by its existing read budgets, never by archive size.
 LIMIT=768
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
@@ -182,7 +183,7 @@ def archive_rows(seen,ledger,read_api=gh_read,max_reads=ARCHIVE_READ_LIMIT):
         try:
             ident=identity(source);root=sha(ident)
             if root in seen:continue
-            if len(seen)+len(out)>=LIMIT or reads+3>max_reads:break
+            if reads+3>max_reads:break
             need(pairs.get((ident["repository"],ident["workflow"]))=={"success","failure"},"ARCHIVE_MATCHED_CONTROL_REQUIRED")
             need(source.get("source_conclusion")=="failure","ARCHIVE_FAILURE_HINT")
             repo,run,attempt=ident["repository"],ident["run"],ident["attempt"]
@@ -268,9 +269,8 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read,max_reads=AR
                 f,c,control=pagume_pair(source,cutoff)
                 root=sha(f);cr=sha(c)
                 if root in seen and cr in seen:continue
-                missing=int(root not in seen)+int(cr not in seen)
                 cost=3*int(root not in seen)+2*int(cr not in seen)
-                if len(seen)+missing>LIMIT or reads+cost>max_reads:continue
+                if reads+cost>max_reads:continue
                 key=(f["repository"],f["workflow"])
                 choices.append((root in prior_probes,families.get(key)=={"success","failure"},
                                 source["created_at"],f["run"],root,cr,source,control))
@@ -396,7 +396,7 @@ def fleet_failures(seen, ledger, cutoff, snapshot, previous, *, max_reads, read_
 
     out = []
     for repo in order[start:] + order[:start]:
-        if audit["reads"] + 4 > max_reads or len(seen) + len(out) >= LIMIT:
+        if audit["reads"] + 4 > max_reads:
             break
         audit["last"] = repo
         audit["probes"].append(repo)
@@ -435,7 +435,7 @@ def fleet_failures(seen, ledger, cutoff, snapshot, previous, *, max_reads, read_
                      "policy":"PAGUME_FLEET_FRESH_FAILURE_R1"}
             obj = capture(row, ledger, read_api=get, archive_provenance=proof)
             validate_candidate(obj, sha(identity(row)))
-            # Leave capacity for useful evidence. Never modify a prior receipt.
+            # Spend reads on useful evidence. Never modify a prior receipt.
             viable = r6c_fresh_failure_feasibility({obj["root"]:obj}, cutoff)
             if viable is None or not viable["families"]:
                 audit["holds"].append({"run":run,"reason":"NO_FRESH_R6C_FEATURE"})
@@ -466,9 +466,8 @@ def direct_pair_options(failures,successes,seen,cutoff,max_reads):
                 # A known control verifies family comparability but is not
                 # counted as a new group. Avoid another duplicate source head.
                 if cr not in seen and (c["repository"],c["head"]) in known_heads:continue
-                missing=1+int(cr not in seen)
                 cost=3+2*int(cr not in seen)
-                if len(seen)+missing>LIMIT or cost>max_reads:continue
+                if cost>max_reads:continue
                 family=(f["repository"],f["workflow"])
                 priority=(families.get(family)=={"success","failure"},cr in seen,
                           failure["created_at"],failure["run_id"],control["created_at"],control["run_id"])
@@ -913,7 +912,7 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
         probes.append(probe)
         for obj in out:
             root = obj["root"]
-            need(root not in working and len(working) < LIMIT, "REVERSE_SWEEP_DUPLICATE_OR_CAPACITY")
+            need(root not in working, "REVERSE_SWEEP_DUPLICATE")
             working[root] = obj
             outputs.append(obj)
         # Reassess only when intake actually changed. As soon as the

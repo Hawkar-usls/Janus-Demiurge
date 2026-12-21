@@ -574,6 +574,13 @@ class DirectFreshPairTests(unittest.TestCase):
         self.assertEqual(len(choices),1)
         self.assertEqual(choices[0][1]["run_id"],f["run_id"])
         self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
+        # A full active window cannot suppress archival discovery; budget still applies.
+        from tools import conductor_live_experience_intake_r1 as intake
+        with patch.object(intake,"LIMIT",1):
+            self.assertEqual(direct_pair_options([f],[c],seen,cutoff,5),
+                             direct_pair_options([repeat,f],[c],seen,cutoff,5))
+            self.assertEqual(len(direct_pair_options([f],[c],seen,cutoff,5)),1)
+            self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
         self.assertEqual(direct_pair_options([f],[{**c,"workflow":mesh}],seen,cutoff,5),[])
 
     def test_fresh_control_rotation_does_not_starve_unprobed_family(self):
@@ -700,6 +707,15 @@ class DigestionIntakeTests(unittest.TestCase):
                 {},{},None,history={},feasibility=bounds(3,0),
                 assess=lambda view,cutoff: bounds(0,0))
         self.assertEqual((len(out),holds,used,allowance,probe.call_count),(1,[],4,12,1))
+        # Transport policy only: archive exceeds the bounded active window.
+        archived={"old-1":{}, "old-2":{}}
+        with patch.object(intake,"LIMIT",1), patch.object(intake,"fresh_failure_controls",
+                return_value=([{"root":"new"}],[],4,["repo","workflow"])):
+            out,holds,used,probes,allowance=intake.adaptive_reverse_controls(
+                archived,{},None,history={},feasibility=bounds(3,0),
+                assess=lambda view,cutoff: bounds(0,0))
+            self.assertEqual((out,holds,used),([{"root":"new"}],[],4))
+            self.assertEqual(set(archived),{"old-1","old-2"})
 
     def test_acquisition_does_not_confuse_lower_loss_with_new_correct_decisions(self):
         from tools.conductor_survive_r6c_r1 import task_acquisition
