@@ -44,6 +44,29 @@ def validate(row,repository):
     return row
 
 
+def validate_receipt_consistency(rows):
+    """A normalized record is not proof of a source receipt, but conflicting
+    identities or timestamps can never describe one immutable receipt.
+    Fail closed before the prospective cutoff or panel selection is applied.
+    """
+    roots={}
+    runs={}
+    receipts={}
+    tasks={}
+    for row in rows:
+        root=row["root"]
+        stamp=utc(row["created_at"])
+        source=(row["source_receipt_sha256"],stamp)
+        need(roots.setdefault(root,source)==source,"G67_PANEL_CONFLICTING_ROOT_RECEIPT")
+        run=(row["repository"],row["run"],row["attempt"])
+        need(runs.setdefault(run,root)==root,"G67_PANEL_CONFLICTING_RUN_IDENTITY")
+        receipt=row["source_receipt_sha256"]
+        need(receipts.setdefault(receipt,root)==root,"G67_PANEL_RECEIPT_REUSED_FOR_OTHER_ROOT")
+        task=(root,row["feature_sha256"],row["target"],source)
+        need(tasks.setdefault(row["task"],task)==task,"G67_PANEL_CONFLICTING_TASK_RECORD")
+    # The caller must still independently verify raw immutable evidence.
+
+
 def keys(row):
     return (("root",row["root"]),("task",row["task"]),("feature",row["feature_sha256"]),
             ("head",row["repository"],row["head"]))
@@ -110,6 +133,12 @@ def plan(*,contract,candidate_sha256,candidate_published_at,observations,trainin
     need(training and validation,"G67_PANEL_TRAIN_VALIDATION_PROVENANCE_MISSING")
     exclusions=training+validation+spent
     for row in observations+exclusions:validate(row,repository)
+    validate_receipt_consistency(observations+exclusions)
+    # A candidate whose fit and validation sources overlap cannot establish
+    # independent validation. Keep every existing prospective exclusion.
+    train_keys={v for row in training for v in keys(row)}
+    validation_keys={v for row in validation for v in keys(row)}
+    need(not train_keys.intersection(validation_keys),"G67_PANEL_TRAIN_VALIDATION_OVERLAP")
     forbidden={v for row in exclusions for v in keys(row)}
     seen={}
     feature_labels={}
