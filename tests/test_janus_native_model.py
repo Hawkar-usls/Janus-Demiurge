@@ -1407,5 +1407,71 @@ class G67PanelPlannerTests(unittest.TestCase):
             m.plan(**{**kwargs,"validation":[{**val,"feature_sha256":fit["feature_sha256"]}]})
 
 
+class LiveNativeSourceIsolationTests(unittest.TestCase):
+    def test_canonical_first_attempt_and_conflicting_features_fail_closed(self):
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        def obj(root,repository,attempt,entries):
+            return {"root":root,"identity":{"repository":repository,"attempt":attempt,
+                    "workflow":".github/workflows/a.yml"},
+                    "tasks":[{"input":{"job":"job","step":f},"observed_target":y} for f,y in entries]}
+        own=[obj("a",repo,1,[("ambiguous","success"),("good","success")]),
+             obj("b",repo,1,[("ambiguous","failure"),("bad","failure")])]
+        external=obj("c","Hawkar-usls/other",1,[("good","failure")])
+        retry=obj("d",repo,2,[("bad","success")])
+        selected=m.scoped_live_objects(own+[external,retry])
+        self.assertEqual(selected,own)
+        cached,conflicts=m.source_feature_inventory(selected,128)
+        def key(step):
+            return m.sha(m.feature(".github/workflows/a.yml","job",step,128))
+        self.assertEqual(conflicts,{key("ambiguous")})
+        self.assertEqual(cached["a"],{(key("good"),"success")})
+        self.assertEqual(cached["b"],{(key("bad"),"failure")})
+        with self.assertRaisesRegex(ValueError,"LIVE_SOURCE_IDENTITY"):
+            m.scoped_live_objects([obj("x",repo,True,[])])
+        with self.assertRaisesRegex(ValueError,"LIVE_DUPLICATE_SOURCE_ROOT"):
+            m.scoped_live_objects([own[0],own[0]])
+
+
+    def test_selected_cohort_has_distinct_heads_and_no_ambiguous_rows(self):
+        """Exercise the actual cohort selector; fixtures never enter training."""
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        objects={}
+        def add(name, family, head, label, ambiguous=False):
+            root=name
+            entries=[(name+" alpha",label),(name+" beta",label)]
+            if ambiguous:
+                entries.append(("shared check",label))
+            objects[root]={"root":root,"sha256":m.sha(root),
+                "identity":{"repository":repo,"workflow":f".github/workflows/{family}.yml",
+                            "attempt":1,"head":f"{head:040x}"},
+                "run_metadata":{"conclusion":label,"created_at":"2026-12-20T00:00:00Z"},
+                "tasks":[{"input":{"job":"check","step":step},"observed_target":target}
+                         for step,target in entries]}
+        for family,offset in (("a",0),("b",4)):
+            add(family+"a",family,offset+1,"success",ambiguous=True)
+            add(family+"b",family,offset+2,"failure",ambiguous=True)
+            add(family+"c",family,offset+3,"success")
+            add(family+"d",family,offset+4,"failure")
+        # Another workflow observed the same head: it must not inflate independence.
+        add("extra","b",1,"success")
+        queue={"sha256":"queue","roots":[{"root":root,"receipt_sha256":obj["sha256"]}
+                                         for root,obj in objects.items()]}
+        def published(path):
+            return queue if path.name=="latest.json" else objects[path.stem]
+        with patch.object(m.lane,"live_training_feedback",return_value={"candidate_groups":len(objects)}), \
+             patch.object(m.lane,"published",side_effect=published), \
+             patch.object(m.intake,"validate_candidate"), patch.object(m,"check"), \
+             patch.object(m,"version",return_value="a"*40):
+            result=m.cohort(128)
+        self.assertIsNotNone(result)
+        _,groups,rows,_=result
+        self.assertEqual(len(groups),8)
+        self.assertEqual(len({g["identity"]["head"] for g in groups}),len(groups))
+        self.assertEqual(len({m.sha(r["feature"]) for r in rows}),len(rows))
+        self.assertFalse(any(r["step"]=="shared check" for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()
