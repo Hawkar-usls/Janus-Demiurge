@@ -54,6 +54,8 @@ def identity():
         "evaluation_contract_sha256": plan["frozen_contracts"]["evaluation_contract_sha256"],
         "evaluator_sha256": digest(CODE),
         "workflow_sha256": digest(WORKFLOW_CODE),
+        "evaluator_git_blob": g67.blob_sha(CODE.read_bytes()),
+        "evaluator_workflow_git_blob": g67.blob_sha(WORKFLOW_CODE.read_bytes()),
         "evaluator_commit": os.environ.get("GITHUB_SHA"),
         "consumer_run": os.environ.get("GITHUB_RUN_ID"),
         "consumer_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
@@ -63,11 +65,27 @@ def identity():
     }
 
 
+def verify_precommitted_evaluator(source_evaluator, source_workflow, evaluator_blob, workflow_blob):
+    # The producer head must already contain the exact evaluator and workflow
+    # used by the independent consumer; a changed evaluator is not prospective.
+    need(source_evaluator == evaluator_blob and source_workflow == workflow_blob
+         and all(re.fullmatch(r"[0-9a-f]{40}", v) for v in
+                 (source_evaluator, source_workflow)), "EVALUATOR_NOT_PRECOMMITTED_AT_PRODUCER_HEAD")
+
+
 def validate_source(plan, run, jobs, artifacts, event, consumer_id):
     trigger = event["workflow_run"]
     rid = run["id"]
     need((OUT / "source-protocol-blob.txt").read_text().strip() == g67.PROTOCOL_BLOB,
          "PRODUCER_HEAD_WITHOUT_PREREGISTERED_PROTOCOL")
+    source_evaluator = (OUT / "source-evaluator-blob.txt").read_text().strip()
+    source_workflow = (OUT / "source-evaluator-workflow-blob.txt").read_text().strip()
+    verify_precommitted_evaluator(source_evaluator, source_workflow,
+                                 g67.blob_sha(CODE.read_bytes()),
+                                 g67.blob_sha(WORKFLOW_CODE.read_bytes()))
+    need(jobs.get("total_count") == len(jobs["jobs"])
+         and artifacts.get("total_count") == len(artifacts["artifacts"]),
+         "INCOMPLETE_PRODUCER_JOB_OR_ARTIFACT_LIST")
     need(type(rid) is int and rid > 0 and str(rid) != str(consumer_id)
          and rid == trigger["id"] and run["head_sha"] == trigger["head_sha"],
          "NOT_DISTINCT_SOURCE_RUN")
@@ -110,6 +128,8 @@ def validate_source(plan, run, jobs, artifacts, event, consumer_id):
         "producer_run": rid, "producer_attempt": 1, "producer_head": run["head_sha"],
         "producer_event": run["event"], "producer_completed_update_utc": run["updated_at"],
         "producer_job": successful[0]["id"], "artifact_id": selected[0]["id"],
+        "producer_evaluator_git_blob": source_evaluator,
+        "producer_evaluator_workflow_git_blob": source_workflow,
         "artifact_digest": selected[0].get("digest"), "candidate_sha256": candidate,
         "training_receipt_sha256": digest(path), "admission_sha256": digest(admission),
         "source_digest": receipt["source_digest"], "source_commit": receipt["source_commit"],
@@ -242,6 +262,15 @@ def self_test():
         raise AssertionError("NONFINITE_OR_NEGATIVE_ACCEPTED")
     need(digest(plan["baseline"]["checkpoint_path"]) == plan["baseline"]["checkpoint_sha256"],
          "CURRENT_BASELINE_NOT_FROZEN")
+    evaluator_blob = g67.blob_sha(CODE.read_bytes())
+    workflow_blob = g67.blob_sha(WORKFLOW_CODE.read_bytes())
+    verify_precommitted_evaluator(evaluator_blob, workflow_blob, evaluator_blob, workflow_blob)
+    for bad_evaluator, bad_workflow in (("", workflow_blob), (evaluator_blob, ""), (workflow_blob, evaluator_blob)):
+        try:
+            verify_precommitted_evaluator(bad_evaluator, bad_workflow, evaluator_blob, workflow_blob)
+        except ValueError:
+            continue
+        raise AssertionError("UNCOMMITTED_EVALUATOR_ACCEPTED")
     print("G67_MAAT_ANCHOR_CONTRACT_AND_CLASSIFIER_SELFTEST=PASS; NO_CANDIDATE_EXAM")
 
 
