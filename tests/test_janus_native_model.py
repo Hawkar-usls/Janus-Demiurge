@@ -1267,7 +1267,8 @@ class ArxivDirectLearningTests(unittest.TestCase):
             mode=a.prepare_primary_snapshot(prior,out,allow_direct=True,fetch=direct,now=stamp)
             self.assertEqual(mode,"NATIVE_DIRECT_ARXIV_FETCH")
             self.assertEqual(len(calls),1)
-            self.assertIn(rs.PRIMARY_LEARNING_QUERY,out.read_text())
+            self.assertEqual(json.loads(out.read_text())["research_spine"]["arxiv"]["queries"][0]["query"],
+                             rs.PRIMARY_LEARNING_QUERY)
             cached=Path(tmp)/"cached.json"
             self.assertEqual(a.prepare_primary_snapshot(out,cached,allow_direct=True,fetch=direct,now=stamp),
                              "REUSE_FRESH_DIRECT_ARXIV_CAPTURE")
