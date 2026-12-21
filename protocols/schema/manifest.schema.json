@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JANUS hereditary learning experiment manifest v1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "experiment",
+    "lineage",
+    "environment",
+    "datasets",
+    "comparisons",
+    "budget",
+    "statistics",
+    "status"
+  ],
+  "properties": {
+    "experiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "experiment_id",
+        "protocol_version",
+        "protocol_sha256",
+        "commit_sha"
+      ],
+      "properties": {
+        "experiment_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol_version": {
+          "const": "1.1"
+        },
+        "protocol_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "amends": {
+          "type": "string"
+        }
+      }
+    },
+    "lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parent",
+        "parent_weights_sha256",
+        "parent_rng_state_sha256",
+        "parent_optimizer_state_sha256",
+        "operation_manifest_sha256",
+        "chain_sha256"
+      ],
+      "properties": {
+        "parent_weights_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "parent_rng_state_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "parent_optimizer_state_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "operation_manifest_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "chain_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "parent": {
+          "const": "G66"
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "python_version",
+        "torch_version",
+        "device",
+        "use_deterministic_algorithms",
+        "dependency_lock_sha256"
+      ],
+      "properties": {
+        "python_version": {
+          "type": "string"
+        },
+        "torch_version": {
+          "type": "string"
+        },
+        "cuda_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cudnn_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device": {
+          "type": "string"
+        },
+        "use_deterministic_algorithms": {
+          "type": "boolean"
+        },
+        "cudnn_deterministic": {
+          "type": "boolean"
+        },
+        "dependency_lock_sha256": {
+          "$ref": "#/$defs/sha"
+        }
+      }
+    },
+    "datasets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proxy",
+        "exam",
+        "isolation"
+      ],
+      "properties": {
+        "proxy": {
+          "$ref": "#/$defs/dataset_ref"
+        },
+        "exam": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "manifest_sha256",
+            "example_hash_set_sha256",
+            "sealed_at",
+            "seal_commit_sha",
+            "sources",
+            "transformations_from_exam_to_proxy"
+          ],
+          "properties": {
+            "manifest_sha256": {
+              "$ref": "#/$defs/sha"
+            },
+            "example_hash_set_sha256": {
+              "$ref": "#/$defs/sha"
+            },
+            "sealed_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "seal_commit_sha": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "transformations_from_exam_to_proxy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "transform_justification": {
+              "type": "string"
+            }
+          }
+        },
+        "isolation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "intersection_count",
+            "intersection_verified_at",
+            "method",
+            "sources_intersection"
+          ],
+          "properties": {
+            "intersection_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "intersection_verified_at": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "sources_intersection": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "comparisons": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/comparison"
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "training_steps_per_branch",
+        "tell_calls_per_branch",
+        "wall_clock_hours",
+        "enforced"
+      ],
+      "properties": {
+        "training_steps_per_branch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tell_calls_per_branch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wall_clock_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "enforced": {
+          "const": true
+        }
+      }
+    },
+    "statistics": {
+      "$ref": "#/$defs/statistics"
+    },
+    "status": {
+      "enum": [
+        "PENDING",
+        "PASS",
+        "FAIL",
+        "NO_BENEFIT",
+        "INCONCLUSIVE",
+        "INVALID"
+      ]
+    }
+  },
+  "$defs": {
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dataset_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest_sha256",
+        "example_hash_set_sha256",
+        "sources"
+      ],
+      "properties": {
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "example_hash_set_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "generator": {
+          "type": "string"
+        },
+        "generator_seeds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "mechanism",
+        "control",
+        "rng_contract"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "auto_evolution",
+            "swarm_optimizer"
+          ]
+        },
+        "mechanism": {
+          "type": "string"
+        },
+        "control": {
+          "type": "string"
+        },
+        "rng_contract": {
+          "type": "string"
+        },
+        "parent_filter": {
+          "type": "string"
+        },
+        "ledger_state_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "ledger_entries_for_parent_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "swarm_state_sha256": {
+          "$ref": "#/$defs/sha"
+        }
+      }
+    },
+    "statistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_seeds",
+        "seeds",
+        "test",
+        "alpha",
+        "multiple_comparisons",
+        "family_size",
+        "on_invalid_comparison",
+        "min_effect_size",
+        "direction",
+        "power_sufficiency_criterion"
+      ],
+      "properties": {
+        "min_seeds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seeds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "uniqueItems": true
+        },
+        "test": {
+          "const": "wilcoxon_signed_rank"
+        },
+        "alpha": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "multiple_comparisons": {
+          "const": "holm"
+        },
+        "family_size": {
+          "const": 2
+        },
+        "on_invalid_comparison": {
+          "const": "non_rejected_conservative"
+        },
+        "min_effect_size": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "basis",
+            "pilot_data_sha256"
+          ],
+          "properties": {
+            "value": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "basis": {
+              "type": "string"
+            },
+            "pilot_data_sha256": {
+              "$ref": "#/$defs/sha"
+            }
+          }
+        },
+        "direction": {
+          "const": "score_memory > score_control"
+        },
+        "power_sufficiency_criterion": {
+          "type": "string"
+        },
+        "zero_diff_rule": {
+          "type": "string"
+        },
+        "ci_method": {
+          "type": "string"
+        },
+        "ci_confidence_level": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}
