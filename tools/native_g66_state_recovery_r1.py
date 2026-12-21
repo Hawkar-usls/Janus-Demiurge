@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import hashlib
 import json
 import random
@@ -25,6 +27,114 @@ def runtime_match(expected: dict, actual: dict) -> bool:
     keys = ("torch", "python", "machine", "threads", "interop_threads",
             "deterministic", "mkldnn")
     return all(expected.get(k) == actual.get(k) for k in keys) and expected.get("cpu") == actual.get("cpu")
+
+
+def verify_survive_maps(root: Path, model) -> dict:
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("G66_SURVIVE_CAPSULE_ROOT")
+    capsule_path = root / "capsule.json"
+    source_path = root / "source-manifest.json"
+    receipt_path = root / "receipt.json"
+    for path in (capsule_path, source_path, receipt_path):
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 2_000_000:
+            raise ValueError("G66_SURVIVE_CAPSULE_FILE")
+    capsule = json.loads(capsule_path.read_bytes())
+    source = json.loads(source_path.read_bytes())
+    receipt = json.loads(receipt_path.read_bytes())
+    if (not portable.verify(capsule)
+            or capsule.get("schema") != "janus.native.g66.survive.protection.capsule.r1"
+            or capsule.get("authority") is not False
+            or capsule.get("production_promotion") is not False
+            or capsule.get("training_started") is not False
+            or capsule.get("gradient_updates") != 0):
+        raise ValueError("G66_SURVIVE_CAPSULE_MANIFEST")
+    identity = capsule.get("identity")
+    if (not isinstance(identity, dict)
+            or identity.get("parent_checkpoint_sha256") != EXPECTED_G66
+            or identity.get("repository") != "Hawkar-usls/Janus-Demiurge"
+            or not re.fullmatch(r"[0-9a-f]{40}", identity.get("source_head", ""))
+            or identity.get("algorithm") != "DIAGONAL_FISHER_AND_MAS__REAL_MAIN_REPOSITORY_TEXT"
+            or capsule.get("source") != source
+            or portable.digest(portable.canonical(source)) != identity.get("source_manifest_sha256")
+            or source.get("repository") != "Hawkar-usls/Janus-Demiurge"
+            or source.get("source_head") != identity.get("source_head")
+            or source.get("parent_checkpoint_sha256") != EXPECTED_G66
+            or source.get("source_scope") != "MAIN_REPOSITORY_ONLY__REAL_TRACKED_SOURCE_TEXT"):
+        raise ValueError("G66_SURVIVE_SOURCE_BINDING")
+    named = dict(model.named_parameters())
+    schema = capsule.get("parameter_schema")
+    if (not isinstance(schema, dict) or set(schema) != set(named)
+            or any(schema[k] != {"shape": list(v.shape), "dtype": str(v.dtype)}
+                   for k, v in named.items())):
+        raise ValueError("G66_SURVIVE_PARAMETER_SCHEMA")
+    if set(capsule.get("maps", {})) != {"fisher", "mas", "combined", "anchor"}:
+        raise ValueError("G66_SURVIVE_MAP_INDEX")
+    decoded = {}
+    maps_dir = root / "maps"
+    for kind, record in capsule["maps"].items():
+        path = maps_dir / (kind + ".json.gz")
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 10_000_000:
+            raise ValueError("G66_SURVIVE_MAP_FILE")
+        packed = path.read_bytes()
+        if hashlib.sha256(packed).hexdigest() != record.get("archive_sha256"):
+            raise ValueError("G66_SURVIVE_MAP_ARCHIVE_HASH")
+        with gzip.GzipFile(fileobj=__import__("io").BytesIO(packed), mode="rb") as stream:
+            wrapper_raw = stream.read(16_000_001)
+        if not 0 < len(wrapper_raw) <= 16_000_000:
+            raise ValueError("G66_SURVIVE_MAP_EXPANSION")
+        wrapper = json.loads(wrapper_raw)
+        manifest = wrapper.get("manifest")
+        if (not portable.verify(manifest)
+                or manifest.get("schema") != "janus.native.g66.survive.map.r1"
+                or manifest.get("kind") != kind
+                or manifest.get("identity") != identity
+                or manifest.get("sha256") != record.get("manifest_sha256")):
+            raise ValueError("G66_SURVIVE_MAP_MANIFEST")
+        raw = base64.b64decode(wrapper.get("payload", ""), validate=True)
+        if (len(raw) != record.get("payload_bytes")
+                or len(raw) != manifest.get("payload_bytes")
+                or portable.digest(raw) != record.get("payload_sha256")
+                or portable.digest(raw) != manifest.get("payload_sha256")):
+            raise ValueError("G66_SURVIVE_MAP_PAYLOAD")
+        decoded[kind] = portable.unpack(manifest["tree"], raw)
+        if set(decoded[kind]) != set(named):
+            raise ValueError("G66_SURVIVE_MAP_COVERAGE")
+        for key, value in decoded[kind].items():
+            if not isinstance(value, torch.Tensor) or value.shape != named[key].shape:
+                raise ValueError("G66_SURVIVE_MAP_TENSOR")
+            if kind == "anchor":
+                if value.dtype != named[key].dtype or not torch.equal(value, named[key].detach()):
+                    raise ValueError("G66_SURVIVE_ANCHOR_NOT_G66")
+            elif value.dtype != torch.float64 or not torch.isfinite(value).all().item() or (value < 0).any().item():
+                raise ValueError("G66_SURVIVE_IMPORTANCE_MAP")
+    def normalize(values):
+        return {k: ((v / float(v.mean())).clamp(max=10.0) if float(v.mean()) > 0
+                    else torch.zeros_like(v)) for k, v in values.items()}
+    fisher_n, mas_n = normalize(decoded["fisher"]), normalize(decoded["mas"])
+    if any(not torch.equal(decoded["combined"][k], (fisher_n[k] + mas_n[k]) * 0.5)
+           for k in named):
+        raise ValueError("G66_SURVIVE_COMBINED_BINDING")
+    if (not portable.verify(receipt)
+            or receipt.get("schema") != "janus.native.g66.survive.protection.receipt.r1"
+            or receipt.get("capsule_sha256") != capsule["sha256"]
+            or receipt.get("parent_checkpoint_sha256") != EXPECTED_G66
+            or receipt.get("source_head") != identity["source_head"]
+            or receipt.get("source_repository") != "Hawkar-usls/Janus-Demiurge"
+            or receipt.get("gradient_updates") != 0
+            or receipt.get("training_started") is not False):
+        raise ValueError("G66_SURVIVE_PROTECTION_RECEIPT")
+    return {
+        "maps_bound_to_g66": True,
+        "capsule_sha256": capsule["sha256"],
+        "source_head": identity["source_head"],
+        "source_manifest_sha256": identity["source_manifest_sha256"],
+        "source_records": source.get("record_count"),
+        "source_bytes": source.get("source_bytes"),
+        "map_steps": capsule.get("map_steps"),
+        "parameter_tensors": len(named),
+        "map_roundtrip": "EXACT",
+        "scope": "G66_SENSITIVITY_SNAPSHOT_ON_REAL_MAIN_REPO_SOURCE__NOT_ALL_PRIOR_SKILLS_PROOF",
+    }
 
 
 def audit(artifact_root: Path, output: Path, run_id: str = EXPECTED_RUN) -> dict:
