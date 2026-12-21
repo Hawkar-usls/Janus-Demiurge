@@ -703,7 +703,19 @@ def main():
     ap.add_argument("--continuity-interval", type=int, default=40)
     ap.add_argument("--resume-seal")
     ap.add_argument("--stop-after", type=int)
+    ap.add_argument("--g66-inheritance-dir", help="Pinned read-only G66 archive; research only")
+    ap.add_argument("--g66-survive-map-dir")
     a = ap.parse_args()
+    inherited_mode = bool(a.g66_inheritance_dir)
+    if inherited_mode:
+        if (not a.g66_survive_map_dir or not a.continuity_dir or not a.incumbent
+                or a.steps != 12 or a.lr != 7.5e-6 or a.resume_seal or a.stop_after is not None
+                or os.getenv("GITHUB_ACTIONS") != "true"
+                or os.getenv("GITHUB_REPOSITORY") != "Hawkar-usls/Janus-Demiurge"
+                or os.getenv("GITHUB_REF") != "refs/heads/main"):
+            raise SystemExit("G66_RESEARCH_ONLY_PINNED_12_STEP_DOSE_REQUIRED")
+    elif a.g66_survive_map_dir:
+        raise SystemExit("G66_SURVIVE_WITHOUT_INHERITANCE")
     validate_training_paths(a)
     if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
         raise SystemExit("CONTINUITY_DIR_REQUIRED")
@@ -721,6 +733,8 @@ def main():
     anchor_stream = tokens(anchor_path)
     corpus = json.loads(Path(a.corpus_manifest).read_text())
     arxiv_streams = arxiv_sampling_streams(corpus, a.train)
+    if inherited_mode and not arxiv_streams:
+        raise RuntimeError("G66_NEW_DIRECT_ARXIV_EXPERIENCE_REQUIRED")
 
     # The training seed is exploratory. Evaluation seeds stay frozen inside the
     # evaluation contract so candidates from different attempts remain comparable.
@@ -776,8 +790,27 @@ def main():
     trace = []
     continuity_receipt = None
     resume_step = 0
+    inheritance_info = None
+    gradient_transform = None
+    if inherited_mode:
+        from tools.native_g66_state_recovery_r1 import restore_for_research
+        inheritance_info, gradient_transform = restore_for_research(
+            a, candidate, opt, g, incumbent_model if incumbent_path and incumbent_path.exists() else None, parent_sha)
+        training_seed = inheritance_info["source_seed"]
+        training_seed_source = "EXACT_G66_INHERITED_RNG"
+        mode = "CONTINUE_G66_EXACT_INHERITED_STATE_RESEARCH_ONLY"
     if a.continuity_dir:
         ident = continuity.identity(a, parent_sha, training_seed, candidate.config.to_dict())
+        if inherited_mode:
+            ident.update({
+                "optimizer_step_offset": 24,
+                "g66_inherited_manifest_sha256": inheritance_info["source_manifest_sha256"],
+                "g66_inherited_trace_sha256": inheritance_info["source_trace_sha256"],
+                "g66_survive_capsule_sha256": inheritance_info["survive"]["capsule_sha256"],
+                "g66_recovery_implementation_sha256": inheritance_info["implementation_sha256"],
+                "g66_gradient_rule": "GRADIENT_DIVIDED_BY_ONE_PLUS_NORMALIZED_COMBINED_FISHER_MAS",
+                "scope": "ARXIV_HEREDITARY_RESEARCH_ONLY",
+            })
         if a.resume_seal:
             trace = continuity.restore(a.continuity_dir, ident, a.resume_seal, candidate, opt, g)
             resume_step = len(trace)
@@ -802,7 +835,8 @@ def main():
         with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
             logits, loss = candidate(x, y)
             loss_value = maat_guarded_step(candidate, opt, logits, loss, index + 1,
-                                           training_identity=activity_identity)
+                                           training_identity=activity_identity,
+                                           gradient_transform=gradient_transform)
         losses.append(loss_value)
         if a.continuity_dir:
             step = index + 1
@@ -814,6 +848,14 @@ def main():
     if a.continuity_dir and continuity_receipt is None:
         continuity_receipt = continuity.save(a.continuity_dir, ident, candidate, opt, g, trace)
 
+    if inherited_mode:
+        actual_steps = {int(v["step"].item()) for v in opt.state.values()}
+        changed = sum(not torch.equal(v, incumbent_model.state_dict()[k])
+                      for k, v in candidate.state_dict().items())
+        if actual_steps != {36} or not changed or len(trace) != 12 or sha256_file(incumbent_path) != parent_sha:
+            raise RuntimeError("G66_DESCENDANT_UPDATE_OR_PARENT_INTEGRITY")
+        inheritance_info.update({"new_gradient_updates": 12, "optimizer_steps_after": sorted(actual_steps),
+                                 "changed_tensor_count": changed, "parent_checkpoint_unchanged": True})
     candidate_loss = eval_loss(
         candidate,
         holdout_stream,
@@ -837,6 +879,12 @@ def main():
     )
     promote = gate["promote"]
     reason = gate["reason"]
+    local_gate = None
+    if inherited_mode:
+        local_gate = dict(gate)
+        promote = False
+        reason = "G66_ARXIV_RESEARCH_ONLY__INDEPENDENT_EXAM_REQUIRED"
+        gate = {**gate, "promote": False, "reason": reason, "verified_improvement_gate": False}
 
     evaluation_contract = {
         **local_contract,
@@ -874,7 +922,7 @@ def main():
 
     out = Path(a.out)
     checkpoint_sha = None
-    if promote:
+    if promote or inherited_mode:
         meta = {
             "source_repository": corpus["source_repository"],
             "source_commit": corpus["source_commit"],
@@ -901,6 +949,9 @@ def main():
             "promotion_gate": gate,
             "parameter_count": parameter_count(candidate),
         }
+        if inherited_mode:
+            meta.update({"production_authority": False, "promotion_authority": False,
+                         "hereditary_research": inheritance_info, "local_evaluation": local_gate})
         save_checkpoint(out, candidate, meta, exclusive=True)
         checkpoint_sha = sha256_file(out)
 
@@ -920,7 +971,7 @@ def main():
 
     receipt = {
         "schema": "janus.model.training_receipt.v2",
-        "status": "PROMOTED" if promote else "REJECTED",
+        "status": "SHADOW_RESEARCH_ONLY" if inherited_mode else "PROMOTED" if promote else "REJECTED",
         "promotion_reason": reason,
         "promotion_gate": gate,
         "training_mode": mode,
@@ -965,6 +1016,10 @@ def main():
             "self_development": "BOUNDED_WEIGHT_UPDATE_WITH_VERIFIED_IMPROVEMENT_PROMOTION_GATE",
         },
     }
+    if inherited_mode:
+        receipt.update({"hereditary_research": inheritance_info, "local_evaluation": local_gate,
+                        "production_authority": False, "independent_exam": False,
+                        "g67_development_proven": False, "operational_acquisition_proven": False})
     if arxiv_streams:
         receipt["arxiv_exposure"] = {
             "policy": ARXIV_SAMPLING_POLICY,
@@ -1012,7 +1067,7 @@ def main():
             indent=2,
         )
     )
-    raise SystemExit(0 if promote else 2)
+    raise SystemExit(0 if promote or inherited_mode else 2)
 
 
 if __name__ == "__main__":

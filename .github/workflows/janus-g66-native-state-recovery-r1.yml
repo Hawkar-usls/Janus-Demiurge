@@ -1,0 +1,108 @@
+name: JANUS G66 Native State Recovery Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/contracts/JANUS_G66_ARXIV_HEREDITARY_R1.json'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: janus-g66-arxiv-hereditary-r1
+  cancel-in-progress: false
+
+jobs:
+  recover-and-train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify first publication and protected G66 identity
+        run: |
+          set -euo pipefail
+          PLAN=janus_model/contracts/JANUS_G66_ARXIV_HEREDITARY_R1.json
+          test "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- "$PLAN")" = "$PLAN"
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          mkdir -p runtime/g66-p0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install native CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+
+      - name: Download immutable state and audited G66 protection maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g66-p0-source
+          gh run download 50774519602 --name janus-g66-native-state-recovery-50774519602 --dir runtime/g66-p0-source
+          test -s runtime/g66-p0-source/runtime/native-continuity/latest.json
+          test -s runtime/g66-p0-source/survive-maps/capsule.json
+          python -m tools.native_g66_state_recovery_r1 --artifact-dir runtime/g66-p0-source --out runtime/g66-p0/recovery-audit.json --survive-map-dir runtime/g66-p0-source/survive-maps
+
+      - name: Build real native corpus with direct arXiv source
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/g66-p0-registry
+          python -m janus_model.corpus --registry runtime/g66-p0-registry --out runtime/g66-p0/corpus \
+            --history-manifest janus_model/state/LAST_CORPUS_MANIFEST.json \
+            --training-state janus_model/state/JANUS_MODEL_STATE.json \
+            --arxiv-spine janus_model/state/JANUS_RESEARCH_SPINE.json --max-holdout-bytes 300000
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions.generation67_proof import load_protocol
+          p=load_protocol()
+          state=json.loads(Path(p['baseline']['model_state_path']).read_text())
+          assert state['promotion_count']==66 and state['checkpoint_sha256']==p['baseline']['checkpoint_sha256']
+          r=json.loads(Path('runtime/g66-p0/corpus/corpus_manifest.json').read_text())['arxiv_primary_learning']
+          assert r['status']=='READY_PRIMARY_METADATA_TRAIN_ONLY' and r['paper_count']>0
+          assert r['training_only'] and not r['independent_exam'] and not r['production_authority']
+          print('G66_REAL_ARXIV_CORPUS_READY',r['training_pack_sha256'],r['paper_count'])
+          PY
+
+      - name: Twelve exact-inherited native research updates
+        env:
+          JANUS_NEURAL_ACTIVITY_DIR: ${{ github.workspace }}/runtime/g66-p0/neural-activity
+          JANUS_NEURAL_ACTIVITY_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python -m unittest -v tests.test_native_continuity tests.test_janus_native_model
+          python -m janus_model.train_registry \
+            --train runtime/g66-p0/corpus/train.txt --holdout runtime/g66-p0/corpus/holdout.txt \
+            --corpus-manifest runtime/g66-p0/corpus/corpus_manifest.json \
+            --incumbent janus_model/checkpoints/promoted.pt \
+            --out runtime/g66-p0/candidate.pt --receipt runtime/g66-p0/training-receipt.json \
+            --continuity-dir runtime/g66-p0/continuity --continuity-interval 12 \
+            --g66-inheritance-dir runtime/g66-p0-source/runtime/native-continuity \
+            --g66-survive-map-dir runtime/g66-p0-source/survive-maps \
+            --steps 12 --batch-size 12 --lr 0.0000075
+
+      - name: Verify G66 unchanged and retain negative or positive local observation
+        if: always()
+        run: |
+          set -euo pipefail
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          git diff --exit-code -- janus_model/checkpoints/promoted.pt janus_model/state/JANUS_MODEL_STATE.json janus_model/contracts
+
+      - name: Publish immutable research evidence (never promote)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g66-arxiv-hereditary-r1-${{ github.run_id }}
+          path: runtime/g66-p0/
+          if-no-files-found: error
+          retention-days: 90
