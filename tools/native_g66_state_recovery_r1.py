@@ -304,8 +304,12 @@ def main() -> None:
     args = parser.parse_args()
     result = audit(args.artifact_dir, args.out, args.run_id, args.survive_map_dir)
     print("G66_STATE_RECOVERY_AUDIT=" + json.dumps(result, sort_keys=True), flush=True)
-    if result["survive"]["maps_present_in_historical_capsule"] is not True:
-        print("G66_HEREDITARY_TRAINING_HOLD=SURVIVE_MAPS_NOT_ARCHIVED", flush=True)
+    if result["survive"]["maps_present_and_verified"] is not True:
+        print("G66_HEREDITARY_TRAINING_HOLD=SURVIVE_MAPS_NOT_VERIFIED", flush=True)
+    else:
+        print("G66_SURVIVE_MAPS_BOUND_TO_G66=PASS", flush=True)
+    if result["runtime"]["exact_replay_runtime_compatible"] is not True:
+        print("G66_EXACT_REPLAY_RUNTIME=HOLD", flush=True)
 
 
 if __name__ == "__main__":
