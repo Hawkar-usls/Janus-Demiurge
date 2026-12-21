@@ -1084,6 +1084,65 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertEqual(rejected["reason"], "BOOTSTRAP_ANCHOR_GATE_REJECTED")
 
 
+class NativeTrainingPathIsolationTests(unittest.TestCase):
+    """File custody policy only; no corpus construction or model training."""
+    def test_isolated_paths_and_exact_resume(self):
+        from types import SimpleNamespace
+        from janus_model.train_registry import validate_training_paths
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            runtime=root/"runtime"
+            runtime.mkdir()
+            args=dict(out=runtime/"candidate.pt", receipt=runtime/"receipt.json",
+                      continuity_dir=runtime/"continuity", resume_seal=None,
+                      train=runtime/"train.txt", holdout=runtime/"holdout.txt",
+                      corpus_manifest=runtime/"corpus.json", anchor=root/"anchor.txt",
+                      incumbent=root/"janus_model/checkpoints/promoted.pt")
+            def call(**kw):
+                return validate_training_paths(SimpleNamespace(**{**args,**kw}),root=root)
+            call()
+            for changes,reason in (
+                ({"out":args["incumbent"]},"OUTPUT_NOT_ISOLATED"),
+                ({"receipt":root/"janus_model/state/JANUS_MODEL_STATE.json"},"OUTPUT_NOT_ISOLATED"),
+                ({"out":args["train"]},"OUTPUT_ALIASES_INPUT"),
+                ({"out":args["receipt"]},"OUTPUT_PATH_OVERLAP"),
+                ({"out":args["continuity_dir"]/"candidate.pt"},"OUTPUT_PATH_OVERLAP"),
+                ({"continuity_dir":runtime/"archive","g66_inheritance_dir":runtime/"archive"},"OUTPUT_ALIASES_INPUT"),
+            ):
+                with self.assertRaisesRegex(ValueError,reason):
+                    call(**changes)
+            args["out"].write_bytes(b"preserve")
+            with self.assertRaisesRegex(ValueError,"OUTPUT_ALREADY_EXISTS"):
+                call()
+            self.assertEqual(args["out"].read_bytes(),b"preserve")
+            args["out"].unlink()
+            (runtime/"alias").symlink_to(root,target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,"OUTPUT_NOT_ISOLATED"):
+                call(out=runtime/"alias"/"candidate.pt")
+            args["continuity_dir"].mkdir()
+            latest=args["continuity_dir"]/"latest.json"
+            receipt=args["continuity_dir"]/"latest-receipt.json"
+            latest.write_text("{}");receipt.write_text("{}")
+            with self.assertRaisesRegex(ValueError,"CONTINUITY_DIRECTORY_NOT_EMPTY"):
+                call()
+            call(resume_seal="test-seal-not-a-training-admission")
+            latest.unlink();latest.symlink_to(receipt)
+            with self.assertRaisesRegex(ValueError,"RESUME_STATE_ALIAS_OR_MISSING"):
+                call(resume_seal="test-seal-not-a-training-admission")
+
+    def test_exclusive_checkpoint_never_truncates_existing_bytes(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"existing.pt"
+            path.write_bytes(b"preserve")
+            model=Mock()
+            with patch("janus_model.train_registry.torch.save") as save:
+                with self.assertRaises(FileExistsError):
+                    save_checkpoint(path,model,{},exclusive=True)
+                save.assert_not_called()
+            self.assertEqual(path.read_bytes(),b"preserve")
+
+
 class Generation67ProofTests(unittest.TestCase):
     def test_exact_preregistered_protocol_matches_existing_contracts(self):
         from janus_model.extensions import generation67_proof as g

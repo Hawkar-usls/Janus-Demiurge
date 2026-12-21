@@ -403,16 +403,65 @@ def load_checkpoint(path, expected_sha256=None):
     return model, obj
 
 
-def save_checkpoint(path, model, meta):
+def save_checkpoint(path, model, meta, *, exclusive=False):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            "config": model.config.to_dict(),
-            "model_state": model.state_dict(),
-            "meta": meta,
-        },
-        path,
-    )
+    payload = {"config": model.config.to_dict(), "model_state": model.state_dict(), "meta": meta}
+    if exclusive:
+        # Never truncate an existing candidate or follow a final symlink.
+        with Path(path).open("xb") as f:
+            torch.save(payload, f)
+    else:
+        torch.save(payload, path)
+
+
+def validate_training_paths(args, *, root=None):
+    """The CLI is a candidate producer; only its separate runtime is writable.
+
+    Preserve the original two-segment continuity protocol. A resumed run may
+    update its own existing continuity state, never a source archive or the
+    production checkpoint. Import-level model helpers keep their existing API.
+    """
+    root = Path(root or Path(__file__).resolve().parents[1]).resolve()
+    runtime = root / "runtime"
+    if runtime.is_symlink():
+        raise ValueError("NATIVE_TRAIN_RUNTIME_ALIAS")
+    def writable(value):
+        path = Path(os.path.abspath(value))
+        if runtime not in path.parents or path.resolve() != path:
+            raise ValueError("NATIVE_TRAIN_OUTPUT_NOT_ISOLATED")
+        return path
+    paths = [writable(args.out), writable(args.receipt)]
+    continuity_path = writable(args.continuity_dir) if args.continuity_dir else None
+    if continuity_path is not None:
+        paths.append(continuity_path)
+    def overlap(a, b):
+        return a == b or a in b.parents or b in a.parents
+    if any(overlap(a, b) for i, a in enumerate(paths) for b in paths[i+1:]):
+        raise ValueError("NATIVE_TRAIN_OUTPUT_PATH_OVERLAP")
+    # Future inherited mode also supplies read-only archive/map paths.
+    protected = [Path(v).resolve() for k in ("train", "holdout", "corpus_manifest",
+        "anchor", "incumbent", "g66_inheritance_dir", "g66_survive_map_dir")
+        if (v := getattr(args, k, None))]
+    if any(overlap(a, b) for a in paths for b in protected):
+        raise ValueError("NATIVE_TRAIN_OUTPUT_ALIASES_INPUT")
+    for path in paths[:2]:
+        if path.exists() or path.is_symlink():
+            raise ValueError("NATIVE_TRAIN_OUTPUT_ALREADY_EXISTS")
+    if continuity_path is not None:
+        if args.resume_seal:
+            if not continuity_path.is_dir():
+                raise ValueError("NATIVE_TRAIN_RESUME_DIRECTORY_MISSING")
+            for name in ("latest.json", "latest-receipt.json"):
+                p = continuity_path / name
+                if p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1:
+                    raise ValueError("NATIVE_TRAIN_RESUME_STATE_ALIAS_OR_MISSING")
+        elif continuity_path.exists() and (not continuity_path.is_dir()
+                or any(continuity_path.iterdir())):
+            raise ValueError("NATIVE_TRAIN_CONTINUITY_DIRECTORY_NOT_EMPTY")
+    # Use checked absolute paths, not an independently supplied spelling.
+    args.out, args.receipt = map(str, paths[:2])
+    if continuity_path is not None:
+        args.continuity_dir = str(continuity_path)
 
 
 def promotion_gate(
@@ -594,6 +643,7 @@ def main():
     ap.add_argument("--resume-seal")
     ap.add_argument("--stop-after", type=int)
     a = ap.parse_args()
+    validate_training_paths(a)
     if (a.resume_seal or a.stop_after is not None) and not a.continuity_dir:
         raise SystemExit("CONTINUITY_DIR_REQUIRED")
     if a.continuity_dir:
@@ -784,7 +834,7 @@ def main():
             "promotion_gate": gate,
             "parameter_count": parameter_count(candidate),
         }
-        save_checkpoint(out, candidate, meta)
+        save_checkpoint(out, candidate, meta, exclusive=True)
         checkpoint_sha = sha256_file(out)
 
     prompt = "JANUS remembers the registry. "
@@ -849,10 +899,8 @@ def main():
         },
     }
     Path(a.receipt).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.receipt).write_text(
-        json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
+    with Path(a.receipt).open("x", encoding="utf-8") as f:
+        json.dump(receipt, f, ensure_ascii=False, indent=2, sort_keys=True)
     print(
         json.dumps(
             {
