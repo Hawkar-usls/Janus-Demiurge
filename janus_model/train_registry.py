@@ -736,6 +736,7 @@ def main():
         )
         # Carry the exact verified protection capsule alongside the child's
         # checkpoint, optimizer/RNG state and lineage receipt.
+        candidate_state_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(Path(a.g66_survive_map_dir), candidate_state_dir / "survive-maps")
         named_parameters = dict(candidate.named_parameters())
         importance = survive_maps["combined"]
