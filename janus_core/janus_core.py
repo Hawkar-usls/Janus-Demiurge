@@ -5,6 +5,7 @@ JANUS CORE — Reinforcement Learning ядро Януса.
 v6.0 — поддержка новых действий, интеграция Tachyon и MetaGoal.
 """
 
+import copy
 import random
 import logging
 from collections import defaultdict, deque
@@ -66,21 +67,52 @@ class JanusCore:
         # Новые действия, доступные агенту
         return ["EXPLORE", "EXPLOIT", "MUTATE", "SEARCH_PROOF", "OPTIMIZE"]
 
-    def select_action(self, state: Any) -> str:
+    def select_action(self, state: Any, *, rng=None) -> str:
+        rng = random if rng is None else rng
         s = self.encode_state(state)
-        if random.random() < self.epsilon:
-            return random.choice(self.available_actions())
+        if rng.random() < self.epsilon:
+            return rng.choice(self.available_actions())
         q_vals = self.Q[s]
         return max(self.available_actions(), key=lambda a: q_vals[a])
 
-    def compute_utility(self, state: Any) -> float:
+    def compute_utility(self, state: Any, *, rng=None) -> float:
         hp = state.health / state.max_health
         score = state.max_best
         risk = state.lethal_count
         base = score * CONFIG['score_weight'] + hp * CONFIG['hp_weight'] - risk * CONFIG['risk_weight']
         if self.meta_goal:
+            if rng is not None:
+                return self.meta_goal.modify_utility(base, state, rng=rng)
             return self.meta_goal.modify_utility(base, state)
         return base
+
+    def spiral_candidate_copy(self):
+        """Clone learned state without replacing the live service connections."""
+        candidate = copy.copy(self)
+        candidate.Q = copy.deepcopy(self.Q)
+        candidate.replay_buffer = copy.deepcopy(self.replay_buffer)
+        return candidate
+
+    def spiral_evaluation_copy(self):
+        """An isolated read-only-policy rollout; no live Tachyon connection."""
+        evaluation = self.spiral_candidate_copy()
+        evaluation.tachyon = None
+        evaluation.meta_goal = copy.deepcopy(self.meta_goal)
+        return evaluation
+
+    def spiral_learning_state(self):
+        """Serializable learned-state identity, not a complete runtime checkpoint."""
+        return {
+            "Q": [[list(state), dict(actions)] for state, actions in sorted(self.Q.items())],
+            "replay": list(self.replay_buffer),
+            "replay_capacity": self.replay_buffer.maxlen,
+            "batch_size": self.batch_size,
+            "update_freq": self.update_freq,
+            "steps_since_update": self.steps_since_update,
+            "last_utility": self.last_utility,
+            "meta_goal": vars(self.meta_goal) if self.meta_goal is not None else None,
+            "configuration": CONFIG,
+        }
 
     def update(self, prev_state: Any, action: str, new_state: Any) -> None:
         s = self.encode_state(prev_state)
