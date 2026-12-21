@@ -9,6 +9,7 @@ import math
 import os
 import random
 import re
+import shutil
 import time
 from pathlib import Path
 
@@ -689,7 +690,8 @@ def main():
         source_wrapper = json.loads(source_identity_path.read_bytes())
         source_manifest = source_wrapper.get("manifest")
         source_identity = source_manifest.get("identity") if isinstance(source_manifest, dict) else None
-        if (not portable.verify(source_manifest)
+        if (not isinstance(source_identity, dict)
+                or not portable.verify(source_manifest)
                 or source_manifest.get("schema") != "janus.native.training-continuity.v1"
                 or source_manifest.get("sha256") != a.g66_inheritance_manifest_sha256
                 or source_manifest.get("step") != 24
@@ -726,9 +728,15 @@ def main():
             "torch": hashlib.sha256(bytes(torch.get_rng_state().tolist())).hexdigest(),
             "batch": hashlib.sha256(bytes(g.get_state().tolist())).hexdigest(),
         }
+        candidate_state_dir = Path(a.continuity_dir)
+        if candidate_state_dir.exists() or candidate_state_dir.is_symlink():
+            raise RuntimeError("G67_CANDIDATE_STATE_DIRECTORY_MUST_BE_NEW")
         survive_info, survive_maps = verify_survive_maps(
             Path(a.g66_survive_map_dir), candidate, return_maps=True
         )
+        # Carry the exact verified protection capsule alongside the child's
+        # checkpoint, optimizer/RNG state and lineage receipt.
+        shutil.copytree(Path(a.g66_survive_map_dir), candidate_state_dir / "survive-maps")
         named_parameters = dict(candidate.named_parameters())
         importance = survive_maps["combined"]
         anchors = survive_maps["anchor"]
