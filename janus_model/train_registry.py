@@ -708,6 +708,11 @@ def main():
                 or source_receipt.get("step") != 24
                 or source_receipt.get("target") != 24):
             raise RuntimeError("G66_HEREDITARY_SOURCE_RECEIPT")
+        current_runtime = continuity.fingerprint()
+        source_runtime = source_identity.get("runtime", {})
+        runtime_keys = ("torch", "python", "threads", "interop_threads", "deterministic", "mkldnn")
+        if any(source_runtime.get(key) != current_runtime.get(key) for key in runtime_keys):
+            raise RuntimeError("G66_HEREDITARY_RUNTIME_SEMANTICS_MISMATCH")
         optimizer_lr = source_identity["lr"]
         opt = torch.optim.AdamW(candidate.parameters(), lr=optimizer_lr, weight_decay=0.01)
         g = torch.Generator()
