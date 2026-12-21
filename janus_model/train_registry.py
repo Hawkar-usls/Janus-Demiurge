@@ -369,6 +369,65 @@ def batch_from(stream, batch_size, context, g):
     return x, y
 
 
+ARXIV_SAMPLING_POLICY = "ONE_ARXIV_ROW_PER_NATIVE_BATCH_ROUND_ROBIN_V1"
+
+
+def arxiv_sampling_streams(corpus, train_path):
+    """Bind the reserved row to exact per-paper bytes at the end of train.txt."""
+    report = corpus.get("arxiv_primary_learning") or {}
+    if "sampling_policy" not in report:
+        return []
+    if (report["sampling_policy"] != ARXIV_SAMPLING_POLICY
+            or report.get("status") != "READY_PRIMARY_METADATA_TRAIN_ONLY"
+            or report.get("training_only") is not True
+            or any(report.get(key) is not False for key in (
+                "adaptive_holdout_inclusion", "frozen_anchor_inclusion",
+                "operational_label_authority", "independent_exam", "production_authority"))):
+        raise RuntimeError("ARXIV_SAMPLING_FIREWALL_NOT_SEALED")
+    size, papers = report.get("training_bytes"), report.get("papers")
+    if (type(size) is not int or not 1 <= size <= 24000
+            or not isinstance(papers, list) or not 1 <= len(papers) <= 8
+            or report.get("paper_count") != len(papers)
+            or Path(train_path).stat().st_size < size):
+        raise RuntimeError("ARXIV_SAMPLING_MANIFEST_INVALID")
+    with Path(train_path).open("rb") as handle:
+        handle.seek(-size, 2)
+        pack = handle.read(size)
+    if hashlib.sha256(pack).hexdigest() != report.get("training_pack_sha256"):
+        raise RuntimeError("ARXIV_SAMPLING_PACK_MISMATCH")
+    offset, seen, streams = 0, set(), []
+    for paper in papers:
+        if not isinstance(paper, dict):
+            raise RuntimeError("ARXIV_SAMPLING_RECORD_INVALID")
+        paper_id, length = paper.get("id"), paper.get("training_record_bytes")
+        if (not isinstance(paper_id, str)
+                or not paper_id.startswith("https://arxiv.org/abs/")
+                or paper_id in seen or type(length) is not int
+                or length <= 0 or offset + length > size):
+            raise RuntimeError("ARXIV_SAMPLING_RECORD_INVALID")
+        record = pack[offset:offset+length]
+        if hashlib.sha256(record).hexdigest() != paper.get("training_record_sha256"):
+            raise RuntimeError("ARXIV_SAMPLING_RECORD_MISMATCH")
+        seen.add(paper_id)
+        streams.append((paper_id, torch.tensor(
+            ByteTokenizer.encode(record.decode("utf-8"), bos=True, eos=True), dtype=torch.long)))
+        offset += length
+    if offset != size:
+        raise RuntimeError("ARXIV_SAMPLING_PACK_COVERAGE_MISMATCH")
+    return streams
+
+
+def native_training_batch(stream, batch_size, context, g, index, arxiv_streams):
+    if not arxiv_streams:
+        return batch_from(stream, batch_size, context, g)
+    if batch_size < 2:
+        raise RuntimeError("ARXIV_SAMPLING_REQUIRES_NATIVE_REPLAY_ROW")
+    own_x, own_y = batch_from(stream, batch_size-1, context, g)
+    _, paper_stream = arxiv_streams[index % len(arxiv_streams)]
+    paper_x, paper_y = batch_from(paper_stream, 1, context, g)
+    return torch.cat((own_x, paper_x)), torch.cat((own_y, paper_y))
+
+
 @torch.no_grad()
 def eval_loss(model, stream, batches, batch_size, seed):
     model.eval()
@@ -659,6 +718,7 @@ def main():
     anchor_path = Path(a.anchor)
     anchor_stream = tokens(anchor_path)
     corpus = json.loads(Path(a.corpus_manifest).read_text())
+    arxiv_streams = arxiv_sampling_streams(corpus, a.train)
 
     # The training seed is exploratory. Evaluation seeds stay frozen inside the
     # evaluation contract so candidates from different attempts remain comparable.
@@ -704,6 +764,9 @@ def main():
         candidate = JanusTinyTransformer(JanusModelConfig())
         mode = "BOOTSTRAP_FROM_SCRATCH"
 
+    if arxiv_streams and (a.batch_size < 2 or any(
+            stream.numel() <= candidate.config.context_length + 2 for _, stream in arxiv_streams)):
+        raise RuntimeError("ARXIV_SAMPLING_CONTEXT_OR_BATCH_INVALID")
     candidate.train()
     opt = torch.optim.AdamW(candidate.parameters(), lr=a.lr, weight_decay=0.01)
     g = torch.Generator().manual_seed(training_seed + 1)
@@ -726,11 +789,13 @@ def main():
         from janus_model.extensions.native_portable import canonical, digest
         activity_identity = digest(canonical(ident))
     for index in range(resume_step, a.steps):
-        x, y = batch_from(
+        x, y = native_training_batch(
             train_stream,
             a.batch_size,
             candidate.config.context_length,
             g,
+            index,
+            arxiv_streams,
         )
         with observe_neural_activity("TRAIN_STEP", activity_identity, index + 1):
             logits, loss = candidate(x, y)
@@ -898,6 +963,21 @@ def main():
             "self_development": "BOUNDED_WEIGHT_UPDATE_WITH_VERIFIED_IMPROVEMENT_PROMOTION_GATE",
         },
     }
+    if arxiv_streams:
+        receipt["arxiv_exposure"] = {
+            "policy": ARXIV_SAMPLING_POLICY,
+            "reserved_rows_per_batch": 1,
+            "batch_size": a.batch_size,
+            "reserved_rows_total": a.steps,
+            "reserved_rows_this_invocation": a.steps-resume_step,
+            "per_paper_reserved_rows": {
+                paper_id: (a.steps + len(arxiv_streams) - 1 - ordinal) // len(arxiv_streams)
+                for ordinal, (paper_id, _) in enumerate(arxiv_streams)
+            },
+            "training_pack_sha256": corpus["arxiv_primary_learning"]["training_pack_sha256"],
+            "evidence_scope": "TRAINER_EXECUTION_RECEIPT_NOT_INDEPENDENT_EXAM",
+            "capability_gain_proven": False,
+        }
     Path(a.receipt).parent.mkdir(parents=True, exist_ok=True)
     with Path(a.receipt).open("x", encoding="utf-8") as f:
         json.dump(receipt, f, ensure_ascii=False, indent=2, sort_keys=True)
@@ -925,6 +1005,7 @@ def main():
                 "verified_improvement_gate": gate["verified_improvement_gate"],
                 "anchor_sha256": anchor_sha256,
                 "candidate_checkpoint_sha256": checkpoint_sha,
+                "arxiv_exposure": receipt.get("arxiv_exposure"),
             },
             indent=2,
         )

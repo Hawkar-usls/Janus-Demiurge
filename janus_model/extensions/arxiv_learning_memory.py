@@ -150,7 +150,8 @@ def load(path, *, holdout_text, anchor_text, sanitize, other_training_text=""):
             size=len(text.encode("utf-8"))
             if sum(len(x.encode("utf-8")) for x in pack)+size>MAX_BYTES:break
             pack.append(text);receipts.append({"id":metadata["id"],"source_record_sha256":record_sha,
-                                              "training_record_sha256":hashlib.sha256(text.encode()).hexdigest()})
+                                              "training_record_sha256":hashlib.sha256(text.encode()).hexdigest(),
+                                              "training_record_bytes":size})
         text="".join(pack)
         if not text:
             value=_hold("HOLD_ARXIV_NO_NONOVERLAPPING_PRIMARY_METADATA")[1]
@@ -163,6 +164,7 @@ def load(path, *, holdout_text, anchor_text, sanitize, other_training_text=""):
                 "observed_at":q["observed_at"],
                 "paper_count":len(receipts),"training_bytes":len(text.encode()),
                 "training_pack_sha256":hashlib.sha256(text.encode()).hexdigest(),"papers":receipts,
+                "sampling_policy":"ONE_ARXIV_ROW_PER_NATIVE_BATCH_ROUND_ROBIN_V1",
                 "excluded":excluded,"training_only":True,"adaptive_holdout_inclusion":False,
                 "frozen_anchor_inclusion":False,"overlap_scope":"EXACT_ID_TITLE_TEXT_ONLY",
                 "semantic_disjointness_proven":False,"full_text_included":False,

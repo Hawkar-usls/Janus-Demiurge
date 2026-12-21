@@ -1277,6 +1277,55 @@ class ArxivDirectLearningTests(unittest.TestCase):
             self.assertEqual(len(calls),1)
 
 
+class ArxivReservedSamplingTests(unittest.TestCase):
+    # Sampling-contract fixtures only: no model or gradient updates.
+    def test_exact_pack_reserved_row_and_resume_schedule(self):
+        from janus_model.train_registry import (
+            ARXIV_SAMPLING_POLICY, arxiv_sampling_streams, native_training_batch, batch_from,
+        )
+        records = [b"A"*80, b"B"*80]
+        pack = b"".join(records)
+        report = {
+            "sampling_policy": ARXIV_SAMPLING_POLICY,
+            "status": "READY_PRIMARY_METADATA_TRAIN_ONLY", "training_only": True,
+            "adaptive_holdout_inclusion": False, "frozen_anchor_inclusion": False,
+            "operational_label_authority": False, "independent_exam": False,
+            "production_authority": False, "paper_count": 2, "training_bytes": len(pack),
+            "training_pack_sha256": hashlib.sha256(pack).hexdigest(),
+            "papers": [
+                {"id": f"https://arxiv.org/abs/2501.1234{i}v1",
+                 "training_record_bytes": len(record),
+                 "training_record_sha256": hashlib.sha256(record).hexdigest()}
+                for i, record in enumerate(records)
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"train.txt"
+            path.write_bytes(b"C"*128+pack)
+            self.assertEqual(arxiv_sampling_streams({}, path), [])
+            streams = arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
+            general = torch.full((128,), ord("C"), dtype=torch.long)
+            g = torch.Generator().manual_seed(7)
+            x0, y0 = native_training_batch(general, 3, 12, g, 0, streams)
+            self.assertEqual(tuple(x0.shape), (3, 12))
+            self.assertTrue(torch.all(x0[:2] == ord("C")))
+            self.assertTrue(torch.all(y0[-1] == ord("A")))
+            resume = torch.Generator()
+            resume.set_state(g.get_state())
+            x1, y1 = native_training_batch(general, 3, 12, g, 1, streams)
+            xr, yr = native_training_batch(general, 3, 12, resume, 1, streams)
+            self.assertTrue(torch.equal(x1, xr) and torch.equal(y1, yr))
+            self.assertTrue(torch.all(y1[-1] == ord("B")))
+            old = torch.Generator().manual_seed(42)
+            new = torch.Generator().manual_seed(42)
+            legacy = batch_from(general, 3, 12, old)
+            normal = native_training_batch(general, 3, 12, new, 0, [])
+            self.assertTrue(all(torch.equal(a, b) for a, b in zip(legacy, normal)))
+            path.write_bytes(b"C"*128+pack[:-1]+b"X")
+            with self.assertRaisesRegex(RuntimeError, "ARXIV_SAMPLING_PACK_MISMATCH"):
+                arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
+
+
 class G67PanelPlannerTests(unittest.TestCase):
     # Structural source-record fixtures only. No model inference, labels
     # claimed as real observations, or training/exam credit.
