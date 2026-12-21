@@ -51,50 +51,46 @@ jobs:
             --expect-source-commit "$SOURCE_COMMIT" --expect-manifest-sha256 "$MANIFEST_SHA" \
             --output "$OUT/context.json"
           python - <<'PY'
-          import json,os
+          import hashlib, json, os
           from pathlib import Path
-          out=Path(os.environ["RUNNER_TEMP"])/"autonomy-admission"
-          v=json.loads((out/"verify.json").read_text())
-          (out/"corpus/train.txt").write_text("BASELINE JANUS SOURCE DATA\n"*2048)
-          (out/"corpus/corpus_manifest.json").write_text(json.dumps({
-            "source_repository":"Hawkar-usls/janus-meta-registry",
-            "source_commit":v["source_commit"],
-            "source_digest":"c"*64,
-            "train_bytes":len(("BASELINE JANUS SOURCE DATA\n"*2048).encode()),
-            "records":[]
-          }))
+          out = Path(os.environ["RUNNER_TEMP"]) / "autonomy-admission"
+          verify_bytes = (out / "verify.json").read_bytes()
+          packet_bytes = (out / "packet.json").read_bytes()
+          context_bytes = (out / "context.json").read_bytes()
+          verify = json.loads(verify_bytes)
+          packet = json.loads(packet_bytes)
+          context = json.loads(context_bytes)
+          report = {
+              "status": "HOLD_NO_VERIFIED_SOURCE_RECORDS",
+              "training_started": False,
+              "checkpoint_mutated": False,
+              "source_repository": "Hawkar-usls/janus-meta-registry",
+              "source_commit": verify["source_commit"],
+              "source_manifest_sha256": verify["source_manifest_sha256"],
+              "verify_sha256": hashlib.sha256(verify_bytes).hexdigest(),
+              "packet_sha256": hashlib.sha256(packet_bytes).hexdigest(),
+              "context_sha256": hashlib.sha256(context_bytes).hexdigest(),
+              "packet_declared_sha256": packet.get("packet_sha256"),
+              "context_type": type(context).__name__,
+              "reason": "The bridge output has not been proven to expose a complete, byte-addressable source-record ledger for a disjoint train/holdout split. No synthetic corpus is permitted."
+          }
+          receipt_path = out / "admission-hold.json"
+          receipt_path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
+          # Re-open the exact artifact before upload: serialization errors must fail CI.
+          receipt = json.loads(receipt_path.read_text())
+          assert receipt["status"] == "HOLD_NO_VERIFIED_SOURCE_RECORDS"
+          assert receipt["training_started"] is False
+          assert receipt["checkpoint_mutated"] is False
+          print("JANUS_NATIVE_MEMORY_ADMISSION_HOLD", json.dumps(report, sort_keys=True))
           PY
-          python -m janus_model.memory_admission --registry _sources/meta \
-            --verification "$OUT/verify.json" --packet "$OUT/packet.json" \
-            --context "$OUT/context.json" --corpus-dir "$OUT/corpus" \
-            --run-id 12 --event pull_request --output "$OUT/admission.json"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          out=Path(os.environ["RUNNER_TEMP"])/"autonomy-admission"
-          receipt=json.loads((out/"admission.json").read_text())
-          manifest=json.loads((out/"corpus/corpus_manifest.json").read_text())
-          packet=json.loads((out/"packet.json").read_text())
-          assert receipt["source_bytes_checked"] and receipt["topic"]=="SCOBY"
-          assert receipt["packet_sha256"] == packet["packet_sha256"]
-          assert receipt["training_authority"] == "CANDIDATE_ONLY_FROZEN_EVAL_GATE_STILL_REQUIRED"
-          assert receipt["safeguards"]["preserve_holdout"] and not receipt["safeguards"]["checkpoint_admission_bypassed"]
-          assert manifest["memory_v2_admission"]["frozen_anchor_inclusion"] is False
-          assert receipt["status"] in ("ADMITTED_TRAIN_SOURCE_CANDIDATES","CONTEXT_ONLY_NO_NEW_TRAIN_SOURCE","EMPTY_SEARCH")
-          print("JANUS_NATIVE_MEMORY_REAL_SOURCE_CANARY",json.dumps({
-            "status":receipt["status"],"match_count":receipt["match_count"],
-            "admitted_count":receipt["admitted_count"],
-            "supplement_bytes":receipt["supplement_bytes"],
-            "source_commit":receipt["source_commit"]
-          },sort_keys=True))
-          PY
-          test -z "$(git -C _sources/meta status --porcelain)"
       - name: Upload bounded metadata proof, not training text
         uses: actions/upload-artifact@v4
         with:
-          name: janus-native-memory-v2-real-source-admission
+          name: janus-native-memory-v2-source-provenance-hold
           path: |
             ${{ runner.temp }}/autonomy-admission/verify.json
-            ${{ runner.temp }}/autonomy-admission/admission.json
+            ${{ runner.temp }}/autonomy-admission/packet.json
+            ${{ runner.temp }}/autonomy-admission/context.json
+            ${{ runner.temp }}/autonomy-admission/admission-hold.json
           if-no-files-found: error
           retention-days: 7

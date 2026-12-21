@@ -1,0 +1,97 @@
+{
+  "schema": "janus.demiurge.recovery-audit.v1",
+  "cycle_id": "DEMIURGE-RECOVERY-2026-12-19-1908",
+  "reviewed_at": "2026-12-19T17:08:00Z",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "reviewed_pull_request": {
+    "number": 1218,
+    "base_branch": "main",
+    "base_sha": "de5f36b2c7db9566ef56053ebf0736b284ebcaca",
+    "head_branch": "recovery/key-failclosed-provenance-hold",
+    "head_sha": "66d9c17a52ecb7e24db4f1430fd54263d4990c9a",
+    "previous_reviewed_head": "1fd8d13ee31b98464e78a7d1bf9ddb7c2749c506"
+  },
+  "prior_finding": {
+    "file": ".github/workflows/janus-native-memory-e2e.yml",
+    "line": 77,
+    "description": "Literal backslash+n made admission-hold.json invalid JSON.",
+    "fix_commit": "03c4e58296185b26676bb0fcccbf51152bb8f7e7",
+    "verification": "The current workflow writes a newline and reopens the exact receipt using json.loads; assertions enforce HOLD, training_started=false, checkpoint_mutated=false."
+  },
+  "ci": [
+    {
+      "run_id": 50509162110,
+      "name": "JANUS Native Memory v2 real-source admission canary",
+      "conclusion": "success",
+      "job_id": 155849367680,
+      "artifact_id": 17317409779,
+      "artifact_sha256": "4f4d2613e8050a19da8f604a59f14945aae48819c627909ac6e3203922cfad48",
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509162110"
+    },
+    {
+      "run_id": 50509162126,
+      "name": "Validate Scout Model Preflight Fallback",
+      "conclusion": "success",
+      "job_id": 155849367781,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509162126"
+    },
+    {
+      "run_id": 50509162136,
+      "name": "Validate Scout Observation Health Planes",
+      "conclusion": "success",
+      "job_id": 155849367801,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509162136"
+    },
+    {
+      "run_id": 50509162122,
+      "name": "JANUS Secret Persistence Guard",
+      "conclusion": "success",
+      "job_id": 155849367784,
+      "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509162122"
+    }
+  ],
+  "new_finding": {
+    "severity": "P1",
+    "status": "REVIEW_COMMENTED",
+    "review_id": 6425074302,
+    "file": ".github/workflows/janus-demiurge-scout-swarm.yml",
+    "line": 143,
+    "head_sha": "66d9c17a52ecb7e24db4f1430fd54263d4990c9a",
+    "description": "Scout state is uploaded as a 14-day artifact but no subsequent run restores it. load_previous_agent_state reads only checkout state. Removing the only publication-to-main step therefore leaves no cross-run inheritance; subsequent turns can repeat the same turn/parent. Requested durable non-main original NIMB/ROWAN or equivalent CAS store and two-run plus stale-writer/restart negative tests."
+  },
+  "blockers": {
+    "issue1213": "OPEN; repository owner/admin must enable effective main branch protection/ruleset and prove direct writes rejected.",
+    "issue1214": "OPEN; Copilot agent explicitly could not start due insufficient GitHub AI Credits. No paid overage attempted; owner must replenish included credits or leave work queued.",
+    "key": "HOLD; Scout synthesis safely disabled; no real authorized KEY gateway path for Scout/mail/other external AI proven.",
+    "spiral": "HOLD; new review finding: state persistence/restore absent after removal of direct main writer; CAS, monotonicity, restart and outbox recovery not proven.",
+    "ascent": "HOLD; snapshot change is observation, not verified capability gain.",
+    "heritage": "HOLD; native weight training, frozen disjoint holdout, retention, teacher-disabled evaluation and NIMB restore not proven."
+  },
+  "reviewed_scope": {
+    "pr1136": {
+      "base_sha": "88e683a134962c85a0324fc27072b86e589ea4e2",
+      "head_sha": "fa34e0ec36d393cc1bcaa1a1320d35185790f69a",
+      "verdict": "HOLD"
+    },
+    "pr1140": {
+      "base_sha": "360d126993f1d0fd78fc3b499f0fd55e5601c7d4",
+      "head_sha": "413af986a40dd64c6bf1e2b6fca4909be1783b82",
+      "verdict": "HOLD"
+    },
+    "pr1218": {
+      "base_sha": "de5f36b2c7db9566ef56053ebf0736b284ebcaca",
+      "head_sha": "66d9c17a52ecb7e24db4f1430fd54263d4990c9a",
+      "verdict": "HOLD"
+    }
+  },
+  "policy": {
+    "paid_overage": false,
+    "direct_main_push": false,
+    "auto_merge": false,
+    "training_started": false,
+    "champion_mutated": false,
+    "gear_score_increased": false,
+    "main_mutated": false
+  },
+  "verdict": "HOLD"
+}

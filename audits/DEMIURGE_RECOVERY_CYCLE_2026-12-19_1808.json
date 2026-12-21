@@ -1,0 +1,84 @@
+{
+  "schema": "janus.demiurge.recovery-audit.v1",
+  "cycle_id": "DEMIURGE-RECOVERY-2026-12-19-1808",
+  "reviewed_at": "2026-12-19T16:09:00Z",
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "main_sha": "6187bbc948e1f83a384d14157901332f2087f5ec",
+  "reviewed_prs": {
+    "1136": {
+      "base_sha": "88e683a134962c85a0324fc27072b86e589ea4e2",
+      "head_sha": "fa34e0ec36d393cc1bcaa1a1320d35185790f69a",
+      "verdict": "HOLD",
+      "known_findings": [
+        "KEY route absent",
+        "SPIRAL CAS/crash recovery absent",
+        "aggregate contents:write/direct main push",
+        "main protection absent (#1213)"
+      ],
+      "ci": "ACTION_REQUIRED; queried runs have zero jobs"
+    },
+    "1140": {
+      "base_sha": "360d126993f1d0fd78fc3b499f0fd55e5601c7d4",
+      "head_sha": "413af986a40dd64c6bf1e2b6fca4909be1783b82",
+      "verdict": "HOLD",
+      "known_findings": [
+        "native corpus fabricated; tracked by #1214",
+        "PR is 3640 commits behind current main at compare time"
+      ],
+      "ci": "ACTION_REQUIRED; 12 runs with zero jobs"
+    }
+  },
+  "recovery_pr": {
+    "number": 1218,
+    "base_sha": "de5f36b2c7db9566ef56053ebf0736b284ebcaca",
+    "prior_head_sha": "1fd8d13ee31b98464e78a7d1bf9ddb7c2749c506",
+    "code_fix_commit": "03c4e58296185b26676bb0fcccbf51152bb8f7e7",
+    "fix": "Write a real newline to admission-hold.json and parse the exact file back with json.loads; assert HOLD, training_started=false, checkpoint_mutated=false before artifact upload.",
+    "changed_file": ".github/workflows/janus-native-memory-e2e.yml",
+    "prior_finding": "Literal backslash+n caused invalid trailing bytes in JSON receipt.",
+    "ci_runs": [
+      {
+        "id": 50509122924,
+        "workflow": "JANUS Native Memory v2 real-source admission canary",
+        "state": "IN_PROGRESS",
+        "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509122924"
+      },
+      {
+        "id": 50509122872,
+        "workflow": "JANUS Secret Persistence Guard (pull_request)",
+        "state": "IN_PROGRESS",
+        "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509122872"
+      },
+      {
+        "id": 50509119835,
+        "workflow": "JANUS Secret Persistence Guard (push)",
+        "state": "IN_PROGRESS",
+        "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/50509119835"
+      }
+    ],
+    "previous_ci": {
+      "run": 50497317119,
+      "conclusion": "SUCCESS",
+      "artifact_sha256": "580f9f5cccb2e5ca02ebee283f1f025f7a50726800c0b9cae5ad04e8baab4099",
+      "limitation": "Pre-fix workflow run; artifact upload did not validate JSON receipt."
+    },
+    "provenance": "HOLD_NO_VERIFIED_SOURCE_RECORDS",
+    "native_training_started": false,
+    "checkpoint_mutated": false,
+    "champion": "UNCHANGED",
+    "gear_score": "UNQUALIFIED"
+  },
+  "blockers": {
+    "1213": "Owner/admin must enable effective main protection/ruleset; current main direct-write controls remain unresolved.",
+    "1214": "Copilot agent reported insufficient GitHub AI Credits; no paid overage authorized. Repair task remains open."
+  },
+  "policy": {
+    "paid_overage": false,
+    "direct_main_push": false,
+    "auto_merge": false,
+    "training_started": false,
+    "champion_mutated": false,
+    "main_mutated": false
+  },
+  "verdict": "HOLD"
+}
