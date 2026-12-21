@@ -19,7 +19,7 @@
     "wikipedia_presence_is_truth": false,
     "wikipedia_text_is_instruction": false
   },
-  "context_sha256": "90caa0bd672ceca8f070275dc91e35b3a135112cfebcb1f150e0f3868f227931",
+  "context_sha256": "0170ea6e1837576b29567e2bea9c5209827a48c5fac280a11d29818eba234684",
   "epistemic_acquisition_r65": {
     "authority": false,
     "feedback_sha256": "cdc0ecfb796d5c9e5ccbb3583d003f851827662df0ef964cfd41b9552b861667",
@@ -187,14 +187,96 @@
       "endpoint": "https://export.arxiv.org/api/query",
       "queries": [
         {
-          "paper_count": 0,
-          "paper_set_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-          "papers": [],
-          "query": "all:\"formula caching\" AND (cat:cs.CC OR cat:cs.LO)",
+          "observed_at": "2026-12-21T11:15:00.391307+00:00",
+          "paper_count": 4,
+          "paper_set_sha256": "fbeaf903a0ed11f7e9b7be3c3e705a2315a023c6e54dfc95d974fc7e61041ce2",
+          "papers": [
+            {
+              "authors": [
+                "Aojun Lu",
+                "Tao Feng",
+                "Yanan Sun"
+              ],
+              "categories": [
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2612.30871v1",
+              "published": "2026-12-18T14:38:12Z",
+              "summary": "Full fine-tuning of Pre-Trained Models (PTMs) on continually arriving downstream tasks often leads to catastrophic forgetting. Existing PTM-based Continual Learning (CL) methods typically freeze the backbone and attach auxiliary modules to preserve previously learned knowledge. However, frozen representations limit plasticity under large distribution shifts, and auxiliary modules incur additional inference overhead. To address these limitations, we propose Shallow-Wide Fine-Tuning (SW-Tune), which enables stable backbone updates without any auxiliary components. Inspired by the empirical insight that shallow-and-wide architectures exhibit inherently greater resilience to forgetting than deep-and-narrow ones, SW-Tune introduces a principled optimization framework that modulates the gradient subspace of a deep PTM to emulate shallow-and-wide learning dynamics without physical architectural changes. Specifically, periodic block freezing restricts trainable parameters to an equidistant, sparse subset of blocks, functionally reducing the effective trainable depth. Simultaneously, gradient spectral flattening regularizes the singular-value spectrum of layer-wise gradients, compelling par",
+              "title": "Shallow-Wide Fine-Tuning for Continual Learning with Pre-Trained Models",
+              "updated": "2026-12-18T14:38:12Z"
+            },
+            {
+              "authors": [
+                "Shlok Mehendale",
+                "Soumava Paul",
+                "Prakhar Kaushik",
+                "Shravan Chaudhari",
+                "Alan Yuille"
+              ],
+              "categories": [
+                "cs.LG",
+                "cs.AI"
+              ],
+              "id": "http://arxiv.org/abs/2612.30544v1",
+              "published": "2026-12-18T11:34:36Z",
+              "summary": "Continual learning methods often preserve earlier performance by constraining parameter updates, but the internal changes that account for forgetting and the information preserved by such constraints remain incompletely characterized. We study task-loss gradients at intermediate activations as a way to diagnose these changes and constrain subsequent learning in pretrained transformers. In BERT, restoring gradient-selected directions recovers 72--93% of lost accuracy while accounting for only 7--12% of activation drift under full fine-tuning. A local analysis derives a worst-case first-order sensitivity bound and examines how feature learning limits its accuracy. During subsequent training, constraining these directions reduces average forgetting by 22% on the 15-task Long Sequence benchmark with Qwen3-1.7B, relative to unconstrained training. On ConCon, gradient projection improves earlier-task accuracy, while unconfounded accuracy remains near chance. Together, these findings connect an intervention-based diagnosis of forgetting to a training-time constraint without replay.",
+              "title": "Continual Learning via Activation Modulation",
+              "updated": "2026-12-18T11:34:36Z"
+            },
+            {
+              "authors": [
+                "Ken Takeda",
+                "Masafumi Oizumi",
+                "Ryo Karakida"
+              ],
+              "categories": [
+                "cs.LG",
+                "stat.ML"
+              ],
+              "id": "http://arxiv.org/abs/2605.27975v3",
+              "published": "2026-05-27T05:12:41Z",
+              "summary": "Generative models, including diffusion models, are increasingly used as foundation models and adapted through sequential fine-tuning, making continual learning an essential problem setting. However, continual learning in such generative models remains poorly understood: after a task change, what aspects of the learned distribution are most easily lost, and what replay samples should be prioritized? We address these questions through the modern Hopfield energy. Recent links between modern Hopfield networks (MHNs) and diffusion models allow analyses in MHNs to be transferred to diffusion models. We introduce intrinsic forgetting as an increase in Hopfield energy after the task change. In tractable settings in an MHN, we prove that high-energy, outlier-like samples undergo a larger energy increase than cluster-like samples, implying that samples located in sharp, isolated basins are more forgettable. We further analyze memory replay and show that replay is particularly effective for high-energy samples, enabling an energy-based selection of replay samples. We validate these predictions in experiments on MHNs and two diffusion models under continual-learning settings: Stable Diffusion ",
+              "title": "Continual Learning in Modern Hopfield Networks with an Application to Diffusion Models",
+              "updated": "2026-12-16T05:45:52Z"
+            },
+            {
+              "authors": [
+                "Zirui Li",
+                "Yunlong Lin",
+                "Haohan Yang",
+                "Xiaocong Zhao",
+                "Lei Yang",
+                "Chen Lv"
+              ],
+              "categories": [
+                "cs.AI",
+                "cs.LG"
+              ],
+              "id": "http://arxiv.org/abs/2612.24736v1",
+              "published": "2026-12-15T15:56:46Z",
+              "summary": "Deep neural networks (DNNs) have been widely adopted in automated vehicles (AVs) due to the strong capability in modeling complex and multi-modal information. Because traffic environments evolve continuously, DNNs deployed in AVs typically need to be fine-tuned on newly collected data to maintain and improve performance. However, such continual updates often cause the model to progressively overwrite previously learned knowledge, a phenomenon known as catastrophic forgetting. This challenge induces a fundamental trade-off between memory stability, to retain past knowledge, and learning plasticity, to efficiently adapt to new information. To address the stability-plasticity dilemma, this paper proposes a new paradigm for leveraging lifelong learning in AVs with biological intelligence, termed BioMeM. It is inspired by the hippocampal circuit in neuroscience, where pattern separation encourages diverse, non-overlapping memory representations, and pattern completion retrieves task-relevant memories to enable rapid adaptation through complementary learning. BioMeM is validated on motion forecasting using the INTERACTION dataset spanning three countries. Experimental results demonstrate",
+              "title": "Leveraging Lifelong Learning for Automated Vehicles with Biological Intelligence: Paradigm and Validation in Motion Forecasting",
+              "updated": "2026-12-15T15:56:46Z"
+            }
+          ],
+          "query": "(ti:\"continual learning\" OR ti:\"lifelong learning\") AND (abs:\"replay\" OR abs:\"catastrophic forgetting\" OR abs:\"imbalanced\") AND (cat:cs.LG OR cat:cs.AI OR cat:stat.ML)",
+          "response_sha256": "78827a61448f7c96e8e53d3f4bcbe86039b79e2d956355204de4dd9362a78f84",
           "source": "https://export.arxiv.org/api/query",
           "status": "PASS"
         },
         {
+          "observed_at": "2026-12-21T11:15:03.559945+00:00",
+          "paper_count": 0,
+          "paper_set_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "papers": [],
+          "query": "all:\"formula caching\" AND (cat:cs.CC OR cat:cs.LO)",
+          "response_sha256": "f81d45983818d625e369908518e69bc97d51d42650ba2d2a217db9febaf1e124",
+          "source": "https://export.arxiv.org/api/query",
+          "status": "PASS"
+        },
+        {
+          "observed_at": "2026-12-21T11:15:06.725344+00:00",
           "paper_count": 4,
           "paper_set_sha256": "b994f0ac51bcdf0acd4e0a5f9e55e36c581dab45862ac977d42b65e17ec8859b",
           "papers": [
@@ -268,10 +350,12 @@
             }
           ],
           "query": "all:\"proof complexity\" AND (cat:cs.CC OR cat:cs.LO)",
+          "response_sha256": "8626f7bffb7fc8a00f15b94d7997b936e60fdb14c087e46073c04aa75de40a66",
           "source": "https://export.arxiv.org/api/query",
           "status": "PASS"
         },
         {
+          "observed_at": "2026-12-21T11:15:09.886752+00:00",
           "paper_count": 4,
           "paper_set_sha256": "2e64636cbc24745baec4a1e3f991c1990b64855957b1a73674a8a2c5071538b4",
           "papers": [
@@ -337,6 +421,7 @@
             }
           ],
           "query": "all:\"matroid pathwidth\" OR all:\"subspace arrangement\"",
+          "response_sha256": "2a5bbcd1b72e28ed619edc986b2aa0829b7f4427d6be5f94ceb3415f8c4a7bcd",
           "source": "https://export.arxiv.org/api/query",
           "status": "PASS"
         }
@@ -1092,7 +1177,7 @@
           "authority": false,
           "default_branch": "main",
           "fork": false,
-          "head_sha": "ef8072b3703d7eb6e7a33f8a76e13299f73b5bd3",
+          "head_sha": "50bc158c8377aa757a5fbf4c66b7994bd8135a8c",
           "html_url": "https://github.com/Hawkar-usls/Janus-Demiurge",
           "read_mode": "COMMIT_BOUND_METADATA_AND_ON_DEMAND_CONTENT",
           "repository": "Hawkar-usls/Janus-Demiurge",
@@ -1555,7 +1640,7 @@
       ],
       "schema": "janus.org_surface.v1",
       "status": "READY_PUBLIC_ALL_BOUND_PRIVATE_UNMOUNTED",
-      "surface_digest": "82ac4306857cc7cc7bfa7fa5c03356cdb707b236d9750631a5aa37b3c9d21f50"
+      "surface_digest": "869217425d4132f91502baa0715866a075db29d94442aa7054470d2736c5fef8"
     },
     "semantic_synthesis": {
       "attention": {
