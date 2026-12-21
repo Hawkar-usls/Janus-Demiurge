@@ -262,8 +262,8 @@ def task_matrix(agents, arms=ARMS):
 
 def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=False,experiment="R6C"):
     need((task is not None)!=collect,"R6C_MESH_MODE")
-    need(experiment in ("R6C","R7"),"SURVIVE_EXPERIMENT")
-    fresh_pair=experiment=="R7"
+    need(experiment in ("R6C","R7","R8"),"SURVIVE_EXPERIMENT")
+    fresh_pair=experiment in ("R7","R8")
     arms=("FIXED","ADAPTIVE") if fresh_pair else ARMS
     need(tuple(plan["arms"])==arms,"SURVIVE_PLAN_ARMS")
     if fresh_pair:
@@ -271,8 +271,8 @@ def execute(parent_result,frozen,p,q,r5,r5root,plan,dest,t,*,task=None,collect=F
         need(plan["method"]==r7.METHOD,"R7_CLASS_OBJECTIVE_BIND")
         paired=r7.paired_schedule(plan["fit"])
         need(plan["paired_fit_roots"]==[[row["root"] for row in pair] for pair in paired],"R7_PAIR_EXECUTION_BIND")
-    worker_schema="janus.survive.r7.worker.v1" if fresh_pair else "janus.survive.r6c.worker.v1"
-    result_schema="janus.survive.r7.fresh.result.v1" if fresh_pair else "janus.survive.r6c.fresh.result.v1"
+    worker_schema=f"janus.survive.{experiment.lower()}.worker.v1"
+    result_schema=f"janus.survive.{experiment.lower()}.fresh.result.v1"
     import torch
     import torch.nn.functional as F
     from janus_model import train_registry as n
@@ -631,13 +631,16 @@ def main():
     parser.add_argument("--agent")
     parser.add_argument("--arm")
     parser.add_argument("--out",type=Path)
-    parser.add_argument("--experiment",choices=("R6C","R7"),default="R6C")
+    parser.add_argument("--experiment",choices=("R6C","R7","R8"),default="R6C")
     args=parser.parse_args()
     if not (g1.ROOT/"result.json").is_file() or not (s.ROOT/"result.json").is_file():
         result=None
     else:
         parent=lane.published(g1.ROOT/"result.json"); frozen=lane.published(s.ROOT/"result.json")
-        if args.experiment=="R7":
+        if args.experiment=="R8":
+            from tools import conductor_survive_r8_admit as r8_runner
+            result=r8_runner.run_committed(parent,frozen,role=args.role,agent=args.agent,arm=args.arm)
+        elif args.experiment=="R7":
             from tools import conductor_survive_r7_admit as r7_runner
             result=r7_runner.run_committed(parent,frozen,role=args.role,agent=args.agent,arm=args.arm)
         else:
@@ -645,6 +648,9 @@ def main():
             if args.role=="admit" and result is None:
                 from tools import conductor_survive_r7_admit as r7_runner
                 result=r7_runner.run_committed(parent,frozen,role="admit")
+            if args.role=="admit" and result is None:
+                from tools import conductor_survive_r8_admit as r8_runner
+                result=r8_runner.run_committed(parent,frozen,role="admit")
         if isinstance(result,dict):result.setdefault("experiment",args.experiment)
     if args.role=="admit":
         need(args.out is not None,"R6C_OUTPUT")
@@ -663,7 +669,12 @@ def main():
         need(args.agent in ("SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03") and args.arm in ARMS,"R6C_WORKER_ID")
         frozen=lane.published(s.ROOT/"result.json")
         b=lane.published(lane.STATE/"SURVIVE_FIXED_META_CONTROL_R6B"/frozen["sha256"]/"result.json")
-        if args.experiment=="R7":
+        if args.experiment=="R8":
+            from tools import conductor_survive_r8_admit as r8_runner
+            src=r8_runner.source_context(parent,frozen)
+            need(src is not None,"R8_WORKER_SOURCE")
+            target=src[6]/"workers"/(args.agent+"-"+args.arm)
+        elif args.experiment=="R7":
             from tools import conductor_survive_r7_admit as r7_runner
             previous=lane.published(ROOT/frozen["sha256"]/b["sha256"]/"plan.json")
             target=r7_runner.ROOT/frozen["sha256"]/previous["sha256"]/"workers"/(args.agent+"-"+args.arm)

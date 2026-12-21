@@ -399,6 +399,8 @@ jobs:
       - name: R65G bounded matched native research after positive agent and plan admission
         if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.repository.private == false && steps.decide.outputs.do_train == 'true' && steps.temporal_allocation.outcome == 'success' && steps.method_admission.outputs.allow == 'false'
         timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python -m tools.native_selective_plasticity_r65g --execute

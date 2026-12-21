@@ -11,9 +11,11 @@ on:
     branches: [main]
     paths:
       - 'tools/conductor_survive_r6c_r1.py'
+      - 'tools/conductor_survive_r8_admit.py'
       - '.github/workflows/janus-survive-r6c-mesh.yml'
       - 'demiurge/conductor/state/SURVIVE_PARETO_R6C/**/plan.json'
       - 'demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/**/plan.json'
+      - 'demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R8/**/plan.json'
   workflow_run:
     workflows: ["JANUS Demiurge Conductor v1"]
     types: [completed]
@@ -101,7 +103,7 @@ jobs:
           DIRECTORY: ${{ needs.admit.outputs.directory }}
         run: |
           set -euo pipefail
-          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7|SURVIVE_FRESH_PAIRED_R8)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
           [[ "$AGENT" =~ ^SCOUT_(DEMIHEAD_08|INAIHR_03)$ && "$ARM" =~ ^(FIXED|ADAPTIVE|PARETO)$ ]]
           target="$DIRECTORY/workers/$AGENT-$ARM"
           test -f "$target/receipt.json"
@@ -145,7 +147,7 @@ jobs:
           EXPERIMENT: ${{ needs.admit.outputs.experiment }}
         run: |
           set -euo pipefail
-          git diff --exit-code "$SNAPSHOT" HEAD -- tools/conductor_survive_r6c_r1.py tools/conductor_survive_r7_admit.py tools/survive_fresh_paired_r7.py tools/survive_pareto_r6c.py tools/conductor_hereditary_successor_r1.py tools/conductor_live_experience_train_r1.py janus_model
+          git diff --exit-code "$SNAPSHOT" HEAD -- tools/conductor_survive_r6c_r1.py tools/conductor_survive_r7_admit.py tools/conductor_survive_r8_admit.py tools/survive_fresh_paired_r7.py tools/survive_pareto_r6c.py tools/conductor_hereditary_successor_r1.py tools/conductor_live_experience_train_r1.py janus_model
           python -m tools.conductor_survive_r6c_r1 collect --experiment "$EXPERIMENT"
           git diff --exit-code -- janus_model/checkpoints janus_model/state/population-r7
       - name: Persist only final matched research comparison
@@ -154,7 +156,7 @@ jobs:
           DIRECTORY: ${{ needs.admit.outputs.directory }}
         run: |
           set -euo pipefail
-          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
+          [[ "$DIRECTORY" =~ ^demiurge/conductor/state/(SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7|SURVIVE_FRESH_PAIRED_R8)/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
           target="$DIRECTORY/comparison"
           test -f "$target/result.json" || exit 0
           git add -f -- "$target"

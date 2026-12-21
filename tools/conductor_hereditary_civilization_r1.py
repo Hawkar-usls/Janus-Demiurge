@@ -184,6 +184,62 @@ def canonical_feature_inventory(objects, context, t, encoding):
     return {obj["root"]:obj for obj in selected}, {k for k,v in by_label.items() if len(v)>1}
 
 
+def context_representation_shadow(objects, context, t, cutoff, excluded_roots):
+    """Measure a lossless compact contextual encoding without admitting it.
+
+    Only fixed, creation-time categories from validated receipts, no outcome,
+    run ID, head hash, duration or retrospective log text in the input.
+    This representation is NOT the frozen model/MAAT encoder.
+    """
+    from janus_model import train_registry as n
+    by_feature=defaultdict(set)
+    fresh=defaultdict(lambda:defaultdict(set))
+    stats={label:{"rows":0,"context_missing":0,"encoder_rejected":0,"over_context":0}
+           for label in LABELS}
+    for obj in t.scoped_live_objects(objects):
+        ident=obj["identity"]
+        ctx=obj.get("preexecution_context")
+        recent=(cutoff is not None and t.utc(obj["run_metadata"]["created_at"])>cutoff
+                and obj["root"] not in excluded_roots)
+        for task in obj["tasks"]:
+            label=task["observed_target"]
+            need(label in LABELS,"CONTEXT_SHADOW_LABEL")
+            stats[label]["rows"]+=int(recent)
+            if ctx is None:
+                stats[label]["context_missing"]+=int(recent)
+                continue
+            raw=task["input"]
+            compact,_=encode_feature(ident["workflow"],raw["job"],raw["step"],t,COMPACT_ENCODING)
+            if compact is None:
+                stats[label]["encoder_rejected"]+=int(recent)
+                continue
+            # Fixed short reversible category codes; no free text is added.
+            events=("push","schedule","workflow_dispatch","workflow_run",
+                    "repository_dispatch","pull_request","pull_request_target")
+            prefix=f'C{events.index(ctx["trigger"])}{ctx["utc_weekday"]}{ctx["utc_six_hour_bucket"]}\n'
+            text=prefix+bytes(compact[1:]).decode("utf-8")
+            ids=n.ByteTokenizer.encode(text,bos=True)
+            need(bytes(ids[1:]).decode("utf-8")==text,"CONTEXT_SHADOW_ROUNDTRIP")
+            if len(ids)>context:
+                stats[label]["over_context"]+=int(recent)
+                continue
+            key=lane.digest(ids)
+            by_feature[key].add(label)
+            if recent and label==obj["run_metadata"]["conclusion"]:
+                fresh[label][key].add((ident["repository"],ident["workflow"],ident["head"]))
+    conflicts={key for key,labels in by_feature.items() if len(labels)>1}
+    for label in LABELS:
+        good={k:v for k,v in fresh[label].items() if k not in conflicts}
+        stats[label].update(clean_features=len(good),
+                            distinct_heads=len({(r,h) for group in good.values() for r,_,h in group}),
+                            workflow_families=len({(r,w) for group in good.values() for r,w,_ in group}))
+    return {"schema":"janus.live.context_representation.shadow.r1",
+            "encoding":"LOSSLESS_COMPACT_PLUS_CREATION_CATEGORIES_R1",
+            "context":context,"conflicting_features":len(conflicts),"fresh":stats,
+            "model_encoder_changed":False,"training_admitted":False,
+            "independent_exam":False,"authority":False}
+
+
 def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
                 encoding=COMPACT_ENCODING, excluded_heads=(), canonical_only=False):
     need(encoding in (VERBOSE_ENCODING,COMPACT_ENCODING),"FEATURE_ENCODING")
@@ -216,12 +272,29 @@ def source_rows(context, t, *, excluded=(), excluded_features=(), after=None,
         # Conflict quarantine includes all verified published canonical receipts,
         # even historical/nonselected groups or tasks with opposite run outcome.
         objects=[]
-        for ref in q["roots"]:
-            obj=lane.published(base / "candidates" / (ref["root"] + ".json"))
-            validate_candidate(obj,ref["root"])
-            need(obj["root"]==ref["root"] and obj["sha256"]==ref["receipt_sha256"],"SOURCE_RECEIPT")
+        # Enumerate committed archive entries, not just today's bounded queue.
+        # Keep the active window as the cohort reservoir; archived rows only
+        # contribute to conflict quarantine, never to fresh admission.
+        files=t.git("ls-tree","-r","--name-only","-z","HEAD","--",str(base/"candidates"))
+        archived=set()
+        active={ref["root"]:ref["receipt_sha256"] for ref in q["roots"]}
+        for raw in files.split(b"\x00"):
+            if not raw:
+                continue
+            path=Path(raw.decode("utf-8"))
+            if path.parent!=base/"candidates" or path.suffix!=".json":
+                continue
+            root=path.stem
+            obj=lane.published(path)
+            validate_candidate(obj,root)
+            need(obj["root"]==root and (root not in active or obj["sha256"]==active[root]),"SOURCE_RECEIPT")
+            archived.add(root)
             objects.append(obj)
+        need(set(active)<=archived,"SOURCE_ARCHIVE_MISSING_ACTIVE")
+        source_exclusions["archived_roots_verified"]=len(archived)
         canonical,conflicts=canonical_feature_inventory(objects,context,t,encoding)
+        print("LIVE_CONTEXT_REPRESENTATION_SHADOW",json.dumps(
+            context_representation_shadow(objects,context,t,after,old_roots),sort_keys=True),flush=True)
         source_exclusions["noncanonical_or_retry"]=len(objects)-len(canonical)
         source_exclusions["conflicting_feature_count"]=len(conflicts)
         for stats in filtering.values():stats["conflicting_feature"]=0
