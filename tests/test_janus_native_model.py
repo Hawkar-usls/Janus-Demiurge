@@ -1473,5 +1473,34 @@ class LiveNativeSourceIsolationTests(unittest.TestCase):
         self.assertFalse(any(r["step"]=="shared check" for r in rows))
 
 
+class R8CanonicalCohortTests(unittest.TestCase):
+    def test_r8_inventory_quarantines_both_labels_before_selection(self):
+        from tools import conductor_hereditary_civilization_r1 as g
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        def obj(root, repository, attempt, entries):
+            return {"root":root,"identity":{"repository":repository,"attempt":attempt,
+                    "workflow":".github/workflows/a.yml"},
+                    "tasks":[{"input":{"job":"check","step":f},"observed_target":y}
+                             for f,y in entries]}
+        own=[obj("a",repo,1,[("shared","success"),("good","success")]),
+             obj("b",repo,1,[("shared","failure"),("bad","failure")])]
+        other=obj("c","Hawkar-usls/other",1,[("good","failure")])
+        retry=obj("d",repo,2,[("bad","success")])
+        for encoding in (g.VERBOSE_ENCODING,g.COMPACT_ENCODING):
+            selected,conflicts=g.canonical_feature_inventory(own+[other,retry],128,m,encoding)
+            self.assertEqual(set(selected),{"a","b"})
+            ids,_=g.encode_feature(".github/workflows/a.yml","check","shared",m,encoding)
+            self.assertEqual(conflicts,{g.lane.digest(ids)})
+
+    def test_r8_fresh_planner_passes_canonical_scope_without_relaxing_hold(self):
+        from tools import survive_fresh_paired_r7 as r7
+        from tools import conductor_live_experience_train_r1 as m
+        with patch.object(r7.g1,"source_rows",return_value=None) as select:
+            self.assertIsNone(r7.plan_fresh(128,m,[],None,r7.g1.COMPACT_ENCODING,
+                                            canonical_only=True))
+        self.assertIs(select.call_args.kwargs["canonical_only"],True)
+
+
 if __name__ == "__main__":
     unittest.main()
