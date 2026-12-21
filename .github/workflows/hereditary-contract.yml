@@ -25,6 +25,7 @@ jobs:
           python-version: '3.11'
       - name: Execute contract unit and negative tests
         run: python -m unittest discover -s tests -p 'test_manifest_validator.py' -v
+          python -m unittest discover -s tests -p 'test_exam_isolation.py' -v
       - name: Verify CLI rejects malformed manifest
         run: |
           printf '%s\n' '{"experiment":{}}' > "${RUNNER_TEMP}/invalid-hereditary-manifest.json"
