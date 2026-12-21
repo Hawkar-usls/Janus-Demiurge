@@ -641,6 +641,8 @@ def main():
     anchor_sha256 = local_contract["anchor"]["sha256"]
 
     incumbent_path = Path(a.incumbent) if a.incumbent else None
+    if inherited_mode and (incumbent_path is None or not incumbent_path.is_file()):
+        raise SystemExit("G66_HEREDITARY_MODE_REQUIRES_PROMOTED_G66_PARENT")
     incumbent_loss = None
     incumbent_anchor_loss = None
     parent_sha = None
