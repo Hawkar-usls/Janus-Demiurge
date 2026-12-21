@@ -1,7 +1,8 @@
 """R8: admit a *new* real-experience cohort after completed R7, without replay.
 
-Research-only source planner. The existing R7 comparison is immutable; this
-module cannot grant training authority or change G66/MAAT.
+Research-only source planner and existing mesh consumer. The R7 comparison
+is immutable. Fresh R8 inputs use lossless compact encoding; original memory
+and held inputs retain their exact bytes. No G66/MAAT authority.
 """
 import os
 from tools import conductor_closed_learning as lane
@@ -47,9 +48,35 @@ def source_context(parent, frozen):
     return history, plan7, result7, prior_rows, latest, pub, dest, intake
 
 
+def historical_compact_aliases(rows, intake):
+    """Bind the same original task across verbose and compact representations.
+
+    No new cohort can recycle a previously spent example by changing its
+    encoding. Reconstruct from its immutable source receipt, never its label
+    or a truncated string. Old memory/held feature bytes remain unchanged.
+    """
+    from tools.conductor_live_experience_intake_r1 import validate_candidate
+    aliases=set()
+    for row in rows:
+        obj=lane.published(lane.STATE/"LIVE_EXPERIENCE_INTAKE_R1"/"candidates"/(row["root"]+".json"))
+        validate_candidate(obj,row["root"])
+        matches=[task for task in obj["tasks"] if task["task_id"]==row["task"]]
+        r6c.need(len(matches)==1 and obj["sha256"]==row["receipt"]
+                 and obj["identity"]==row["identity"]
+                 and matches[0]["observed_target"]==row["target"],"R8_ALIAS_SOURCE_BIND")
+        task=matches[0]["input"]
+        compact,verbose=g1.encode_feature(obj["identity"]["workflow"],task["job"],task["step"],
+                                          intake,g1.COMPACT_ENCODING)
+        r6c.need(compact is not None and row["feature"] in (compact,verbose)
+                 and lane.digest(row["feature"])==row["feature_sha256"],"R8_ALIAS_FEATURE_BIND")
+        aliases.add(lane.digest(compact))
+        aliases.add(lane.digest(verbose))
+    return aliases
+
+
 def binding(frozen, src):
     history, plan7, result7, _, latest, pub, _, _ = src
-    _, q, *_ = history
+    p, q, *_ = history
     return {"schema": "janus.survive.r8.fresh.paired.plan.v1",
             "source_scope": "CANONICAL_FIRST_ATTEMPT__ALL_PUBLISHED_CONFLICT_QUARANTINE",
             "source_g2": frozen["sha256"], "source_r7_plan": plan7["sha256"],
@@ -57,6 +84,8 @@ def binding(frozen, src):
             "source_cutoff": latest.isoformat(), "agents": q["agents"],
             "parent_manifest": {a: q["parents"][a]["manifest"] for a in q["agents"]},
             "method": r7.METHOD, "arms": list(r7.ARMS), "risk": r6c.RISK,
+            "feature_encoding": g1.COMPACT_ENCODING,
+            "historical_feature_encoding": p.get("feature_encoding",g1.VERBOSE_ENCODING),
             "authority": False, "production_promotion": False, "independent_exam": False}
 
 
@@ -72,7 +101,10 @@ def committed_plan(frozen, src):
     r6c.need(all(plan[k] == v for k,v in binding(frozen,src).items()), "R8_COMMITTED_PLAN_BIND")
     fit, validation, held = (plan[k] for k in ("fit", "validation", "held"))
     r6c.validate_partitions(p["train"], p["held"], prior_rows[12:], fit, validation, held)
-    encoding = p.get("feature_encoding", g1.VERBOSE_ENCODING)
+    encoding = plan["feature_encoding"]
+    aliases=historical_compact_aliases(prior_rows,intake)
+    r6c.need(not aliases.intersection(row["feature_sha256"] for row in fit+validation+held),
+             "R8_CROSS_ENCODING_OVERLAP")
     times = r6c.validate_sources(fit+validation+held, cutoff, encoding, q["inherited_context"], intake)
     r6c.need(max(times[:8]) < min(times[8:]), "R8_TIME_SPLIT")
     from tools.conductor_live_experience_intake_r1 import DIRECT_REPO
@@ -161,7 +193,7 @@ def main():
         return
     history, plan7, result7, prior_rows, latest, pub, dest, intake = src
     p, q, *_ = history
-    encoding = p.get("feature_encoding", g1.VERBOSE_ENCODING)
+    encoding = g1.COMPACT_ENCODING
     path = dest / "plan.json"
     if path.is_file():
         existing = committed_plan(frozen,src)
@@ -178,7 +210,7 @@ def main():
     prior_roots = {r["root"] for r in prior_rows}
     prior_heads = {(r["identity"]["repository"], r["identity"]["head"])
                    for r in prior_rows}
-    prior_features = {r["feature_sha256"] for r in prior_rows}
+    prior_features = {r["feature_sha256"] for r in prior_rows} | historical_compact_aliases(prior_rows,intake)
     by_root = {r["root"]: r for r in queue["roots"]}
     witness = []
     for root in queue.get("new_roots", []):
@@ -260,7 +292,8 @@ def main():
     import json
     print("R8_NEW_ROOT_WITNESS", json.dumps(witness, sort_keys=True), flush=True)
     candidate = r7.plan_fresh(q["inherited_context"], intake, prior_rows,
-                              latest, encoding, canonical_only=True)
+                              latest, encoding, canonical_only=True,
+                              historical_feature_aliases=prior_features)
     if candidate is None:
         # Diagnose intake freshness from sealed source metadata only; never
         # treat a green CI or historical cohort as a new training receipt.

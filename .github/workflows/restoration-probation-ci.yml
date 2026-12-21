@@ -101,6 +101,16 @@ jobs:
         if: matrix.python-version == '3.11'
         run: python -c 'import torch; assert torch.__version__ == "2.15.0+cpu" and torch.version.cuda is None'
 
+      - name: Census with installed KEY CPU dependencies
+        if: matrix.python-version == '3.11'
+        run: python -m tools.python_compatibility_audit --out runtime/python-compatibility-key-cpu.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.11'
+        with:
+          name: python-compatibility-key-cpu-${{ github.run_id }}
+          path: runtime/python-compatibility-key-cpu.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify live experience kernel and real committed queue
         if: matrix.python-version == '3.11'
         run: |

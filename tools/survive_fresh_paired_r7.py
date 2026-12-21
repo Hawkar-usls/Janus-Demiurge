@@ -27,13 +27,14 @@ def paired_schedule(fit):
              "R7_PAIR_DUPLICATION")
     return pairs
 
-def plan_fresh(context, intake, historical_rows, cutoff, encoding, *, canonical_only=False):
+def plan_fresh(context, intake, historical_rows, cutoff, encoding, *, canonical_only=False,
+               historical_feature_aliases=()):
     """Return a new balanced time-separated cohort or HOLD.
 
     intake is the existing real-experience trainer module; no synthetic rows.
     """
     seen_roots = {r["root"] for r in historical_rows}
-    seen_features = {r["feature_sha256"] for r in historical_rows}
+    seen_features = {r["feature_sha256"] for r in historical_rows} | set(historical_feature_aliases)
     seen_heads = {(r["identity"]["repository"], r["identity"]["head"])
                   for r in historical_rows}
     data = g1.source_rows(context, intake, excluded=seen_roots,

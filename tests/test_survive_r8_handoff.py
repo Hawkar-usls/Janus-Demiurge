@@ -75,3 +75,24 @@ def test_maat_metrics_no_authority_and_no_lost_answers():
     child[-1]["task"]="different"
     with pytest.raises(ValueError):
         paired_panel_metrics(panel,parent,child)
+
+
+def test_old_verbose_task_cannot_be_reused_under_compact_encoding(monkeypatch):
+    from tools import conductor_live_experience_intake_r1 as intake
+    from tools import conductor_live_experience_train_r1 as trainer
+    ident={"repository":"Hawkar-usls/Janus-Demiurge","workflow":".github/workflows/example.yml"}
+    job="verify-and-propose"
+    step="Source-pinned Rex discovery of one preadmitted pure-code need"
+    compact,verbose=r8.g1.encode_feature(ident["workflow"],job,step,trainer,r8.g1.COMPACT_ENCODING)
+    assert compact!=verbose and len(compact)<len(verbose)
+    obj={"sha256":"sealed-fixture","identity":ident,"tasks":[{"task_id":"task","observed_target":"failure",
+                     "input":{"job":job,"step":step}}]}
+    row={"root":"root","receipt":"sealed-fixture","task":"task","identity":ident,
+         "target":"failure","feature":verbose,"feature_sha256":lane.digest(verbose)}
+    monkeypatch.setattr(lane,"published",lambda path:obj)
+    monkeypatch.setattr(intake,"validate_candidate",lambda obj,root:None)
+    aliases=r8.historical_compact_aliases([row],trainer)
+    assert aliases=={lane.digest(compact),lane.digest(verbose)}
+    row["receipt"]="wrong"
+    with pytest.raises(ValueError):
+        r8.historical_compact_aliases([row],trainer)
