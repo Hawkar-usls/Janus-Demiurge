@@ -1250,5 +1250,47 @@ class ArxivDirectLearningTests(unittest.TestCase):
                              "HOLD_ARXIV_QUERY_INTEGRITY")
 
 
+class G67PanelPlannerTests(unittest.TestCase):
+    # Structural source-record fixtures only. No model inference, labels
+    # claimed as real observations, or training/exam credit.
+    def test_panels_are_balanced_temporal_group_and_family_disjoint(self):
+        from janus_model.extensions import generation67_proof as g
+        from janus_model.extensions import g67_prospective_panels as m
+        plan=g.load_protocol()
+        repo=plan["baseline"]["repository"]
+        def row(i,workflow,label,day=2,feature=None,head=None):
+            ident={"repository":repo,"workflow":f".github/workflows/{workflow}.yml","run":i,
+                   "attempt":1,"head":head or f"{i:040x}"}
+            return {**ident,"root":g.sha(ident),"task":g.sha(["task",i]),
+                    "feature_sha256":feature or g.sha(["feature",i]),"target":label,
+                    "created_at":f"2026-12-{day:02d}T00:00:00Z","source_receipt_sha256":g.sha(["receipt",i])}
+        training=[row(1,"train","success",day=1)]
+        validation=[row(2,"validation","failure",day=1)]
+        spent=[row(3,"spent","success",day=1)]
+        observations=[row(4,"old","failure",day=1),
+                      row(5,"a","failure",feature=training[0]["feature_sha256"]),
+                      row(6,"a","success",head=spent[0]["head"])]
+        observations.extend(row(i,"a" if i<13 else "b","failure" if i%2 else "success") for i in range(10,16))
+        observations.extend(row(i,"c" if i<23 else "d","failure" if i%2 else "success") for i in range(20,26))
+        kwargs=dict(contract=plan,candidate_sha256="f"*64,candidate_published_at="2026-12-01T12:00:00Z",
+                    observations=observations,training=training,validation=validation,spent=spent)
+        result=m.plan(**kwargs)
+        self.assertEqual(result["status"],"PANELS_SELECTED_UNSCORED__INDEPENDENT_EXECUTION_REQUIRED")
+        a=result["acquisition"]["rows"];b=result["application"]["rows"]
+        for panel in (a,b):
+            self.assertEqual(len(panel),6)
+            self.assertEqual(sum(r["target"]=="failure" for r in panel),3)
+            self.assertGreaterEqual(len({r["workflow"] for r in panel}),2)
+        self.assertFalse({r["workflow"] for r in a}&{r["workflow"] for r in b})
+        self.assertFalse({v for r in a for v in m.keys(r)}&{v for r in b for v in m.keys(r)})
+        self.assertFalse(result["independent_exam"] or result["production_authority"] or result["training_admitted"])
+        self.assertEqual(result,m.plan(**{**kwargs,"observations":list(reversed(observations))}))
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_SOURCE_SHAPE"):
+            m.plan(**{**kwargs,"observations":[{**observations[0],"candidate_score":1}]})
+        hold=m.plan(**{**kwargs,"observations":observations[:3]})
+        self.assertEqual(hold["status"],"HOLD_PROSPECTIVE_PANELS")
+        self.assertFalse(hold["acquisition"]["rows"])
+
+
 if __name__ == "__main__":
     unittest.main()
