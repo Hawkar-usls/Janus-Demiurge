@@ -66,6 +66,37 @@ class TargetedIntakeTests(unittest.TestCase):
         self.assertLess(t.success_probe_priority("orphan", {"orphan":3,"other":1}, {}),
                         t.success_probe_priority("other", {"orphan":3,"other":1}, {}))
 
+    def test_signature_prefilter_saves_reads_only_for_represented_pairs(self):
+        archive = {("seen","failure"), ("old","failure"), ("other","success")}
+        matched, old = {"seen"}, {"old"}
+        def capture(pairs, feature_only=True, label="failure"):
+            return t.signature_capture(pairs, archive, matched, old,
+                                       feature_only=feature_only, label=label)
+        self.assertFalse(capture({("seen","failure"), ("other","success")}))
+        self.assertFalse(capture({("old","failure")}))
+        self.assertTrue(capture({("new","failure")}))
+        self.assertTrue(capture({("seen","success")}))  # potential conflict
+        self.assertTrue(capture({("other","failure")})) # potential conflict
+        self.assertTrue(capture({("seen","failure")}, feature_only=False))
+        self.assertTrue(capture({("other","success")}, label="success"))
+        self.assertTrue(t.signature_capture({("seen","failure")}, archive, set(), old,
+                        feature_only=True, label="failure")) # archived but not fresh matched
+
+    def test_packet_signature_uses_both_labels_and_exact_job_scope(self):
+        row = {**self.row("a", "flow"), "source_conclusion":"failure"}
+        packet = {"total_count":2, "jobs":[
+            {"id":1,"run_id":1,"name":"job","status":"completed","conclusion":"failure",
+             "steps":[{"number":1,"name":"step-a","status":"completed","conclusion":"success"},
+                      {"number":2,"name":"step-b","status":"completed","conclusion":"failure"}]},
+            {"id":2,"run_id":1,"name":"other","status":"completed","conclusion":"success",
+             "steps":[{"number":1,"name":"not-captured","status":"completed","conclusion":"success"}]}]}
+        pairs, obs = t.packet_pairs(packet, row, lambda w,j,s:w+"/"+j+"/"+s)
+        self.assertEqual(pairs, {("flow/job/step-a","success"),("flow/job/step-b","failure")})
+        self.assertEqual(obs, [{"job_id":1,"job":"job","step":"step-b"}])
+        packet["jobs"][0]["steps"][1]["status"] = "in_progress"
+        with self.assertRaisesRegex(RuntimeError, "STEP_BIND"):
+            t.packet_pairs(packet, row, lambda w,j,s:s)
+
     def test_do_not_discover_after_admitted_plan(self):
         with patch.object(t.i, "r8_discovery_basis", return_value={"plan_exists":True}), \
              patch.object(t.i, "gh_read") as get:
