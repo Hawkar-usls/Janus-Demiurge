@@ -2,6 +2,7 @@
 import base64,hashlib,json,os,re,subprocess
 from pathlib import Path
 from datetime import datetime, timezone
+from functools import lru_cache
 from tools.beacon_external_receiver import seal,check,sha
 from tools.conductor_organism_observation import gh_read
 
@@ -618,6 +619,11 @@ def current_intake_cutoff():
          git("rev-parse","HEAD:"+comparison.as_posix()),"R6C_INTAKE_FROZEN")
     later=event_time(git("show","-s","--format=%cI",ids[0]))
     need(later>=newest,"R6C_PUBLICATION_ORDER")
+    r7_result=ROOT.parent/"SURVIVE_FRESH_PAIRED_R7"/g2["sha256"]/plan["sha256"]/"comparison"/"result.json"
+    if r7_result.is_file():
+        basis=r8_discovery_basis()
+        need(basis is not None and basis["cutoff"]>=later,"R8_INTAKE_PUBLICATION_ORDER")
+        return basis["cutoff"]
     return later
 
 def success_probe_priority(item,old_roots,cutoff,last_probed):
@@ -789,6 +795,100 @@ def r6c_balance_bound(groups):
     return bound
 
 
+@lru_cache(maxsize=1)
+def r8_discovery_basis():
+    """Read the same immutable R7 ancestry/cutoff/aliases as the actual R8 gate.
+
+    This process only reads committed inputs. The cache is per invocation of
+    intake and cannot turn a working-tree candidate into an admitted example.
+    """
+    from tools import conductor_survive_r8_admit as r8
+    from tools import conductor_hereditary_civilization_r1 as g1
+    from tools import conductor_hereditary_successor_r1 as g2
+    from tools import conductor_closed_learning as lane
+    parent=lane.published(g1.ROOT/"result.json")
+    frozen=lane.published(g2.ROOT/"result.json")
+    src=r8.source_context(parent,frozen)
+    if src is None:
+        return None
+    history, _, _, historical, cutoff, _, dest, t=src
+    _, q, *_=history
+    old=lane.published(t.ROOT/"plan.json")
+    t.check(old)
+    aliases=r8.historical_compact_aliases(historical,t)
+    return {"cutoff":cutoff,"context":q["inherited_context"],
+            "old_roots":{r["root"] for r in historical}|{r["root"] for r in old["groups"]},
+            "old_heads":{(r["identity"]["repository"],r["identity"]["head"]) for r in historical},
+            "old_features":{r["feature_sha256"] for r in historical}|aliases,
+            "plan_exists":(dest/"plan.json").is_file(),"intake":t}
+
+
+def r8_routing_inventory(seen, basis, *, encode, inventory, digest=sha):
+    """Necessary-condition routing witness; never builds a fit/held cohort.
+
+    Match the R8 active window, compact representation, canonical first-attempt
+    scope, historical aliases and conflict quarantine. New in-memory receipts
+    contribute conservatively to routing ONLY; R8 still reads committed data.
+    """
+    context=basis["context"];cutoff=basis["cutoff"]
+    canonical,conflicts=inventory(list(seen.values()),context)
+    active=sorted(seen,key=lambda k:(event_time(seen[k]["run_metadata"]["created_at"]),k),
+                  reverse=True)[:LIMIT]
+    groups={};excluded={"old_source":0,"leak_or_scrub":0,"over_context":0,"old_feature":0,
+                        "conflicting_feature":0,"noncanonical_or_retry":0,"before_cutoff":0}
+    for root in active:
+        obj=canonical.get(root)
+        if obj is None:
+            excluded["noncanonical_or_retry"]+=1;continue
+        i=obj["identity"];label=obj["run_metadata"]["conclusion"]
+        if i["repository"]!=DIRECT_REPO or type(i["attempt"]) is not int or i["attempt"]!=1:
+            excluded["noncanonical_or_retry"]+=1;continue
+        if event_time(obj["run_metadata"]["created_at"])<=cutoff:
+            excluded["before_cutoff"]+=1;continue
+        if root in basis["old_roots"] or (i["repository"],i["head"]) in basis["old_heads"]:
+            excluded["old_source"]+=1;continue
+        need(label in ("failure","success"),"R8_ROUTING_LABEL")
+        key=(i["repository"],i["workflow"])
+        for task in obj["tasks"]:
+            if task["observed_target"]!=label:continue
+            raw=task["input"]
+            ids=encode(i["workflow"],raw["job"],raw["step"])
+            if ids is None:
+                excluded["leak_or_scrub"]+=1;continue
+            if len(ids)>context:
+                excluded["over_context"]+=1;continue
+            feature=digest(ids)
+            if feature in basis["old_features"]:
+                excluded["old_feature"]+=1;continue
+            if feature in conflicts:
+                excluded["conflicting_feature"]+=1;continue
+            entry=groups.setdefault(key,{k:{"roots":set(),"heads":set(),"features":set()}
+                                         for k in ("success","failure")})[label]
+            entry["roots"].add(root);entry["heads"].add((i["repository"],i["head"]))
+            entry["features"].add(feature)
+    families={k:{f:len(s) for f,s in v["failure"].items()} for k,v in groups.items()
+              if v["failure"]["roots"]}
+    success_only=sorted(k[1] for k,v in groups.items()
+                        if v["success"]["roots"] and not v["failure"]["roots"])
+    return {"families":families,"balance_bound":r6c_balance_bound(groups),"excluded":excluded,
+            "encoding":"WORKFLOW_JOB_STEP_LOSSLESS_COMPACT_R2","context":context,
+            "cutoff":cutoff.isoformat(),"target_phase":"R8","canonical_only":True,
+            "preferred_failure_workflows":success_only,
+            "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
+
+
+def r8_fresh_failure_feasibility(seen, cutoff):
+    from tools import conductor_hereditary_civilization_r1 as g1
+    basis=r8_discovery_basis()
+    need(basis is not None and cutoff==basis["cutoff"],"R8_ROUTING_CUTOFF")
+    if basis["plan_exists"]:return None
+    t=basis["intake"]
+    return r8_routing_inventory(seen,basis,
+        encode=lambda w,j,s:g1.encode_feature(w,j,s,t,g1.COMPACT_ENCODING)[0],
+        inventory=lambda objects,context:g1.canonical_feature_inventory(objects,context,t,g1.COMPACT_ENCODING),
+        digest=g1.lane.digest)
+
+
 def r6c_fresh_failure_feasibility(seen, cutoff):
     """Use *the trainer's original encoder* to target missing real controls.
 
@@ -818,7 +918,10 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
              and comparison["authority"] is False and comparison["production_promotion"] is False,
              "FRESH_R7_PREDECESSOR")
         r7=ROOT.parent/"SURVIVE_FRESH_PAIRED_R7"/g2["sha256"]/previous["sha256"]
-        if (r7/"plan.json").is_file():return None
+        if (r7/"plan.json").is_file():
+            if (r7/"comparison"/"result.json").is_file():
+                return r8_fresh_failure_feasibility(seen,cutoff)
+            return None
         spent=[*previous["fit"],*previous["validation"],*previous["held"]]
         phase="R7"
     from tools import conductor_hereditary_civilization_r1 as g1
@@ -1112,11 +1215,15 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
     outputs, holds, probes = [], [], []
     reads = 0
     current = feasibility
+    canonical_r8=bool(feasibility and feasibility.get("target_phase")=="R8")
     while allowance - reads >= 4:
         out, blocked, used, probe = fresh_failure_controls(
             working, ledger, cutoff, max_reads=min(4, allowance - reads),
             history=history, read_api=read_api,
-            skip_probes={tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes})
+            skip_probes={tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes},
+            repository_scope=DIRECT_REPO if canonical_r8 else None,
+            canonical_wide=canonical_r8,
+            preferred_workflows=current.get("preferred_failure_workflows",()) if canonical_r8 and current else ())
         need(type(used) is int and 0 <= used <= 4 and reads + used <= allowance,
              "REVERSE_SWEEP_READ_BUDGET")
         reads += used
@@ -1326,6 +1433,8 @@ def main():
                 failure_heads={v["identity"]["head"] for v in fam["failure"]}
             used_heads={v["identity"]["head"] for v in fam["success"]}
             options=[v for v in success_rows(row) if sha(identity(v)) not in seen
+                     and (not (feasibility and feasibility.get("target_phase")=="R8")
+                          or (v["repository"]==DIRECT_REPO and v["run_attempt"]==1))
                      and v["head"] not in used_heads
                      and any(h!=v["head"] for h in failure_heads)]
             if fresh_only:

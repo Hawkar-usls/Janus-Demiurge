@@ -126,7 +126,7 @@ jobs:
           set -euo pipefail
           python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py
           python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
-          python -m pytest -q tests/test_survive_fresh_paired_r7.py tests/test_survive_r8_handoff.py
+          python -m pytest -q tests/test_survive_fresh_paired_r7.py tests/test_survive_r8_handoff.py tests/test_r8_routing_inventory.py
           python -m unittest discover -s tests -p test_arcus_elastic_context.py -v
           python -m py_compile tools/conductor_live_experience_transfer_r1.py
           python -m unittest discover -s tests -p test_live_experience_transfer_r1.py -v
