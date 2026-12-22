@@ -50,6 +50,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,8 +110,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \\
-            --title "ESSENCE v2.9: review SHA-sealed Beetle core catalog" \\
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "ESSENCE v2.9: review SHA-sealed Beetle core catalog" \
             --body "Automated provenance-bound catalog update. Requires hereditary-contract and all branch protections. No direct main write or downstream dispatch. GitHub-token-created PRs may require an independent CI trigger before merge."
           echo 'ESSENCE_CORE_BRIDGE_PR_CREATED_REQUIRES_REVIEW_AND_CI'
       - uses: actions/upload-artifact@v4
