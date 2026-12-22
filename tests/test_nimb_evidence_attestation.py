@@ -133,3 +133,44 @@ class ObservationAttestation(unittest.TestCase):
         with patch.object(a.n, "git", return_value=SimpleNamespace(stdout=b"existing")):
             with self.assertRaisesRegex(RuntimeError, "IMMUTABLE_PATH"):
                 a.attest(row, set(data), "e"*40, "1254", self.fetch, lambda h,p:data[p])
+
+
+    def test_recovery_external_timestamp_conflict_is_archive_only_not_admitted(self):
+        canonical_meta = copy.deepcopy(self.meta)
+        external, other, _ = self.rebind_source("Hawkar-usls/example", "b"*64)
+        external_meta = copy.deepcopy(self.meta)
+        external_meta["created_at"] = "2026-12-22T00:00:01Z"
+        self.meta = canonical_meta
+        row = {"lane":"conductor","run":"34","attempt":"1","source_sha":"b"*40,
+               "proposal_sha":"c"*40,"tree_sha":"d"*40}
+        latest, report = a.ROOT+"latest.json",a.ROOT+"34-1.json"
+        objs = {self.root:self.obj, other:external}
+        queue=seal({"schema":"janus.live_experience.intake.r1","run":"34","attempt":"1",
+                    "authority":False,"training_admitted":False,"independent_exam":False,
+                    "gradient_updates_new":0,"gs_delta":0,"new_roots":list(objs),
+                    "roots":[{"root":k,"receipt_sha256":v["sha256"],"tasks":len(v["tasks"]),
+                              "repository":v["identity"]["repository"],"run":12} for k,v in objs.items()]})
+        data={a.ROOT+"candidates/"+k+".json":v for k,v in objs.items()}
+        data.update({latest:queue,report:queue})
+        calls=[]
+        def fetch(endpoint):
+            if endpoint.startswith("repos/Hawkar-usls/example/"):
+                calls.append(endpoint)
+                return external_meta
+            return self.fetch(endpoint)
+        with patch.object(a.n,"git",return_value=SimpleNamespace(stdout=b"")):
+            with self.assertRaisesRegex(RuntimeError,"RUN_METADATA"):
+                a.attest(row,set(data),"e"*40,"1258",fetch,lambda h,p:data[p])
+            self.assertTrue(calls)
+            calls.clear()
+            proof=a.attest(row,set(data),"e"*40,0,fetch,lambda h,p:data[p],
+                           canonical_recovery_only=True)
+            self.assertEqual(calls,[])
+            self.assertEqual([v["root"] for v in proof["evidence"]],[self.root])
+            self.assertEqual(proof["archive_only"][0]["root"],other)
+            self.assertFalse(proof["archive_only"][0]["independently_attested"])
+            self.assertFalse(proof["training_authority"] or proof["merge_authority"])
+            self.meta["created_at"]="2026-12-22T00:00:01Z"
+            with self.assertRaisesRegex(RuntimeError,"RUN_METADATA"):
+                a.attest(row,set(data),"e"*40,0,fetch,lambda h,p:data[p],
+                         canonical_recovery_only=True)

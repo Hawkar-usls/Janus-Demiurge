@@ -127,11 +127,18 @@ def build(base, runs, producer):
         need(n.out("rev-parse","FETCH_HEAD")==head and
              n.remote_head("refs/heads/"+ref)==head,"SOURCE_REF")
         changed=admission.validate(row,base)
-        proof=att.attest(row,changed,base,0,lambda path:json.loads(admission.gh(path)))
-        need(proof is not None and proof["training_authority"] is False,"SOURCE_ATTESTATION")
+        proof=att.attest(row,changed,base,0,lambda path:json.loads(admission.gh(path)),
+                         canonical_recovery_only=True)
+        need(proof is not None and proof["training_authority"] is False and
+             proof["scope"]=="EXACT_CANONICAL_FIRST_ATTEMPT_INTAKE_OBSERVATIONS_ONLY",
+             "SOURCE_ATTESTATION")
+        attested={e["root"]:e["receipt"] for e in proof["evidence"]}
+        need(len(attested)==len(proof["evidence"]) and all(e["canonical_first_attempt"] is True
+             for e in proof["evidence"]),"CANONICAL_ATTESTATION_SCOPE")
         proofs.append({"source_run":run,"head":head,"tree":row["tree_sha"],
                        "source":row["source_sha"],"proof":proof["sha256"],
-                       "original_paths":sorted(changed)})
+                       "original_paths":sorted(changed),"attested_canonical":sorted(attested),
+                       "archive_only":proof["archive_only"]})
         # Preserve the exact original intake snapshot and every variant,
         # even external and conflicting receipts. Other original JSONs stay
         # on the pinned original immutable proposal tree.
@@ -153,6 +160,7 @@ def build(base, runs, producer):
             intake.validate_candidate(obj,root)
             ident=obj["identity"]
             if ident["repository"]==n.REPO and type(ident["attempt"]) is int and ident["attempt"]==1:
+                need(attested.get(root)==obj["sha256"],"CANONICAL_CANDIDATE_NOT_ATTESTED")
                 variants.setdefault(root,[]).append((run,data))
         need(n.remote_head("refs/heads/"+ref)==head,"SOURCE_REF_MOVED")
     additions,holds=choose(existing,variants)
