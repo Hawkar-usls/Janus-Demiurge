@@ -4,13 +4,16 @@ on:
     branches: [main]
     paths:
       - 'tools/nimb_bounded_live_intake.py'
+      - 'tools/nimb_r8_targeted_intake.py'
       - '.github/workflows/nimb-bounded-live-intake.yml'
       - '.github/workflows/nimb-bounded-live-verify.yml'
   workflow_dispatch:
   pull_request:
     paths:
       - 'tools/nimb_bounded_live_intake.py'
+      - 'tools/nimb_r8_targeted_intake.py'
       - 'tests/test_nimb_bounded_live_intake.py'
+      - 'tests/test_nimb_r8_targeted_intake.py'
       - '.github/workflows/nimb-bounded-live-intake.yml'
       - '.github/workflows/nimb-bounded-live-verify.yml'
 permissions:
@@ -26,7 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest -v tests.test_nimb_bounded_live_intake tests.test_nimb_intake_reconciliation tests.test_nimb_evidence_attestation tests.test_nimb_review_admission
+      - run: python -m unittest -v tests.test_nimb_r8_targeted_intake tests.test_nimb_bounded_live_intake tests.test_nimb_intake_reconciliation tests.test_nimb_evidence_attestation tests.test_nimb_review_admission
   stage:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     concurrency:
