@@ -6,6 +6,7 @@ on:
     paths:
       - 'restored/**'
       - 'tests/test_*.py'
+      - 'janus_genesis/module_integrator.py'
       - 'janus_model/corpus.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'restored/**'
       - 'tests/test_*.py'
+      - 'janus_genesis/module_integrator.py'
       - 'janus_model/corpus.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
@@ -45,6 +47,7 @@ jobs:
       - name: Run restoration probation tests
         run: |
           python -m pytest -q \
+            tests/test_module_integrator_signatures.py \
             tests/test_restored_runtime_organs.py \
             tests/test_restoration_pass5.py \
             tests/test_yaks_phase_backbone.py \

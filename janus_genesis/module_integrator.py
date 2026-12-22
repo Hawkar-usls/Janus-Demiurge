@@ -91,7 +91,7 @@ class ModuleIntegrator:
         # Проверяем сигнатуру update
         try:
             sig = inspect.signature(update_method)
-        except ValueError:
+        except (TypeError, ValueError):
             # Не удалось получить сигнатуру – скорее всего встроенный метод
             logger.debug(f"Не удалось получить сигнатуру update для {cls.__name__}, пропускаем")
             return False
@@ -131,7 +131,14 @@ class ModuleIntegrator:
                 self.module_classes[name] = obj
                 self.module_files[name] = filepath
                 # Определяем зависимости по аргументам конструктора
-                deps = self._extract_dependencies(obj)
+                try:
+                    deps = self._extract_dependencies(obj)
+                except (TypeError, ValueError):
+                    logger.exception("Cannot inspect constructor for module %s", name)
+                    self.module_classes.pop(name, None)
+                    self.module_files.pop(name, None)
+                    self._record_integration(name, False)
+                    continue
                 self.dependencies[name] = deps
                 logger.info(f"Найден модуль {name} в {filepath}")
 
@@ -208,7 +215,12 @@ class ModuleIntegrator:
 
         cls = self.module_classes[name]
         # Определяем, какие аргументы нужны конструктору
-        sig = inspect.signature(cls.__init__)
+        try:
+            sig = inspect.signature(cls.__init__)
+        except (TypeError, ValueError):
+            logger.exception("Cannot inspect constructor for module %s", name)
+            self._record_integration(name, False)
+            return
         kwargs = {}
         for param_name, param in sig.parameters.items():
             if param_name == 'self':
@@ -249,7 +261,14 @@ class ModuleIntegrator:
             return
         self.module_classes[name] = module_class
         self.module_files[name] = filepath or "manual"
-        deps = self._extract_dependencies(module_class)
+        try:
+            deps = self._extract_dependencies(module_class)
+        except (TypeError, ValueError):
+            logger.exception("Cannot inspect constructor for module %s", name)
+            self.module_classes.pop(name, None)
+            self.module_files.pop(name, None)
+            self._record_integration(name, False)
+            return
         self.dependencies[name] = deps
         logger.info(f"Зарегистрирован модуль {name}")
 
