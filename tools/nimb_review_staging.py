@@ -158,9 +158,9 @@ def stage(lane, base, candidate, run, attempt):
     ref = f"refs/heads/janus/nimb-review/{lane}/{run}-{attempt}"
     before = remote_head(ref)
     if before is None:
-        # A per-run/attempt ref is create-only. Never force, rebase, retry, or
+        # A per-run/attempt ref is create-only. An empty lease rejects any existing ref; never rebase, retry, or
         # publish to main. Concurrent sibling proposals cannot overwrite it.
-        git("push", "origin", candidate + ":" + ref, check=False)
+        git("push", "--force-with-lease=" + ref + ":", "origin", candidate + ":" + ref, check=False)
     seen = remote_head(ref)
     if seen is None:
         raise RuntimeError("NIMB_REVIEW_NOT_DURABLE")
