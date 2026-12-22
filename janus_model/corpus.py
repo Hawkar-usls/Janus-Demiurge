@@ -32,7 +32,7 @@ def iter_source_files(registry:Path)->Iterable[Path]:
     prefixes,exact=load_eye_exclusions(registry)
     excluded_dirs={'.git','node_modules','__pycache__','.venv','venv','.mypy_cache','.pytest_cache'}
     for path in sorted(registry.rglob('*')):
-        if not path.is_file(): continue
+        if path.is_symlink() or not path.is_file(): continue
         rel=path.relative_to(registry).as_posix(); parts=path.relative_to(registry).parts
         if any(x in excluded_dirs for x in parts): continue
         if rel in exact or any(rel.startswith(p) for p in prefixes): continue
