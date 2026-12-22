@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from urllib.parse import quote
 from tools import nimb_review_staging as n
 
@@ -32,12 +33,67 @@ def need(condition, reason):
         raise RuntimeError("NIMB_ADMISSION_HOLD:" + reason)
 
 def gh(*args):
-    # Never expose source logs, event payloads, or API error bodies.
+    # Never expose source logs, event payloads, redirect URLs, or API error
+    # bodies. A fixed status class is sufficient for repair diagnostics.
     result = subprocess.run(["gh", "api", *args], capture_output=True,
                             timeout=90, check=False)
-    need(result.returncode == 0, "GITHUB_API")
+    if result.returncode != 0:
+        match = re.search(rb"\(HTTP ([1-5][0-9]{2})\)", result.stderr)
+        status = match[1].decode("ascii") if match else "UNKNOWN"
+        raise RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:" + status)
     need(len(result.stdout) <= 32 * 1024 * 1024, "API_SIZE")
     return result.stdout.decode("utf-8")
+
+
+def job_log(jid):
+    """Read immutable completed-job logs with a bounded visibility retry.
+
+    Never retry a state-changing API operation. A missing/unreadable log
+    is not evidence; exhaustion, permission failures and invalid data HOLD.
+    """
+    need(n.ID.fullmatch(jid), "JOB_ID")
+    endpoint = f"repos/{n.REPO}/actions/jobs/{jid}/logs"
+    transient = {"404", "409", "425", "429", "500", "502", "503", "504", "UNKNOWN"}
+    for attempt, delay in enumerate((0, 5, 15, 30), 1):
+        if delay:
+            time.sleep(delay)
+        try:
+            return gh(endpoint)
+        except subprocess.TimeoutExpired:
+            code = "TIMEOUT"
+        except RuntimeError as exc:
+            prefix = "NIMB_ADMISSION_HOLD:GITHUB_API:"
+            if not str(exc).startswith(prefix):
+                raise
+            code = str(exc).removeprefix(prefix)
+            if code not in transient:
+                raise
+        print("NIMB_JOB_LOG_READ_HOLD", jid, "attempt=" + str(attempt),
+              "status=" + code, flush=True)
+    raise RuntimeError("NIMB_ADMISSION_HOLD:JOB_LOG_UNAVAILABLE")
+
+
+def staged_refs(run, attempt, path):
+    """Discover eligible durable refs, without treating a ref as authority."""
+    pattern = f"refs/heads/{PREFIX}*/{run}-{attempt}"
+    listing = n.git("ls-remote", "--refs", "origin", pattern).stdout.decode("ascii")
+    found = {}
+    for line in listing.splitlines():
+        fields = line.split("\t")
+        need(len(fields) == 2 and n.SHA.fullmatch(fields[0])
+             and fields[1].startswith("refs/heads/"), "STAGED_REF_LIST")
+        sha, full = fields
+        ref = full.removeprefix("refs/heads/")
+        match = BRANCH.fullmatch(ref)
+        need(match is not None and match[2] == run and match[3] == attempt,
+             "STAGED_REF_LIST")
+        lane = match[1]
+        if lane not in SOURCE:
+            continue
+        need(path == ".github/workflows/" + SOURCE[lane], "STAGED_REF_WORKFLOW")
+        need(ref not in found, "STAGED_REF_DUPLICATE")
+        found[ref] = sha
+    return found
 
 def api(path):
     return json.loads(gh("repos/" + n.REPO + "/" + path))
@@ -92,17 +148,25 @@ def log_records(log):
             if isinstance(row, dict):
                 yield row
 
-def receipts(run, attempt, main):
+def receipts(run, attempt, main, *, staged_only=False):
     data = source_run(run, attempt, main)
     path = data.get("path")
     need(path in {".github/workflows/" + x for x in SOURCE.values()}, "SOURCE_WORKFLOW")
+    # Proposal creation only: without any eligible durable ref there is
+    # nothing to publish. Review/readback still require the original logs,
+    # even if a reviewed branch has since been deleted.
+    if staged_only:
+        expected = staged_refs(run, attempt, path)
+        if not expected:
+            print("NIMB_NO_ELIGIBLE_STAGED_REF", run, attempt, flush=True)
+            return {}
     records = {}
     for job in pages(f"actions/runs/{run}/attempts/{attempt}/jobs", "jobs"):
         if job.get("conclusion") not in ("success", "failure"):
             continue
         jid = str(job.get("id", ""))
         need(n.ID.fullmatch(jid), "JOB_ID")
-        for row in log_records(gh(f"repos/{n.REPO}/actions/jobs/{jid}/logs")):
+        for row in log_records(job_log(jid)):
             lane = row.get("lane")
             if not isinstance(lane, str) or lane not in SOURCE:
                 continue
@@ -116,6 +180,12 @@ def receipts(run, attempt, main):
                          for k in ("source_sha", "proposal_sha", "tree_sha")), "RECEIPT")
             need(ref not in records or records[ref] == row, "CONFLICTING_RECEIPTS")
             records[ref] = row
+    if staged_only:
+        need(staged_refs(run, attempt, path) == expected, "STAGED_REFS_CHANGED")
+        need(all(ref in records and records[ref]["proposal_sha"] == sha
+                 for ref, sha in expected.items()), "STAGED_RECEIPT_MISSING_OR_CHANGED")
+        # Do not create proposals for a previously removed branch.
+        records = {ref: records[ref] for ref in expected}
     return records
 
 def paths(a, b):
@@ -180,7 +250,7 @@ def propose(run):
     need(n.ID.fullmatch(run), "RUN_ID")
     main = current_main()
     failures = []
-    for ref, row in receipts(run, "1", main).items():
+    for ref, row in receipts(run, "1", main, staged_only=True).items():
         try:
             propose_one(ref, row, main)
         except (RuntimeError, ValueError, subprocess.TimeoutExpired):
