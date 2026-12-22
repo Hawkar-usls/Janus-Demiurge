@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +78,36 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             STATE.json
+      - name: Fail-closed source freshness gate and request one Research Spine refresh
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if PYTHONPATH=brain python - <<'PY'
+          import json
+          from tools.rex_code_need_bridge import verify_beetle
+          research = json.load(open('brain/janus_model/state/JANUS_RESEARCH_SPINE.json'))
+          live = json.load(open('receiver/data/beetle-runtime/CONTEXT.json'))
+          verify_beetle(live)
+          embedded = (research.get('research_spine') or {}).get('beetle')
+          if embedded != live:
+              print('REX_RESEARCH_BEETLE_STALE: stored=%s live=%s' % (
+                  (embedded or {}).get('last_processed_sequence'),
+                  live['last_processed_sequence']))
+              raise SystemExit(25)
+          print('REX_RESEARCH_BEETLE_FRESH=PASS')
+          PY
+          then
+            exit 0
+          else
+            rc=$?
+            if [ "$rc" -ne 25 ]; then exit "$rc"; fi
+            echo 'REX_CODE_NEED_HOLD_STALE_SOURCE: requesting one independently guarded research refresh'
+            gh workflow run janus-research-spine.yml --ref main -f freshness_retry=0
+            exit 25
+          fi
       - name: Source-pinned Rex discovery of one preadmitted pure-code need
         if: github.event_name != 'pull_request'
         shell: bash
