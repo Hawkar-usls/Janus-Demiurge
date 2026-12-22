@@ -75,6 +75,36 @@ class BoundedLiveTests(unittest.TestCase):
         report = self.report({**self.objects, root: obj}, [root])
         self.assertEqual(self.bundle(report, {root: m.r.encoded(obj)}), ({}, None))
 
+    def test_only_progressing_exact_data_merge_wakes(self):
+        files, manifest = self.bundle()
+        # External-only custody never triggers the targeted continuation.
+        self.assertTrue(manifest["archive_only"])
+        source = self.report({**self.objects, self.fresh: m.parse(self.raw[self.fresh])},
+                             [self.fresh])
+        files, manifest = self.bundle(source, {self.fresh:self.raw[self.fresh]})
+        prior = m.parse(files[m.ROOT + "latest.json"])
+        proof = {"scope":"EXACT_R8_SOURCE_ROUTING_ONLY", "authority":False,
+                 "training_admitted":False, "independent_exam":False,
+                 "before":{"failure":{"at_least_missing":4},"success":{"at_least_missing":0},
+                           "matched_workflows":2},
+                 "after":{"failure":{"at_least_missing":3},"success":{"at_least_missing":0},
+                          "matched_workflows":2}}
+        self.assertEqual(m.wake_mode(self.base, set(files), prior, manifest, proof), "data")
+        self.assertEqual(m.wake_mode("c"*40, set(files), prior, manifest, proof), "hold")
+        self.assertEqual(m.wake_mode(self.base, set(files)|{"other.py"}, prior, manifest, proof), "hold")
+        self.assertEqual(m.wake_mode(self.base, set(files)|{m.WORKFLOW}, prior, manifest, proof), "hold")
+        for missing in (0, 4, 5, True):
+            q = copy.deepcopy(proof)
+            q["after"]["failure"]["at_least_missing"] = missing
+            self.assertEqual(m.wake_mode(self.base, set(files), prior, manifest, q), "hold")
+        q = copy.deepcopy(proof)
+        q["after"]["success"]["at_least_missing"] = 1
+        self.assertFalse(m.progress_needed(q))
+        q = copy.deepcopy(proof)
+        q["training_admitted"] = True
+        self.assertFalse(m.progress_needed(q))
+        self.assertEqual(m.wake_mode(self.base, {m.WORKFLOW}, prior, manifest, proof), "code")
+
     def test_no_stage_on_untrusted_ref(self):
         with patch.dict(m.os.environ, {"GITHUB_REF": "refs/heads/other"}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "WORKFLOW_SCOPE"):

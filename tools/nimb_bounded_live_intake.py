@@ -19,6 +19,8 @@ ARCHIVE = r.ARCHIVE + "bounded-live/"
 REF = "refs/heads/janus/nimb-bounded-live/"
 WORKFLOW = ".github/workflows/nimb-bounded-live-intake.yml"
 VERIFY_WORKFLOW = ".github/workflows/nimb-bounded-live-verify.yml"
+CODE_WAKE = {WORKFLOW, VERIFY_WORKFLOW, "tools/nimb_bounded_live_intake.py",
+             "tools/nimb_r8_targeted_intake.py"}
 ROUTING = ("fresh_source_next", "control_probe_cutoff", "control_probe_epoch",
            "control_probe_history", "reverse_control_history", "pagume_probes",
            "fleet_discovery", "direct_fresh_last_probe")
@@ -155,15 +157,95 @@ def scope(event, workflow):
          "WORKFLOW_SCOPE")
 
 
+def previous_target(base, prior):
+    """Read the exact committed raw report referenced by the latest queue."""
+    run = prior["run"]
+    if type(run) is not str or not n.ID.fullmatch(run):
+        return None, None
+    folder = ARCHIVE + run + "-1/"
+    if not n.git("ls-tree", base, "--", folder + "manifest.json").stdout:
+        return None, None
+    manifest = parse(r.raw(base, folder + "manifest.json"))
+    source = parse(r.raw(base, folder + "source.json"))
+    need(manifest["producer"] == source["run"] == run
+         and manifest["queue"] == prior["sha256"]
+         and manifest["source_report"] == source["sha256"]
+         and all(v.get(k) is False for v in (manifest, source)
+                 for k in ("authority", "training_admitted", "independent_exam")),
+         "COMMITTED_SOURCE_BIND")
+    proofs = source.get("source_proofs", [])
+    proof = proofs[0] if len(proofs) == 1 else None
+    if not isinstance(proof, dict) or proof.get("scope") != "EXACT_R8_SOURCE_ROUTING_ONLY":
+        return manifest, None
+    return manifest, proof
+
+
+def progress_needed(proof):
+    """A finite automatic wake only after a strictly decreasing unmet bound."""
+    if not proof or proof.get("scope") != "EXACT_R8_SOURCE_ROUTING_ONLY":
+        return False
+    if any(proof.get(k) is not False for k in
+           ("authority", "training_admitted", "independent_exam")):
+        return False
+    try:
+        before, after = proof["before"], proof["after"]
+        old, new = before["failure"]["at_least_missing"], after["failure"]["at_least_missing"]
+        old_s, new_s = before["success"]["at_least_missing"], after["success"]["at_least_missing"]
+        return (all(type(x) is int for x in (old, new, old_s, new_s))
+                and 0 < new < old <= 6 and 0 <= new_s <= old_s
+                and after["matched_workflows"] >= before["matched_workflows"])
+    except (KeyError, TypeError):
+        return False
+
+
+def wake_mode(parent, changed, prior, manifest, proof):
+    """No automatic data wake for no progress, unrelated paths or stale queue."""
+    manifests = {p for p in changed if p.startswith(ARCHIVE) and p.endswith("/manifest.json")}
+    if changed & CODE_WAKE:
+        return "hold" if manifests else "code"
+    if not manifest or not progress_needed(proof):
+        return "hold"
+    run = prior["run"]
+    if not n.ID.fullmatch(run):
+        return "hold"
+    folder = ARCHIVE + run + "-1/"
+    roots = manifest["new_canonical_roots"]
+    if (manifest["base"] != parent or manifest["producer"] != run
+            or manifest["queue"] != prior["sha256"] or manifest["archive_only"]
+            or not roots or sorted(roots) != sorted(prior["new_roots"])):
+        return "hold"
+    expected = {ROOT + "latest.json", ROOT + run + "-1.json",
+                folder + "manifest.json", folder + "source.json"}
+    for root in roots:
+        if not att.HEX.fullmatch(root):
+            return "hold"
+        expected.update((CANDIDATE + root + ".json", folder + "candidates/" + root + ".json"))
+    return "data" if changed == expected else "hold"
+
+
 def stage():
     scope(("push", "workflow_dispatch"), WORKFLOW)
     base, producer = n.out("rev-parse", "HEAD"), os.environ["GITHUB_RUN_ID"]
     need(base == os.environ.get("GITHUB_SHA") == a.current_main(), "STALE_BASE")
     prior, objects = load_base(base)
+    manifest, previous = previous_target(base, prior)
+    mode = "manual"
+    if os.environ["GITHUB_EVENT_NAME"] == "push":
+        parent = n.out("rev-parse", "HEAD^")
+        mode = wake_mode(parent, a.paths(parent, base), prior, manifest, previous)
+    if mode == "hold":
+        print("NIMB_BOUNDED_LIVE_WAKE_HOLD_NO_PROGRESS_OR_SCOPE", flush=True)
+        print("NIMB_BOUNDED_LIVE_NO_NEW_CANONICAL_ROOTS", flush=True)
+        return
     # R8 source-only deficit routing within existing read allowances. If no
     # unresolved R8 count target exists, retain the ordinary bounded collector.
     from tools import nimb_r8_targeted_intake as targeted
-    selected = targeted.collect(prior, objects, producer)
+    selected = targeted.collect(prior, objects, producer, previous=previous)
+    if selected is None and mode == "data":
+        # Counts already met, or the independent R8 plan exists: never turn
+        # an automatic targeted continuation into an unrelated collection.
+        print("NIMB_BOUNDED_LIVE_NO_NEW_CANONICAL_ROOTS", flush=True)
+        return
     if selected is None:
         intake.main()
         original_path = ROOT + producer + "-1.json"
