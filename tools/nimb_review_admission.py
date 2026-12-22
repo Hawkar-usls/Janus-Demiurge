@@ -379,11 +379,29 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
     if not after_merge:
         need(pr.get("state") == "open", "PR_CLOSED")
         freshness(row, main, changed)
+    else:
+        need(pr.get("merged") is True and pr.get("state") == "closed"
+             and approved(pr, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
+        merged_readback(row, pr.get("merge_commit_sha") or "", main, changed)
+    # Independent read-only re-observation from the ORIGINAL exact attempts.
+    # No proposal code, artifacts, approval, merge or promotion authority.
+    if lane == "conductor":
+        from tools import nimb_evidence_attestation as attestation
+        proof = attestation.attest(row, changed, main, number,
+                                   lambda path: json.loads(gh(path)))
+        if proof is not None:
+            need(current_main() == main, "ATTESTATION_MAIN_MOVED")
+            latest = api("pulls/" + number)
+            need(latest.get("head", {}).get("sha") == head["sha"]
+                 and latest.get("state") == pr.get("state")
+                 and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
+                 "ATTESTATION_PR_MOVED")
+            if after_merge:
+                need(approved(latest, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
+            print("NIMB_INDEPENDENT_OBSERVATION_ATTESTATION", json.dumps(proof, sort_keys=True), flush=True)
+    if not after_merge:
         print("NIMB_REVIEW_SCOPE_PASS", number, head["sha"])
         return
-    need(pr.get("merged") is True and pr.get("state") == "closed"
-         and approved(pr, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
-    merged_readback(row, pr.get("merge_commit_sha") or "", main, changed)
     if not dispatch:
         return row, pr, main
     print("NIMB_REVIEWED_MAIN_READBACK", number, head["sha"], main, "promotion_authority=false")
