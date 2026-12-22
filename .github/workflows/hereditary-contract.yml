@@ -25,6 +25,8 @@ jobs:
           python-version: '3.11'
       - name: Execute contract unit and negative tests
         run: python -m unittest discover -s tests -p 'test_manifest_validator.py' -v
+      - name: Verify NIMB exact receipt custody and bounded log recovery
+        run: python -m unittest -v tests.test_nimb_review_admission
       - name: Verify CLI rejects malformed manifest
         run: |
           printf '%s\n' '{"experiment":{}}' > "${RUNNER_TEMP}/invalid-hereditary-manifest.json"
