@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/nimb_review_staging.py'
+      - 'tools/conductor_live_experience_intake_r1.py'
+      - 'tests/test_g66_canonical_reverse_intake.py'
       - 'tools/nimb_review_admission.py'
       - 'tools/nimb_r65d_continuation.py'
       - 'tools/native_learning_homeostasis_r65d.py'
@@ -36,3 +38,4 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_nimb_review_*.py' -v
+      - run: python -m unittest discover -s tests -p 'test_g66_canonical_reverse_intake.py' -v
