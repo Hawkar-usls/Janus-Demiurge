@@ -110,8 +110,13 @@ def candidate(obj, root, fetch):
             "step_count": len(expected_tasks), "canonical_first_attempt": repo == n.REPO and attempt == 1}
 
 
-def attest(row, changed, main, number, fetch, read_blob=blob):
-    """Only intake-related changes, exact source receipt and immutable additions."""
+def attest(row, changed, main, number, fetch, read_blob=blob, *, canonical_recovery_only=False):
+    """Exact source attestation. Recovery can archive noncanonical bytes only.
+
+    Default review remains strict for EVERY observation. The explicitly
+    separate recovery scope cannot confer attestation on excluded rows.
+    """
+    need(type(canonical_recovery_only) is bool, "RECOVERY_SCOPE_TYPE")
     touched = {p for p in changed if p.startswith(ROOT)}
     if row["lane"] != "conductor" or not touched:
         return None
@@ -136,21 +141,43 @@ def attest(row, changed, main, number, fetch, read_blob=blob):
     # Proposal changes cannot edit old immutable candidate or source-run receipts.
     for p in [report, *candidates.values()]:
         need(not n.git("ls-tree", base, "--", p).stdout, "IMMUTABLE_PATH")
-    evidence = []
+    evidence, archive_only = [], []
     for root, p in sorted(candidates.items()):
         obj = read_blob(head, p)
-        result = candidate(obj, root, fetch)
+        ident = obj["identity"]
+        canonical = (ident.get("repository") == n.REPO and
+                     type(ident.get("attempt")) is int and ident["attempt"] == 1)
+        excluded = canonical_recovery_only and not canonical
+        if excluded:
+            # Verify custody of the source bytes, not the external observation
+            # or its labels. No API tolerance, no candidate admission.
+            sealed(obj)
+            need(obj["schema"] == "janus.live_experience.candidate.r1"
+                 and obj["root"] == root == sha(ident)
+                 and all(obj.get(k) is False for k in ("authority", "training_admitted", "independent_exam", "novelty_verified"))
+                 and obj.get("gs_delta") == 0
+                 and type(obj["tasks"]) is list and 0 < len(obj["tasks"]) <= 256,
+                 "ARCHIVE_ONLY_CUSTODY")
+            result = {"root":root,"receipt":obj["sha256"],"step_count":len(obj["tasks"]),
+                      "source_identity":sha(ident),"independently_attested":False,
+                      "canonical_first_attempt":False,
+                      "reason":"NONCANONICAL_OR_RETRY_ARCHIVE_ONLY"}
+        else:
+            result = candidate(obj, root, fetch)
         if root in refs:
             ref = refs[root]
             need(ref["receipt_sha256"] == obj["sha256"] and ref["tasks"] == result["step_count"]
                  and ref["repository"] == obj["identity"]["repository"] and ref["run"] == obj["identity"]["run"],
                  "ACTIVE_ROOT_BIND")
-        evidence.append(result)
+        (archive_only if excluded else evidence).append(result)
     record = {"schema": "janus.nimb.observation_attestation.v1",
-              "scope": "EXACT_NEW_INTAKE_OBSERVATIONS_ONLY", "pr": number,
+              "scope": ("EXACT_CANONICAL_FIRST_ATTEMPT_INTAKE_OBSERVATIONS_ONLY" if canonical_recovery_only
+                        else "EXACT_NEW_INTAKE_OBSERVATIONS_ONLY"), "pr": number,
               "head": head, "tree": row["tree_sha"], "source": base, "main_observed": main,
               "source_run": row["run"], "source_attempt": row["attempt"],
               "queue": queue["sha256"], "evidence": evidence,
               "training_authority": False, "merge_authority": False, "human_review": False,
               "independent_exam": False, "novelty_proven": False}
+    if canonical_recovery_only:
+        record["archive_only"] = archive_only
     return {**record, "sha256": sha(record)}
