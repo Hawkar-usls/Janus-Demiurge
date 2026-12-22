@@ -160,22 +160,26 @@ def stage():
     base, producer = n.out("rev-parse", "HEAD"), os.environ["GITHUB_RUN_ID"]
     need(base == os.environ.get("GITHUB_SHA") == a.current_main(), "STALE_BASE")
     prior, objects = load_base(base)
-    # Existing read-budgeted collector (no dispatch or model training).
-    intake.main()
-    original_path = ROOT + producer + "-1.json"
-    source_bytes = safe_path(original_path).read_bytes()
-    report = parse(source_bytes)
-    need(safe_path(ROOT + "latest.json").read_bytes() == source_bytes, "SOURCE_LATEST")
-    raw_candidates = {k: safe_path(CANDIDATE + k + ".json").read_bytes() for k in rootset(report)}
+    # R8 source-only deficit routing within existing read allowances. If no
+    # unresolved R8 count target exists, retain the ordinary bounded collector.
+    from tools import nimb_r8_targeted_intake as targeted
+    selected = targeted.collect(prior, objects, producer)
+    if selected is None:
+        intake.main()
+        original_path = ROOT + producer + "-1.json"
+        source_bytes = safe_path(original_path).read_bytes()
+        report = parse(source_bytes)
+        need(safe_path(ROOT + "latest.json").read_bytes() == source_bytes, "SOURCE_LATEST")
+        raw_candidates = {k: safe_path(CANDIDATE + k + ".json").read_bytes() for k in rootset(report)}
+        # Remove only newly collected files in the ephemeral checkout.
+        for root in raw_candidates:
+            safe_path(CANDIDATE + root + ".json").unlink()
+        safe_path(original_path).unlink()
+    else:
+        source_bytes, raw_candidates = selected
     files, manifest = bundle(base, producer, prior, objects, source_bytes, raw_candidates)
     need(set(n.git("diff", "--name-only", "-z", base).stdout.decode().split("\0")) <= {"", ROOT + "latest.json"},
          "COLLECTOR_TRACKED_SCOPE")
-    # Remove only newly collected live files from this clean ephemeral checkout.
-    # Reconstruct the precise canonical projection, retaining all original bytes
-    # as custody if at least one canonical first-attempt observation was found.
-    for root in raw_candidates:
-        safe_path(CANDIDATE + root + ".json").unlink()
-    safe_path(original_path).unlink()
     if manifest is None:
         print("NIMB_BOUNDED_LIVE_NO_NEW_CANONICAL_ROOTS", flush=True)
         return
