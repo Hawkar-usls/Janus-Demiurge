@@ -7,6 +7,12 @@ import subprocess
 
 REPO = "Hawkar-usls/Janus-Demiurge"
 SCOPES = {
+    "survive-r7-plan": ("demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/",),
+    "native-observability": ("janus_model/state/JANUS_WEIGHT_TELEMETRY.json",
+                             "janus_model/state/JANUS_LATEST_DECISION.json",
+                             "janus_model/outbox/patch-proposals/"),
+    "rex-needs": ("rex/need_proposals/generated/", "rex/need_admissions/",
+                  "rex/desires/approved/", "rex/need_gate_observations/"),
     "research-spine": (
         "janus_model/state/JANUS_RESEARCH_SPINE.json",
         "janus_model/state/JANUS_ORG_SURFACE.json",
@@ -52,13 +58,20 @@ for agent in AGENTS:
 MESH_ROOT = r"demiurge/conductor/state/(?:SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7|SURVIVE_FRESH_PAIRED_R8)/[a-f0-9]{64}/[a-f0-9]{64}/"
 IMMUTABLE_LANES = {"rex-lifecycle", "native-witness", "organic-attestation", "native-reservation",
                    "native-r65g", "native-r65c", "native-akinator",
-                   "survive-r8-plan", "survive-comparison"}
+                   "survive-r7-plan", "survive-r8-plan", "survive-comparison"}
 
 def allowed_path(lane, path, run, attempt):
     if not any(path.startswith(p) if p.endswith("/") else
                (path == p or (p.endswith("-") and path.startswith(p)))
                for p in SCOPES[lane]):
         return False
+    if lane == "survive-r7-plan":
+        return re.fullmatch(r"demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/[a-f0-9]{64}/[a-f0-9]{64}/plan\.json", path) is not None
+    if lane == "native-observability":
+        return (path in SCOPES[lane][:2] or
+                re.fullmatch(r"janus_model/outbox/patch-proposals/jpatch-jnd-[A-Za-z0-9_-]+\.json", path) is not None)
+    if lane == "rex-needs":
+        return re.fullmatch(r"rex/(?:need_proposals/generated|need_admissions|desires/approved)/need_[a-f0-9]{16}\.json|rex/need_gate_observations/REX-STALE-[a-f0-9]{20}\.json", path) is not None
     if lane == "rex-lifecycle":
         return re.fullmatch(r"rex/lifecycle_runs/[a-z][a-z0-9_]{1,63}/[a-f0-9]{24}\.json", path) is not None
     if lane == "native-training" and path.startswith("janus_model/receipts/training-"):
@@ -129,7 +142,7 @@ def validate_candidate(lane, base, candidate, run, attempt):
         if kind not in (b"A", b"M") or not allowed_path(lane, path, run, attempt):
             raise RuntimeError("NIMB_REVIEW_SCOPE_HOLD")
         if (lane in IMMUTABLE_LANES or lane.startswith("survive-worker-") or
-                (lane == "native-reflection" and path.startswith("janus_model/outbox/"))) and kind != b"A":
+                (lane in ("native-reflection", "native-observability") and path.startswith("janus_model/outbox/"))) and kind != b"A":
             raise RuntimeError("NIMB_REVIEW_IMMUTABLE_WITNESS")
         if lane == "native-witness":
             obs = f"janus_model/state/counterfactual-r311i/observations/{run}/{attempt}/"

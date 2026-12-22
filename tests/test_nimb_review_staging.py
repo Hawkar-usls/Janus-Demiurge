@@ -150,6 +150,53 @@ class ReviewStaging(unittest.TestCase):
             n.validate_candidate("rex-lifecycle", base, sha, "123", "1")
         self.assertFalse(n.allowed_path("rex-lifecycle", "rex/lifecycle_runs/ab/latest.json", "123", "1"))
 
+    def test_r4_three_lanes_and_scope(self):
+        cases = {
+            "survive-r7-plan": "demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R7/" + "a"*64 + "/" + "b"*64 + "/plan.json",
+            "native-observability": "janus_model/state/JANUS_WEIGHT_TELEMETRY.json",
+            "rex-needs": "rex/need_proposals/generated/need_" + "a"*16 + ".json",
+        }
+        for lane, path in cases.items():
+            git("reset", "--hard", self.base)
+            sha = self.commit(path, "{}")
+            receipt = n.stage(lane, self.base, sha, "123", "1")
+            self.assertFalse(receipt["main_admitted"])
+            self.assertEqual(n.remote_head("refs/heads/main"), self.base)
+            for other in cases:
+                if other != lane:
+                    self.assertFalse(n.allowed_path(other, path, "123", "1"))
+        self.assertFalse(n.allowed_path("rex-needs", "rex/specs/generated/need_"+"a"*16+".json", "123", "1"))
+        self.assertFalse(n.allowed_path("native-observability", "janus_model/checkpoints/promoted.pt", "123", "1"))
+
+class R65CAdmissionContract(unittest.TestCase):
+    def setUp(self):
+        from janus_model.extensions import temporal_address as t
+        self.t = t
+        self.plan = {"run": "50998894651", "attempt": "1", "parent": "a"*64}
+        self.record = {"schema": "janus.phylogenesis.r311e.admission",
+                       "force_scope": "SOURCE_REUSE_ONLY__NO_METHOD_OVERRIDE",
+                       "promotion_authority": False,
+                       "run": self.plan["run"], "attempt": "1", "parent": self.plan["parent"],
+                       "plan_sha256": t.digest(self.plan), "forced": True,
+                       "allow_training": False}
+    def route(self, **changes):
+        from tools.native_r65c_admission import research_route
+        return research_route(self.plan, self.t.seal({**self.record, **changes}),
+                              self.plan["parent"], self.plan["run"], "1")
+    def test_forced_hold_does_not_crash_or_open_research(self):
+        self.assertEqual(self.route(), "R65C_HOLD_FORCE_REQUEST_NO_RESEARCH_OVERRIDE")
+    def test_admitted_method_not_diverted(self):
+        self.assertEqual(self.route(allow_training=True), "R65C_SKIPPED_NATIVE_TRAINING_ADMITTED")
+    def test_ordinary_hold_still_requires_remaining_research_gates(self):
+        self.assertEqual(self.route(forced=False), "R65C_RESEARCH_ELIGIBLE_FOR_REMAINING_GATES")
+    def test_reject_wrong_identity_and_authority(self):
+        for changes in ({"parent":"b"*64}, {"run":"1"}, {"attempt":"2"},
+                        {"plan_sha256":"b"*64}, {"promotion_authority":True},
+                        {"forced":"true"}, {"allow_training":0}, {"force_scope":"OVERRIDE"}):
+            with self.subTest(changes=changes):
+                with self.assertRaisesRegex(ValueError, "R65C_GATE"):
+                    self.route(**changes)
+
 class WorkflowPublicationPolicy(unittest.TestCase):
     def test_r3_pins_and_pending_wake(self):
         import hashlib
@@ -173,10 +220,14 @@ class WorkflowPublicationPolicy(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / ".github/workflows"
         for file in ("janus-demiurge-conductor.yml", "janus-native-model.yml",
                      "janus-survive-r6c-mesh.yml", "janus-survive-r8-admission.yml",
-                     "janus-research-spine.yml", "janus-outcome-learning.yml", "janus-rex-lifecycle.yml"):
+                     "janus-research-spine.yml", "janus-outcome-learning.yml", "janus-rex-lifecycle.yml",
+                     "janus-survive-r7-admission.yml", "janus-native-observability.yml",
+                     "janus-rex-need-discovery.yml"):
             with self.subTest(file=file):
                 source = (root / file).read_text()
                 self.assertNotRegex(source, r"git[^\n]*\bpush\s+origin\s+[^\n]*(?:HEAD:main|refs/heads/main)")
+        self.assertNotIn("gh workflow run", (root / "janus-survive-r7-admission.yml").read_text())
+        self.assertNotIn("gh workflow run", (root / "janus-rex-need-discovery.yml").read_text())
         native = (root / "janus-native-model.yml").read_text()
         self.assertIn("steps.homeostasis_reserve.outcome == 'success'", native)
         self.assertIn("training_lineage_persisted\":false", native)
