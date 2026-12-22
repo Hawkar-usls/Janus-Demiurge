@@ -181,7 +181,9 @@ def stage(runs):
     need(admission.current_main()==base,"MAIN_MOVED")
     for path,data in files.items():
         p=Path(path)
-        need(not p.is_symlink() and (not p.exists() or path==ROOT+"latest.json"),"WORKTREE_PATH")
+        need(not p.is_symlink() and all(not parent.is_symlink() for parent in p.parents)
+             and p.resolve().is_relative_to(Path.cwd().resolve())
+             and (not p.exists() or path==ROOT+"latest.json"),"WORKTREE_PATH")
         p.parent.mkdir(parents=True,exist_ok=True)
         p.write_bytes(data)
     n.git("add","-f","--",*sorted(files))
@@ -241,7 +243,7 @@ def cli():
              os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"),"STAGE_SCOPE")
         stage(a.runs or list(DEFAULT))
     else:
-        need(os.environ.get("GITHUB_EVENT_NAME")=="pull_request","VERIFY_SCOPE")
+        need(os.environ.get("GITHUB_EVENT_NAME")=="pull_request_target","VERIFY_SCOPE")
         verify(a.head,a.producer)
 
 
