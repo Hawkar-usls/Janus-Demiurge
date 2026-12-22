@@ -44,6 +44,28 @@ class TargetedIntakeTests(unittest.TestCase):
     def test_non_routing_proof_cannot_seed_cursor(self):
         self.assertEqual(t.previous_probes({"scope":"TRAINING"}), {})
 
+    def test_unpaired_failure_features_require_distinct_head_control(self):
+        def obj(head):
+            return {"identity":{"head":head}}
+        failures = {"orphan":[(obj("a"), {"fa","fb"}), (obj("b"), {"fa"})],
+                    "same":[(obj("a"), {"fc"})],
+                    "paired":[(obj("x"), {"fd"})]}
+        controls = {"same":[obj("a")], "paired":[obj("y")]}
+        self.assertEqual(t.unpaired_failure_features(failures, controls),
+                         {"orphan":2, "same":1})
+
+    def test_real_success_control_unlocks_first_but_family_breadth_remains(self):
+        a = {**self.row("a", "orphan"), "source_conclusion":"success"}
+        b = {**self.row("b", "other"), "source_conclusion":"failure"}
+        args = ({"a"}, {}, {"other"}, {"orphan":3})
+        self.assertLess(t.bidirectional_priority(a, *args),
+                        t.bidirectional_priority(b, *args))
+        args = ({"a"}, {"orphan":1}, {"other"}, {"orphan":3})
+        self.assertLess(t.bidirectional_priority(b, *args),
+                        t.bidirectional_priority(a, *args))
+        self.assertLess(t.success_probe_priority("orphan", {"orphan":3,"other":1}, {}),
+                        t.success_probe_priority("other", {"orphan":3,"other":1}, {}))
+
     def test_do_not_discover_after_admitted_plan(self):
         with patch.object(t.i, "r8_discovery_basis", return_value={"plan_exists":True}), \
              patch.object(t.i, "gh_read") as get:
