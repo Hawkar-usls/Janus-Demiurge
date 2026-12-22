@@ -331,6 +331,31 @@ def save_research_state(root, name, identity, state):
             "archive_sha256":p.digest(packed),"exact_roundtrip":True}
 
 
+def parent_runtime_binding(historical, current, *, r8_custody):
+    """Exact replay for legacy lanes; new G66 research uses the audited
+    state-recovery runtime contract. CPU drift is recorded, never called
+    bitwise replay or used as evidence of retention.
+    """
+    if not r8_custody:
+        need(historical == current, "R65G_EXACT_RUNTIME")
+    else:
+        # Same seven semantic fields as restore_for_research. Do not allow
+        # omitted/extra fields, software drift, or a malformed CPU identity.
+        semantic = {"torch", "python", "machine", "threads",
+                    "interop_threads", "deterministic", "mkldnn"}
+        keys = semantic | {"cpu"}
+        need(type(historical) is dict and type(current) is dict
+             and set(historical) == set(current) == keys
+             and all(type(historical[k]) is type(current[k])
+                     and historical[k] == current[k] for k in semantic)
+             and all(type(r["cpu"]) is dict and bool(r["cpu"])
+                     for r in (historical, current)), "R65G_G66_RUNTIME_SEMANTICS")
+    return {"historical": historical, "current": current,
+            "full_fingerprint_match": historical == current,
+            "scope": "G66_NEW_RESEARCH_STATE_RESTORE" if r8_custody else "LEGACY_EXACT_RUNTIME",
+            "bitwise_replay_claimed": False}
+
+
 def run_matched(plan, evidence, work):
     import gzip
     import json
@@ -378,8 +403,8 @@ def run_matched(plan, evidence, work):
     wrapper=json.loads(raw)
     ident=wrapper["manifest"]["identity"]
     manifest=source["manifest"] if "manifest" in source else None
-    need(manifest==wrapper["manifest"]["sha256"]
-         and ident["runtime"]==c.fingerprint(),"R65G_EXACT_RUNTIME")
+    need(manifest==wrapper["manifest"]["sha256"],"R65G_SOURCE_MANIFEST")
+    runtime_binding=parent_runtime_binding(ident["runtime"],c.fingerprint(),r8_custody=r8_custody)
     inherited,_=c.read(source_dir,ident,manifest)
     teacher,_=n.load_checkpoint(PARENT,expected_sha256=parent)
     need(ident["config"]==teacher.config.to_dict()
@@ -577,7 +602,8 @@ def run_matched(plan, evidence, work):
     need(c.filehash(PARENT)==parent,"R65G_PARENT_CHANGED")
     result=lane.sealed({"schema":"janus.native.r65g.matched.result.v1","plan":plan["sha256"],
                         "parent":parent,"source_manifest":manifest,"paired_batches":pair_hashes,
-                        "runtime":c.fingerprint(),"baseline":baseline,"arms":results,
+                        "runtime":c.fingerprint(),"parent_runtime_binding":runtime_binding,
+                        "baseline":baseline,"arms":results,
                         "gradient_updates_new":sum(v["accepted"] for v in results),
                         "status":"MATCHED_RESEARCH_COMPLETE__INDEPENDENT_EXAM_HOLD",
                         "independent_exam":False,"production_promotion":False,"authority":False})
