@@ -10,7 +10,71 @@ SCOPES = {
     "conductor": ("demiurge/conductor/runs/", "demiurge/conductor/state/"),
     "native-witness": ("janus_model/state/counterfactual-r311i/observations/",
                        "janus_model/state/counterfactual-r311i/maturation/"),
+    "survive-retry": tuple("demiurge/conductor/state/" + name + "/" for name in (
+        "SURVIVE_PARENT_REPLAY_R1", "SURVIVE_ADAPTIVE_PLASTICITY_R2",
+        "SURVIVE_ADAMW_LAYER_R3", "SURVIVE_HOMEOSTASIS_R4",
+        "SURVIVE_GENERALIZATION_R5", "SURVIVE_PROTECTION_CUSTODY_R6",
+        "SURVIVE_ADAPTIVE_META_R6", "SURVIVE_SELECTIVE_META_R6B",
+        "SURVIVE_FIXED_META_CONTROL_R6B")),
+    "yo-custody": ("janus_model/state/population-yo-r1/",),
+    "organic-attestation": ("janus_model/state/organic-continuity/attestations/",),
+    "native-r65g": ("janus_model/state/r65g-native-selective/",),
+    "native-r65c": ("janus_model/state/r65c-protected-exploration/",),
+    "native-reservation": ("janus_model/state/r65d-native-homeostasis/",),
+    "native-training": (
+        "janus_model/checkpoints/promoted.pt",
+        "janus_model/state/JANUS_MODEL_STATE.json",
+        "janus_model/state/LAST_CORPUS_MANIFEST.json",
+        "janus_model/receipts/training-",
+        "janus_model/state/organic-continuity/",
+        "janus_model/state/r65d-native-homeostasis/",
+        "janus_model/state/TEMPORAL_ALLOCATION_R32.json"),
+    "native-reflection": ("janus_model/state/JANUS_LATEST_DECISION.json",
+                          "janus_model/outbox/"),
+    "native-akinator": ("janus_model/state/temporal-akinator-r32/",),
+    "survive-r8-plan": ("demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R8/",),
+    "survive-comparison": ("demiurge/conductor/state/",),
 }
+AGENTS = ("SCOUT_DEMIHEAD_08", "SCOUT_INAIHR_03")
+ARMS = ("FIXED", "ADAPTIVE", "PARETO")
+for agent in AGENTS:
+    for arm in ARMS:
+        SCOPES[f"survive-worker-{agent}-{arm}"] = ("demiurge/conductor/state/",)
+
+MESH_ROOT = r"demiurge/conductor/state/(?:SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7|SURVIVE_FRESH_PAIRED_R8)/[a-f0-9]{64}/[a-f0-9]{64}/"
+IMMUTABLE_LANES = {"native-witness", "organic-attestation", "native-reservation",
+                   "native-r65g", "native-r65c", "native-akinator",
+                   "survive-r8-plan", "survive-comparison"}
+
+def allowed_path(lane, path, run, attempt):
+    if not any(path.startswith(p) if p.endswith("/") else
+               (path == p or (p.endswith("-") and path.startswith(p)))
+               for p in SCOPES[lane]):
+        return False
+    if lane == "native-training" and path.startswith("janus_model/receipts/training-"):
+        return path == f"janus_model/receipts/training-{run}.json"
+    if lane == "native-reflection":
+        return (path == "janus_model/state/JANUS_LATEST_DECISION.json" or
+                re.fullmatch(r"janus_model/outbox/(?:reflection-[^/]+|decisions/decision-[^/]+|patch-proposals/jpatch-[^/]+)\.json", path) is not None)
+    if lane == "native-reservation":
+        return re.fullmatch(r"janus_model/state/r65d-native-homeostasis/[a-f0-9]{64}/slot-[12]/reservation\.json", path) is not None
+    if lane == "native-r65g":
+        return re.fullmatch(r"janus_model/state/r65g-native-selective/[a-f0-9]{64}/[a-f0-9]{64}/.+", path) is not None
+    if lane == "native-r65c":
+        return re.fullmatch(r"janus_model/state/r65c-protected-exploration/[a-f0-9]{64}/.+", path) is not None
+    if lane == "native-akinator":
+        return path == f"janus_model/state/temporal-akinator-r32/{run}-{attempt}.json"
+    if lane == "organic-attestation":
+        return path.endswith(".json")
+    if lane == "survive-r8-plan":
+        return re.fullmatch(r"demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R8/[a-f0-9]{64}/[a-f0-9]{64}/plan\.json", path) is not None
+    if lane == "survive-comparison":
+        return re.fullmatch(MESH_ROOT + r"comparison/.+", path) is not None
+    if lane.startswith("survive-worker-"):
+        worker = lane.removeprefix("survive-worker-")
+        return re.fullmatch(MESH_ROOT + "workers/" + re.escape(worker) + r"/.+", path) is not None
+    return True
+
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 ID = re.compile(r"[1-9][0-9]{0,19}\Z")
 
@@ -52,11 +116,12 @@ def validate_candidate(lane, base, candidate, run, attempt):
         raise RuntimeError("NIMB_REVIEW_EMPTY_OR_INVALID")
     for kind, item in zip(raw[0:-1:2], raw[1:-1:2]):
         path = item.decode("utf-8")
-        if kind not in (b"A", b"M") or not path.startswith(SCOPES[lane]):
+        if kind not in (b"A", b"M") or not allowed_path(lane, path, run, attempt):
             raise RuntimeError("NIMB_REVIEW_SCOPE_HOLD")
+        if (lane in IMMUTABLE_LANES or lane.startswith("survive-worker-") or
+                (lane == "native-reflection" and path.startswith("janus_model/outbox/"))) and kind != b"A":
+            raise RuntimeError("NIMB_REVIEW_IMMUTABLE_WITNESS")
         if lane == "native-witness":
-            if kind != b"A":
-                raise RuntimeError("NIMB_REVIEW_IMMUTABLE_WITNESS")
             obs = f"janus_model/state/counterfactual-r311i/observations/{run}/{attempt}/"
             if path.startswith(SCOPES[lane][0]) and not path.startswith(obs):
                 raise RuntimeError("NIMB_REVIEW_WRONG_ATTEMPT")

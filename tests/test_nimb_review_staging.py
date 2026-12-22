@@ -67,5 +67,79 @@ class ReviewStaging(unittest.TestCase):
         self.assertFalse(r["promotion_authority"])
         self.assertEqual(n.remote_head("refs/heads/main"), self.base)
 
+    def test_all_remaining_lanes_have_narrow_paths(self):
+        root = "demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R8/" + "a"*64 + "/" + "b"*64 + "/"
+        cases = {
+            "survive-retry": "demiurge/conductor/state/SURVIVE_HOMEOSTASIS_R4/receipt.json",
+            "yo-custody": "janus_model/state/population-yo-r1/capsule.json",
+            "organic-attestation": "janus_model/state/organic-continuity/attestations/check.json",
+            "native-r65g": "janus_model/state/r65g-native-selective/" + "a"*64 + "/" + "b"*64 + "/result.json",
+            "native-r65c": "janus_model/state/r65c-protected-exploration/" + "a"*64 + "/result.json",
+            "native-reservation": "janus_model/state/r65d-native-homeostasis/" + "a"*64 + "/slot-1/reservation.json",
+            "native-training": "janus_model/receipts/training-123.json",
+            "native-reflection": "janus_model/outbox/decisions/decision-abc.json",
+            "native-akinator": "janus_model/state/temporal-akinator-r32/123-1.json",
+            "survive-r8-plan": root + "plan.json",
+            "survive-comparison": root + "comparison/result.json",
+        }
+        for lane, path in cases.items():
+            with self.subTest(lane=lane):
+                self.assertTrue(n.allowed_path(lane, path, "123", "1"))
+                self.assertFalse(n.allowed_path(lane, "README", "123", "1"))
+        for agent in n.AGENTS:
+            for arm in n.ARMS:
+                lane = f"survive-worker-{agent}-{arm}"
+                self.assertTrue(n.allowed_path(lane, root + f"workers/{agent}-{arm}/receipt.json", "123", "1"))
+                self.assertFalse(n.allowed_path(lane, root + "comparison/result.json", "123", "1"))
+        self.assertFalse(n.allowed_path("native-training", "janus_model/checkpoints/promoted.pt.bad", "123", "1"))
+        self.assertFalse(n.allowed_path("native-training", "janus_model/receipts/training-124.json", "123", "1"))
+        self.assertFalse(n.allowed_path("native-reflection", "janus_model/state/JANUS_MODEL_STATE.json", "123", "1"))
+        self.assertFalse(n.allowed_path("native-reservation", "janus_model/state/r65d-native-homeostasis/" + "a"*64 + "/slot-3/reservation.json", "123", "1"))
+        self.assertFalse(n.allowed_path("native-akinator", "janus_model/state/temporal-akinator-r32/123-2.json", "123", "1"))
+    def test_mesh_parallel_lane_refs_do_not_collide(self):
+        root = "demiurge/conductor/state/SURVIVE_FRESH_PAIRED_R8/" + "a"*64 + "/" + "b"*64 + "/workers/"
+        first = self.commit(root + "SCOUT_DEMIHEAD_08-FIXED/receipt.json", "{}")
+        a = n.stage("survive-worker-SCOUT_DEMIHEAD_08-FIXED", self.base, first, "123", "1")
+        git("reset", "--hard", self.base)
+        second = self.commit(root + "SCOUT_DEMIHEAD_08-ADAPTIVE/receipt.json", "{}")
+        b = n.stage("survive-worker-SCOUT_DEMIHEAD_08-ADAPTIVE", self.base, second, "123", "1")
+        self.assertNotEqual(a["ref"], b["ref"])
+        self.assertEqual(n.remote_head("refs/heads/main"), self.base)
+        with self.assertRaisesRegex(RuntimeError, "SCOPE_HOLD"):
+            n.stage("survive-worker-SCOUT_DEMIHEAD_08-FIXED", self.base, second, "123", "1")
+    def test_candidate_training_is_not_main_admission(self):
+        sha = self.commit("janus_model/checkpoints/promoted.pt", "non-model git fixture")
+        staged = n.stage("native-training", self.base, sha, "123", "1")
+        self.assertFalse(staged["promotion_authority"])
+        self.assertEqual(n.remote_head("refs/heads/main"), self.base)
+        with self.assertRaisesRegex(RuntimeError, "SCOPE_HOLD"):
+            n.stage("native-reflection", self.base, sha, "123", "1")
+    def test_reservation_conflict_cannot_authorize_gradient(self):
+        p = "janus_model/state/r65d-native-homeostasis/" + "a"*64 + "/slot-1/reservation.json"
+        sha = self.commit(p, "{}")
+        staged = n.stage("native-reservation", self.base, sha, "123", "1")
+        self.assertEqual(staged["status"], "HOLD_PENDING_REVIEW")
+        self.assertFalse(staged["main_admitted"])
+        git("reset", "--hard", self.base)
+        other = self.commit(p, '{"different":true}')
+        with self.assertRaisesRegex(RuntimeError, "IMMUTABLE_CONFLICT"):
+            n.stage("native-reservation", self.base, other, "123", "1")
+        self.assertEqual(n.remote_head("refs/heads/main"), self.base)
+
+class WorkflowPublicationPolicy(unittest.TestCase):
+    def test_no_direct_main_push_in_repaired_workflows(self):
+        import re
+        root = Path(__file__).resolve().parents[1] / ".github/workflows"
+        for file in ("janus-demiurge-conductor.yml", "janus-native-model.yml",
+                     "janus-survive-r6c-mesh.yml", "janus-survive-r8-admission.yml"):
+            with self.subTest(file=file):
+                source = (root / file).read_text()
+                self.assertNotRegex(source, r"git[^\n]*\bpush\s+origin\s+[^\n]*(?:HEAD:main|refs/heads/main)")
+        native = (root / "janus-native-model.yml").read_text()
+        self.assertIn("steps.homeostasis_reserve.outcome == 'success'", native)
+        self.assertIn("training_lineage_persisted\":false", native)
+        self.assertNotIn("JANUS_NATIVE_TRAINING_PERSIST=PASS", native)
+        self.assertNotIn("R65D_DURABLE_RESERVATION=PASS", native)
+
 if __name__ == "__main__":
     unittest.main()
