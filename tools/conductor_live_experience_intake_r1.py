@@ -640,11 +640,14 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
-def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None, preferred_workflows=()):
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None, preferred_workflows=(), canonical_wide=False):
     """Reverse control discovery: fresh known success -> actual failure.
     
-    One exact-family probe per cycle, sharing the existing success-control
-    read allowance. Never induce failures, alter labels or admit training.
+    One listing per probe, sharing the existing success-control read allowance.
+    The P0 canonical pass can inspect the entire repository rather than a single
+    workflow; every captured failure still requires its exact fresh control,
+    distinct head, first attempt and independent run/job re-reads.
+    Never induce failures, alter labels or admit training.
     """
     out, holds, reads, probe = [], [], 0, None
     if cutoff is None or max_reads < 4:
@@ -666,13 +669,18 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     choices = [(key, fam) for key, fam in families.items() if fam["success"] and key not in skipped]
     if not choices:
         return out, holds, reads, probe
-    # Break equal-age ties only; retain fair rotation across every family.
+    # Keep the ordinary fair rotation; the P0 wide pass can choose a
+    # productive family from the same single listing request.
     preferred = set(preferred_workflows)
-    key, fam = min(choices, key=lambda v: (
-        history.get(v[0], 0), v[0][1] not in preferred, bool(v[1]["failure"]),
-        -len({o["identity"]["head"] for o in v[1]["success"]}), v[0]))
+    def priority(entry):
+        key, fam = entry
+        return (history.get(key, 0), key[1] not in preferred, bool(fam["failure"]),
+                -len({o["identity"]["head"] for o in fam["success"]}), key)
+    need(not canonical_wide or repository_scope == DIRECT_REPO, "G66_WIDE_CANONICAL_SCOPE")
+    key, fam = min(choices, key=priority)
     repo, workflow = key
     probe = list(key)
+    candidates = dict(choices) if canonical_wide else {key: fam}
     def get(endpoint):
         nonlocal reads
         need(reads < max_reads, "FRESH_FAILURE_READ_BUDGET")
@@ -680,31 +688,39 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
         return read_api(endpoint)
     try:
         filename = workflow.rsplit("/", 1)[-1]
-        listing = get(f"repos/{repo}/actions/workflows/{filename}/runs?branch=main&status=failure&per_page=30")
+        limit = 100 if canonical_wide else 30
+        endpoint = (f"repos/{repo}/actions/runs" if canonical_wide else
+                    f"repos/{repo}/actions/workflows/{filename}/runs")
+        listing = get(f"{endpoint}?branch=main&status=failure&per_page={limit}")
         need(isinstance(listing, dict) and isinstance(listing.get("workflow_runs"), list)
-             and len(listing["workflow_runs"]) <= 30, "FRESH_FAILURE_LIST")
+             and len(listing["workflow_runs"]) <= limit, "FRESH_FAILURE_LIST")
         options = []
         for m in listing["workflow_runs"]:
-            if (m.get("path") != workflow or m.get("head_branch") != "main"
+            family_key = (repo, m.get("path"))
+            if (family_key not in candidates or m.get("head_branch") != "main"
                 or m.get("status") != "completed" or m.get("conclusion") != "failure"
                 or m.get("run_attempt") != 1 or (m.get("repository") or {}).get("full_name") != repo
                 or (m.get("head_repository") or {}).get("full_name") != repo
                 or event_time(m["created_at"]) <= cutoff):
                 continue
             row = {"repository": repo, "run_id": m["id"], "run_attempt": 1,
-                   "head": m["head_sha"], "workflow": workflow,
+                   "head": m["head_sha"], "workflow": family_key[1],
                    "created_at": m["created_at"], "source_conclusion": "failure"}
             ident = identity(row)
             root = sha(ident)
             if root in seen or (repo, ident["head"]) in heads:
                 continue
-            controls = [o for o in fam["success"] if o["identity"]["head"] != ident["head"]]
+            family = candidates[family_key]
+            controls = [o for o in family["success"] if o["identity"]["head"] != ident["head"]]
             if controls:
                 control = min(controls, key=lambda o: (o["run_metadata"]["created_at"], o["root"]))
-                options.append((event_time(row["created_at"]), row["run_id"], root, row, control))
+                options.append((priority((family_key, family)),
+                                event_time(row["created_at"]), row["run_id"], root, row, control))
         if not options:
             return out, holds, reads, probe
-        _, run, root, row, control = min(options, key=lambda v: v[:3])
+        _, _, run, root, row, control = min(options, key=lambda v: v[:4])
+        workflow = row["workflow"]
+        probe = [repo, workflow]
         jobs = get(f"repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=50")
         need(isinstance(jobs, dict) and isinstance(jobs.get("jobs"), list)
              and jobs.get("total_count") == len(jobs["jobs"]) and 0 < len(jobs["jobs"]) <= 50,
@@ -724,7 +740,8 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
                       "discovery_reference": f"https://github.com/{repo}/actions/runs/{run}",
                       "first_jobs_observation_sha256": sha(jobs), "rubicon_selected": False,
                       "control_root": control["root"], "control_receipt": control["sha256"],
-                      "policy": "FRESH_REVERSE_CONTROL_R1"}
+                      "policy": "FRESH_REVERSE_CONTROL_R1",
+                      "listing_scope": "CANONICAL_REPOSITORY" if canonical_wide else "EXACT_WORKFLOW"}
         obj = capture(row, ledger, read_api=get, archive_provenance=provenance)
         validate_candidate(obj, root)
         out.append(obj)
@@ -1248,7 +1265,8 @@ def main():
     if g66_before is not None and g66_before["prioritize_failure_discovery"]:
         p0_reverse,p0_holds,p0_reads,p0_probe=fresh_failure_controls(
             seen,ledger,cutoff,max_reads=4,history=reverse_history,
-            repository_scope=DIRECT_REPO,preferred_workflows=g66_control_preference(g66_before))
+            repository_scope=DIRECT_REPO,preferred_workflows=g66_control_preference(g66_before),
+            canonical_wide=True)
     need(0<=p0_reads<=4,"G66_REVERSE_READ_BUDGET")
     p0_probes=[p0_probe] if p0_probe is not None else []
     working=dict(seen)

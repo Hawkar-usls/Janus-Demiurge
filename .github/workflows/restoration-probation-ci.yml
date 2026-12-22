@@ -4,24 +4,36 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'janus_model/corpus.py'
+      - 'janus_genesis/module_integrator.py'
       - 'restored/**'
       - 'tests/test_*.py'
-      - 'janus_genesis/module_integrator.py'
-      - 'janus_model/corpus.py'
+      - 'tools/nimb_review_staging.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
       - 'tools/native_selective_plasticity_r65g.py'
+      - 'tools/python_compatibility_audit.py'
+      - 'tools/conductor_survive_r*_*.py'
+      - 'tools/conductor_hereditary_civilization_r1.py'
+      - '.github/workflows/janus-survive-r6c-mesh.yml'
+      - '.github/workflows/janus-survive-r8-admission.yml'
       - '.github/actions/key-cpu-runtime/action.yml'
       - '.github/workflows/restoration-probation-ci.yml'
   pull_request:
     paths:
+      - 'janus_model/corpus.py'
+      - 'janus_genesis/module_integrator.py'
       - 'restored/**'
       - 'tests/test_*.py'
-      - 'janus_genesis/module_integrator.py'
-      - 'janus_model/corpus.py'
+      - 'tools/nimb_review_staging.py'
       - 'tools/conductor_live_experience_*.py'
       - 'tools/conductor_closed_learning.py'
       - 'tools/native_selective_plasticity_r65g.py'
+      - 'tools/python_compatibility_audit.py'
+      - 'tools/conductor_survive_r*_*.py'
+      - 'tools/conductor_hereditary_civilization_r1.py'
+      - '.github/workflows/janus-survive-r6c-mesh.yml'
+      - '.github/workflows/janus-survive-r8-admission.yml'
       - '.github/actions/key-cpu-runtime/action.yml'
       - '.github/workflows/restoration-probation-ci.yml'
 
@@ -40,6 +52,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Census of all tracked Python source (no execution)
+        run: python -m tools.python_compatibility_audit --out runtime/python-compatibility.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-compatibility-${{ matrix.python-version }}-${{ github.run_id }}
+          path: runtime/python-compatibility.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Compile restored probation code
         run: python -m compileall -q restored
       - name: Install test runner
@@ -48,6 +69,7 @@ jobs:
         run: |
           python -m pytest -q \
             tests/test_module_integrator_signatures.py \
+            tests/test_corpus_symlinks.py \
             tests/test_restored_runtime_organs.py \
             tests/test_restoration_pass5.py \
             tests/test_yaks_phase_backbone.py \
@@ -57,7 +79,6 @@ jobs:
             tests/test_chronos_backup_scavenger.py \
             tests/test_synapse_graph_integrity.py \
             tests/test_salo_log_pressure_filter.py \
-            tests/test_corpus_symlinks.py \
             tests/test_argus_pressure_observer.py \
             tests/test_hephaestus_storage_analyzer.py \
             tests/test_hrain_action_scorer.py \
@@ -76,7 +97,9 @@ jobs:
             tests/test_technoviking_event_loop_observer.py \
             tests/test_modules_live_evidence_classifier.py \
             tests/test_monkey_patcher_legacy_custody.py \
-            tests/test_memory_graph_query.py
+            tests/test_memory_graph_query.py \
+            tests/test_nimb_review_staging.py \
+            tests/test_python_compatibility_audit.py
 
       - name: Restore exact KEY CPU runtime for neural contract tests
         if: matrix.python-version == '3.11'
@@ -87,12 +110,23 @@ jobs:
         if: matrix.python-version == '3.11'
         run: python -c 'import torch; assert torch.__version__ == "2.15.0+cpu" and torch.version.cuda is None'
 
+      - name: Census with installed KEY CPU dependencies
+        if: matrix.python-version == '3.11'
+        run: python -m tools.python_compatibility_audit --out runtime/python-compatibility-key-cpu.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.11'
+        with:
+          name: python-compatibility-key-cpu-${{ github.run_id }}
+          path: runtime/python-compatibility-key-cpu.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify live experience kernel and real committed queue
         if: matrix.python-version == '3.11'
         run: |
           set -euo pipefail
           python -m py_compile tools/conductor_live_experience_intake_r1.py tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_closed_learning.py
           python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
+          python -m pytest -q tests/test_survive_fresh_paired_r7.py tests/test_survive_r8_handoff.py
           python -m unittest discover -s tests -p test_arcus_elastic_context.py -v
           python -m py_compile tools/conductor_live_experience_transfer_r1.py
           python -m unittest discover -s tests -p test_live_experience_transfer_r1.py -v

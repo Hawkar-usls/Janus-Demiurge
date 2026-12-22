@@ -23,13 +23,11 @@ def main():
     p=read(Path("runtime/temporal-allocation-r32/plan.json"))
     admission=checked(Path("runtime/temporal-allocation-r32/method-admission.json"))
     from janus_model.extensions import temporal_address as t
-    need(p["parent"]==parent and p["run"]==os.environ["GITHUB_RUN_ID"] and p["attempt"]=="1" and admission["plan_sha256"]==t.digest(p) and admission["forced"] is False,"R65C_GATE")
-    # R6.5C is research-only for the native HOLD lane. A genuine admitted
-    # training plan is not an error and must never be diverted into R6.5C.
-    if admission["allow_training"] is True:
-        print("R65C_SKIPPED_NATIVE_TRAINING_ADMITTED", flush=True)
+    from tools.native_r65c_admission import research_route
+    route=research_route(p,admission,parent,os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_RUN_ATTEMPT"])
+    if route!="R65C_RESEARCH_ELIGIBLE_FOR_REMAINING_GATES":
+        print(route,flush=True)
         return
-    need(admission["allow_training"] is False,"R65C_GATE")
     f=observe(parent);need(f["status"]=="VERIFIED_HISTORICAL_NEGATIVE" and p.get("epistemic_feedback_r65")==f,"R65C_FEEDBACK")
     corpus=Path("runtime/corpus");m=read(corpus/"corpus_manifest.json")
     need(p["corpus"]==m["source_digest"] and m["anchor_is_training_source"] is False,"R65C_CORPUS")

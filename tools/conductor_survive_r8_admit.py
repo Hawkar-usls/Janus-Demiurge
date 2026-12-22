@@ -1,7 +1,8 @@
 """R8: admit a *new* real-experience cohort after completed R7, without replay.
 
-Research-only source planner. The existing R7 comparison is immutable; this
-module cannot grant training authority or change G66/MAAT.
+Research-only source planner and existing mesh consumer. The R7 comparison
+is immutable. Fresh R8 inputs use lossless compact encoding; original memory
+and held inputs retain their exact bytes. No G66/MAAT authority.
 """
 import os
 from tools import conductor_closed_learning as lane
@@ -14,10 +15,9 @@ from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
 
 ROOT = lane.STATE / "SURVIVE_FRESH_PAIRED_R8"
 
-def main():
-    r7runner.scope("admit")
-    parent = lane.published(g1.ROOT / "result.json")
-    frozen = lane.published(g2.ROOT / "result.json")
+def source_context(parent, frozen):
+    lane.verify(parent)
+    lane.verify(frozen)
     source = r7runner.original(parent, frozen)
     if source is None:
         return
@@ -29,6 +29,9 @@ def main():
         return
     plan7 = lane.published(plan_path)
     result7 = lane.published(result_path)
+    lane.verify(plan7)
+    lane.verify(result7)
+    r6c.cutoff_for(plan_path, intake)
     r6c.need(result7["schema"] == "janus.survive.r7.fresh.result.v1"
              and result7["plan"] == plan7["sha256"]
              and result7["authority"] is False
@@ -42,14 +45,161 @@ def main():
     pub, published_at = r6c.cutoff_for(result_path, intake)
     latest = max(max(stamps), published_at)
     dest = ROOT / frozen["sha256"] / result7["sha256"]
+    return history, plan7, result7, prior_rows, latest, pub, dest, intake
+
+
+def historical_compact_aliases(rows, intake):
+    """Bind the same original task across verbose and compact representations.
+
+    No new cohort can recycle a previously spent example by changing its
+    encoding. Reconstruct from its immutable source receipt, never its label
+    or a truncated string. Old memory/held feature bytes remain unchanged.
+    """
+    from tools.conductor_live_experience_intake_r1 import validate_candidate
+    aliases=set()
+    for row in rows:
+        obj=lane.published(lane.STATE/"LIVE_EXPERIENCE_INTAKE_R1"/"candidates"/(row["root"]+".json"))
+        validate_candidate(obj,row["root"])
+        matches=[task for task in obj["tasks"] if task["task_id"]==row["task"]]
+        r6c.need(len(matches)==1 and obj["sha256"]==row["receipt"]
+                 and obj["identity"]==row["identity"]
+                 and matches[0]["observed_target"]==row["target"],"R8_ALIAS_SOURCE_BIND")
+        task=matches[0]["input"]
+        compact,verbose=g1.encode_feature(obj["identity"]["workflow"],task["job"],task["step"],
+                                          intake,g1.COMPACT_ENCODING)
+        r6c.need(compact is not None and row["feature"] in (compact,verbose)
+                 and lane.digest(row["feature"])==row["feature_sha256"],"R8_ALIAS_FEATURE_BIND")
+        aliases.add(lane.digest(compact))
+        aliases.add(lane.digest(verbose))
+    return aliases
+
+
+def binding(frozen, src):
+    history, plan7, result7, _, latest, pub, _, _ = src
+    p, q, *_ = history
+    return {"schema": "janus.survive.r8.fresh.paired.plan.v1",
+            "source_scope": "CANONICAL_FIRST_ATTEMPT__ALL_PUBLISHED_CONFLICT_QUARANTINE",
+            "source_g2": frozen["sha256"], "source_r7_plan": plan7["sha256"],
+            "source_r7_result": result7["sha256"], "source_r7_publication": pub,
+            "source_cutoff": latest.isoformat(), "agents": q["agents"],
+            "parent_manifest": {a: q["parents"][a]["manifest"] for a in q["agents"]},
+            "method": r7.METHOD, "arms": list(r7.ARMS), "risk": r6c.RISK,
+            "feature_encoding": g1.COMPACT_ENCODING,
+            "historical_feature_encoding": p.get("feature_encoding",g1.VERBOSE_ENCODING),
+            "authority": False, "production_promotion": False, "independent_exam": False}
+
+
+def committed_plan(frozen, src):
+    history, _, _, prior_rows, cutoff, _, dest, intake = src
+    p, q, *_ = history
+    path = dest / "plan.json"
+    if not path.is_file():
+        return None
+    plan = lane.published(path)
+    lane.verify(plan)
+    r6c.cutoff_for(path, intake)
+    r6c.need(all(plan[k] == v for k,v in binding(frozen,src).items()), "R8_COMMITTED_PLAN_BIND")
+    fit, validation, held = (plan[k] for k in ("fit", "validation", "held"))
+    r6c.validate_partitions(p["train"], p["held"], prior_rows[12:], fit, validation, held)
+    encoding = plan["feature_encoding"]
+    aliases=historical_compact_aliases(prior_rows,intake)
+    r6c.need(not aliases.intersection(row["feature_sha256"] for row in fit+validation+held),
+             "R8_CROSS_ENCODING_OVERLAP")
+    times = r6c.validate_sources(fit+validation+held, cutoff, encoding, q["inherited_context"], intake)
+    r6c.need(max(times[:8]) < min(times[8:]), "R8_TIME_SPLIT")
+    from tools.conductor_live_experience_intake_r1 import DIRECT_REPO
+    r6c.need(all(row["identity"]["repository"] == DIRECT_REPO
+                 and type(row["identity"]["attempt"]) is int and row["identity"]["attempt"] == 1
+                 for row in fit+validation+held), "R8_CANONICAL_FIRST_ATTEMPT")
+    r6c.need(plan["paired_fit_roots"] == [[r["root"] for r in pair] for pair in r7.paired_schedule(fit)],
+             "R8_PAIR_PLAN")
+    return plan
+
+
+def completed_result(frozen, src, plan):
+    _, _, _, _, _, _, dest, intake = src
+    path = dest / "comparison" / "result.json"
+    if not path.is_file():
+        return None
+    result = lane.published(path)
+    lane.verify(result)
+    r6c.cutoff_for(path, intake)
+    r6c.need(result["schema"] == "janus.survive.r8.fresh.result.v1"
+             and result["plan"] == plan["sha256"] and result["source_g2"] == frozen["sha256"]
+             and result["authority"] is False and result["production_promotion"] is False
+             and result["independent_exam"] is False and result["gs_delta"] == 0, "R8_RESULT_BIND")
+    jobs = r6c.task_matrix(plan["agents"], r7.ARMS)
+    r6c.need(set(result["agents"]) == set(plan["agents"])
+             and all(set(arms) == set(r7.ARMS) for arms in result["agents"].values()), "R8_RESULT_ARMS")
+    receipts = {(row["agent"],row["arm"]):row for row in result["worker_receipts"]}
+    r6c.need(len(receipts) == len(result["worker_receipts"]) == len(jobs), "R8_WORKER_COUNT")
+    for job in jobs:
+        a, arm = job["agent"], job["arm"]
+        path = dest/"workers"/(a+"-"+arm)/"receipt.json"
+        obj = lane.published(path)
+        lane.verify(obj)
+        r6c.cutoff_for(path, intake)
+        r6c.need(obj["schema"] == "janus.survive.r8.worker.v1" and obj["plan"] == plan["sha256"]
+                 and obj["source_g2"] == frozen["sha256"] and obj["agent"] == a and obj["arm"] == arm
+                 and obj["authority"] is False and obj["production_promotion"] is False
+                 and obj["independent_exam"] is False and obj["sha256"] == receipts[a,arm]["receipt"]
+                 and all(result["agents"][a][arm][k] == v for k,v in obj["result"].items()), "R8_WORKER_BIND")
+    r6c.need(result["matched_effects"] == r6c.matched_effects(result["agents"],r7.ARMS), "R8_EFFECT_BIND")
+    return result
+
+
+def run_committed(parent,frozen,*,role,agent=None,arm=None):
+    r7runner.scope(role)
+    src = source_context(parent,frozen)
+    if src is None:
+        return None
+    history, _, _, _, _, _, dest, intake = src
+    p,q,r5,r5root,*_ = history
+    plan = committed_plan(frozen,src)
+    if plan is None:
+        print("R8 HOLD_COMMITTED_FRESH_PLAN",flush=True)
+        return None
+    r6c.need(plan["run"] != os.environ["GITHUB_RUN_ID"], "R8_SAME_RUN_PLAN")
+    if completed_result(frozen,src,plan) is not None:
+        print("R8 EXISTING_NO_REPEAT",flush=True)
+        return None
+    result_dir = dest/"comparison"
+    r6c.need(not result_dir.exists(), "R8_PARTIAL_COMPARISON")
+    jobs = r6c.task_matrix(plan["agents"],r7.ARMS)
+    def done(job):
+        return (dest/"workers"/(job["agent"]+"-"+job["arm"])/"receipt.json").is_file()
+    missing = [job for job in jobs if not done(job)]
+    if role == "admit":
+        return {"include":missing,"collect":True,"directory":dest.as_posix(),
+                "plan":plan["sha256"],"experiment":"R8"}
+    if role == "worker":
+        job = {"agent":agent,"arm":arm}
+        r6c.need(job in jobs,"R8_WORKER")
+        if done(job):
+            return None
+        return r6c.execute(parent,frozen,p,q,r5,r5root,plan,result_dir,intake,task=(agent,arm),experiment="R8")
+    r6c.need(role == "collect", "R8_ROLE")
+    if missing:
+        return "HOLD_MISSING_WORKERS"
+    return r6c.execute(parent,frozen,p,q,r5,r5root,plan,result_dir,intake,collect=True,experiment="R8")
+
+
+def main():
+    r7runner.scope("admit")
+    parent = lane.published(g1.ROOT / "result.json")
+    frozen = lane.published(g2.ROOT / "result.json")
+    src = source_context(parent,frozen)
+    if src is None:
+        return
+    history, plan7, result7, prior_rows, latest, pub, dest, intake = src
+    p, q, *_ = history
+    encoding = g1.COMPACT_ENCODING
     path = dest / "plan.json"
     if path.is_file():
-        existing = lane.published(path)
-        r6c.need(existing["source_r7_result"] == result7["sha256"]
-                 and existing["source_cutoff"] == latest.isoformat()
-                 and existing["authority"] is False
-                 and existing["independent_exam"] is False, "R8_EXISTING_CUSTODY")
-        print("R8 EXISTING_FRESH_PLAN", existing["sha256"], flush=True)
+        existing = committed_plan(frozen,src)
+        result = completed_result(frozen,src,existing)
+        print("R8 EXISTING_FRESH_PLAN", existing["sha256"],
+              "COMPARISON_COMPLETE" if result is not None else "PENDING_MESH", flush=True)
         return
     # Source-only witness for newly collected receipts. This does not admit a
     # candidate, inspect held outcomes, or change the frozen R7/R8 gates.
@@ -60,7 +210,7 @@ def main():
     prior_roots = {r["root"] for r in prior_rows}
     prior_heads = {(r["identity"]["repository"], r["identity"]["head"])
                    for r in prior_rows}
-    prior_features = {r["feature_sha256"] for r in prior_rows}
+    prior_features = {r["feature_sha256"] for r in prior_rows} | historical_compact_aliases(prior_rows,intake)
     by_root = {r["root"]: r for r in queue["roots"]}
     witness = []
     for root in queue.get("new_roots", []):
@@ -142,7 +292,8 @@ def main():
     import json
     print("R8_NEW_ROOT_WITNESS", json.dumps(witness, sort_keys=True), flush=True)
     candidate = r7.plan_fresh(q["inherited_context"], intake, prior_rows,
-                              latest, encoding, canonical_only=True)
+                              latest, encoding, canonical_only=True,
+                              historical_feature_aliases=prior_features)
     if candidate is None:
         # Diagnose intake freshness from sealed source metadata only; never
         # treat a green CI or historical cohort as a new training receipt.
@@ -160,15 +311,8 @@ def main():
               "excluded_rows="+str(len(prior_rows)),
               "training_executed=false", flush=True)
         return
-    candidate.update(schema="janus.survive.r8.fresh.paired.plan.v1",
-                     source_scope="CANONICAL_FIRST_ATTEMPT__ALL_PUBLISHED_CONFLICT_QUARANTINE",
-                     source_g2=frozen["sha256"], source_r7_plan=plan7["sha256"],
-                     source_r7_result=result7["sha256"], source_r7_publication=pub,
-                     source_cutoff=latest.isoformat(),
-                     agents=q["agents"], parent_manifest={
-                         a: q["parents"][a]["manifest"] for a in q["agents"]},
-                     run=os.environ["GITHUB_RUN_ID"],
-                     authority=False, production_promotion=False, independent_exam=False)
+    candidate.update(binding(frozen,src))
+    candidate["run"] = os.environ["GITHUB_RUN_ID"]
     dest.mkdir(parents=True, exist_ok=True)
     saved = g1.save_json(path, candidate)
     print("R8 NEW_REAL_COHORT_PLAN", path, saved["sha256"], flush=True)

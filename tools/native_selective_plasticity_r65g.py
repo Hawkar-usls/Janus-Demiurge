@@ -65,12 +65,99 @@ def agent_gate(adaptive, control, source_g2):
             "production_promotion": False, "independent_exam": False, "authority": False}
 
 
+def r8_agent_gate(plan, result, source_g2):
+    """A completed R8 comparison can admit only a fresh native research plan."""
+    lane.verify(plan)
+    lane.verify(result)
+    need(plan["schema"] == "janus.survive.r8.fresh.paired.plan.v1"
+         and result["schema"] == "janus.survive.r8.fresh.result.v1"
+         and plan["source_g2"] == result["source_g2"] == source_g2
+         and result["plan"] == plan["sha256"]
+         and plan["arms"] == ["FIXED","ADAPTIVE"]
+         and plan["method"] == "FIT_ONLY_PAIRED_SMOOTH_WORST_CLASS_NLL_V1"
+         and plan["risk"] == RISK and result["gs_delta"] == 0
+         and all(v[k] is False for v in (plan,result)
+                 for k in ("authority","production_promotion","independent_exam")),
+         "R65G_R8_BIND")
+    need(set(plan["agents"]) == set(result["agents"]) ==
+         {"SCOUT_DEMIHEAD_08","SCOUT_INAIHR_03"}, "R65G_R8_AGENTS")
+    expected = [(r["root"],r["task"],r["target"]) for r in plan["held"]]
+    need(len(expected) == len(set(expected)) == 4
+         and all(sum(k[2] == label for k in expected)==2 for label in ("success","failure")),
+         "R65G_R8_HELD")
+    def score(obj):
+        rows = obj["per_group"]
+        need([(r["root"],r["task"],r["target"]) for r in rows] == expected
+             and all(r["prediction"] in ("success","failure")
+                     and math.isfinite(r["nll"]) and r["nll"]>=0 for r in rows)
+             and math.fsum(r["nll"] for r in rows)/len(rows)==obj["mean"],
+             "R65G_R8_SCORE")
+        return obj["mean"]
+    agents={}
+    blockers={}
+    for name,arms in sorted(result["agents"].items()):
+        need(set(arms)=={"FIXED","ADAPTIVE"},"R65G_R8_ARMS")
+        a,b=arms["ADAPTIVE"],arms["FIXED"]
+        need(a["parent_held"]==b["parent_held"],"R65G_R8_PARENT")
+        parent=score(a["parent_held"]);x=score(a["current_held"]);y=score(b["current_held"])
+        for r in (a,b):
+            need(type(r["accepted"]) is int and type(r["rejected"]) is int
+                 and 0<=r["accepted"]<=6 and r["accepted"]+r["rejected"]==6,
+                 "R65G_R8_DOSE")
+        aq=a["task_acquisition"]
+        original=a["parent_held"]["per_group"]
+        child=a["current_held"]["per_group"]
+        gains=sum(o["prediction"]!=o["target"] and c["prediction"]==c["target"]
+                  for o,c in zip(original,child,strict=True))
+        losses=sum(o["prediction"]==o["target"] and c["prediction"]!=c["target"]
+                   for o,c in zip(original,child,strict=True))
+        both=all(any(c["target"]==label and c["prediction"]==label for c in child)
+                 for label in ("success","failure"))
+        need(aq["new_correct"]==gains and aq["lost_held"]==losses
+             and aq["independent_exam"] is False, "R65G_R8_ACQUISITION_BIND")
+        tests={
+            "RETENTION_FAILED": a["retention"]["passed"] is not True,
+            "PROTECTED_LOSS_FAILED": a["protected_no_harm"] is not True,
+            "DUAL_GATE_FAILED": a["local_dual_pass"] is not True or x>=parent,
+            "NO_ACCEPTED_UPDATES": a["accepted"]<=0,
+            "ADAPTIVE_NOT_BETTER_THAN_MATCHED_CONTROL": x>=y,
+            "NO_FUNCTIONAL_ACQUISITION": not (gains>0 and losses==0 and aq["lost_previous"]==0
+                       and both and aq["functional_gain_local"] is True),
+        }
+        blockers[name]=[key for key,failed in tests.items() if failed]
+        agents[name]={"adaptive_nll":x,"fixed_nll":y,"parent_nll":parent,
+                      "accepted_updates":a["accepted"],"new_correct":gains,
+                      "lost_held":losses,"both_classes_correct":both}
+    eligible=not any(blockers.values())
+    return {"status":"AGENT_DIAGNOSTIC_PASS__NATIVE_RESEARCH_PLAN_REQUIRED" if eligible
+            else "HOLD_AGENT_MATCHED_EVIDENCE",
+            "source_r8_plan":plan["sha256"],"source_r8_result":result["sha256"],
+            "agents":agents,"blockers":blockers,"matched_research_admissible":eligible,
+            "adaptive":lane.digest({"result":result["sha256"],"arm":"ADAPTIVE"}),
+            "control":lane.digest({"result":result["sha256"],"arm":"FIXED"}),
+            "production_promotion":False,"independent_exam":False,"authority":False}
+
+
 def preflight():
     try:
         g2 = lane.published(G2)
         lane.verify(g2)
         digest = g2["sha256"]
         need(len(digest) == 64 and all(x in "0123456789abcdef" for x in digest), "R65G_G2_ID")
+        # Do not re-admit historical R6B after a newer R8 has been sealed.
+        # Its held set is already spent and can never serve as native MAAT.
+        from tools import conductor_survive_r8_admit as r8
+        if (r8.ROOT/digest).is_dir():
+            from tools import conductor_hereditary_civilization_r1 as g1
+            parent=lane.published(g1.ROOT/"result.json")
+            src=r8.source_context(parent,g2)
+            need(src is not None,"R65G_R8_SOURCE")
+            plan=r8.committed_plan(g2,src)
+            if plan is not None:
+                result=r8.completed_result(g2,src,plan)
+                if result is None:
+                    return {"status":"HOLD_R8_COMPARISON_PENDING","authority":False}
+                return r8_agent_gate(plan,result,digest)
         paths = [STATE / k / digest / "result.json" for k in
                  ("SURVIVE_SELECTIVE_META_R6B", "SURVIVE_FIXED_META_CONTROL_R6B")]
         if not all(p.is_file() for p in paths):
@@ -179,6 +266,13 @@ def checked_plan(plan, evidence, parent):
          and plan["batch_size"] == BATCH and plan["lr"] == LR and plan["seed"] == SEED
          and plan["risk"] == RISK and plan["production_promotion"] is False
          and plan["independent_exam"] is False, "R65G_PLAN_BIND")
+    if "source_r8_result" in evidence:
+        need(all(plan.get(k)==evidence[k] for k in ("source_r8_plan","source_r8_result")),
+             "R65G_R8_NATIVE_PLAN_BIND")
+        from tools import native_g66_state_recovery_r1 as recovery
+        need(parent==recovery.EXPECTED_G66 and plan["parent_continuity"]=={
+            "recovery_run":"50774519602","manifest":recovery.EXPECTED_MANIFEST,
+            "survive_capsule":recovery.EXPECTED_SURVIVE},"R65G_G66_PINNED_CUSTODY")
     groups = plan["documents"]
     need(set(groups) == {"fit","memory","validation","held","anchor"}
          and len(groups["fit"]) == STEPS and len(groups["memory"]) == 8
@@ -255,14 +349,31 @@ def run_matched(plan, evidence, work):
     c.configure()
     # Exact parent optimizer, RNG and weights. No reset fallback.
     source=plan["parent_continuity"]
-    raw=committed_bytes(source,c.MAX_FILE)
-    if source["path"].endswith(".gz"):
-        import io
-        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
-            raw=stream.read(c.MAX_FILE+1)
-    need(0<len(raw)<=c.MAX_FILE,"R65G_CONTINUITY_SIZE")
     work=Path(work);work.mkdir(parents=True,exist_ok=False)
     source_dir=work/"source";source_dir.mkdir()
+    r8_custody = "source_r8_result" in evidence
+    recovery_root=None
+    if r8_custody:
+        # Only a positive, sealed R8 result AND a distinct committed native
+        # plan reach this branch. Reuse the original audited archive, not a
+        # candidate from an earlier experiment or a fresh AdamW.
+        recovery_root=source_dir/"original"
+        recovery_root.mkdir()
+        subprocess.run(["gh","run","download","50774519602","--repo",
+                        "Hawkar-usls/Janus-Demiurge","--name",
+                        "janus-g66-native-state-recovery-50774519602","--dir",
+                        str(recovery_root)],check=True,timeout=120)
+        archive=recovery_root/"runtime/native-continuity/latest.json"
+        need(archive.is_file() and not archive.is_symlink() and
+             0<archive.stat().st_size<=c.MAX_FILE,"R65G_G66_ARCHIVE")
+        raw=archive.read_bytes()
+    else:
+        raw=committed_bytes(source,c.MAX_FILE)
+        if source["path"].endswith(".gz"):
+            import io
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw=stream.read(c.MAX_FILE+1)
+    need(0<len(raw)<=c.MAX_FILE,"R65G_CONTINUITY_SIZE")
     c.atomic(source_dir/"latest.json",raw)
     wrapper=json.loads(raw)
     ident=wrapper["manifest"]["identity"]
@@ -320,7 +431,20 @@ def run_matched(plan, evidence, work):
         opts={k:v for k,v in group[0].items() if k!="params"}
         opt=torch.optim.AdamW(m.parameters(),**opts)
         g=torch.Generator()
-        c.restore(source_dir,ident,manifest,m,opt,g)
+        inherited_info=None
+        inherited_attenuation=None
+        if r8_custody:
+            from types import SimpleNamespace
+            from tools import native_g66_state_recovery_r1 as recovery
+            import shutil
+            protected=source_dir/("verified-"+arm)
+            args=SimpleNamespace(g66_inheritance_dir=recovery_root/"runtime/native-continuity",
+                g66_survive_map_dir=recovery_root/"survive-maps",continuity_dir=protected,lr=LR)
+            inherited_info,inherited_attenuation=recovery.restore_for_research(args,m,opt,g,teacher,parent)
+            _,inherited_maps=recovery.verify_survive_maps(recovery_root/"survive-maps",m,return_maps=True)
+            shutil.rmtree(protected)
+        else:
+            c.restore(source_dir,ident,manifest,m,opt,g)
         for pg in opt.param_groups:pg["lr"]=LR
         g.set_state(schedule_gen.get_state())
         initial={"memory":scores(m,"memory"),"validation":scores(m,"validation")}
@@ -360,7 +484,18 @@ def run_matched(plan, evidence, work):
                         with torch.no_grad():old,_=teacher(mx)
                         loss=loss+2.*F.kl_div(F.log_softmax(memory_logits/2,dim=-1),
                                              F.softmax(old/2,dim=-1),reduction="none").sum(-1).mean()*4.
-                    n.maat_guarded_step(m,opt,logits,loss,step)
+                    # Apply the same inherited protection to every R8-derived arm.
+                    # The static mask has absent gradients by design; attenuate only
+                    # parameters participating in that arm using the pinned maps.
+                    if r8_custody:
+                        def inherited_guard(model):
+                            for name,v in model.named_parameters():
+                                if v.requires_grad:
+                                    need(v.grad is not None,"R65G_G66_GRADIENT_MISSING")
+                                    v.grad.mul_(torch.reciprocal(1.0+inherited_maps["combined"][name].to(v.grad)))
+                        n.maat_guarded_step(m,opt,logits,loss,step,gradient_transform=inherited_guard)
+                    else:
+                        n.maat_guarded_step(m,opt,logits,loss,step)
             def protect(before):
                 nonlocal next_coeff
                 if arm=="P01C_STATIC":
@@ -414,6 +549,7 @@ def run_matched(plan, evidence, work):
                         "memory_gradient_evaluations":8*STEPS,"importance_gradient_evaluations":importance_evals,
                         "trainable_parameters":sum(v.numel() for v in m.parameters() if v.requires_grad),
                         "observations":observations,"custody":custody,
+                        **({"g66_exact_inheritance":inherited_info} if r8_custody else {}),
                         "cpu_ns_including_setup_custody":time.process_time_ns()-started})
         # No final-exam values inform training or coefficient selection.
         del m,opt

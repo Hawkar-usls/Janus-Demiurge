@@ -1,0 +1,118 @@
+name: NIMB reviewed state admission
+on:
+  workflow_run:
+    workflows:
+      - "JANUS Demiurge Conductor v1"
+      - "JANUS SURVIVE R7 Fresh Admission"
+      - "JANUS SURVIVE R8 New Experience Generation"
+      - "JANUS SURVIVE R6C Microkernel Mesh"
+      - "JANUS Verified Outcome Learning"
+      - "JANUS Native Model"
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'Recover proposals from an exact completed main Actions run'
+        required: true
+        type: string
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  propose:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.run_attempt == 1))
+    concurrency:
+      group: janus-nimb-propose-${{ github.event.workflow_run.id || inputs.source_run_id }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Open ordinary evidence PR from exact source receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+        run: python -m tools.nimb_review_admission propose "$SOURCE_RUN"
+
+  premerge:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.event_name == 'pull_request_target' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'janus/nimb-review/')
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Never check out or execute the proposal; inspect Git objects only.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate exact source receipt and allowed paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python -m tools.nimb_review_admission verify "$PR_NUMBER"
+
+  resume:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' && github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'janus/nimb-review/') &&
+      github.run_attempt == 1
+    concurrency:
+      group: janus-nimb-reviewed-resume
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Trusted main only; no approval, merge or write access to contents.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read back independently reviewed merge and wake existing guarded workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python -m tools.nimb_review_admission resume "$PR_NUMBER"

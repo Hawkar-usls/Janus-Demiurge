@@ -177,3 +177,82 @@ def plan(*,contract,candidate_sha256,candidate_published_at,observations,trainin
             "training_admitted":False,"independent_exam":False,"production_authority":False,"gs_delta":0}
     report["sha256"]=protocol.sha(report)
     return report
+
+
+def verified_observations(contract):
+    """Read the existing intake's committed raw receipts, not caller labels.
+
+    The frozen operational representation uses the native workflow/job/step
+    encoder. Metadata, outcome and IDs stay outside the model input. Each
+    returned record has the exact source/task hash needed by plan().
+    This is a source adapter, not independent exam execution.
+    """
+    from pathlib import Path
+    from tools import conductor_closed_learning as lane
+    from tools import conductor_live_experience_intake_r1 as intake
+    from tools import conductor_live_experience_train_r1 as native
+
+    root=intake.ROOT/"candidates"
+    paths=native.git("ls-tree","-r","--name-only","-z","HEAD","--",str(root))
+    repository=contract["baseline"]["repository"]
+    context=contract["baseline"]["configuration"]["context_length"]
+    records=[]
+    for raw in paths.split(b"\x00"):
+        if not raw:
+            continue
+        path=Path(raw.decode("utf-8"))
+        if path.parent!=root or path.suffix!=".json":
+            continue
+        obj=lane.published(path)
+        intake.validate_candidate(obj,path.stem)
+        ident=obj["identity"]
+        if ident["repository"]!=repository or ident["attempt"]!=1:
+            continue
+        for task in obj["tasks"]:
+            raw_input=task["input"]
+            ids=native.feature(ident["workflow"],raw_input["job"],raw_input["step"],context)
+            if ids is None:
+                continue
+            row={**ident,"root":obj["root"],"task":task["task_id"],
+                 "feature_sha256":protocol.sha(ids),"target":task["observed_target"],
+                 "created_at":obj["run_metadata"]["created_at"],
+                 "source_receipt_sha256":obj["sha256"]}
+            records.append(validate(row,repository))
+            need(len(records)<=MAX_ROWS,"G67_PANEL_SOURCE_BOUND")
+    validate_receipt_consistency(records)
+    return records
+
+
+def paired_panel_metrics(panel, parent_outputs, candidate_outputs):
+    """Frozen acquisition/application metrics, not a MAAT attestation.
+
+    A future independent consumer must reexecute both checkpoints on the
+    frozen source-bound panel, then supply exact paired outputs. No model
+    outputs are considered during panel construction.
+    """
+    import math
+    expected=[(row["root"],row["task"],row["feature_sha256"],row["target"]) for row in panel]
+    need(len(expected)==len(set(expected))==6
+         and all(sum(row[3]==label for row in expected)==3 for label in ("success","failure")),
+         "G67_METRIC_PANEL_BALANCE")
+    def checked(outputs):
+        need(type(outputs) is list and len(outputs)==len(expected),"G67_METRIC_OUTPUT_COUNT")
+        for row,ident in zip(outputs,expected,strict=True):
+            need(set(row)=={"root","task","feature_sha256","target","prediction","nll"}
+                 and tuple(row[k] for k in ("root","task","feature_sha256","target"))==ident
+                 and row["prediction"] in ("success","failure")
+                 and type(row["nll"]) in (int,float) and math.isfinite(row["nll"]) and row["nll"]>=0,
+                 "G67_METRIC_OUTPUT_BIND")
+        return [row["prediction"]==row["target"] for row in outputs],math.fsum(row["nll"] for row in outputs)/len(outputs)
+    p,a=checked(parent_outputs)
+    c,b=checked(candidate_outputs)
+    need(a>0,"G67_METRIC_PARENT_LOSS")
+    new=sum(not x and y for x,y in zip(p,c,strict=True))
+    lost=sum(x and not y for x,y in zip(p,c,strict=True))
+    classes={label:sum(ok and row[3]==label for ok,row in zip(c,expected,strict=True))
+             for label in ("success","failure")}
+    gain=(a-b)/a
+    return {"new_correct":new,"previously_correct_lost":lost,"candidate_correct_by_class":classes,
+            "parent_mean_nll":a,"candidate_mean_nll":b,"mean_nll_relative_gain":gain,
+            "criteria_met":bool(new>=1 and lost==0 and all(classes.values()) and gain>=.0005),
+            "independent_exam":False,"production_authority":False}

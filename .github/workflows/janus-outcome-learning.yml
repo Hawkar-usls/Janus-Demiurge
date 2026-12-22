@@ -18,7 +18,6 @@ concurrency:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   learn:
@@ -43,6 +42,7 @@ jobs:
             timeout 90s git -c http.version=HTTP/1.1 fetch origin main
           fi
           git switch -C main origin/main
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if git cat-file -e HEAD:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json 2>/dev/null; then
             BLOB=$(git rev-parse HEAD:janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json)
           else
@@ -168,25 +168,8 @@ jobs:
             exit 0
           fi
           git commit -m "JANUS outcome learning: remember target-verified receipts from run ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          echo 'changed=true' >> "$GITHUB_OUTPUT"
-          echo 'JANUS_OUTCOME_MEMORY=PERSISTED'
-
-      - name: Wake native model only for new training-eligible evidence
-        if: steps.persist.outputs.changed == 'true' && steps.collect.outputs.new_training_eligible != '0'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh workflow run janus-native-model.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref main \
-            -f mode=train_and_run \
-            -f force_train=false \
-            -f prompt='JANUS, incorporate newly target-verified bounded outcomes. Historical VERIFY_PASS is a prior, not truth; reverify every selected action.'
-          echo 'JANUS_OUTCOME_NATIVE_WAKE=DISPATCHED'
+          # A pending proposal cannot wake Native. A reviewed consumer must do so.
+          python -m tools.nimb_review_staging outcome-learning "${{ steps.base.outputs.head }}" "$(git rev-parse HEAD)"
 
       - name: Upload outcome-learning evidence
         if: always()
