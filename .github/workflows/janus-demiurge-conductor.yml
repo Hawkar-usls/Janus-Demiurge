@@ -1542,14 +1542,17 @@ jobs:
           set -euo pipefail
           git config user.name 'janus-demiurge-conductor'
           git config user.email 'janus-demiurge-conductor@users.noreply.github.com'
-          git add -f demiurge/conductor/runs demiurge/conductor/state 2>/dev/null || true
+          git add -f demiurge/conductor/runs demiurge/conductor/state
           if git diff --cached --quiet; then
             echo 'JANUS_CONDUCTOR_NO_NEW_STATE=TRUE'
             exit 0
           fi
+          BASE="${{ steps.source.outputs.sha }}"
+          test "$(git rev-parse HEAD)" = "$BASE"
           git commit -m "JANUS Conductor: remember cycle ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # Durable review proposal is not authoritative main publication.
+          # Exit HOLD after remote exact-tree readback; relay remains blocked.
+          python -m tools.nimb_review_staging conductor "$BASE" "$(git rev-parse HEAD)"
 
       - name: Upload conductor cycle receipt
         if: always()
@@ -1724,9 +1727,9 @@ jobs:
             if [ -d "$path" ]; then git add -f "$path"; fi
           done
           if git diff --cached --quiet; then exit 0; fi
+          BASE=$(git rev-parse HEAD)
           git commit -m "JANUS KEY: preserve SURVIVE runtime retry ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          python -m tools.nimb_review_staging survive-retry "$BASE" "$(git rev-parse HEAD)"
 
   # One owner-requested integration exam, plus explicit bounded manual opt-in.
   # No second scheduler and no automatic retraining on unchanged history.
@@ -2007,6 +2010,7 @@ jobs:
         run: |
           set -euo pipefail
           ROOT=janus_model/state/population-yo-r1
+          BASE=$(git rev-parse HEAD)
           PARENT=$(git rev-parse HEAD:janus_model/state/population-r7/head.json)
           python -m tools.conductor_yo_r1 verify
           test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
@@ -2020,19 +2024,6 @@ jobs:
             timeout 90s git -c http.version=HTTP/1.1 fetch origin main
           fi
           test "$PARENT" = "$(git rev-parse origin/main:janus_model/state/population-r7/head.json)"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          # Read-only transport retry; no retry of writes or dispatches.
-          if ! timeout 90s git fetch origin main; then
-            sleep 2
-            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
-          fi
-          python - <<'PY'
-          import json,subprocess
-          from pathlib import Path
-          root=Path("janus_model/state/population-yo-r1")
-          parent=json.loads(Path("janus_model/state/population-r7/head.json").read_text())["sha256"]
-          for f in (root/parent).iterdir():
-              assert subprocess.check_output(["git","show","origin/main:"+str(f)])==f.read_bytes()
-          print("YO_MAIN_READBACK=PASS")
-          PY
+          # The reviewed proposal preserves original parent and exact tree.
+          # No authoritative YO readback before independent review.
+          python -m tools.nimb_review_staging yo-custody "$BASE" "$(git rev-parse HEAD)"

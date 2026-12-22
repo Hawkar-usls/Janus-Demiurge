@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -223,7 +223,5 @@ jobs:
             echo 'JANUS_NATIVE_OBSERVABILITY=NO_CHANGE'
           else
             git commit -m "JANUS native observability: persist current decision and credentialless proposal outbox"
-            git pull --rebase origin main
-            git push origin HEAD:main
-            echo 'JANUS_NATIVE_OBSERVABILITY=PASS'
+            python -m tools.nimb_review_staging native-observability "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
           fi

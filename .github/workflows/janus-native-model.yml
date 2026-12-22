@@ -57,6 +57,7 @@ concurrency:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 
 jobs:
   native:
@@ -148,14 +149,15 @@ jobs:
         run: |
           set -euo pipefail
           # Publish only the new custody receipts from an isolated worktree.
-          # A failed rebase must not corrupt the active brain checkout.
+          # Review the original frozen source; never rebase a custody receipt.
+          FROZEN=$(git rev-parse HEAD)
           BASE=janus_model/state/organic-continuity/attestations
           mapfile -t FILES < <(git ls-files --others --exclude-standard "$BASE"; git ls-files --others --ignored --exclude-standard "$BASE")
           if [ "${#FILES[@]}" -eq 0 ]; then exit 0; fi
           git fetch origin main
           W=$(mktemp -d "$RUNNER_TEMP/organic-custody.XXXXXX")
           rmdir "$W"
-          git worktree add --detach "$W" origin/main
+          git worktree add --detach "$W" "$FROZEN"
           trap 'git worktree remove --force "$W" || true' EXIT
           for F in "${FILES[@]}"; do
             case "$F" in "$BASE"/*.json) ;; *) exit 2 ;; esac
@@ -167,14 +169,7 @@ jobs:
           done
           if ! git -C "$W" diff --cached --quiet; then
             git -C "$W" -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com commit -m "Organic R1.1: independent custody receipt $GITHUB_RUN_ID"
-            PUSHED=false
-            for TRY in 1 2 3; do
-              git -C "$W" fetch origin main
-              git -C "$W" -c user.name=janus-native-model -c user.email=janus-native-model@users.noreply.github.com rebase origin/main
-              if git -C "$W" push origin HEAD:main; then PUSHED=true; break; fi
-              sleep "$TRY"
-            done
-            test "$PUSHED" = true
+            (cd "$W" && python -m tools.nimb_review_staging organic-attestation "$FROZEN" "$(git rev-parse HEAD)")
           fi
           git fetch origin main
           for F in "${FILES[@]}"; do git show "origin/main:$F" | cmp - "$F"; done
@@ -351,6 +346,7 @@ jobs:
         env:
           FORCE_TRAIN: ${{ github.event.inputs.force_train }}
           PLAN_OUTCOME: ${{ steps.temporal_allocation.outcome }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
           import json,os
@@ -368,6 +364,7 @@ jobs:
           from tools.temporal_phylogenesis_r311e import native_method_allowed
           allow=native_method_allowed(parent,bound,route,force_requested=forced)
           homeostasis=None
+          continuation=None
           agent_feedback=None
           if parent and os.environ.get("GITHUB_REF") == "refs/heads/main":
               from tools.conductor_closed_learning import native_feedback
@@ -375,20 +372,21 @@ jobs:
                   agent_feedback=native_feedback(parent)
               except (ValueError,OSError,KeyError,TypeError) as exc:
                   print("AGENT_FEEDBACK_HOLD",type(exc).__name__,str(exc)[:160])
-          if bound and not allow:
-              from tools.native_learning_homeostasis_r65d import propose
+          if bound and not allow and not forced:
+              from tools.native_learning_homeostasis_r65d import prepare
               try:
-                  homeostasis=propose(p,parent)
-              except (ValueError,OSError,KeyError,TypeError) as exc:
+                  homeostasis,continuation=prepare(p,parent)
+              except (ValueError,OSError,KeyError,TypeError,RuntimeError) as exc:
                   print("R65D_HOLD",type(exc).__name__,str(exc)[:160])
               if homeostasis:allow=True
-          record=t.seal({"force_scope":"SOURCE_REUSE_ONLY__NO_METHOD_OVERRIDE","schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
+          record=t.seal({"force_scope":"SOURCE_REUSE_ONLY__NO_METHOD_OVERRIDE","schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"homeostasis_continuation":continuation,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
           if agent_feedback is not None:
               record=t.seal({**{k:v for k,v in record.items() if k!="sha256"},"agent_transfer_feedback":agent_feedback})
           (root/"method-admission.json").write_bytes(t.canonical(record)+b"\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               print("allow="+str(allow).lower(),file=f)
               print("homeostasis="+str(homeostasis is not None).lower(),file=f)
+              print("homeostasis_continuation="+str(continuation is not None).lower(),file=f)
           print("R311E_METHOD_ADMISSION",json.dumps(record,sort_keys=True))
           PY
 
@@ -410,11 +408,7 @@ jobs:
             [[ "$DEST" =~ ^janus_model/state/r65g-native-selective/[a-f0-9]{64}/[a-f0-9]{64}$ ]]
             git add -f "$DEST"
             git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R65G: retain isolated matched research $GITHUB_RUN_ID"
-            git pull --rebase origin main
-            git push origin HEAD:main
-            git fetch origin main
-            for FILE in "$DEST"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
-            echo 'R65G_NIMB_MAIN_READBACK=PASS'
+            python -m tools.nimb_review_staging native-r65g "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
           fi
 
       - name: R6.5C protected exploration under production method HOLD
@@ -429,11 +423,7 @@ jobs:
             [[ "$DEST" =~ ^janus_model/state/r65c-protected-exploration/[a-f0-9]{64}$ ]]
             git add -f "$DEST"
             git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB R6.5C: retain isolated native research pair $GITHUB_RUN_ID"
-            git pull --rebase origin main
-            git push origin HEAD:main
-            git fetch origin main
-            for FILE in "$DEST"/*; do git show "origin/main:$FILE" | cmp - "$FILE"; done
-            echo 'R65C_NIMB_MAIN_READBACK=PASS'
+            python -m tools.nimb_review_staging native-r65c "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -454,9 +444,15 @@ jobs:
       - name: R65D reserve bounded native dose before any gradient
         id: homeostasis_reserve
         if: steps.method_admission.outputs.homeostasis == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m py_compile tools/native_learning_homeostasis_r65d.py
+          python -m py_compile tools/native_learning_homeostasis_r65d.py tools/nimb_r65d_continuation.py
+          if [ '${{ steps.method_admission.outputs.homeostasis_continuation }}' = true ]; then
+            python -m tools.native_learning_homeostasis_r65d claim
+            exit 0
+          fi
           DEST=$(python -m tools.native_learning_homeostasis_r65d reserve)
           [[ "$DEST" =~ ^janus_model/state/r65d-native-homeostasis/[a-f0-9]{64}/slot-[12]/reservation.json$ ]]
           git fetch origin main
@@ -464,12 +460,8 @@ jobs:
           if git cat-file -e "origin/main:$DEST" 2>/dev/null; then exit 1; fi
           git add -f -- "$DEST"
           git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "Reserve R65D native dose $GITHUB_RUN_ID"
-          git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com rebase origin/main
-          git push origin HEAD:main
-          git fetch origin main
-          git show "origin/main:$DEST" | cmp - "$DEST"
-          test "$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)" = "${{ steps.brain_base.outputs.state_blob }}"
-          echo "R65D_DURABLE_RESERVATION=PASS"
+          # An unreviewed reservation cannot authorize any gradient.
+          python -m tools.nimb_review_staging native-reservation "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 
       - name: Record exact native training gate decision
         if: always() && steps.decide.outcome == 'success'
@@ -553,7 +545,8 @@ jobs:
           ACTION=NATIVE_EXISTING_PROFILE
           DECISION_SOURCE=NATIVE_RETRY_PROFILE
           if [ '${{ steps.method_admission.outputs.homeostasis }}' = true ]; then
-            read -r STEPS LR <<< "$(python -m tools.native_learning_homeostasis_r65d execution)"
+            DOSE=$(python -m tools.native_learning_homeostasis_r65d execution)
+            read -r STEPS LR <<< "$DOSE"
             ACTION=NATIVE_EXISTING_PROFILE
             DECISION_SOURCE=R65D_BOUNDED_NATIVE_DOSE
           elif [ '${{ steps.temporal_allocation.outcome }}' = success ]; then
@@ -841,52 +834,16 @@ jobs:
           if [ '${{ steps.temporal_feedback.outcome }}' = success ] && [ -f janus_model/state/TEMPORAL_ALLOCATION_R32.json ]; then
             git add -f janus_model/state/TEMPORAL_ALLOCATION_R32.json
           fi
-          if ! git diff --cached --quiet; then
-            git commit -m "JANUS native model: persist training lineage ${GITHUB_RUN_ID}"
-            PUSHED=false
-            for ATTEMPT in 1 2 3 4; do
-              git fetch origin main
-              if git cat-file -e origin/main:janus_model/state/JANUS_MODEL_STATE.json 2>/dev/null; then
-                CURRENT=$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)
-              else
-                CURRENT='MISSING'
-              fi
-              if [ "$CURRENT" != "$EXPECTED" ]; then
-                echo 'allow=false' >> "$GITHUB_OUTPUT"
-                echo 'status=STALE_BRAIN_SUPERSEDED' >> "$GITHUB_OUTPUT"
-                printf '{"status":"STALE_BRAIN_SUPERSEDED","expected_state_blob":"%s","current_state_blob":"%s","training_lineage_persisted":false,"push_attempt":%s}\n' "$EXPECTED" "$CURRENT" "$ATTEMPT" | tee runtime/training-persist-guard.json
-                echo 'JANUS_NATIVE_TRAINING_STATE_SUPERSEDED=TRUE'
-                exit 0
-              fi
-              git rebase origin/main
-              if git push origin HEAD:main; then
-                PUSHED=true
-                break
-              fi
-              echo "JANUS_NATIVE_TRAINING_PUSH_RACE_RETRY=$ATTEMPT"
-              sleep $((ATTEMPT * 2))
-            done
-            if [ "$PUSHED" != true ]; then
-              printf '{"status":"PUSH_RACE_RETRY_EXHAUSTED","expected_state_blob":"%s","training_lineage_persisted":false}\n' "$EXPECTED" | tee runtime/training-persist-guard.json
-              echo 'JANUS_NATIVE_TRAINING_PUSH_RETRY_EXHAUSTED'
-              exit 1
-            fi
-          else
-            echo 'JANUS_NATIVE_TRAINING_STATE_NO_CHANGE'
+          # No mutation of main and no downstream cognition before reviewed admission.
+          echo 'allow=false' >> "$GITHUB_OUTPUT"
+          echo 'status=REVIEW_REQUIRED' >> "$GITHUB_OUTPUT"
+          printf '{"status":"REVIEW_REQUIRED","training_lineage_persisted":false}\n' > runtime/training-persist-guard.json
+          if git diff --cached --quiet; then
+            echo 'JANUS_NATIVE_TRAINING_STATE_NO_CHANGE_HOLD'
+            exit 3
           fi
-          POST_STATE_BLOB=$(git rev-parse HEAD:janus_model/state/JANUS_MODEL_STATE.json)
-          POST_HEAD=$(git rev-parse HEAD)
-          echo 'allow=true' >> "$GITHUB_OUTPUT"
-          echo 'status=TRAINING_LINEAGE_PERSISTED' >> "$GITHUB_OUTPUT"
-          echo "state_blob=$POST_STATE_BLOB" >> "$GITHUB_OUTPUT"
-          echo "head_sha=$POST_HEAD" >> "$GITHUB_OUTPUT"
-          printf '{"status":"TRAINING_LINEAGE_PERSISTED","expected_state_blob":"%s","persisted_state_blob":"%s","persisted_head":"%s","training_lineage_persisted":true}\n' "$EXPECTED" "$POST_STATE_BLOB" "$POST_HEAD" | tee runtime/training-persist-guard.json
-          echo "JANUS_NATIVE_TRAINING_PERSIST=PASS:$POST_STATE_BLOB"
-          if [ '${{ steps.temporal_feedback.outcome }}' = success ]; then
-            git fetch origin main
-            git show origin/main:janus_model/state/TEMPORAL_ALLOCATION_R32.json | cmp - janus_model/state/TEMPORAL_ALLOCATION_R32.json
-            echo "R32_HEREDITARY_MAIN_READBACK=PASS"
-          fi
+          git commit -m "JANUS native model: persist training lineage ${GITHUB_RUN_ID}"
+          python -m tools.nimb_review_staging native-training "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 
       - name: Build bounded repair candidate set
         if: steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success'
@@ -1052,7 +1009,7 @@ jobs:
           echo 'allow=true' >> "$GITHUB_OUTPUT"
           echo 'status=FRESH_BRAIN_BASE' >> "$GITHUB_OUTPUT"
           echo "state_blob=$CURRENT" >> "$GITHUB_OUTPUT"
-          printf '{"status":"FRESH_BRAIN_BASE","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":true}\n' "$EXPECTED" "$CURRENT" | tee runtime/persist-guard.json
+          printf '{"status":"FRESH_BRAIN_BASE","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":false}\n' "$EXPECTED" "$CURRENT" | tee runtime/persist-guard.json
           echo 'JANUS_NATIVE_PREPERSIST_BRAIN_GUARD=PASS'
 
       - name: Persist model-owned downstream reflection and decisions
@@ -1061,7 +1018,9 @@ jobs:
         run: |
           git config user.name 'janus-native-model'
           git config user.email 'janus-native-model@users.noreply.github.com'
-          git add -f janus_model/state
+          if [ -f janus_model/state/JANUS_LATEST_DECISION.json ]; then
+            git add -f janus_model/state/JANUS_LATEST_DECISION.json
+          fi
           if [ -d janus_model/outbox ]; then git add -f janus_model/outbox; fi
           if git diff --cached --quiet; then
             echo 'JANUS_NATIVE_NO_DOWNSTREAM_STATE_CHANGE'
@@ -1069,33 +1028,17 @@ jobs:
           fi
           git commit -m "JANUS native model: remember run ${GITHUB_RUN_ID} reflection and decision"
           EXPECTED='${{ steps.persist_guard.outputs.state_blob }}'
-          PUSHED=false
-          for ATTEMPT in 1 2 3 4; do
-            git fetch origin main
-            if git cat-file -e origin/main:janus_model/state/JANUS_MODEL_STATE.json 2>/dev/null; then
-              CURRENT=$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)
-            else
-              CURRENT='MISSING'
-            fi
-            if [ "$CURRENT" != "$EXPECTED" ]; then
-              printf '{"status":"STALE_BRAIN_SUPERSEDED","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":false,"push_attempt":%s}\n' "$EXPECTED" "$CURRENT" "$ATTEMPT" | tee runtime/persist-guard.json
-              echo 'JANUS_NATIVE_DOWNSTREAM_SUPERSEDED=TRUE'
-              exit 0
-            fi
-            git rebase origin/main
-            if git push origin HEAD:main; then
-              PUSHED=true
-              break
-            fi
-            echo "JANUS_NATIVE_DOWNSTREAM_PUSH_RACE_RETRY=$ATTEMPT"
-            sleep $((ATTEMPT * 2))
-          done
-          if [ "$PUSHED" != true ]; then
-            printf '{"status":"PUSH_RACE_RETRY_EXHAUSTED","expected_state_blob":"%s","downstream_persisted":false}\n' "$EXPECTED" | tee runtime/persist-guard.json
-            echo 'JANUS_NATIVE_DOWNSTREAM_PUSH_RETRY_EXHAUSTED'
-            exit 1
+          git fetch origin main
+          if git cat-file -e origin/main:janus_model/state/JANUS_MODEL_STATE.json 2>/dev/null; then
+            CURRENT=$(git rev-parse origin/main:janus_model/state/JANUS_MODEL_STATE.json)
+          else
+            CURRENT='MISSING'
           fi
-          echo 'JANUS_NATIVE_DOWNSTREAM_PERSIST=PASS'
+          if [ "$CURRENT" != "$EXPECTED" ]; then
+            printf '{"status":"STALE_BRAIN_SUPERSEDED","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":false}\n' "$EXPECTED" "$CURRENT" | tee runtime/persist-guard.json
+            exit 3
+          fi
+          python -m tools.nimb_review_staging native-reflection "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 
       - name: Persist independent temporal observation ledger
         if: always() && steps.train.outcome == 'success' && github.ref == 'refs/heads/main'
@@ -1256,11 +1199,21 @@ jobs:
           with tempfile.TemporaryDirectory(prefix="janus-witness-index-",dir=os.environ["RUNNER_TEMP"]) as tmp:
               idx=Path(tmp)/"index"
               env=dict(os.environ,GIT_INDEX_FILE=str(idx))
-              pushed=False
-              for _ in range(3):
-                  git("fetch","origin","main")
-                  base=git("rev-parse","origin/main").decode().strip()
-                  if idx.exists():idx.unlink()
+              # Use the frozen computation source; never rebase a witness
+              # onto a different code/brain snapshot to get publication.
+              base=json.loads(Path("runtime/brain-base.json").read_bytes())["head_sha"]
+              assert re.fullmatch(r"[a-f0-9]{40}",base)
+              git("fetch","origin","main")
+              current=git("rev-parse","origin/main").decode().strip()
+              present=0
+              for p,b in data.items():
+                  existing=git("ls-tree",current,"--",p)
+                  if existing:
+                      assert existing.startswith(b"100644 blob ") and git("show",current+":"+p)==b,"WITNESS_IMMUTABLE_CONFLICT"
+                      present+=1
+              if present==len(data):
+                  verify(current)
+              else:
                   git("read-tree",base,env=env)
                   added=[]
                   for p,b in data.items():
@@ -1271,17 +1224,17 @@ jobs:
                       blob=git("hash-object","-w","--stdin",input=b).decode().strip()
                       git("update-index","--add","--cacheinfo","100644,"+blob+","+p,env=env)
                       added.append(p)
-                  if not added:
-                      verify(base);pushed=True;break
+                  assert added,"WITNESS_MAIN_HISTORY_GAP"
                   tree=git("write-tree",env=env).decode().strip()
                   commit=git("-c","user.name=janus-nimb-durability","-c","user.email=janus-nimb-durability@users.noreply.github.com","commit-tree",tree,"-p",base,"-m",f"Preserve counterfactual witness {run}/{attempt}").decode().strip()
                   changed=git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines()
                   assert sorted(changed)==sorted(added),"WITNESS_WRITE_SCOPE"
                   verify(commit)
-                  if subprocess.run(["git","push","origin",commit+":refs/heads/main"],timeout=90).returncode==0:
-                      git("fetch","origin","main")
-                      verify("origin/main");pushed=True;break
-              assert pushed,"WITNESS_PUSH_HOLD"
+                  # Preserve verified bytes only on a review ref, not main.
+                  # Exit HOLD and do not print MAIN_READBACK=PASS.
+                  import sys
+                  result=subprocess.run([sys.executable,"-m","tools.nimb_review_staging","native-witness",base,commit],timeout=360)
+                  raise SystemExit(result.returncode or 3)
           print("R311M_CONTEXT_READBACK",count)
           PY
           echo "R311I_WITNESS_MAIN_READBACK=PASS"
@@ -1466,21 +1419,7 @@ jobs:
           git add -f "$FILE"
           if ! git diff --cached --quiet; then
             git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com commit -m "NIMB: retain original AKINATOR temporal inquiry $GITHUB_RUN_ID"
-            SAVED="$RUNNER_TEMP/akinator-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
-            cp "$FILE" "$SAVED"
-            PUSHED=false
-            for TRY in 1 2 3 4; do
-              git fetch origin main
-              if git cat-file -e "origin/main:$FILE" 2>/dev/null; then
-                git show "origin/main:$FILE" | cmp - "$SAVED"
-                PUSHED=true
-                break
-              fi
-              git -c user.name=janus-nimb-durability -c user.email=janus-nimb-durability@users.noreply.github.com rebase origin/main
-              if git push origin HEAD:main; then PUSHED=true; break; fi
-              sleep "$TRY"
-            done
-            test "$PUSHED" = true
+            python -m tools.nimb_review_staging native-akinator "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
           fi
           git fetch origin main
           git show "origin/main:$FILE" | cmp - "$FILE"

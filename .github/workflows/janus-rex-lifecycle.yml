@@ -48,6 +48,12 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ inputs.target_sha || github.sha }}
+      - name: Pin lifecycle source before execution
+        id: source
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD "$GITHUB_SHA"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Bind checkout to requested provenance
         if: github.event_name == 'workflow_dispatch'
         shell: bash
@@ -151,8 +157,10 @@ jobs:
           find rex/candidates -type f -name '*.pyc' -delete 2>/dev/null || true
           git config user.name 'janus-rex-lifecycle'
           git config user.email 'janus-rex-lifecycle@users.noreply.github.com'
-          git add -f rex/lifecycle_runs 2>/dev/null || true
+          if [[ ! -d rex/lifecycle_runs ]]; then exit 0; fi
+          git add -f rex/lifecycle_runs
           git diff --cached --quiet && exit 0
           git commit -m 'Rex Lifecycle: persist exact-SHA execution receipts'
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # Historical lifecycle targets may predate the staging helper.
+          git show "$GITHUB_SHA:tools/nimb_review_staging.py" > "$RUNNER_TEMP/nimb_review_staging.py"
+          python -I "$RUNNER_TEMP/nimb_review_staging.py" rex-lifecycle "${{ steps.source.outputs.head }}" "$(git rev-parse HEAD)"
