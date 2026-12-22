@@ -1,0 +1,58 @@
+name: NIMB Bounded Raw Intake R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/nimb_bounded_live_intake.py'
+      - '.github/workflows/nimb-bounded-live-intake.yml'
+      - '.github/workflows/nimb-bounded-live-verify.yml'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/nimb_bounded_live_intake.py'
+      - 'tests/test_nimb_bounded_live_intake.py'
+      - '.github/workflows/nimb-bounded-live-intake.yml'
+      - '.github/workflows/nimb-bounded-live-verify.yml'
+permissions:
+  contents: read
+jobs:
+  unit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v tests.test_nimb_bounded_live_intake tests.test_nimb_intake_reconciliation tests.test_nimb_evidence_attestation tests.test_nimb_review_admission
+  stage:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: nimb-bounded-live-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Collect bounded genuine existing observations without SENSE or training
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          . .key-runtime-venv/bin/activate
+          python -m tools.nimb_bounded_live_intake stage
