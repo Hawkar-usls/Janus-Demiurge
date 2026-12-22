@@ -96,18 +96,23 @@ jobs:
           test "$(git diff --cached --name-only)" = 'beetle/ESSENCE_CORE_BRIDGE.json'
           git diff --cached --check
           git commit -m 'ESSENCE: publish provenance-bound research intents for Universal Beetle'
-          git pull --rebase origin main
-          git push origin HEAD:main
+          branch="automation/essence-v29-core-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo 'changed=true' >> "$GITHUB_OUTPUT"
-      - name: Wake existing bounded Beetle Director after core catalog is published
+      - name: Open review PR; never dispatch downstream before merge
         if: steps.persist.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.persist.outputs.branch }}
         shell: bash
         run: |
           set -euo pipefail
-          gh workflow run janus-beetle-director.yml --repo "$GITHUB_REPOSITORY" --ref main
-          echo 'ESSENCE_CORE_BRIDGE_DIRECTOR_DISPATCHED_FOR_PUBLISHED_CATALOG'
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \\
+            --title "ESSENCE v2.9: review SHA-sealed Beetle core catalog" \\
+            --body "Automated provenance-bound catalog update. Requires hereditary-contract and all branch protections. No direct main write or downstream dispatch. GitHub-token-created PRs may require an independent CI trigger before merge."
+          echo 'ESSENCE_CORE_BRIDGE_PR_CREATED_REQUIRES_REVIEW_AND_CI'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
