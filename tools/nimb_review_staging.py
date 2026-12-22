@@ -7,6 +7,14 @@ import subprocess
 
 REPO = "Hawkar-usls/Janus-Demiurge"
 SCOPES = {
+    "research-spine": (
+        "janus_model/state/JANUS_RESEARCH_SPINE.json",
+        "janus_model/state/JANUS_ORG_SURFACE.json",
+        "janus_model/state/JANUS_WIKIPEDIA_TRUNK.json",
+        "janus_model/state/JANUS_SEMANTIC_SYNTHESIS_CONTEXT.json",
+        "janus_model/extensions/RESEARCH_SPINE_WAKE.json"),
+    "outcome-learning": ("janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json",),
+    "rex-lifecycle": ("rex/lifecycle_runs/",),
     "conductor": ("demiurge/conductor/runs/", "demiurge/conductor/state/"),
     "native-witness": ("janus_model/state/counterfactual-r311i/observations/",
                        "janus_model/state/counterfactual-r311i/maturation/"),
@@ -42,7 +50,7 @@ for agent in AGENTS:
         SCOPES[f"survive-worker-{agent}-{arm}"] = ("demiurge/conductor/state/",)
 
 MESH_ROOT = r"demiurge/conductor/state/(?:SURVIVE_PARETO_R6C|SURVIVE_FRESH_PAIRED_R7|SURVIVE_FRESH_PAIRED_R8)/[a-f0-9]{64}/[a-f0-9]{64}/"
-IMMUTABLE_LANES = {"native-witness", "organic-attestation", "native-reservation",
+IMMUTABLE_LANES = {"rex-lifecycle", "native-witness", "organic-attestation", "native-reservation",
                    "native-r65g", "native-r65c", "native-akinator",
                    "survive-r8-plan", "survive-comparison"}
 
@@ -51,6 +59,8 @@ def allowed_path(lane, path, run, attempt):
                (path == p or (p.endswith("-") and path.startswith(p)))
                for p in SCOPES[lane]):
         return False
+    if lane == "rex-lifecycle":
+        return re.fullmatch(r"rex/lifecycle_runs/[a-z][a-z0-9_]{1,63}/[a-f0-9]{24}\.json", path) is not None
     if lane == "native-training" and path.startswith("janus_model/receipts/training-"):
         return path == f"janus_model/receipts/training-{run}.json"
     if lane == "native-reflection":

@@ -126,12 +126,54 @@ class ReviewStaging(unittest.TestCase):
             n.stage("native-reservation", self.base, other, "123", "1")
         self.assertEqual(n.remote_head("refs/heads/main"), self.base)
 
+    def test_r3_independent_review_refs(self):
+        for lane, path in (
+            ("research-spine", "janus_model/extensions/RESEARCH_SPINE_WAKE.json"),
+            ("outcome-learning", "janus_model/state/JANUS_VERIFIED_OUTCOME_MEMORY.json"),
+            ("rex-lifecycle", "rex/lifecycle_runs/ab/" + "a"*24 + ".json"),
+        ):
+            git("reset", "--hard", self.base)
+            sha = self.commit(path, "{}")
+            record = n.stage(lane, self.base, sha, "123", "1")
+            self.assertEqual(record["status"], "HOLD_PENDING_REVIEW")
+            self.assertFalse(record["main_admitted"])
+            self.assertEqual(n.remote_head("refs/heads/main"), self.base)
+            for other in ("research-spine", "outcome-learning", "rex-lifecycle"):
+                if other != lane:
+                    self.assertFalse(n.allowed_path(other, path, "123", "1"))
+
+    def test_rex_receipt_is_append_only(self):
+        path = "rex/lifecycle_runs/ab/" + "b"*24 + ".json"
+        base = self.commit(path, "{}")
+        sha = self.commit(path, '{"modified":true}')
+        with self.assertRaisesRegex(RuntimeError, "IMMUTABLE_WITNESS"):
+            n.validate_candidate("rex-lifecycle", base, sha, "123", "1")
+        self.assertFalse(n.allowed_path("rex-lifecycle", "rex/lifecycle_runs/ab/latest.json", "123", "1"))
+
 class WorkflowPublicationPolicy(unittest.TestCase):
+    def test_r3_pins_and_pending_wake(self):
+        import hashlib
+        import json
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "demiurge/JANUS_CONDUCTOR_POLICY.json").read_text())["workflow_blob_pins"]
+        for lane in ("research-spine", "outcome-learning", "rex-lifecycle"):
+            name = f"janus-{lane}.yml"
+            data = (root / ".github/workflows" / name).read_bytes()
+            self.assertEqual(pins[name], hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest())
+            source = data.decode()
+            self.assertIn(" " + lane + ' "${{ steps.', source)
+            self.assertNotIn("git pull --rebase", source)
+            if lane == "research-spine":
+                self.assertIn("if: success() && steps.publish.outputs.unchanged == 'true'", source)
+            elif lane == "outcome-learning":
+                self.assertNotIn("gh workflow run", source)
+
     def test_no_direct_main_push_in_repaired_workflows(self):
         import re
         root = Path(__file__).resolve().parents[1] / ".github/workflows"
         for file in ("janus-demiurge-conductor.yml", "janus-native-model.yml",
-                     "janus-survive-r6c-mesh.yml", "janus-survive-r8-admission.yml"):
+                     "janus-survive-r6c-mesh.yml", "janus-survive-r8-admission.yml",
+                     "janus-research-spine.yml", "janus-outcome-learning.yml", "janus-rex-lifecycle.yml"):
             with self.subTest(file=file):
                 source = (root / file).read_text()
                 self.assertNotRegex(source, r"git[^\n]*\bpush\s+origin\s+[^\n]*(?:HEAD:main|refs/heads/main)")
