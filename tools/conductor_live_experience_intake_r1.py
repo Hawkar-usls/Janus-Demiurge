@@ -802,6 +802,8 @@ def r8_discovery_basis():
     This process only reads committed inputs. The cache is per invocation of
     intake and cannot turn a working-tree candidate into an admitted example.
     """
+    need(subprocess.check_output(["git","rev-parse","--is-shallow-repository"],
+                                 timeout=15,text=True).strip()=="false","R8_FULL_HISTORY_REQUIRED")
     from tools import conductor_survive_r8_admit as r8
     from tools import conductor_hereditary_civilization_r1 as g1
     from tools import conductor_hereditary_successor_r1 as g2

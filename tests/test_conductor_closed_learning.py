@@ -768,17 +768,19 @@ class FreshDeficitPriorityTests(unittest.TestCase):
         if not queue.is_file():
             self.skipTest("real committed queue required")
         report=i.read(queue)
-        cutoff=i.event_time(report["freshness"]["cutoff"]) if report["freshness"]["cutoff"] else None
+        # The receipt may predate R7 completion. Reconstruct the current
+        # publication cutoff from full Git history and audit the entire archive
+        # (including old conflicting labels) before the active window is chosen.
+        cutoff=i.current_intake_cutoff()
         if cutoff is None:
             self.skipTest("fresh successor cutoff not established")
         source={}
+        for path in sorted((i.ROOT/"candidates").glob("*.json")):
+            obj=i.read(path)
+            i.validate_candidate(obj,path.stem)
+            source[path.stem]=obj
         for row in report["roots"]:
-            root=row["root"]
-            obj=i.read(i.ROOT/"candidates"/(root+".json"))
-            i.validate_candidate(obj,root)
-            self.assertEqual(obj["sha256"],row["receipt_sha256"])
-            if i.event_time(obj["run_metadata"]["created_at"])>cutoff:
-                source[root]=obj
+            self.assertEqual(source[row["root"]]["sha256"],row["receipt_sha256"])
         result=i.r6c_fresh_failure_feasibility(source,cutoff)
         if result is None:
             self.skipTest("R6C predecessor or unresolved plan not available")
