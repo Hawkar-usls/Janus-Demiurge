@@ -13,7 +13,7 @@ i = r.intake
 BUDGET = i.READ_LIMIT + i.SUCCESS_READ_LIMIT + i.ARCHIVE_READ_LIMIT
 MAX_PROBES = 4
 MAX_CAPTURE = 7
-MAX_PAGE = 3
+MAX_PAGE = 5
 
 
 def need(ok, why):
@@ -70,6 +70,70 @@ def success_probe_priority(workflow, gains, cursor):
             int(cursor.get(key, {}).get("last_run", "0")), workflow)
 
 
+def task_pairs(obj, fingerprint):
+    out = set()
+    for task in obj["tasks"]:
+        raw = task["input"]
+        key = fingerprint(obj["identity"]["workflow"], raw["job"], raw["step"])
+        if key is not None:
+            out.add((key, task["observed_target"]))
+    return out
+
+
+def packet_pairs(packet, row, fingerprint):
+    """Inspect actual attempt job metadata with the same step scope as capture."""
+    jobs = packet["jobs"]
+    need(type(jobs) is list and packet["total_count"] == len(jobs)
+         and 0 < len(jobs) <= 50, "JOB_LIST")
+    label, run, wf = row["source_conclusion"], row["run_id"], row["workflow"]
+    need(label in ("success", "failure"), "LABEL")
+    observed, pairs, count, labels, job_ids = [], set(), 0, set(), set()
+    for job in jobs:
+        if job["conclusion"] != label:
+            continue
+        jid, name, steps = job["id"], i.short(job["name"]), job["steps"]
+        need(type(jid) is int and jid > 0 and jid not in job_ids
+             and job["run_id"] == run and job["status"] == "completed"
+             and type(steps) is list and 0 < len(steps) <= 100, "JOB_BIND")
+        job_ids.add(jid)
+        numbers = set()
+        for step in steps:
+            outcome = step["conclusion"]
+            if outcome not in ("success", "failure"):
+                continue
+            number, step_name = step["number"], i.short(step["name"])
+            need(type(number) is int and number > 0 and number not in numbers
+                 and step["status"] == "completed", "STEP_BIND")
+            numbers.add(number)
+            count += 1
+            labels.add(outcome)
+            if outcome == label:
+                observed.append({"job_id":jid, "job":name, "step":step_name})
+            key = fingerprint(wf, name, step_name)
+            if key is not None:
+                pairs.add((key, outcome))
+    need(0 < count <= 256 and bool(observed) and labels ==
+         ({"success", "failure"} if label == "failure" else {"success"}), "LABEL_COVERAGE")
+    return pairs, observed
+
+
+def clean_failures(pairs, archive, old):
+    return {key for key, label in pairs if label == "failure" and key not in old
+            and (key, "success") not in archive and (key, "success") not in pairs}
+
+
+def signature_capture(pairs, archive, matched, old, *, feature_only, label):
+    """Skip only signatures already fully represented by published evidence.
+
+    A new label pair (including an opposite label that creates a conflict)
+    ALWAYS requires a complete independent source receipt. A previously
+    archived failure can still be new to the fresh matched active set.
+    """
+    if not feature_only or label != "failure":
+        return True
+    return bool(pairs - archive or clean_failures(pairs, archive, old) - matched)
+
+
 def collect(prior, objects, producer, previous=None):
     basis = i.r8_discovery_basis()
     if basis is None or basis["plan_exists"]:
@@ -78,6 +142,9 @@ def collect(prior, objects, producer, previous=None):
     context, cutoff, t = basis["context"], basis["cutoff"], basis["intake"]
     def encode(w, j, s):
         return g1.encode_feature(w, j, s, t, g1.COMPACT_ENCODING)[0]
+    def fingerprint(w, j, s):
+        ids = encode(w, j, s)
+        return g1.lane.digest(ids) if ids is not None and len(ids) <= context else None
     def inventory(values, ctx):
         return g1.canonical_feature_inventory(values, ctx, t, g1.COMPACT_ENCODING)
     def routing(values):
@@ -127,6 +194,29 @@ def collect(prior, objects, producer, previous=None):
 
     preferred = set(before["preferred_failure_workflows"])
     unlock = unpaired_failure_features(failures, controls)
+    bound = before["balance_bound"]
+    feature_only = (bound["failure"]["roots"] >= 6 and bound["failure"]["heads"] >= 6
+                    and bound["failure"]["features"] < 6 and bound["success"]["at_least_missing"] == 0
+                    and bound["matched_workflows"] >= 2 and not unlock)
+    # Exclude the oldest MAX_CAPTURE groups from the skip witness: they
+    # might leave the active window when the bounded batch is appended.
+    stable = set(active[:max(0, i.LIMIT-MAX_CAPTURE)])
+    archive_pairs = set().union(*(task_pairs(obj, fingerprint) for obj in canonical.values()))
+    witnessed = [(wf, obj, features) for wf, rows in failures.items()
+                 for obj, features in rows if obj["root"] in stable]
+    stable_floor = min(((i.event_time(objects[k]["run_metadata"]["created_at"]), k)
+                        for k in stable), default=None)
+    stable_controls = {wf:[(obj["identity"]["head"], task_pairs(obj, fingerprint))
+                          for obj in rows if obj["root"] in stable]
+                       for wf, rows in controls.items()}
+    def represented():
+        return {key for wf, obj, features in witnessed
+                if any(head != obj["identity"]["head"] and
+                       any(label == "success" and h not in basis["old_features"]
+                           and (h, "failure") not in archive_pairs for h, label in pairs)
+                       for head, pairs in stable_controls.get(wf, ()))
+                for key in features if (key, "success") not in archive_pairs}
+    matched_features = represented()
     opposite = {"failure":controls, "success":{
         wf:[obj for obj, _ in failures[wf]] for wf in unlock}}
     ledger = i.read(i.SOURCE)
@@ -202,8 +292,9 @@ def collect(prior, objects, producer, previous=None):
             holds.append({"scope":wf, "reason":type(exc).__name__})
 
     used_heads, used_workflows = set(covered_heads), {}
-    attempted = []
-    while options and len(attempted) < MAX_CAPTURE and reads+3 <= BUDGET:
+    attempted, signature_probes = [], []
+    captures = 0
+    while options and captures < MAX_CAPTURE and reads+3 <= BUDGET:
         root, (row, control, list_proof) = min(options.items(),
             key=lambda item: bidirectional_priority(item[1][0], used_heads, used_workflows,
                                                    preferred, unlock))
@@ -214,21 +305,22 @@ def collect(prior, objects, producer, previous=None):
         run = row["run_id"]
         attempted.append(run)
         label = row["source_conclusion"]
+        required = False
         try:
             jobs = get(endpoints + f"runs/{run}/attempts/1/jobs?per_page=50")
-            need(type(jobs["jobs"]) is list and jobs["total_count"] == len(jobs["jobs"])
-                 and 0 < len(jobs["jobs"]) <= 50, "JOB_LIST")
-            observed = []
-            for job in jobs["jobs"]:
-                if job["conclusion"] != label:
-                    continue
-                need(job["run_id"] == run and job["status"] == "completed", "JOB_BIND")
-                for step in job["steps"]:
-                    if step["conclusion"] == label:
-                        need(step["status"] == "completed", "STEP_BIND")
-                        observed.append({"job_id":job["id"], "job":i.short(job["name"]),
-                                         "step":i.short(step["name"])})
-            need(bool(observed), "NO_EXPECTED_STEP")
+            pairs, observed = packet_pairs(jobs, row, fingerprint)
+            required = signature_capture(pairs, archive_pairs, matched_features, basis["old_features"],
+                                         feature_only=feature_only, label=label)
+            probe = {"run":run, "root":root, "head":ident["head"], "workflow":ident["workflow"],
+                     "label":label, "first_jobs_sha256":i.sha(jobs),
+                     "pairs_sha256":i.sha(sorted(pairs)), "new_label_pairs":len(pairs-archive_pairs),
+                     "possible_new_failure_features":
+                        sorted(clean_failures(pairs, archive_pairs, basis["old_features"])-matched_features),
+                     "decision":"FULL_REOBSERVE" if required else "REPEATED_PUBLISHED_SIGNATURE_ONLY"}
+            signature_probes.append(probe)
+            if not required:
+                continue
+            captures += 1
             exact = dict(row)
             if label == "failure":
                 exact["job_observation"] = {"state":"OBSERVED", "run_attempt":1,
@@ -246,10 +338,25 @@ def collect(prior, objects, producer, previous=None):
             i.validate_candidate(obj, root)
             need(obj["identity"]["repository"] == i.DIRECT_REPO
                  and obj["identity"]["attempt"] == 1, "CANONICAL_SCOPE")
+            confirmed = task_pairs(obj, fingerprint)
+            need(confirmed == pairs, "SIGNATURE_REOBSERVATION")
             seen[root] = obj
             new[root] = r.encoded(obj)
+            archive_pairs.update(confirmed)
+            # A newly captured root only helps skip later repeats if it
+            # cannot leave the bounded active window and its distinct-head
+            # success control is still clean after every observed label.
+            if label == "failure" and (stable_floor is None or
+                    (i.event_time(obj["run_metadata"]["created_at"]), root) > stable_floor):
+                witnessed.append((ident["workflow"], obj,
+                                  clean_failures(confirmed, archive_pairs, basis["old_features"])))
+            matched_features = represented()
         except (ValueError, KeyError, TypeError, AttributeError, OSError,
                 subprocess.SubprocessError, RuntimeError) as exc:
+            # Never omit a discovered potential new/conflicting signature from
+            # a published batch merely because exact rereading failed.
+            if required:
+                raise RuntimeError("NIMB_R8_TARGETED_HOLD:REOBSERVATION_INCOMPLETE") from exc
             holds.append({"run":run, "reason":type(exc).__name__})
     after = routing(seen)
     proof = {"scope":"EXACT_R8_SOURCE_ROUTING_ONLY", "before":before["balance_bound"],
@@ -257,6 +364,8 @@ def collect(prior, objects, producer, previous=None):
              "budget":BUDGET, "attempted_actual_runs":attempted, "probes":probes,
              "probe_cursor":sorted(cursor.values(), key=lambda x:(-int(x["last_run"]), x["workflow"]))[:64],
              "unpaired_clean_failure_families":unlock, "success_control_probes":success_wfs,
+             "signature_only_routing":feature_only, "signature_probes":signature_probes,
+             "full_capture_attempts":captures,
              "authority":False, "training_admitted":False, "independent_exam":False}
     print("NIMB_R8_TARGETED_ROUTING", r.json.dumps(proof, sort_keys=True), flush=True)
     report = r.projection(seen, prior, [proof], sorted(new), holds, producer)
