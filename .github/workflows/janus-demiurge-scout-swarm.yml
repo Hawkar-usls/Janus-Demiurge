@@ -195,6 +195,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - name: Checkout Demiurge response repository
         uses: actions/checkout@v4
@@ -221,6 +222,8 @@ jobs:
           python tools/scout_observation_health.py \
             --run-id '${{ github.run_id }}'
       - name: Persist Demiurge spiral lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           git config user.name "janus-demiurge-scout-swarm"
@@ -231,6 +234,8 @@ jobs:
             exit 0
           fi
           git commit -m "Scout spiral: persist 17-agent reconnaissance turn ${{ github.run_id }}"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          echo "JANUS_DEMIURGE_SPIRAL_PERSIST=PASS"
+          BRANCH="janus/scout-spiral/${{ github.run_id }}-${{ github.run_attempt }}"
+          git switch -c "$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "Scout spiral: reviewed observation persistence (run ${{ github.run_id }})" --body "Automated evidence-only proposal from workflow run ${{ github.run_id }}. Independent review and hereditary-contract CI required. No training or promotion authority." 
+          echo "JANUS_SCOUT_SPIRAL_PROPOSAL=PASS"
