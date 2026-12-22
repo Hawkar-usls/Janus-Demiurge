@@ -41,6 +41,25 @@ class ReviewStaging(unittest.TestCase):
         self.assertFalse(a["main_admitted"])
         self.assertEqual(n.remote_head("refs/heads/main"), self.base)
         self.assertEqual(a, n.stage("conductor", self.base, sha, "123", "1"))
+    def test_create_only_race_rejects_existing_ancestor(self):
+        from unittest.mock import patch
+        candidate = self.commit("demiurge/conductor/state/receipt.json", "{}")
+        ref = "refs/heads/janus/nimb-review/conductor/123-1"
+        original = n.remote_head
+        calls = 0
+        def raced(name):
+            nonlocal calls
+            value = original(name)
+            if calls == 0:
+                self.assertIsNone(value)
+                git("push", "origin", self.base + ":" + ref)
+            calls += 1
+            return value
+        with patch.object(n, "remote_head", side_effect=raced):
+            with self.assertRaisesRegex(RuntimeError, "PARENT_MISMATCH"):
+                n.stage("conductor", self.base, candidate, "123", "1")
+        self.assertEqual(original(ref), self.base)
+        
     def test_conflicting_retry_is_rejected(self):
         path = "demiurge/conductor/state/receipt.json"
         first = self.commit(path, "{}")
