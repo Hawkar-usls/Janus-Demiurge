@@ -86,6 +86,52 @@ class R65DContinuation(unittest.TestCase):
             c.create_claim(self.v,{**self.plan,"run":"125"},self.review)
         with self.assertRaisesRegex(ValueError,"CLAIM_BINDING"):
             c.verify_claim(self.v,{**self.plan,"run":"125"},claim)
+    def test_concurrent_claims_only_one_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier=Barrier(2)
+        original=c.n.remote_head
+        ref=c.claim_ref(self.v)
+        def remote(name):
+            value=original(name)
+            if name==ref and value is None:
+                barrier.wait(timeout=15)
+            return value
+        def attempt(run):
+            try:
+                return c.create_claim(self.v,{**self.plan,"run":run},self.review)
+            except (RuntimeError,ValueError):
+                return None
+        with patch.object(c.n,"remote_head",side_effect=remote), patch.object(a,"current_main",return_value=self.merge):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(attempt,("124","125")))
+        winners=[r for r in results if r is not None]
+        self.assertEqual(len(winners),1)
+        self.assertEqual(original(ref),winners[0]["commit"])
+        self.assertEqual(original("refs/heads/main"),self.merge)
+
+    def test_prepare_rebinds_fresh_run_without_rewriting_reservation(self):
+        from tools import native_learning_homeostasis_r65d as h
+        fresh=self.reseal(self.v,run=self.plan["run"],native_plan_sha256=t.digest(self.plan))
+        with patch.object(h,"propose",return_value=fresh) as evaluate, patch.object(c,"reviewed",return_value=self.review):
+            old,link=h.prepare(self.plan,self.v["parent"])
+        evaluate.assert_called_once_with(self.plan,self.v["parent"],replay_slot=1)
+        self.assertEqual(old,self.v)
+        self.assertTrue(t.verified(link))
+        self.assertEqual(link["run"],"124")
+        self.assertEqual(link["reservation_run"],"123")
+        self.assertEqual(link["reservation"],self.v["sha256"])
+        self.assertEqual(json.loads(self.path.read_bytes()),self.v)
+        self.assertIsNone(c.n.remote_head(c.claim_ref(self.v)))
+
+    def test_prepare_never_reissues_consumed_slot(self):
+        from tools import native_learning_homeostasis_r65d as h
+        (self.path.parent/"outcome.json").write_text("{}")
+        with patch.object(h,"propose",return_value=None) as evaluate, patch.object(c,"reviewed") as review:
+            self.assertEqual(h.prepare(self.plan,self.v["parent"]),(None,None))
+        evaluate.assert_called_once_with(self.plan,self.v["parent"])
+        review.assert_not_called()
+
     def test_stale_main_cannot_claim(self):
         Path("unrelated").write_text("new")
         git("add","unrelated");git("commit","-m","new");git("push","origin","main")
