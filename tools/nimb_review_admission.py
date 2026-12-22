@@ -3,12 +3,15 @@ No update to main, merge, approval, checkpoint promotion or method override.
 Only receipt-backed proposals from completed canonical Actions runs qualify.
 """
 import argparse
+import http.client
 import json
 import os
 import re
 import subprocess
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 from tools import nimb_review_staging as n
 
 PREFIX = "janus/nimb-review/"
@@ -45,6 +48,69 @@ def gh(*args):
     return result.stdout.decode("utf-8")
 
 
+class NoRedirect(HTTPRedirectHandler):
+    # Follow GitHub's expiring signed redirect explicitly. In particular,
+    # never forward the repository token to a storage host.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def signed_log_url(value):
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname or ""
+        return (parsed.scheme == "https" and parsed.username is None
+                and parsed.password is None and parsed.port in (None, 443)
+                and not parsed.fragment and any(host.endswith(suffix) for suffix in (
+                    ".blob.core.windows.net", ".githubusercontent.com",
+                    ".github.com", ".amazonaws.com")))
+    except (ValueError, TypeError):
+        return False
+
+
+def download_job_log(jid):
+    """Fetch the official job log, not a replacement artifact or branch.
+    API credentials are used only for the initial api.github.com request.
+    No signed URLs, response bodies or transport exception text are logged.
+    """
+    need(n.ID.fullmatch(jid), "JOB_ID")
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    need(bool(token), "LOG_TOKEN")
+    url = f"https://api.github.com/repos/{n.REPO}/actions/jobs/{jid}/logs"
+    opener = build_opener(NoRedirect())
+    headers = {"Authorization": "Bearer " + token,
+               "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28",
+               "User-Agent": "JANUS-NIMB-review"}
+    limit = 32 * 1024 * 1024
+    for hop in range(3):
+        try:
+            with opener.open(Request(url, headers=headers), timeout=30) as response:
+                need(response.status == 200, "LOG_RESPONSE")
+                raw = response.read(limit + 1)
+                need(len(raw) <= limit, "API_SIZE")
+                return raw.decode("utf-8")
+        except HTTPError as exc:
+            code = exc.code
+            location = exc.headers.get("Location") if exc.headers is not None else None
+            exc.close()
+            if code not in (301, 302, 303, 307, 308):
+                raise RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:" + str(code)) from None
+            need(hop < 2 and signed_log_url(location), "LOG_REDIRECT")
+            url = location
+            # Rebuild headers from scratch: not even the GitHub API
+            # version header or Authorization is sent to the signed URL.
+            headers = {"Accept": "application/octet-stream",
+                       "User-Agent": "JANUS-NIMB-review"}
+        except TimeoutError:
+            raise RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:TIMEOUT") from None
+        except (URLError, OSError, http.client.HTTPException):
+            raise RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:UNKNOWN") from None
+        except UnicodeError:
+            raise RuntimeError("NIMB_ADMISSION_HOLD:LOG_ENCODING") from None
+    raise RuntimeError("NIMB_ADMISSION_HOLD:LOG_REDIRECT")
+
+
 def job_log(jid):
     """Read immutable completed-job logs with a bounded visibility retry.
 
@@ -52,15 +118,12 @@ def job_log(jid):
     is not evidence; exhaustion, permission failures and invalid data HOLD.
     """
     need(n.ID.fullmatch(jid), "JOB_ID")
-    endpoint = f"repos/{n.REPO}/actions/jobs/{jid}/logs"
-    transient = {"404", "409", "425", "429", "500", "502", "503", "504", "UNKNOWN"}
+    transient = {"404", "409", "425", "429", "500", "502", "503", "504", "UNKNOWN", "TIMEOUT"}
     for attempt, delay in enumerate((0, 5, 15, 30), 1):
         if delay:
             time.sleep(delay)
         try:
-            return gh(endpoint)
-        except subprocess.TimeoutExpired:
-            code = "TIMEOUT"
+            return download_job_log(jid)
         except RuntimeError as exc:
             prefix = "NIMB_ADMISSION_HOLD:GITHUB_API:"
             if not str(exc).startswith(prefix):

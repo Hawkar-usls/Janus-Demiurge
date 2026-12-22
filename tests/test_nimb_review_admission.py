@@ -1,4 +1,5 @@
 """Infrastructure custody tests. No neural training data or promotion."""
+import io
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from tools import nimb_review_admission as a
 
 def git(*args):
@@ -122,26 +124,67 @@ class Admission(unittest.TestCase):
                          "prefix text " + line)), [])
 
     def test_job_log_retries_only_bounded_transient_reads(self):
-        with patch.object(a, "gh", side_effect=[
+        with patch.object(a, "download_job_log", side_effect=[
                 RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:404"),
-                subprocess.TimeoutExpired("gh", 90), "exact log"]) as api:
+                RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:TIMEOUT"), "exact log"]) as api:
             with patch.object(a.time, "sleep") as sleep:
                 self.assertEqual(a.job_log("123"), "exact log")
             self.assertEqual(api.call_count, 3)
             self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 15])
-            self.assertTrue(all(c.args == (f"repos/{a.n.REPO}/actions/jobs/123/logs",)
-                                for c in api.call_args_list))
-        with patch.object(a, "gh", side_effect=RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:403")) as api:
+            self.assertTrue(all(c.args == ("123",) for c in api.call_args_list))
+        with patch.object(a, "download_job_log", side_effect=RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:403")) as api:
             with patch.object(a.time, "sleep") as sleep:
                 with self.assertRaisesRegex(RuntimeError, "GITHUB_API:403"):
                     a.job_log("123")
                 sleep.assert_not_called()
             self.assertEqual(api.call_count, 1)
-        with patch.object(a, "gh", side_effect=RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:404")) as api:
+        with patch.object(a, "download_job_log", side_effect=RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:404")) as api:
             with patch.object(a.time, "sleep"):
                 with self.assertRaisesRegex(RuntimeError, "JOB_LOG_UNAVAILABLE"):
                     a.job_log("123")
             self.assertEqual(api.call_count, 4)
+
+    def test_job_log_redirect_never_forwards_github_token(self):
+        class Response(io.BytesIO):
+            status = 200
+        source = f"https://api.github.com/repos/{a.n.REPO}/actions/jobs/123/logs"
+        signed = "https://example.blob.core.windows.net/log?private=opaque"
+        redirect = HTTPError(source, 302, "redirect", {"Location": signed}, io.BytesIO())
+        with patch.dict(os.environ, {"GH_TOKEN": "fixture-token"}), \
+             patch.object(a, "build_opener") as build:
+            opener = build.return_value
+            opener.open.side_effect = [redirect, Response(b"exact source receipt")]
+            self.assertEqual(a.download_job_log("123"), "exact source receipt")
+            first, second = [c.args[0] for c in opener.open.call_args_list]
+            self.assertEqual(first.full_url, source)
+            self.assertEqual(first.get_header("Authorization"), "Bearer fixture-token")
+            self.assertEqual(second.full_url, signed)
+            self.assertIsNone(second.get_header("Authorization"))
+            self.assertEqual(opener.open.call_count, 2)
+
+    def test_job_log_rejects_untrusted_redirect_and_redacts_transport_errors(self):
+        source = f"https://api.github.com/repos/{a.n.REPO}/actions/jobs/123/logs"
+        for url in ("http://example.blob.core.windows.net/log",
+                    "https://example.blob.core.windows.net.attacker.invalid/log",
+                    "https://user@example.blob.core.windows.net/log",
+                    "https://example.blob.core.windows.net:8443/log",
+                    "https://127.0.0.1/token"):
+            self.assertFalse(a.signed_log_url(url))
+            redirect = HTTPError(source, 302, "secret detail", {"Location": url}, io.BytesIO())
+            with patch.dict(os.environ, {"GH_TOKEN": "fixture-token"}), \
+                 patch.object(a, "build_opener") as build:
+                build.return_value.open.side_effect = redirect
+                with self.assertRaisesRegex(RuntimeError, r"^NIMB_ADMISSION_HOLD:LOG_REDIRECT$"):
+                    a.download_job_log("123")
+                self.assertEqual(build.return_value.open.call_count, 1)
+        with patch.dict(os.environ, {"GH_TOKEN": "fixture-token"}), \
+             patch.object(a, "build_opener") as build:
+            build.return_value.open.side_effect = URLError("private signed URL detail")
+            with self.assertRaisesRegex(RuntimeError, r"^NIMB_ADMISSION_HOLD:GITHUB_API:UNKNOWN$"):
+                a.download_job_log("123")
+            build.return_value.open.side_effect = HTTPError(source, 403, "private detail", {}, io.BytesIO())
+            with self.assertRaisesRegex(RuntimeError, r"^NIMB_ADMISSION_HOLD:GITHUB_API:403$"):
+                a.download_job_log("123")
 
     def test_api_diagnostic_does_not_expose_raw_error_or_retry_write(self):
         failure = subprocess.CompletedProcess([], 1, b"", b"gh: private redirect details (HTTP 403)")
