@@ -6,13 +6,30 @@ on:
       - 'tools/nimb_intake_verify_request.json'
       - '.github/workflows/nimb-intake-verify-main.yml'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/nimb_intake_verify_main.py'
+      - 'tools/nimb_intake_verify_request.json'
+      - 'tests/test_nimb_intake_verify_main.py'
+      - '.github/workflows/nimb-intake-verify-main.yml'
 permissions:
   contents: read
   actions: read
   pull-requests: read
 jobs:
+  unit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v tests.test_nimb_intake_verify_main tests.test_nimb_intake_reconciliation tests.test_nimb_evidence_attestation tests.test_nimb_review_admission
   verify:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
