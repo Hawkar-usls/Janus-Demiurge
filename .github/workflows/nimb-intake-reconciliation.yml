@@ -18,6 +18,10 @@ on:
       - '.github/workflows/nimb-intake-reconciliation.yml'
       - 'demiurge/conductor/state/NIMB_INTAKE_RECONCILIATION_R1/**'
       - 'demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1/**'
+  pull_request_target:
+    paths:
+      - 'demiurge/conductor/state/NIMB_INTAKE_RECONCILIATION_R1/**'
+      - 'demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1/**'
 permissions:
   contents: read
 jobs:
@@ -62,7 +66,7 @@ jobs:
           python -m tools.nimb_intake_reconciliation stage "${RUNS[@]}"
 
   verify:
-    if: github.event_name == 'pull_request' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'janus/nimb-intake-recovery/')
+    if: github.event_name == 'pull_request_target' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'janus/nimb-intake-recovery/')
     permissions:
       contents: read
       actions: read
@@ -70,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # The proposal is input data only. Execute trusted base, never head.
+      # Trusted base workflow and base checkout, read-only token. Proposal is data only.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
