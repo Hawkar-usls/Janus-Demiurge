@@ -20,6 +20,7 @@ SOURCE = {
     "outcome-learning": "janus-outcome-learning.yml",
     "native-r65g": "janus-native-model.yml",
     "native-r65c": "janus-native-model.yml",
+    "native-reservation": "janus-native-model.yml",
 }
 SOURCE.update({lane: "janus-survive-r6c-mesh.yml" for lane in n.SCOPES
                if lane.startswith("survive-worker-")})
@@ -135,9 +136,15 @@ def validate(row, main):
     need(all(re.fullmatch(r"[A-Za-z0-9_./-]+", p)
              and p.endswith((".json", ".json.gz", ".pt", ".pt.gz", ".sha256"))
              for p in changed), "DATA_ONLY")
-    # No authoritative checkpoint, reservation, or mutable native decision in R5.
-    need(all(not p.startswith(("janus_model/checkpoints/", "janus_model/state/r65d-native-homeostasis/"))
-             and p != "janus_model/state/JANUS_MODEL_STATE.json" for p in changed), "AUTHORITY_PATH")
+    # R6 admits only a single sealed append-only reservation, never a
+    # checkpoint, outcome or mutable native decision.
+    if lane == "native-reservation":
+        need(len(changed) == 1, "RESERVATION_COUNT")
+        from tools.nimb_r65d_continuation import verify_git_reservation
+        verify_git_reservation(row, main, next(iter(changed)))
+    else:
+        need(all(not p.startswith(("janus_model/checkpoints/", "janus_model/state/r65d-native-homeostasis/"))
+                 and p != "janus_model/state/JANUS_MODEL_STATE.json" for p in changed), "AUTHORITY_PATH")
     if lane in ("survive-r7-plan", "survive-r8-plan"):
         need(len(changed) == 1, "PLAN_COUNT")
     return changed
@@ -214,11 +221,11 @@ def route(lane):
     # native R65G/R65C receipts await the existing scheduled Native gate.
     if lane.startswith("survive-worker-"):
         return "janus-survive-r6c-mesh.yml"
-    if lane in ("survive-comparison", "outcome-learning"):
+    if lane in ("survive-comparison", "outcome-learning", "native-reservation"):
         return "janus-native-model.yml"
     return None
 
-def verify(number, after_merge):
+def verify(number, after_merge, *, dispatch=True):
     need(n.ID.fullmatch(number), "PR_NUMBER")
     main = current_main()
     pr = api("pulls/" + number)
@@ -240,6 +247,8 @@ def verify(number, after_merge):
     need(pr.get("merged") is True and pr.get("state") == "closed"
          and approved(pr, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
     merged_readback(row, pr.get("merge_commit_sha") or "", main, changed)
+    if not dispatch:
+        return row, pr, main
     print("NIMB_REVIEWED_MAIN_READBACK", number, head["sha"], main, "promotion_authority=false")
     target = route(lane)
     if not target:

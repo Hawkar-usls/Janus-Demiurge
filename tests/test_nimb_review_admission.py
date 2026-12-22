@@ -102,7 +102,7 @@ class Admission(unittest.TestCase):
         self.assertFalse(a.approved(self.pr, [self.review, other]))
 
     def test_identity_and_routes(self):
-        for lane in ("native-training", "native-reservation", "unknown"):
+        for lane in ("native-training", "unknown"):
             with self.assertRaisesRegex(RuntimeError, "LANE_OR_ATTEMPT"):
                 a.identity(f"janus/nimb-review/{lane}/123-1")
         with self.assertRaisesRegex(RuntimeError, "LANE_OR_ATTEMPT"):
@@ -111,7 +111,8 @@ class Admission(unittest.TestCase):
         self.assertEqual(a.route("survive-comparison"), "janus-native-model.yml")
         self.assertEqual(a.route("outcome-learning"), "janus-native-model.yml")
         self.assertIsNone(a.route("native-training"))
-        self.assertIsNone(a.route("native-reservation"))
+        self.assertEqual(a.route("native-reservation"), "janus-native-model.yml")
+        self.assertEqual(a.identity("janus/nimb-review/native-reservation/123-1"), ("native-reservation","123","1"))
 
     def test_log_receipt_is_exact_marker(self):
         row = {"lane": "outcome-learning"}

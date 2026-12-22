@@ -57,6 +57,7 @@ concurrency:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 
 jobs:
   native:
@@ -345,6 +346,7 @@ jobs:
         env:
           FORCE_TRAIN: ${{ github.event.inputs.force_train }}
           PLAN_OUTCOME: ${{ steps.temporal_allocation.outcome }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
           import json,os
@@ -362,6 +364,7 @@ jobs:
           from tools.temporal_phylogenesis_r311e import native_method_allowed
           allow=native_method_allowed(parent,bound,route,force_requested=forced)
           homeostasis=None
+          continuation=None
           agent_feedback=None
           if parent and os.environ.get("GITHUB_REF") == "refs/heads/main":
               from tools.conductor_closed_learning import native_feedback
@@ -369,20 +372,21 @@ jobs:
                   agent_feedback=native_feedback(parent)
               except (ValueError,OSError,KeyError,TypeError) as exc:
                   print("AGENT_FEEDBACK_HOLD",type(exc).__name__,str(exc)[:160])
-          if bound and not allow:
-              from tools.native_learning_homeostasis_r65d import propose
+          if bound and not allow and not forced:
+              from tools.native_learning_homeostasis_r65d import prepare
               try:
-                  homeostasis=propose(p,parent)
-              except (ValueError,OSError,KeyError,TypeError) as exc:
+                  homeostasis,continuation=prepare(p,parent)
+              except (ValueError,OSError,KeyError,TypeError,RuntimeError) as exc:
                   print("R65D_HOLD",type(exc).__name__,str(exc)[:160])
               if homeostasis:allow=True
-          record=t.seal({"force_scope":"SOURCE_REUSE_ONLY__NO_METHOD_OVERRIDE","schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
+          record=t.seal({"force_scope":"SOURCE_REUSE_ONLY__NO_METHOD_OVERRIDE","schema":"janus.phylogenesis.r311e.admission","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"parent":parent,"plan_sha256":t.digest(p) if bound else None,"route":route if bound else None,"forced":forced,"allow_training":allow,"homeostasis":homeostasis,"homeostasis_continuation":continuation,"reason":"R65D_BOUNDED_NATIVE_DOSE" if homeostasis else "ALLOW_EXISTING_OR_BOUNDED_ROUTE" if allow else "HOLD_NO_EVIDENCE_QUALIFIED_DESCENDANT_METHOD","promotion_authority":False})
           if agent_feedback is not None:
               record=t.seal({**{k:v for k,v in record.items() if k!="sha256"},"agent_transfer_feedback":agent_feedback})
           (root/"method-admission.json").write_bytes(t.canonical(record)+b"\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               print("allow="+str(allow).lower(),file=f)
               print("homeostasis="+str(homeostasis is not None).lower(),file=f)
+              print("homeostasis_continuation="+str(continuation is not None).lower(),file=f)
           print("R311E_METHOD_ADMISSION",json.dumps(record,sort_keys=True))
           PY
 
@@ -440,9 +444,15 @@ jobs:
       - name: R65D reserve bounded native dose before any gradient
         id: homeostasis_reserve
         if: steps.method_admission.outputs.homeostasis == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python -m py_compile tools/native_learning_homeostasis_r65d.py
+          python -m py_compile tools/native_learning_homeostasis_r65d.py tools/nimb_r65d_continuation.py
+          if [ '${{ steps.method_admission.outputs.homeostasis_continuation }}' = true ]; then
+            python -m tools.native_learning_homeostasis_r65d claim
+            exit 0
+          fi
           DEST=$(python -m tools.native_learning_homeostasis_r65d reserve)
           [[ "$DEST" =~ ^janus_model/state/r65d-native-homeostasis/[a-f0-9]{64}/slot-[12]/reservation.json$ ]]
           git fetch origin main
@@ -535,7 +545,8 @@ jobs:
           ACTION=NATIVE_EXISTING_PROFILE
           DECISION_SOURCE=NATIVE_RETRY_PROFILE
           if [ '${{ steps.method_admission.outputs.homeostasis }}' = true ]; then
-            read -r STEPS LR <<< "$(python -m tools.native_learning_homeostasis_r65d execution)"
+            DOSE=$(python -m tools.native_learning_homeostasis_r65d execution)
+            read -r STEPS LR <<< "$DOSE"
             ACTION=NATIVE_EXISTING_PROFILE
             DECISION_SOURCE=R65D_BOUNDED_NATIVE_DOSE
           elif [ '${{ steps.temporal_allocation.outcome }}' = success ]; then
