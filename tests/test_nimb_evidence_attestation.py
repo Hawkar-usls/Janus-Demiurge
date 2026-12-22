@@ -47,6 +47,42 @@ class ObservationAttestation(unittest.TestCase):
         self.assertEqual(receipt["step_count"], 2)
         self.assertTrue(receipt["canonical_first_attempt"])
 
+    def rebind_source(self, repo, head):
+        value = copy.deepcopy(self.obj)
+        value.pop("sha256")
+        value["identity"] = {**value["identity"], "repository": repo, "head": head}
+        root = sha(value["identity"])
+        value["root"] = root
+        for task in value["tasks"]:
+            task["input"]["repository"] = repo
+            task["task_id"] = sha([root, 23, task["input"]["step_number"]])
+        self.meta.update(head_sha=head, repository={"full_name": repo},
+                         head_repository={"full_name": repo})
+        def external_fetch(endpoint):
+            prefix = "repos/" + repo + "/actions/runs/12/attempts/1"
+            if endpoint == prefix:
+                return self.meta
+            if endpoint == prefix + "/jobs?per_page=50":
+                return self.jobs
+            self.fail("unexpected endpoint")
+        return seal(value), root, external_fetch
+
+    def test_external_sha256_head_is_exact_observation_only(self):
+        obj, root, fetch = self.rebind_source("Hawkar-usls/example", "b"*64)
+        receipt = a.candidate(obj, root, fetch)
+        self.assertEqual(receipt["step_count"], 2)
+        self.assertFalse(receipt["canonical_first_attempt"])
+        self.meta["head_sha"] = "c"*64
+        with self.assertRaisesRegex(RuntimeError, "RUN_METADATA"):
+            a.candidate(obj, root, fetch)
+
+    def test_canonical_sha256_and_invalid_external_hash_rejected(self):
+        for repo, head in ((a.n.REPO, "b"*64), ("Hawkar-usls/example", "b"*63),
+                           ("Hawkar-usls/example", "z"*64)):
+            obj, root, fetch = self.rebind_source(repo, head)
+            with self.assertRaisesRegex(RuntimeError, "IDENTITY"):
+                a.candidate(obj, root, fetch)
+
     def test_resealed_fabricated_label_omission_and_task_id_rejected(self):
         for mutate in (lambda o: o["tasks"][0].update(observed_target="failure"),
                        lambda o: o["tasks"].pop(),

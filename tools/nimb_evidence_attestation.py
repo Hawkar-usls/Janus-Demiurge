@@ -51,7 +51,10 @@ def candidate(obj, root, fetch):
     need(set(ident) == {"repository", "workflow", "run", "attempt", "head"}, "IDENTITY_FIELDS")
     repo, wf, run, attempt, head = (ident[k] for k in ("repository", "workflow", "run", "attempt", "head"))
     need(REPO.fullmatch(repo) and WF.fullmatch(wf) and type(run) is int and 0 < run < 10**20
-         and type(attempt) is int and 0 < attempt <= 100 and n.SHA.fullmatch(head), "IDENTITY")
+         and type(attempt) is int and 0 < attempt <= 100
+         # External source repositories may use SHA-256 Git object identities.
+         # Canonical JANUS, proposal HEAD/tree and all custody checks stay SHA-1.
+         and (n.SHA.fullmatch(head) or (repo != n.REPO and HEX.fullmatch(head))), "IDENTITY")
     need(obj["schema"] == "janus.live_experience.candidate.r1" and obj["root"] == root == sha(ident)
          and obj["status"] == "SOURCE_REVERIFIED__TASK_CANDIDATES_PENDING_ADMISSION"
          and all(obj.get(k) is False for k in ("authority", "training_admitted", "independent_exam", "novelty_verified"))

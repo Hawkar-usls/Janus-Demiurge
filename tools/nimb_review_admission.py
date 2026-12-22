@@ -309,6 +309,18 @@ def propose_one(ref, row, main):
     need(created.get("head", {}).get("sha") == row["proposal_sha"], "PR_HEAD")
     print("NIMB_REVIEW_PR", created["number"], row["proposal_sha"])
 
+def proposal_hold_reason(exc):
+    """Emit only fixed internal reason codes, never API bodies or secrets."""
+    if isinstance(exc, RuntimeError) and re.fullmatch(
+            r"NIMB_(?:ADMISSION_HOLD:[A-Z0-9_]+(?::[A-Z0-9_]+)?|REVIEW_[A-Z0-9_]+)", str(exc)):
+        return str(exc)
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "TIMEOUT"
+    if isinstance(exc, ValueError):
+        return "VALUE_ERROR"
+    return "RUNTIME_ERROR"
+
+
 def propose(run):
     need(n.ID.fullmatch(run), "RUN_ID")
     main = current_main()
@@ -316,8 +328,8 @@ def propose(run):
     for ref, row in receipts(run, "1", main, staged_only=True).items():
         try:
             propose_one(ref, row, main)
-        except (RuntimeError, ValueError, subprocess.TimeoutExpired):
-            print("NIMB_PROPOSAL_HOLD", ref)
+        except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            print("NIMB_PROPOSAL_HOLD", ref, "reason=" + proposal_hold_reason(exc), flush=True)
             failures.append(ref)
     need(not failures, "ONE_OR_MORE_PROPOSALS_HELD")
 
