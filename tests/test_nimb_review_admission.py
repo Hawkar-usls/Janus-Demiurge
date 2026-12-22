@@ -193,6 +193,15 @@ class Admission(unittest.TestCase):
                 a.gh("-X", "POST", "endpoint")
             self.assertEqual(proc.call_count, 1)
 
+    def test_proposal_hold_reason_only_fixed_codes(self):
+        self.assertEqual(a.proposal_hold_reason(RuntimeError("NIMB_ADMISSION_HOLD:GITHUB_API:403")),
+                         "NIMB_ADMISSION_HOLD:GITHUB_API:403")
+        self.assertEqual(a.proposal_hold_reason(RuntimeError("NIMB_ADMISSION_HOLD:STALE_PATH")),
+                         "NIMB_ADMISSION_HOLD:STALE_PATH")
+        self.assertEqual(a.proposal_hold_reason(RuntimeError("raw API body: private value")), "RUNTIME_ERROR")
+        self.assertEqual(a.proposal_hold_reason(ValueError("private value")), "VALUE_ERROR")
+        self.assertEqual(a.proposal_hold_reason(subprocess.TimeoutExpired("private", 1)), "TIMEOUT")
+
     def test_no_staged_ref_does_not_read_unneeded_logs(self):
         path = ".github/workflows/janus-survive-r8-admission.yml"
         with patch.object(a, "source_run", return_value={"path": path}), \
