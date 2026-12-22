@@ -1542,14 +1542,17 @@ jobs:
           set -euo pipefail
           git config user.name 'janus-demiurge-conductor'
           git config user.email 'janus-demiurge-conductor@users.noreply.github.com'
-          git add -f demiurge/conductor/runs demiurge/conductor/state 2>/dev/null || true
+          git add -f demiurge/conductor/runs demiurge/conductor/state
           if git diff --cached --quiet; then
             echo 'JANUS_CONDUCTOR_NO_NEW_STATE=TRUE'
             exit 0
           fi
+          BASE="${{ steps.source.outputs.sha }}"
+          test "$(git rev-parse HEAD)" = "$BASE"
           git commit -m "JANUS Conductor: remember cycle ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # Durable review proposal is not authoritative main publication.
+          # Exit HOLD after remote exact-tree readback; relay remains blocked.
+          python -m tools.nimb_review_staging conductor "$BASE" "$(git rev-parse HEAD)"
 
       - name: Upload conductor cycle receipt
         if: always()

@@ -1256,11 +1256,21 @@ jobs:
           with tempfile.TemporaryDirectory(prefix="janus-witness-index-",dir=os.environ["RUNNER_TEMP"]) as tmp:
               idx=Path(tmp)/"index"
               env=dict(os.environ,GIT_INDEX_FILE=str(idx))
-              pushed=False
-              for _ in range(3):
-                  git("fetch","origin","main")
-                  base=git("rev-parse","origin/main").decode().strip()
-                  if idx.exists():idx.unlink()
+              # Use the frozen computation source; never rebase a witness
+              # onto a different code/brain snapshot to get publication.
+              base=json.loads(Path("runtime/brain-base.json").read_bytes())["head_sha"]
+              assert re.fullmatch(r"[a-f0-9]{40}",base)
+              git("fetch","origin","main")
+              current=git("rev-parse","origin/main").decode().strip()
+              present=0
+              for p,b in data.items():
+                  existing=git("ls-tree",current,"--",p)
+                  if existing:
+                      assert existing.startswith(b"100644 blob ") and git("show",current+":"+p)==b,"WITNESS_IMMUTABLE_CONFLICT"
+                      present+=1
+              if present==len(data):
+                  verify(current)
+              else:
                   git("read-tree",base,env=env)
                   added=[]
                   for p,b in data.items():
@@ -1271,17 +1281,17 @@ jobs:
                       blob=git("hash-object","-w","--stdin",input=b).decode().strip()
                       git("update-index","--add","--cacheinfo","100644,"+blob+","+p,env=env)
                       added.append(p)
-                  if not added:
-                      verify(base);pushed=True;break
+                  assert added,"WITNESS_MAIN_HISTORY_GAP"
                   tree=git("write-tree",env=env).decode().strip()
                   commit=git("-c","user.name=janus-nimb-durability","-c","user.email=janus-nimb-durability@users.noreply.github.com","commit-tree",tree,"-p",base,"-m",f"Preserve counterfactual witness {run}/{attempt}").decode().strip()
                   changed=git("diff-tree","--no-commit-id","--name-only","-r",base,commit).decode().splitlines()
                   assert sorted(changed)==sorted(added),"WITNESS_WRITE_SCOPE"
                   verify(commit)
-                  if subprocess.run(["git","push","origin",commit+":refs/heads/main"],timeout=90).returncode==0:
-                      git("fetch","origin","main")
-                      verify("origin/main");pushed=True;break
-              assert pushed,"WITNESS_PUSH_HOLD"
+                  # Preserve verified bytes only on a review ref, not main.
+                  # Exit HOLD and do not print MAIN_READBACK=PASS.
+                  import sys
+                  result=subprocess.run([sys.executable,"-m","tools.nimb_review_staging","native-witness",base,commit],timeout=360)
+                  raise SystemExit(result.returncode or 3)
           print("R311M_CONTEXT_READBACK",count)
           PY
           echo "R311I_WITNESS_MAIN_READBACK=PASS"
