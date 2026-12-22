@@ -96,3 +96,31 @@ def test_old_verbose_task_cannot_be_reused_under_compact_encoding(monkeypatch):
     row["receipt"]="wrong"
     with pytest.raises(ValueError):
         r8.historical_compact_aliases([row],trainer)
+
+
+def test_r8_g66_new_research_runtime_contract():
+    # CPU identity fixtures only: no synthetic training data or gradient.
+    historical={"torch":"cpu-version","python":"3.11.18","machine":"x86_64",
+                "threads":1,"interop_threads":1,"deterministic":True,"mkldnn":False,
+                "cpu":{"vendor_id":"GenuineIntel","model name":"historical"}}
+    current=copy.deepcopy(historical)
+    current["cpu"]={"vendor_id":"AuthenticAMD","model name":"research"}
+    proof=native.parent_runtime_binding(historical,current,r8_custody=True)
+    assert proof["historical"]==historical and proof["current"]==current
+    assert proof["full_fingerprint_match"] is proof["bitwise_replay_claimed"] is False
+    assert proof["scope"]=="G66_NEW_RESEARCH_STATE_RESTORE"
+    with pytest.raises(ValueError,match="R65G_EXACT_RUNTIME"):
+        native.parent_runtime_binding(historical,current,r8_custody=False)
+    assert native.parent_runtime_binding(historical,historical,r8_custody=False)["full_fingerprint_match"]
+
+    for key,value in (("torch","other"),("python","3.12"),("machine","arm64"),
+                      ("threads",2),("interop_threads",2),("deterministic",False),
+                      ("mkldnn",True),("cpu",{})):
+        mismatch=copy.deepcopy(current)
+        mismatch[key]=value
+        with pytest.raises(ValueError,match="R65G_G66_RUNTIME_SEMANTICS"):
+            native.parent_runtime_binding(historical,mismatch,r8_custody=True)
+    missing=copy.deepcopy(current)
+    del missing["deterministic"]
+    with pytest.raises(ValueError,match="R65G_G66_RUNTIME_SEMANTICS"):
+        native.parent_runtime_binding(historical,missing,r8_custody=True)
