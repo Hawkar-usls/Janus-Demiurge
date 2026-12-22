@@ -1,0 +1,89 @@
+name: NIMB Exact Intake Reconciliation R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/nimb_intake_reconciliation.py'
+      - '.github/workflows/nimb-intake-reconciliation.yml'
+  workflow_dispatch:
+    inputs:
+      source_runs:
+        description: 'Space-separated exact first-attempt Conductor run IDs (1-4)'
+        type: string
+        default: '51050149508 51066812121 51120384757'
+  pull_request:
+    paths:
+      - 'tools/nimb_intake_reconciliation.py'
+      - 'tests/test_nimb_intake_reconciliation.py'
+      - '.github/workflows/nimb-intake-reconciliation.yml'
+      - 'demiurge/conductor/state/NIMB_INTAKE_RECONCILIATION_R1/**'
+      - 'demiurge/conductor/state/LIVE_EXPERIENCE_INTAKE_R1/**'
+permissions:
+  contents: read
+jobs:
+  unit:
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'janus/nimb-intake-recovery/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v tests.test_nimb_intake_reconciliation tests.test_nimb_evidence_attestation tests.test_nimb_review_admission
+
+  stage:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: nimb-intake-reconciliation-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independently reobserve exact source receipts and stage data-only tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUNS: ${{ inputs.source_runs || '51050149508 51066812121 51120384757' }}
+        run: |
+          set -euo pipefail
+          read -r -a RUNS <<< "$SOURCE_RUNS"
+          python -m tools.nimb_intake_reconciliation stage "${RUNS[@]}"
+
+  verify:
+    if: github.event_name == 'pull_request' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && startsWith(github.head_ref, 'janus/nimb-intake-recovery/')
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The proposal is input data only. Execute trusted base, never head.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Rebuild and compare exact proposal on a distinct trusted run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROPOSAL_HEAD: ${{ github.event.pull_request.head.sha }}
+          PROPOSAL_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$PROPOSAL_REF" =~ ^janus/nimb-intake-recovery/([1-9][0-9]{0,19})-1$ ]]
+          python -m tools.nimb_intake_reconciliation verify "$PROPOSAL_HEAD" "${BASH_REMATCH[1]}"
