@@ -13,6 +13,7 @@ i = r.intake
 BUDGET = i.READ_LIMIT + i.SUCCESS_READ_LIMIT + i.ARCHIVE_READ_LIMIT
 MAX_PROBES = 4
 MAX_CAPTURE = 7
+MAX_PAGE = 3
 
 
 def need(ok, why):
@@ -20,7 +21,38 @@ def need(ok, why):
         raise RuntimeError("NIMB_R8_TARGETED_HOLD:" + why)
 
 
-def collect(prior, objects, producer):
+def previous_probes(proof):
+    """Prior committed source-only cursor, not an admission result."""
+    if not proof or proof.get("scope") != "EXACT_R8_SOURCE_ROUTING_ONLY":
+        return {}
+    cursor = proof.get("probe_cursor", proof.get("probes", []))
+    if type(cursor) is not list:
+        return {}
+    out = {}
+    for row in cursor[:64]:
+        if type(row) is not dict or type(row.get("workflow")) is not str:
+            continue
+        page = row.get("page", 1)
+        if type(page) is int and 1 <= page <= MAX_PAGE:
+            out[row["workflow"]] = {"workflow":row["workflow"], "page":page,
+                "has_more":row.get("has_more", True) is True,
+                "last_run":str(row.get("last_run", "0")) if str(row.get("last_run", "0")).isdigit() else "0"}
+    return out
+
+
+def next_page(cursor, workflow):
+    row = cursor.get(workflow)
+    if not row or not row["has_more"] or row["page"] >= MAX_PAGE:
+        return 1
+    return row["page"] + 1
+
+
+def probe_priority(workflow, preferred, cursor, count):
+    return (workflow not in preferred, workflow in cursor,
+            int(cursor.get(workflow, {}).get("last_run", "0")), count, workflow)
+
+
+def collect(prior, objects, producer, previous=None):
     basis = i.r8_discovery_basis()
     if basis is None or basis["plan_exists"]:
         return None
@@ -42,6 +74,7 @@ def collect(prior, objects, producer):
         return None
     canonical, conflicts = inventory(list(objects.values()), context)
     controls = {}
+    covered_failure_heads = set()
     active = sorted(objects, key=lambda k:(i.event_time(objects[k]["run_metadata"]["created_at"]), k),
                     reverse=True)[:i.LIMIT]
     for root in active:
@@ -51,10 +84,11 @@ def collect(prior, objects, producer):
         ident = obj["identity"]
         if ((ident["repository"], ident["head"]) in basis["old_heads"]
             or i.event_time(obj["run_metadata"]["created_at"]) <= cutoff
-            or obj["run_metadata"]["conclusion"] != "success"):
+            or obj["run_metadata"]["conclusion"] not in ("success", "failure")):
             continue
+        label = obj["run_metadata"]["conclusion"]
         for task in obj["tasks"]:
-            if task["observed_target"] != "success":
+            if task["observed_target"] != label:
                 continue
             row = task["input"]
             ids = encode(ident["workflow"], row["job"], row["step"])
@@ -62,7 +96,10 @@ def collect(prior, objects, producer):
                 continue
             h = g1.lane.digest(ids)
             if h not in basis["old_features"] and h not in conflicts:
-                controls.setdefault(ident["workflow"], []).append(obj)
+                if label == "success":
+                    controls.setdefault(ident["workflow"], []).append(obj)
+                else:
+                    covered_failure_heads.add(ident["head"])
                 break
 
     preferred = set(before["preferred_failure_workflows"])
@@ -70,6 +107,7 @@ def collect(prior, objects, producer):
     reads, holds, probes = 0, [], []
     options, seen = {}, dict(objects)
     new = {}
+    cursor = previous_probes(previous)
 
     def get(endpoint):
         nonlocal reads
@@ -77,10 +115,14 @@ def collect(prior, objects, producer):
         reads += 1
         return i.gh_read(endpoint)
 
-    def listing(endpoint, workflow=None):
-        packet = get(endpoint)
+    def listing(endpoint, workflow=None, size=100):
+        key = workflow or "CANONICAL_WIDE"
+        page = next_page(cursor, key)
+        packet = get(endpoint + "&page=" + str(page))
         rows = packet["workflow_runs"]
-        need(type(rows) is list and len(rows) <= 100, "LIST_BOUND")
+        total = packet["total_count"]
+        need(type(rows) is list and len(rows) <= size and type(total) is int
+             and total >= len(rows), "LIST_BOUND")
         proof = i.sha(packet)
         for start in range(0, len(rows), i.DIRECT_LIMIT):
             for row in i.recent_hints({"workflow_runs": rows[start:start+i.DIRECT_LIMIT]},
@@ -97,7 +139,11 @@ def collect(prior, objects, producer):
                 if eligible:
                     control = min(eligible, key=lambda v:(v["run_metadata"]["created_at"], v["root"]))
                     options.setdefault(root, (row, control, proof))
-        probes.append({"workflow":workflow or "CANONICAL_WIDE", "listing_sha256":proof})
+        item = {"workflow":key, "page":page,
+                "has_more":len(rows) == size and total > page * size,
+                "last_run":producer}
+        cursor[key] = item
+        probes.append({**item, "listing_sha256":proof})
 
     endpoints = "repos/" + i.DIRECT_REPO + "/actions/"
     try:
@@ -108,16 +154,16 @@ def collect(prior, objects, producer):
     # underrepresented on the global page. No workflow runs are dispatched.
     def count(workflow):
         return len({row["head"] for row, _, _ in options.values() if row["workflow"] == workflow})
-    for wf in sorted(controls, key=lambda w:(w not in preferred, count(w), w))[:MAX_PROBES]:
+    for wf in sorted(controls, key=lambda w:probe_priority(w, preferred, cursor, count(w)))[:MAX_PROBES]:
         if reads >= 1 + MAX_PROBES:
             break
         try:
             listing(endpoints + "workflows/" + wf.rsplit("/", 1)[-1] +
-                    "/runs?branch=main&status=failure&per_page=30", wf)
+                    "/runs?branch=main&status=failure&per_page=30", wf, 30)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             holds.append({"scope":wf, "reason":type(exc).__name__})
 
-    used_heads, used_workflows = set(), {}
+    used_heads, used_workflows = set(covered_failure_heads), {}
     attempted = []
     while options and len(attempted) < MAX_CAPTURE and reads+3 <= BUDGET:
         root, (row, control, list_proof) = min(options.items(),
@@ -166,6 +212,7 @@ def collect(prior, objects, producer):
     proof = {"scope":"EXACT_R8_SOURCE_ROUTING_ONLY", "before":before["balance_bound"],
              "after":after["balance_bound"], "cutoff":cutoff.isoformat(), "reads":reads,
              "budget":BUDGET, "attempted_actual_runs":attempted, "probes":probes,
+             "probe_cursor":sorted(cursor.values(), key=lambda x:(-int(x["last_run"]), x["workflow"]))[:64],
              "authority":False, "training_admitted":False, "independent_exam":False}
     print("NIMB_R8_TARGETED_ROUTING", r.json.dumps(proof, sort_keys=True), flush=True)
     report = r.projection(seen, prior, [proof], sorted(new), holds, producer)
