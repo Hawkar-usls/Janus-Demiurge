@@ -184,6 +184,76 @@ class Admission(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "STAGED_REFS_CHANGED"):
                     a.receipts("123", "1", "b"*40, staged_only=True)
 
+    def test_contract_ci_source_is_exact_canonical_and_successful(self):
+        source = {"id": 123, "run_attempt": 1,
+                  "path": ".github/workflows/hereditary-contract.yml",
+                  "status": "completed", "conclusion": "success", "event": "push",
+                  "head_branch": "main", "head_sha": "a"*40,
+                  "repository": {"full_name": a.n.REPO},
+                  "head_repository": {"full_name": a.n.REPO}}
+        with patch.object(a, "current_main", return_value="b"*40), \
+             patch.object(a, "ancestor", return_value=True):
+            with patch.object(a, "api", return_value=source):
+                self.assertEqual(a.ci_run("123", "1", "push"), source)
+            for change in ({"event": "pull_request"}, {"conclusion": "failure"},
+                           {"head_repository": {"full_name": "fork/repo"}},
+                           {"path": ".github/workflows/other.yml"},
+                           {"head_branch": "feature"}, {"run_attempt": 2}):
+                with patch.object(a, "api", return_value={**source, **change}):
+                    with self.assertRaises(RuntimeError):
+                        a.ci_run("123", "1", "push")
+            with patch.object(a, "api", return_value={**source, "run_attempt": 2}):
+                with self.assertRaisesRegex(RuntimeError, "CI_MAIN_SOURCE"):
+                    a.ci_run("123", "2", "push")
+            branch = "janus/nimb-review/conductor/456-1"
+            with patch.object(a, "api", return_value={**source, "event": "pull_request",
+                                                      "head_branch": branch, "run_attempt": 2}):
+                self.assertEqual(a.ci_run("123", "2", "pull_request")["head_branch"], branch)
+
+    def test_ci_pr_scope_rejects_stale_head(self):
+        ref = "janus/nimb-review/conductor/456-1"
+        ci = {"head_sha": "a"*40, "head_branch": ref}
+        pr = {"number": 1254, "state": "open", "head": {"ref": ref, "sha": "a"*40}}
+        with patch.object(a, "ci_run", return_value=ci), patch.object(a, "verify") as verify:
+            with patch.object(a, "pages", return_value=[{**pr, "head": {**pr["head"], "sha": "b"*40}}]):
+                a.ci_verify("123", "1")
+                verify.assert_not_called()
+            with patch.object(a, "pages", return_value=[pr]):
+                a.ci_verify("123", "1")
+                verify.assert_called_once_with("1254", False, expected_head="a"*40)
+
+    def test_ci_resume_only_exact_merged_commit(self):
+        ref = "janus/nimb-review/conductor/456-1"
+        ci = {"head_sha": "b"*40}
+        base = {"ref": "main", "repo": {"full_name": a.n.REPO}}
+        pr = {"number": 1254, "state": "closed", "merged_at": "2026-12-22",
+              "head": {"ref": ref, "sha": "a"*40}, "base": base,
+              "merge_commit_sha": "b"*40}
+        with patch.object(a, "ci_run", return_value=ci), patch.object(a, "verify") as verify:
+            for other in ({**pr, "merge_commit_sha": "c"*40},
+                          {**pr, "merged_at": None},
+                          {**pr, "base": {**base, "ref": "other"}},
+                          {**pr, "head": {"ref": "repair/ordinary", "sha": "a"*40}}):
+                with patch.object(a, "pages", return_value=[other]):
+                    a.ci_resume("123", "1")
+            verify.assert_not_called()
+            with patch.object(a, "pages", return_value=[pr, pr]):
+                with self.assertRaisesRegex(RuntimeError, "CI_MERGE_AMBIGUOUS"):
+                    a.ci_resume("123", "1")
+            with patch.object(a, "pages", return_value=[pr]):
+                a.ci_resume("123", "1")
+                verify.assert_called_once_with("1254", True, expected_head="a"*40,
+                                               expected_merge="b"*40)
+
+    def test_scope_verification_checks_exact_ci_head_and_merge(self):
+        pr = {"head": {"sha": "a"*40}, "merge_commit_sha": "b"*40}
+        with patch.object(a, "current_main", return_value="c"*40), \
+             patch.object(a, "api", return_value=pr):
+            with self.assertRaisesRegex(RuntimeError, "CI_PR_HEAD"):
+                a.verify("1254", False, expected_head="d"*40)
+            with self.assertRaisesRegex(RuntimeError, "CI_PR_MERGE"):
+                a.verify("1254", True, expected_head="a"*40, expected_merge="d"*40)
+
     def test_source_run_must_be_canonical(self):
         run = {"id": 123, "run_attempt": 1, "status": "completed", "head_branch": "main",
                "event": "workflow_dispatch", "repository": {"full_name": a.n.REPO},

@@ -295,11 +295,15 @@ def route(lane):
         return "janus-native-model.yml"
     return None
 
-def verify(number, after_merge, *, dispatch=True):
+def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_merge=None):
     need(n.ID.fullmatch(number), "PR_NUMBER")
     main = current_main()
     pr = api("pulls/" + number)
     head = pr["head"]
+    if expected_head is not None:
+        need(head["sha"] == expected_head, "CI_PR_HEAD")
+    if expected_merge is not None:
+        need(after_merge and pr.get("merge_commit_sha") == expected_merge, "CI_PR_MERGE")
     ref = head["ref"]
     lane, run, attempt = identity(ref)
     need(pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == n.REPO
@@ -340,19 +344,81 @@ def verify(number, after_merge, *, dispatch=True):
     gh(*args)
     print("NIMB_GUARDED_WAKE_REQUESTED", target, "admission_authority=false")
 
+def ci_run(run, attempt, event):
+    """Trust GitHub run metadata, never the source workflow's code or artifacts."""
+    need(n.ID.fullmatch(run) and n.ID.fullmatch(attempt), "CI_RUN_ID")
+    main = current_main()
+    data = api("actions/runs/" + run)
+    need(str(data.get("id")) == run and str(data.get("run_attempt")) == attempt
+         and data.get("path") == ".github/workflows/hereditary-contract.yml"
+         and data.get("status") == "completed" and data.get("conclusion") == "success"
+         and data.get("event") == event
+         and (data.get("repository") or {}).get("full_name") == n.REPO
+         and (data.get("head_repository") or {}).get("full_name") == n.REPO
+         and n.SHA.fullmatch(data.get("head_sha", "")), "CI_SOURCE")
+    if event == "push":
+        need(attempt == "1" and data.get("head_branch") == "main"
+             and ancestor(data["head_sha"], main), "CI_MAIN_SOURCE")
+    else:
+        need(event == "pull_request", "CI_EVENT")
+        identity(data.get("head_branch", ""))
+    return data
+
+
+def ci_verify(run, attempt):
+    data = ci_run(run, attempt, "pull_request")
+    ref, head = data["head_branch"], data["head_sha"]
+    prs = pages("pulls?state=open&head=" + quote("Hawkar-usls:" + ref, safe="") + "&base=main")
+    matches = [p for p in prs if p.get("state") == "open"
+               and (p.get("head") or {}).get("ref") == ref
+               and (p.get("head") or {}).get("sha") == head]
+    # Exact closed/stale head: no authority and no replay of an old PR.
+    if not matches:
+        print("NIMB_CI_NO_CURRENT_PROPOSAL", run, flush=True)
+        return
+    need(len(matches) == 1, "CI_PR_AMBIGUOUS")
+    verify(str(matches[0]["number"]), False, expected_head=head)
+
+
+def ci_resume(run, attempt):
+    data = ci_run(run, attempt, "push")
+    merge = data["head_sha"]
+    # GitHub's commit association is discovery only. The full PR, reviewer,
+    # source receipt, exact merge delta and main readback are checked in verify.
+    prs = pages("commits/" + merge + "/pulls")
+    matches = [p for p in prs if p.get("state") == "closed" and p.get("merged_at")
+               and p.get("merge_commit_sha") == merge
+               and ((p.get("base") or {}).get("repo") or {}).get("full_name") == n.REPO
+               and (p.get("base") or {}).get("ref") == "main"
+               and str((p.get("head") or {}).get("ref", "")).startswith(PREFIX)]
+    if not matches:
+        print("NIMB_CI_NO_REVIEWED_MERGE", merge, flush=True)
+        return
+    need(len(matches) == 1, "CI_MERGE_AMBIGUOUS")
+    p = matches[0]
+    verify(str(p["number"]), True, expected_head=p["head"]["sha"], expected_merge=merge)
+
+
 def cli():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=("propose", "verify", "resume"))
+    p.add_argument("mode", choices=("propose", "verify", "ci-verify", "ci-resume"))
     p.add_argument("number")
+    p.add_argument("--ci-attempt", default="")
     args = p.parse_args()
     need(os.environ.get("GITHUB_REPOSITORY") == n.REPO
          and os.environ.get("GITHUB_REF") == "refs/heads/main", "SCOPE")
+    event = os.environ.get("GITHUB_EVENT_NAME")
     if args.mode == "propose":
-        need(os.environ.get("GITHUB_EVENT_NAME") in ("workflow_run", "workflow_dispatch"), "EVENT")
+        need(event in ("workflow_run", "workflow_dispatch"), "EVENT")
         propose(args.number)
+    elif args.mode == "verify":
+        # Manual recovery is read-only, never a successor dispatch.
+        need(event == "workflow_dispatch", "EVENT")
+        verify(args.number, False)
     else:
-        need(os.environ.get("GITHUB_EVENT_NAME") == "pull_request_target", "EVENT")
-        verify(args.number, args.mode == "resume")
+        need(event == "workflow_run" and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "EVENT")
+        (ci_verify if args.mode == "ci-verify" else ci_resume)(args.number, args.ci_attempt)
+
 
 if __name__ == "__main__":
     cli()
