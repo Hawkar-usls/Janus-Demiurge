@@ -49,7 +49,11 @@ jobs:
           assert all(x['head_sha'] and x['created_at'] and x['run_url'] for x in d['observations'])
           print('READ_ONLY_VALIDATION_PASS; SCIENTIFIC_INDEPENDENT_ATTESTATION_PENDING')
           PY
-      - name: Collect authentic failed runs and same-workflow controls (read-only)\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n        run: python research/roosters/collect_real_negative_controls.py\n      - uses: actions/upload-artifact@v4
+      - name: Collect authentic failed runs and same-workflow controls (read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python research/roosters/collect_real_negative_controls.py
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: roosters-historical-audit-${{ github.run_id }}
