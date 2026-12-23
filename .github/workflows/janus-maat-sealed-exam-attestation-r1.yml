@@ -1,0 +1,92 @@
+name: JANUS MAAT Sealed Exam Independent Attestation R1
+on:
+  workflow_dispatch:
+    inputs:
+      exam_artifact_run_id:
+        description: 'Existing independent MAAT artifact run ID'
+        required: true
+        type: string
+      exam_artifact_name:
+        description: 'Existing frozen MAAT artifact name'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  attest:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download existing independent frozen exam evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXAM_RUN: ${{ inputs.exam_artifact_run_id }}
+          EXAM_NAME: ${{ inputs.exam_artifact_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/maat-sealed/exam
+          gh run download "$EXAM_RUN" --name "$EXAM_NAME" --dir runtime/maat-sealed/exam
+          test -s runtime/maat-sealed/exam/index.json
+          test -s runtime/maat-sealed/exam/custody.json
+      - name: Verify artifact provenance against GitHub API (not custody self-claims)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXAM_RUN: ${{ inputs.exam_artifact_run_id }}
+          EXAM_NAME: ${{ inputs.exam_artifact_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/maat-sealed
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXAM_RUN}" > runtime/maat-sealed/github-run.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXAM_RUN}/artifacts?per_page=100" > runtime/maat-sealed/github-artifacts.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          run=json.loads(Path("runtime/maat-sealed/github-run.json").read_text())
+          artifacts=json.loads(Path("runtime/maat-sealed/github-artifacts.json").read_text())["artifacts"]
+          matches=[a for a in artifacts if a["name"] == os.environ["EXAM_NAME"] and not a["expired"]]
+          issues=[]
+          if run.get("conclusion") != "success": issues.append("FREEZE_RUN_NOT_SUCCESSFUL")
+          if run.get("head_repository",{}).get("full_name") != os.environ["GITHUB_REPOSITORY"]: issues.append("UNTRUSTED_FREEZE_REPOSITORY")
+          if len(matches) != 1: issues.append("MISSING_OR_AMBIGUOUS_FREEZE_ARTIFACT")
+          custody=json.loads(Path("runtime/maat-sealed/exam/custody.json").read_text())
+          if matches:
+              artifact=matches[0]
+              if not artifact.get("digest","").startswith("sha256:"): issues.append("MISSING_GITHUB_ARTIFACT_DIGEST")
+              if custody.get("freeze_run_id") != str(run["id"]): issues.append("FREEZE_RUN_ID_MISMATCH")
+              if custody.get("freeze_commit_sha") != run.get("head_sha"): issues.append("FREEZE_COMMIT_MISMATCH")
+              if custody.get("freeze_at_utc") != artifact.get("created_at"): issues.append("FREEZE_TIMESTAMP_MISMATCH")
+          result={"schema":"janus.maat.github_provenance.r1","github_run_id":run.get("id"),"artifact_id":matches[0]["id"] if matches else None,"artifact_digest":matches[0].get("digest") if matches else None,"artifact_created_at":matches[0].get("created_at") if matches else None,"issues":issues,"status":"HOLD" if not issues else "FAIL","independent_semantic_clearance":False,"training_authority":False,"promotion_authority":False}
+          Path("runtime/maat-sealed/github-provenance.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\\n")
+          if issues: raise SystemExit("GitHub provenance mismatch: "+",".join(issues))
+          PY
+      - name: Verify source lineage and exam bytes without exposing exam answers to training
+        run: |
+          python -m tools.maat_sealed_exam_attestation_r1 \
+            --index runtime/maat-sealed/exam/index.json \
+            --exam-dir runtime/maat-sealed/exam \
+            --custody runtime/maat-sealed/exam/custody.json \
+            --out runtime/maat-sealed/attestation.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("runtime/maat-sealed/attestation.json").read_text())
+          assert p["status"] in ("HOLD","FAIL")
+          assert not p["training_authority"] and not p["promotion_authority"]
+          PY
+      - name: Publish only attestation receipt, never sealed exam contents
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maat-sealed-attestation-${{ github.run_id }}
+          path: |
+            runtime/maat-sealed/attestation.json
+            runtime/maat-sealed/github-provenance.json
+          if-no-files-found: warn

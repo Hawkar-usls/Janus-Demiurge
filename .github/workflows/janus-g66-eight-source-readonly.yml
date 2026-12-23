@@ -1,0 +1,124 @@
+name: JANUS G66 Eight Source Independent Read-only Audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/g66_eight_source_readonly_validator.py'
+      - 'tests/test_g66_eight_source_readonly_validator.py'
+      - '.github/workflows/janus-g66-eight-source-readonly.yml'
+      - 'tools/maat_g67_r8_prospective_bridge_r1.py'
+      - 'tools/g66_sealed_exam_manifest_builder.py'
+      - 'tools/maat_r8_exam_semantic_overlap_r1.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate immutable eight-source identities and negative gates
+        run: |
+          python -m unittest -v tests.test_g66_eight_source_readonly_validator
+          python -m tools.g66_eight_source_readonly_validator --output runtime/g66-independent/eight-source.json
+      - name: Inventory exact source lineage (exam authority remains HOLD)
+        run: |
+          python -m tools.g66_sealed_exam_manifest_builder --out runtime/g66-independent/source-lineage.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("runtime/g66-independent/source-lineage.json").read_text())
+          assert p["sealed_exam"]["status"] == "HOLD_INDEPENDENT_EXAM_PROVENANCE_REQUIRED"
+          assert p["training_authority"] is False
+          print("SOURCE_LINEAGE_INVENTORY_HOLD", len(p["sources"]))
+          PY
+      - name: Verify eight R8 producer runs against GitHub Actions API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          p=json.loads(Path('runtime/g66-independent/source-lineage.json').read_text())
+          results=[]
+          for row in p['sources']:
+              proc=subprocess.run(['gh','api',f'repos/{row["repository"]}/actions/runs/{row["run"]}'],capture_output=True,text=True)
+              if proc.returncode:
+                  results.append({'run':row['run'],'status':'HOLD_GITHUB_API_UNAVAILABLE_OR_CROSS_REPO_ACCESS'})
+                  continue
+              run=json.loads(proc.stdout)
+              identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
+                        and run.get('run_attempt')==row['attempt'] and run.get('created_at')==row['created_at']
+                        and run.get('head_sha')==row['head'] and run.get('path','').split('@')[0]==row['workflow'])
+              results.append({'run':row['run'],'status':'GITHUB_RUN_IDENTITY_AND_HEAD_VERIFIED' if identity else 'FAIL_GITHUB_RUN_IDENTITY'})
+          out={'schema':'janus.maat.r8.github_source_readback.r1','sources':results,
+               'independent_exam_provenance':'HOLD','training_authority':False,'promotion_authority':False}
+          Path('runtime/g66-independent/r8-github-readback.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\\n')
+          assert len(results)==8,results
+          assert not any(x['status']=='FAIL_GITHUB_RUN_IDENTITY' for x in results),results
+          print('PROVENANCE_READBACK', {x['status']:sum(y['status']==x['status'] for y in results) for x in results})
+          PY
+      - name: Verify prospective MAAT contract against immutable R8 lineage (HOLD)
+        run: |
+          python -m tools.maat_g67_r8_prospective_bridge_r1 --out runtime/g66-independent/prospective-bridge.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/prospective-bridge.json').read_text())
+          assert r['status'] in ('HOLD','FAIL')
+          assert r['r8_source_count']==8
+          assert r['prospective_freeze_before_scoring_required'] is True
+          assert not r['training_authority'] and not r['promotion_authority']
+          assert r['gradient_updates']==0
+          PY
+      - name: Run conservative content overlap triage (no exam means HOLD)
+        run: |
+          python -m tools.maat_r8_exam_semantic_overlap_r1 --out runtime/g66-independent/semantic-overlap.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/semantic-overlap.json').read_text())
+          assert r['status']=='HOLD_NO_SEALED_EXAM_MATERIAL'
+          assert r['semantic_independence']=='UNPROVEN'
+          assert r['gradient_updates']==0 and not r['training_authority']
+          PY
+      - name: Verify G66 historical recovery in isolated read-only job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          mkdir -p runtime/g66-independent/source
+          gh run download 50774519602 --name janus-g66-native-state-recovery-50774519602 --dir runtime/g66-independent/source
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          python -m tools.native_g66_state_recovery_r1 --artifact-dir runtime/g66-independent/source --out runtime/g66-independent/recovery.json --survive-map-dir runtime/g66-independent/source/survive-maps
+          python -m tools.g66_eight_source_readonly_validator --recovery-receipt runtime/g66-independent/recovery.json --output runtime/g66-independent/final.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/final.json').read_text())
+          assert r['status']=='METHOD_ADMISSION_HOLD'
+          assert not r['training_authority'] and not r['promotion_authority']
+          assert r['gradient_updates']==0
+          print('READ_ONLY_FAIL_CLOSED_PASS')
+          PY
+      - name: Ensure no protected model files changed
+        if: always()
+        run: |
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - name: Upload read-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g66-eight-source-readonly-${{ github.run_id }}
+          path: runtime/g66-independent/*.json
+          if-no-files-found: warn
