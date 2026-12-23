@@ -1,0 +1,59 @@
+name: JANUS MAAT Sealed Exam Independent Attestation R1
+on:
+  workflow_dispatch:
+    inputs:
+      exam_artifact_run_id:
+        description: 'Existing independent MAAT artifact run ID'
+        required: true
+        type: string
+      exam_artifact_name:
+        description: 'Existing frozen MAAT artifact name'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  attest:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download existing independent frozen exam evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXAM_RUN: ${{ inputs.exam_artifact_run_id }}
+          EXAM_NAME: ${{ inputs.exam_artifact_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/maat-sealed/exam
+          gh run download "$EXAM_RUN" --name "$EXAM_NAME" --dir runtime/maat-sealed/exam
+          test -s runtime/maat-sealed/exam/index.json
+          test -s runtime/maat-sealed/exam/custody.json
+      - name: Verify source lineage and exam bytes without exposing exam answers to training
+        run: |
+          python -m tools.maat_sealed_exam_attestation_r1 \
+            --index runtime/maat-sealed/exam/index.json \
+            --exam-dir runtime/maat-sealed/exam \
+            --custody runtime/maat-sealed/exam/custody.json \
+            --out runtime/maat-sealed/attestation.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("runtime/maat-sealed/attestation.json").read_text())
+          assert p["status"] in ("HOLD","FAIL")
+          assert not p["training_authority"] and not p["promotion_authority"]
+          PY
+      - name: Publish only attestation receipt, never sealed exam contents
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maat-sealed-attestation-${{ github.run_id }}
+          path: runtime/maat-sealed/attestation.json
+          if-no-files-found: warn
