@@ -941,6 +941,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CYCLE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          JANUS_DECISION_PROVENANCE_JSONL: runtime/chronos-agape-decision-events.jsonl
           CONDUCTOR_PARENT_CYCLE: ${{ inputs.parent_cycle }}
           CONDUCTOR_PARENT_RECEIPT: ${{ inputs.parent_receipt }}
           CONDUCTOR_PARENT_RUN: ${{ inputs.parent_run }}
@@ -1553,6 +1554,15 @@ jobs:
           # Durable review proposal is not authoritative main publication.
           # Exit HOLD after remote exact-tree readback; relay remains blocked.
           python -m tools.nimb_review_staging conductor "$BASE" "$(git rev-parse HEAD)"
+
+      - name: Upload independent CHRONOS AGAPE decision events
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-agape-decision-events-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/chronos-agape-decision-events.jsonl
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Upload conductor cycle receipt
         if: always()
