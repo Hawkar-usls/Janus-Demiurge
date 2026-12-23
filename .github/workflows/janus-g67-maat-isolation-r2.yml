@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Validate fail-closed isolation contract
-        run: python -m unittest tests.test_maat_g67_source_isolation_r2
+        run: python -m unittest discover -s tests -p 'test_maat_g67_source_isolation_r2.py'
       - name: Audit real source manifest (HOLD until present)
         run: python -m tools.maat_g67_source_isolation_r2
       - name: Archive receipt even on HOLD
