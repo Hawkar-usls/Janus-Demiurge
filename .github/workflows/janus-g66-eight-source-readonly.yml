@@ -8,6 +8,7 @@ on:
       - 'tests/test_g66_eight_source_readonly_validator.py'
       - '.github/workflows/janus-g66-eight-source-readonly.yml'
       - 'tools/maat_g67_r8_prospective_bridge_r1.py'
+      - 'tools/g66_sealed_exam_manifest_builder.py'
 
 permissions:
   contents: read
@@ -54,14 +55,14 @@ jobs:
                   results.append({'run':row['run'],'status':'HOLD_GITHUB_API_UNAVAILABLE'})
                   continue
               run=json.loads(proc.stdout)
-              # Source inventory does not include head SHA: do not infer one from API alone.
-              identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
-                        and run.get('run_attempt')==row['attempt'] and run.get('created_at')==row['created_at'])
-              results.append({'run':row['run'],'status':'PARTIAL_GITHUB_RUN_IDENTITY_VERIFIED__HEAD_NOT_BOUND' if identity else 'FAIL_GITHUB_RUN_IDENTITY'})
+                  identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
+                        and run.get('run_attempt')==row['attempt'] and run.get('created_at')==row['created_at']
+                        and run.get('head_sha')==row['head'] and run.get('path','').split('@')[0]==row['workflow'])
+              results.append({'run':row['run'],'status':'GITHUB_RUN_IDENTITY_AND_HEAD_VERIFIED' if identity else 'FAIL_GITHUB_RUN_IDENTITY'})
           out={'schema':'janus.maat.r8.github_source_readback.r1','sources':results,
                'independent_exam_provenance':'HOLD','training_authority':False,'promotion_authority':False}
           Path('runtime/g66-independent/r8-github-readback.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\\n')
-          assert all(x['status']=='PARTIAL_GITHUB_RUN_IDENTITY_VERIFIED__HEAD_NOT_BOUND' for x in results),results
+          assert all(x['status']=='GITHUB_RUN_IDENTITY_AND_HEAD_VERIFIED' for x in results),results
           PY
       - name: Verify prospective MAAT contract against immutable R8 lineage (HOLD)
         run: |
