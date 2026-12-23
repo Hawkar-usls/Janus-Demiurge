@@ -1,0 +1,42 @@
+name: JANUS G67 MAAT Prospective Source Readiness R1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-maat-prospective-readiness-r1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prospective-readiness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read immutable candidate publication time
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-maat-prospective
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51458053365 > runtime/g67-maat-prospective/source-run.json
+      - name: Independently inventory genuine future operational receipts
+        run: python -m tools.maat_g67_prospective_readiness_r1
+      - name: Archive independent exam source-readiness JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-maat-prospective-readiness-${{ github.run_id }}
+          path: runtime/g67-maat-prospective/readiness.json
+          if-no-files-found: warn
+          retention-days: 90
