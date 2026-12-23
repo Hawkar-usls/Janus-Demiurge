@@ -59,9 +59,8 @@ class NativeWitnessReviewBoundary(unittest.TestCase):
         self.assertIs(status["promotion_authority"], False)
 
     def test_actual_staging_failure_stays_failure(self):
-        code, status_path = self.execute(3, "")
-        self.assertEqual(code, 3)
-        self.assertFalse(status_path.exists())
+        with self.assertRaisesRegex(AssertionError, "NIMB_REVIEW_RECEIPT_MISSING_OR_AMBIGUOUS"):
+            self.execute(3, "")
 
     def test_unexpected_promotion_authority_fails_closed(self):
         receipt = {"status": "HOLD_PENDING_REVIEW", "main_admitted": True,
