@@ -46,7 +46,7 @@ def main():
     args=p.parse_args()
     report=audit()
     args.out.parent.mkdir(parents=True,exist_ok=True)
-    args.out.write_text(json.dumps(report,indent=2,sort_keys=True)+"\\n")
+    args.out.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print(report["status"],report["issues"])
 
 if __name__=="__main__":main()
