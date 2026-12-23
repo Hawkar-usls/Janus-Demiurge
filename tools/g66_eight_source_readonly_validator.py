@@ -13,6 +13,35 @@ RECEIPT = Path("audit/receipts/g66-r65d-eight-source-readonly-51377320165.json")
 STATE = Path("janus_model/state/JANUS_MODEL_STATE.json")
 BIRTH_METHOD = "NATIVE_EXISTING_PROFILE"
 
+EXPECTED_G66_RECOVERY_SCHEMA = "janus.native.g66.state.recovery.r1"
+
+
+def inspect_recovery(recovery, checkpoint):
+    """Receipt claims are not proof of independent execution."""
+    if recovery.get("g66_checkpoint_sha256") != checkpoint:
+        return "FAIL_G66_CHECKPOINT_MISMATCH"
+    if recovery.get("schema") != EXPECTED_G66_RECOVERY_SCHEMA:
+        return "UNPROVEN_RECOVERY_SCHEMA"
+    opt = recovery.get("optimizer", {})
+    rng = recovery.get("rng", {})
+    if not (opt.get("restored_exactly") is True and opt.get("kind") == "AdamW"
+            and rng.get("restored_exactly") is True
+            and all(rng.get(k) for k in ("python_state_sha256", "torch_state_sha256", "batch_state_sha256"))):
+        return "UNPROVEN_INCOMPLETE_RESTORE_RECEIPT"
+    return "REPORTED_EXACT_RESTORE__INDEPENDENT_EXECUTION_UNPROVEN"
+
+
+def inspect_exam_manifest(exam, roots):
+    """Self-declared signature flags are never independent proof."""
+    if not isinstance(exam, dict) or not isinstance(exam.get("source_roots"), list):
+        return "UNPROVEN_MANIFEST_SCHEMA"
+    if len(exam["source_roots"]) != len(set(exam["source_roots"])):
+        return "FAIL_EXAM_DUPLICATE_ROOTS"
+    if set(roots).intersection(exam["source_roots"]):
+        return "FAIL_SOURCE_ROOT_OVERLAP"
+    return "UNPROVEN_MANIFEST_PROVENANCE_AND_DERIVATIVE_OVERLAP"
+
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
@@ -51,24 +80,11 @@ def validate(receipt=RECEIPT, source_root=ROOT, state_path=STATE, exam_manifest=
     exam_status = "UNPROVEN_NO_SEALED_EXAM_MANIFEST"
     if exam_manifest is not None:
         exam = json.loads(Path(exam_manifest).read_text())
-        # A signed, independently sourced and complete sealed manifest is
-        # required; untrusted local declarations never yield PASS.
-        if not (exam.get("independent_authority") is True and exam.get("complete") is True
-                and exam.get("signature_verified") is True
-                and isinstance(exam.get("source_roots"), list)):
-            exam_status = "UNPROVEN_MANIFEST_NOT_INDEPENDENTLY_VERIFIED"
-        elif set(x["root"] for x in observations) & set(exam["source_roots"]):
-            exam_status = "FAIL_SOURCE_ROOT_OVERLAP"
-        else:
-            exam_status = "UNPROVEN_DERIVATIVE_AND_CONTENT_OVERLAP"
+        exam_status = inspect_exam_manifest(exam, [x["root"] for x in observations])
     restoration = "UNPROVEN_NO_EXACT_COLD_RESTORE_EVIDENCE"
     if recovery_receipt is not None:
         recovery = json.loads(Path(recovery_receipt).read_text())
-        # A receipt alone cannot attest that its code executed against exact
-        # weights and tensor state; retain HOLD pending independent verification.
-        restoration = ("REPORTED_BUT_NOT_INDEPENDENTLY_ATTESTED"
-                       if recovery.get("g66_checkpoint_sha256") == state["checkpoint_sha256"]
-                       else "FAIL_G66_CHECKPOINT_MISMATCH")
+        restoration = inspect_recovery(recovery, state["checkpoint_sha256"])
     method = record["historical_g66"]["birth_method"]
     method_status = ("IDENTITY_MATCH__TRANSFER_UNPROVEN" if method == BIRTH_METHOD
                      and state["checkpoint_sha256"] == record["historical_g66"]["checkpoint_sha256"]
