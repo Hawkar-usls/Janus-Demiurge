@@ -95,6 +95,10 @@ jobs:
           python tools/scout_model_preflight.py \
             --log model-preflight.out --return-code "$RC" \
             --output model-preflight-result.json
+          python tools/demiurge_live_preflight_shadow.py \
+            --log model-preflight.out --return-code "$RC" \
+            --controller-result model-preflight-result.json \
+            --output model-preflight-shadow.json
           STATUS=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["model_status"])')
           REASON=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["failure_reason"])')
           echo "model_status=$STATUS" >> "$GITHUB_OUTPUT"
