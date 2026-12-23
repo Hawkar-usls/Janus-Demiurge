@@ -9,6 +9,7 @@ on:
       - '.github/workflows/janus-g66-eight-source-readonly.yml'
       - 'tools/maat_g67_r8_prospective_bridge_r1.py'
       - 'tools/g66_sealed_exam_manifest_builder.py'
+      - 'tools/maat_r8_exam_semantic_overlap_r1.py'
 
 permissions:
   contents: read
@@ -55,7 +56,7 @@ jobs:
                   results.append({'run':row['run'],'status':'HOLD_GITHUB_API_UNAVAILABLE_OR_CROSS_REPO_ACCESS'})
                   continue
               run=json.loads(proc.stdout)
-                  identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
+              identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
                         and run.get('run_attempt')==row['attempt'] and run.get('created_at')==row['created_at']
                         and run.get('head_sha')==row['head'] and run.get('path','').split('@')[0]==row['workflow'])
               results.append({'run':row['run'],'status':'GITHUB_RUN_IDENTITY_AND_HEAD_VERIFIED' if identity else 'FAIL_GITHUB_RUN_IDENTITY'})
@@ -78,6 +79,17 @@ jobs:
           assert r['prospective_freeze_before_scoring_required'] is True
           assert not r['training_authority'] and not r['promotion_authority']
           assert r['gradient_updates']==0
+          PY
+      - name: Run conservative content overlap triage (no exam means HOLD)
+        run: |
+          python -m tools.maat_r8_exam_semantic_overlap_r1 --out runtime/g66-independent/semantic-overlap.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/semantic-overlap.json').read_text())
+          assert r['status']=='HOLD_NO_SEALED_EXAM_MATERIAL'
+          assert r['semantic_independence']=='UNPROVEN'
+          assert r['gradient_updates']==0 and not r['training_authority']
           PY
       - name: Verify G66 historical recovery in isolated read-only job
         env:
