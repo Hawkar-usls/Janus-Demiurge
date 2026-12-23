@@ -753,6 +753,9 @@ def run_cycle(
             ],
             "chosen": {"kind": chosen["kind"], "workflow": chosen.get("workflow"), "phase": chosen["phase"]},
         }
+        from tools.conductor_decision_provenance import decision_committed
+        decision_committed(cycle_id=cycle_id, decision_step=step + 1,
+                           source_commit=source_sha, decision=decision)
         decisions.append(decision)
         if chosen["kind"] == "COMPLETE":
             terminal_reason = "JANUS_SELECTED_COMPLETE"
