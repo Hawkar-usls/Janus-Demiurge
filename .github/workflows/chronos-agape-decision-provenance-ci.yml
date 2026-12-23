@@ -1,0 +1,24 @@
+name: CHRONOS AGAPE Decision Provenance CI
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_decision_provenance.py'
+      - 'tools/demiurge_conductor.py'
+      - 'tests/test_conductor_decision_provenance.py'
+      - '.github/workflows/janus-demiurge-conductor.yml'
+      - '.github/workflows/chronos-agape-decision-provenance-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run provenance unit tests without training or dispatch
+        run: python -m unittest discover -s tests -p 'test_conductor_decision_provenance.py' -v
+      - name: Syntax verification
+        run: python -m py_compile tools/conductor_decision_provenance.py tools/demiurge_conductor.py
