@@ -1,0 +1,60 @@
+name: JANUS G66 Eight Source Independent Read-only Audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/g66_eight_source_readonly_validator.py'
+      - 'tests/test_g66_eight_source_readonly_validator.py'
+      - '.github/workflows/janus-g66-eight-source-readonly.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate immutable eight-source identities and negative gates
+        run: |
+          python -m unittest -v tests.test_g66_eight_source_readonly_validator
+          python -m tools.g66_eight_source_readonly_validator --output runtime/g66-independent/eight-source.json
+      - name: Verify G66 historical recovery in isolated read-only job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          mkdir -p runtime/g66-independent/source
+          gh run download 50774519602 --name janus-g66-native-state-recovery-50774519602 --dir runtime/g66-independent/source
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          python -m tools.native_g66_state_recovery_r1 --artifact-dir runtime/g66-independent/source --out runtime/g66-independent/recovery.json --survive-map-dir runtime/g66-independent/source/survive-maps
+          python -m tools.g66_eight_source_readonly_validator --recovery-receipt runtime/g66-independent/recovery.json --output runtime/g66-independent/final.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/final.json').read_text())
+          assert r['status']=='METHOD_ADMISSION_HOLD'
+          assert not r['training_authority'] and not r['promotion_authority']
+          assert r['gradient_updates']==0
+          print('READ_ONLY_FAIL_CLOSED_PASS')
+          PY
+      - name: Ensure no protected model files changed
+        if: always()
+        run: |
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - name: Upload read-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g66-eight-source-readonly-${{ github.run_id }}
+          path: runtime/g66-independent/*.json
+          if-no-files-found: warn
