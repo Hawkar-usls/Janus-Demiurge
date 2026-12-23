@@ -7,6 +7,7 @@ on:
       - 'tools/g66_eight_source_readonly_validator.py'
       - 'tests/test_g66_eight_source_readonly_validator.py'
       - '.github/workflows/janus-g66-eight-source-readonly.yml'
+      - 'tools/maat_g67_r8_prospective_bridge_r1.py'
 
 permissions:
   contents: read
@@ -37,6 +38,19 @@ jobs:
           assert p["sealed_exam"]["status"] == "HOLD_INDEPENDENT_EXAM_PROVENANCE_REQUIRED"
           assert p["training_authority"] is False
           print("SOURCE_LINEAGE_INVENTORY_HOLD", len(p["sources"]))
+          PY
+      - name: Verify prospective MAAT contract against immutable R8 lineage (HOLD)
+        run: |
+          python -m tools.maat_g67_r8_prospective_bridge_r1 --out runtime/g66-independent/prospective-bridge.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('runtime/g66-independent/prospective-bridge.json').read_text())
+          assert r['status'] in ('HOLD','FAIL')
+          assert r['r8_source_count']==8
+          assert r['prospective_freeze_before_scoring_required'] is True
+          assert not r['training_authority'] and not r['promotion_authority']
+          assert r['gradient_updates']==0
           PY
       - name: Verify G66 historical recovery in isolated read-only job
         env:
