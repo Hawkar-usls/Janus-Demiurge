@@ -1,0 +1,37 @@
+name: Native Existing Profile Independent Custody Attestation R2
+on:
+  pull_request:
+    paths:
+      - 'tools/native_existing_profile_custody_attestation_r2.py'
+      - '.github/workflows/native-existing-profile-custody-attestation-r2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore existing KEY CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+      - name: Fetch pinned independent G66 custody artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime/native-transfer-evidence
+          gh run download 51441566524 --repo "$GITHUB_REPOSITORY" --name g67-maat-parent-custody-51441566524 --dir runtime/native-transfer-evidence
+          test -s runtime/native-transfer-evidence/parent-custody.json
+      - name: Independently verify historical method and custody receipt
+        run: |
+          .key-runtime-venv/bin/python -m tools.native_existing_profile_custody_attestation_r2 --receipt runtime/native-transfer-evidence/parent-custody.json --output runtime/native-transfer-evidence/method-attestation.json
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-existing-profile-attestation-${{ github.run_id }}
+          path: runtime/native-transfer-evidence/method-attestation.json
+          if-no-files-found: error
