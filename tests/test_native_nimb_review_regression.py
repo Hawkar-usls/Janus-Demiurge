@@ -49,7 +49,7 @@ class NativeWitnessReviewBoundary(unittest.TestCase):
     def test_review_hold_is_non_promoting_and_not_training(self):
         receipt = {"status": "HOLD_PENDING_REVIEW", "main_admitted": False,
                    "promotion_authority": False, "run": "51305177899",
-                   "attempt": "1", "source_sha": "a"*40, "proposal_sha": "b"*40}
+                   "attempt": "1", "source_sha": "a"*40, "proposal_sha": "b"*40, "tree_sha":"c"*40, "lane":"native-witness", "ref":"refs/heads/janus/nimb-review/native-witness/51305177899-1"}
         code, status_path = self.execute(0, "NIMB_REVIEW_RECEIPT " + json.dumps(receipt) + "\n")
         self.assertEqual(code, 0)
         status = json.loads(status_path.read_text())
