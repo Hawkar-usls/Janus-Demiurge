@@ -1244,7 +1244,7 @@ jobs:
                   assert receipt["status"]=="HOLD_PENDING_REVIEW" and receipt["main_admitted"] is False and receipt["promotion_authority"] is False,"NIMB_UNEXPECTED_AUTHORITY"
                   assert str(receipt["run"])==run and str(receipt["attempt"])==attempt and receipt["source_sha"]==base,"NIMB_RECEIPT_SOURCE_MISMATCH"
                   status={"status":"EVIDENCE_PENDING_REVIEW","run":run,"attempt":attempt,"source_sha":base,"proposal_sha":receipt["proposal_sha"],"promotion_authority":False,"training_status":"NOT_ASSERTED","main_readback":False}
-                  Path("runtime/native-witness-publication.json").write_text(json.dumps(status,sort_keys=True)+"\\n")
+                  Path("runtime/native-witness-publication.json").write_text(json.dumps(status,sort_keys=True)+"\n")
                   print("R311I_EVIDENCE_PENDING_REVIEW=TRUE; MAIN_READBACK=NOT_CLAIMED")
                   raise SystemExit(0)
           print("R311M_CONTEXT_READBACK",count)
