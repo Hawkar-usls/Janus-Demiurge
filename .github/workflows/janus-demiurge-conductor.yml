@@ -1537,7 +1537,8 @@ jobs:
               out.write("admitted="+str(allowed).lower()+"\n")
           PY
 
-      - name: Persist global conductor state and cycle receipt
+      - name: Prepare conductor state proposal (not main admission)
+        id: conductor_state_proposal
         if: always()
         shell: bash
         run: |
@@ -1547,13 +1548,22 @@ jobs:
           git add -f demiurge/conductor/runs demiurge/conductor/state
           if git diff --cached --quiet; then
             echo 'JANUS_CONDUCTOR_NO_NEW_STATE=TRUE'
+            echo 'proposal_ready=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BASE="${{ steps.source.outputs.sha }}"
           test "$(git rev-parse HEAD)" = "$BASE"
           git commit -m "JANUS Conductor: remember cycle ${GITHUB_RUN_ID}"
-          # Durable review proposal is not authoritative main publication.
-          # Exit HOLD after remote exact-tree readback; relay remains blocked.
+          echo 'proposal_ready=true' >> "$GITHUB_OUTPUT"
+
+      - name: NIMB independent state admission (HOLD blocks conductor)
+        if: always() && steps.conductor_state_proposal.outcome == 'success' && steps.conductor_state_proposal.outputs.proposal_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${{ steps.source.outputs.sha }}"
+          # NIMB exit 3 is a real HOLD, never swallowed or mapped to PASS.
+          # Exact remote tree readback and admission authority remain unchanged.
           python -m tools.nimb_review_staging conductor "$BASE" "$(git rev-parse HEAD)"
 
       - name: Upload independent CHRONOS AGAPE decision events
