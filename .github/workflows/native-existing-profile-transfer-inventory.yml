@@ -1,0 +1,31 @@
+name: Native Existing Profile Transfer Inventory
+on:
+  pull_request:
+    paths:
+      - 'tools/native_existing_profile_transfer_inventory_r1.py'
+      - 'tests/test_native_existing_profile_transfer_inventory_r1.py'
+      - 'tools/r65d_hereditary_method_transfer_shadow.py'
+      - 'tools/maat_g67_parent_r1.py'
+      - '.github/workflows/native-existing-profile-transfer-inventory.yml'
+permissions:
+  contents: read
+jobs:
+  read-only-inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify immutable historical method and transfer gates
+        run: |
+          python -m unittest -v tests.test_native_existing_profile_transfer_inventory_r1
+          mkdir -p runtime/native-transfer-inventory
+          python -m tools.native_existing_profile_transfer_inventory_r1 > runtime/native-transfer-inventory/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-transfer-inventory-${{ github.run_id }}
+          path: runtime/native-transfer-inventory/report.json
+          if-no-files-found: error
