@@ -5,6 +5,9 @@ on:
       - 'security/agent_threat_knowledge_v1.json'
       - 'tools/demiurge_agent_authority.py'
       - 'tests/test_demiurge_agent_authority.py'
+      - 'tools/demiurge_live_preflight_shadow.py'
+      - 'tests/test_demiurge_live_preflight_shadow.py'
+      - '.github/workflows/janus-demiurge-scout-swarm.yml'
       - '.github/workflows/demiurge-agent-authority-shadow.yml'
 permissions:
   contents: read
@@ -20,4 +23,6 @@ jobs:
         with:
           python-version: '3.11'
       - name: Check DEMIURGE agent authority and threat reference boundary
-        run: python -m unittest -v tests/test_demiurge_agent_authority.py
+        run: |
+          python -m unittest -v tests/test_demiurge_agent_authority.py
+          python -m unittest -v tests/test_demiurge_live_preflight_shadow.py
