@@ -27,6 +27,17 @@ jobs:
         run: |
           python -m unittest -v tests.test_g66_eight_source_readonly_validator
           python -m tools.g66_eight_source_readonly_validator --output runtime/g66-independent/eight-source.json
+      - name: Inventory exact source lineage (exam authority remains HOLD)
+        run: |
+          python -m tools.g66_sealed_exam_manifest_builder --out runtime/g66-independent/source-lineage.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("runtime/g66-independent/source-lineage.json").read_text())
+          assert p["sealed_exam"]["status"] == "HOLD_INDEPENDENT_EXAM_PROVENANCE_REQUIRED"
+          assert p["training_authority"] is False
+          print("SOURCE_LINEAGE_INVENTORY_HOLD", len(p["sources"]))
+          PY
       - name: Verify G66 historical recovery in isolated read-only job
         env:
           GH_TOKEN: ${{ github.token }}
