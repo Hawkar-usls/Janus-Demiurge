@@ -1,0 +1,102 @@
+name: JANUS G67 Exact Inherited Training R1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-exact-inherited-training-r1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: janus-g67-exact-inherited-training-r1
+  cancel-in-progress: false
+
+jobs:
+  inherited-research:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Freeze original G66 parent
+        run: |
+          set -euo pipefail
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          mkdir -p runtime/g67-inherited
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned native CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore actual G66 optimizer, RNG and SURVIVE maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-source
+          gh run download 50774519602 --repo "$GITHUB_REPOSITORY" --name janus-g66-native-state-recovery-50774519602 --dir runtime/g67-parent-source
+          test -s runtime/g67-parent-source/runtime/native-continuity/latest.json
+          test -s runtime/g67-parent-source/survive-maps/capsule.json
+          python -m tools.native_g66_state_recovery_r1 --artifact-dir runtime/g67-parent-source --out runtime/g67-inherited/recovery.json --survive-map-dir runtime/g67-parent-source/survive-maps
+      - name: Build genuine source corpus with sealed holdout
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/g67-registry
+          python -m janus_model.corpus --registry runtime/g67-registry --out runtime/g67-inherited/corpus \
+            --history-manifest janus_model/state/LAST_CORPUS_MANIFEST.json \
+            --training-state janus_model/state/JANUS_MODEL_STATE.json \
+            --arxiv-spine janus_model/state/JANUS_RESEARCH_SPINE.json --max-holdout-bytes 300000
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from janus_model.extensions.generation67_proof import load_protocol
+          protocol=load_protocol()
+          state=json.loads(Path(protocol['baseline']['model_state_path']).read_text())
+          assert state['promotion_count']==66
+          assert state['checkpoint_sha256']==protocol['baseline']['checkpoint_sha256']
+          m=json.loads(Path('runtime/g67-inherited/corpus/corpus_manifest.json').read_text())
+          a=m['arxiv_primary_learning']
+          assert a['status']=='READY_PRIMARY_METADATA_TRAIN_ONLY' and a['paper_count']>0
+          assert a['training_only'] and not a['independent_exam'] and not a['production_authority']
+          assert m['anchor_is_training_source'] is False
+          print('G67_REAL_CORPUS_ADMITTED',a['training_pack_sha256'],a['paper_count'])
+          PY
+      - name: Execute twelve real inherited gradient updates
+        env:
+          JANUS_NEURAL_ACTIVITY_DIR: ${{ github.workspace }}/runtime/g67-inherited/neural-activity
+          JANUS_NEURAL_ACTIVITY_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python -m janus_model.train_registry \
+            --train runtime/g67-inherited/corpus/train.txt \
+            --holdout runtime/g67-inherited/corpus/holdout.txt \
+            --corpus-manifest runtime/g67-inherited/corpus/corpus_manifest.json \
+            --incumbent janus_model/checkpoints/promoted.pt \
+            --out runtime/g67-inherited/candidate.pt \
+            --receipt runtime/g67-inherited/training-receipt.json \
+            --continuity-dir runtime/g67-inherited/continuity --continuity-interval 12 \
+            --g66-inheritance-dir runtime/g67-parent-source/runtime/native-continuity \
+            --g66-survive-map-dir runtime/g67-parent-source/survive-maps \
+            --steps 12 --batch-size 12 --lr 0.0000075
+      - name: Preserve immutable G66 regardless of outcome
+        if: always()
+        run: |
+          set -euo pipefail
+          echo '2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084  janus_model/checkpoints/promoted.pt' | sha256sum -c -
+          git diff --exit-code -- janus_model/checkpoints/promoted.pt janus_model/state/JANUS_MODEL_STATE.json
+      - name: Publish actual training evidence without promotion
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-inherited-training-${{ github.run_id }}
+          path: runtime/g67-inherited/
+          if-no-files-found: error
+          retention-days: 30
