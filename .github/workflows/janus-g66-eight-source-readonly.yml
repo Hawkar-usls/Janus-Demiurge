@@ -39,6 +39,30 @@ jobs:
           assert p["training_authority"] is False
           print("SOURCE_LINEAGE_INVENTORY_HOLD", len(p["sources"]))
           PY
+      - name: Verify eight R8 producer runs against GitHub Actions API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          p=json.loads(Path('runtime/g66-independent/source-lineage.json').read_text())
+          results=[]
+          for row in p['sources']:
+              proc=subprocess.run(['gh','api',f'repos/{row["repository"]}/actions/runs/{row["run"]}'],capture_output=True,text=True)
+              if proc.returncode:
+                  results.append({'run':row['run'],'status':'HOLD_GITHUB_API_UNAVAILABLE'})
+                  continue
+              run=json.loads(proc.stdout)
+              # Source inventory does not include head SHA: do not infer one from API alone.
+              identity=(run.get('id')==row['run'] and run.get('repository',{}).get('full_name')==row['repository']
+                        and run.get('run_attempt')==row['attempt'] and run.get('created_at')==row['created_at'])
+              results.append({'run':row['run'],'status':'PARTIAL_GITHUB_RUN_IDENTITY_VERIFIED__HEAD_NOT_BOUND' if identity else 'FAIL_GITHUB_RUN_IDENTITY'})
+          out={'schema':'janus.maat.r8.github_source_readback.r1','sources':results,
+               'independent_exam_provenance':'HOLD','training_authority':False,'promotion_authority':False}
+          Path('runtime/g66-independent/r8-github-readback.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\\n')
+          assert all(x['status']=='PARTIAL_GITHUB_RUN_IDENTITY_VERIFIED__HEAD_NOT_BOUND' for x in results),results
+          PY
       - name: Verify prospective MAAT contract against immutable R8 lineage (HOLD)
         run: |
           python -m tools.maat_g67_r8_prospective_bridge_r1 --out runtime/g66-independent/prospective-bridge.json
