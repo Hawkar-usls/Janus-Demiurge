@@ -26,8 +26,9 @@ def attest(index_path, exam_dir, custody_path):
         issues.append("CUSTODY_INDEX_HASH")
     if not custody.get("external_attestor") or not custody.get("freeze_commit_sha") or not custody.get("freeze_run_id"):
         issues.append("MISSING_INDEPENDENT_CUSTODY")
-    if not custody.get("verified_by_independent_source"):
-        issues.append("UNVERIFIED_CUSTODY_AUTHORITY")
+    # A field inside the downloaded artifact is not independent evidence.
+    # GitHub run/artifact identity must be checked outside this untrusted JSON.
+    issues.append("CUSTODY_GITHUB_RUN_NOT_INDEPENDENTLY_VERIFIED")
     freeze = custody.get("freeze_at_utc")
     if not isinstance(freeze, str) or not freeze.endswith("Z"):
         issues.append("MISSING_FREEZE_TIME")
@@ -41,14 +42,22 @@ def attest(index_path, exam_dir, custody_path):
         for task in item["tasks"]:
             source_ids.add(task["task_id"])
             source_derivatives.add(task["exact_derivative_sha256"])
-    if freeze and first_created and freeze > first_created:
+    if isinstance(freeze, str) and freeze.endswith("Z") and first_created and freeze > first_created:
         issues.append("FREEZE_AFTER_SOURCE_CREATION")
     exam_ids = set()
     exam_derivatives = set()
-    for material in exam.get("materials", []):
+    materials = exam.get("materials")
+    for material in materials if isinstance(materials, list) else []:
+        if not isinstance(material, dict):
+            issues.append("MALFORMED_MATERIAL")
+            continue
         rel = material.get("path", "")
+        if not isinstance(rel, str):
+            issues.append("MISSING_OR_UNSAFE_MATERIAL")
+            continue
         path = Path(exam_dir) / rel
-        if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts or not path.is_file():
+        if (not rel or Path(rel).is_absolute() or ".." in Path(rel).parts
+                or not path.is_file() or not path.resolve().is_relative_to(Path(exam_dir).resolve())):
             issues.append("MISSING_OR_UNSAFE_MATERIAL")
             continue
         if sha(path.read_bytes()) != material.get("sha256"):
@@ -56,7 +65,8 @@ def attest(index_path, exam_dir, custody_path):
         if not material.get("source_id") or not isinstance(material.get("derivation_chain"), list):
             issues.append("INCOMPLETE_MATERIAL_LINEAGE")
         exam_ids.add(material.get("source_id"))
-        exam_derivatives.update(material.get("derivation_chain", []))
+        if isinstance(material.get("derivation_chain"), list):
+            exam_derivatives.update(x for x in material["derivation_chain"] if isinstance(x, str))
         exam_derivatives.add(material.get("sha256"))
     if source_ids & exam_ids:
         issues.append("EXACT_SOURCE_OVERLAP")
@@ -65,6 +75,7 @@ def attest(index_path, exam_dir, custody_path):
     # A signed, independently checked semantic review is required; a self-asserted
     # Boolean in the exam index must not silently become an admission PASS.
     issues.append("SEMANTIC_INDEPENDENCE_NOT_EXTERNALLY_ATTESTED")
+    issues.append("PROSPECTIVE_FREEZE_PRECEDENCE_NOT_INDEPENDENTLY_VERIFIED")
     return {
         "schema": "janus.maat.sealed_exam.attestation.r1",
         "exam_index_sha256": sha(index_bytes),
