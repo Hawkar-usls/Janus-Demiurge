@@ -13,7 +13,7 @@ RECEIPT = Path("audit/receipts/g66-r65d-eight-source-readonly-51377320165.json")
 STATE = Path("janus_model/state/JANUS_MODEL_STATE.json")
 BIRTH_METHOD = "NATIVE_EXISTING_PROFILE"
 
-EXPECTED_G66_RECOVERY_SCHEMA = "janus.native.g66.state.recovery.r1"
+EXPECTED_G66_RECOVERY_SCHEMA = "janus.native.g66.state_recovery.audit.r1"
 
 
 def inspect_recovery(recovery, checkpoint):
