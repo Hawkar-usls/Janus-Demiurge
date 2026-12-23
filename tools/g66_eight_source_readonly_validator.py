@@ -47,6 +47,38 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
+def audit_exam_lineage(observations, exam=None):
+    """Exact task/derivative IDs and creation-time audit; no heuristic PASS."""
+    task_ids = []
+    task_signatures = []
+    roots = []
+    earliest = None
+    for source in observations:
+        roots.append(source["root"])
+        created = source.get("run_metadata", {}).get("created_at")
+        if not created or not created.endswith("Z"):
+            return {"status": "HOLD_MISSING_SOURCE_TIME"}
+        earliest = min(earliest, created) if earliest else created
+        for task in source.get("tasks", []):
+            task_ids.append(task.get("task_id"))
+            task_signatures.append(digest({"input": task.get("input"),
+                                           "target_kind": task.get("target_kind")}))
+    if len(task_ids) != len(set(task_ids)) or len(task_signatures) != len(set(task_signatures)):
+        return {"status": "FAIL_EXACT_TASK_OR_DERIVATIVE_DUPLICATE"}
+    if exam is None:
+        return {"status": "HOLD_NO_INDEPENDENT_EXAM_LINEAGE",
+                "source_task_count": len(task_ids), "source_first_created_at": earliest}
+    if not isinstance(exam.get("task_ids"), list) or not isinstance(exam.get("task_signatures"), list):
+        return {"status": "HOLD_INCOMPLETE_EXAM_CONTENT_INDEX"}
+    if set(task_ids) & set(exam["task_ids"]) or set(task_signatures) & set(exam["task_signatures"]):
+        return {"status": "FAIL_EXAM_CONTENT_OR_DERIVATIVE_OVERLAP"}
+    if not exam.get("freeze_at_utc") or not exam.get("provenance_receipt_sha256"):
+        return {"status": "HOLD_EXAM_TIME_OR_PROVENANCE_MISSING"}
+    if not exam["freeze_at_utc"].endswith("Z") or exam["freeze_at_utc"] > earliest:
+        return {"status": "FAIL_EXAM_FREEZE_AFTER_SOURCE_CREATION"}
+    return {"status": "HOLD_EXTERNAL_EXAM_AUTHORITY_NOT_VERIFIED",
+            "source_task_count": len(task_ids)}
+
 def validate(receipt=RECEIPT, source_root=ROOT, state_path=STATE, exam_manifest=None, recovery_receipt=None):
     record = json.loads(Path(receipt).read_text())
     state = json.loads(Path(state_path).read_text())
@@ -77,10 +109,12 @@ def validate(receipt=RECEIPT, source_root=ROOT, state_path=STATE, exam_manifest=
                                                    for s in j["steps"] if s["outcome"] == "failure")})
                     for x in observations]
     exact_failure_signature_duplicates = len(fingerprints) - len(set(fingerprints))
+    lineage = audit_exam_lineage(observations)
     exam_status = "UNPROVEN_NO_SEALED_EXAM_MANIFEST"
     if exam_manifest is not None:
         exam = json.loads(Path(exam_manifest).read_text())
         exam_status = inspect_exam_manifest(exam, [x["root"] for x in observations])
+        lineage = audit_exam_lineage(observations, exam)
     restoration = "UNPROVEN_NO_EXACT_COLD_RESTORE_EVIDENCE"
     if recovery_receipt is not None:
         recovery = json.loads(Path(recovery_receipt).read_text())
@@ -97,6 +131,7 @@ def validate(receipt=RECEIPT, source_root=ROOT, state_path=STATE, exam_manifest=
         "exact_failure_signature_duplicates": exact_failure_signature_duplicates,
         "semantic_duplicates": "UNPROVEN",
         "sealed_exam_isolation": exam_status,
+        "exam_lineage": lineage,
         "historical_method": method,
         "method_identity": method_status,
         "adamw_rng_restoration": restoration,
