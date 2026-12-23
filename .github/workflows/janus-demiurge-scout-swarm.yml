@@ -103,6 +103,15 @@ jobs:
           REASON=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["failure_reason"])')
           echo "model_status=$STATUS" >> "$GITHUB_OUTPUT"
           echo "failure_reason=$REASON" >> "$GITHUB_OUTPUT"
+          # Copilot is an optional worker, never the Scout control plane.
+          # A quota hold is an expected REST state, not a workflow failure.
+          if [ "$STATUS" = "QUOTA_EXHAUSTED" ]; then
+            echo "JANUS_COPILOT=RESTING_QUOTA; SCOUT=snapshot_only; RETRY=next_scheduled_canary" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$STATUS" = "AVAILABLE" ]; then
+            echo "JANUS_COPILOT=AVAILABLE; SCOUT=single_model_canary" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "JANUS_COPILOT=RESTING_UNAVAILABLE; SCOUT=snapshot_only; REASON=$REASON" >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit 0
 
       - name: Preserve read-only shadow evidence from actual model preflight
