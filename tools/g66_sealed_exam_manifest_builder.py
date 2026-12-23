@@ -33,6 +33,8 @@ def build(receipt=RECEIPT, root=ROOT):
         sources.append({
             "root": record["root"], "file_sha256": sha256(path),
             "repository": data["identity"]["repository"],
+            "head": data["identity"]["head"],
+            "workflow": data["identity"]["workflow"],
             "run": data["identity"]["run"],
             "attempt": data["identity"]["attempt"],
             "created_at": data.get("run_metadata", {}).get("created_at"),
