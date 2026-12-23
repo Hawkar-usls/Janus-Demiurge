@@ -1233,11 +1233,27 @@ jobs:
                   # Preserve verified bytes only on a review ref, not main.
                   # Exit HOLD and do not print MAIN_READBACK=PASS.
                   import sys
-                  result=subprocess.run([sys.executable,"-m","tools.nimb_review_staging","native-witness",base,commit],timeout=360)
-                  raise SystemExit(result.returncode or 3)
+                  result=subprocess.run([sys.executable,"-m","tools.nimb_review_staging","native-witness",base,commit],timeout=360,capture_output=True,text=True)
+                  print(result.stdout,end="")
+                  print(result.stderr,end="",file=sys.stderr)
+                  if result.returncode:
+                      raise SystemExit(result.returncode)
+                  receipts=[line.removeprefix("NIMB_REVIEW_RECEIPT ") for line in result.stdout.splitlines() if line.startswith("NIMB_REVIEW_RECEIPT ")]
+                  assert len(receipts)==1,"NIMB_REVIEW_RECEIPT_MISSING_OR_AMBIGUOUS"
+                  receipt=json.loads(receipts[0])
+                  assert receipt["status"]=="HOLD_PENDING_REVIEW" and receipt["main_admitted"] is False and receipt["promotion_authority"] is False,"NIMB_UNEXPECTED_AUTHORITY"
+                  assert str(receipt["run"])==run and str(receipt["attempt"])==attempt and receipt["source_sha"]==base,"NIMB_RECEIPT_SOURCE_MISMATCH"
+                  status={"status":"EVIDENCE_PENDING_REVIEW","run":run,"attempt":attempt,"source_sha":base,"proposal_sha":receipt["proposal_sha"],"promotion_authority":False,"training_status":"NOT_ASSERTED","main_readback":False}
+                  Path("runtime/native-witness-publication.json").write_text(json.dumps(status,sort_keys=True)+"\n")
+                  print("R311I_EVIDENCE_PENDING_REVIEW=TRUE; MAIN_READBACK=NOT_CLAIMED")
+                  raise SystemExit(0)
           print("R311M_CONTEXT_READBACK",count)
           PY
-          echo "R311I_WITNESS_MAIN_READBACK=PASS"
+          if [ -f runtime/native-witness-publication.json ]; then
+            echo "R311I_EVIDENCE_PENDING_REVIEW=TRUE; MAIN_READBACK=NOT_CLAIMED" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "R311I_WITNESS_MAIN_READBACK=PASS"
+          fi
 
       - name: Report measured neural operations without changing native admission
         if: always() && github.ref == 'refs/heads/main'
