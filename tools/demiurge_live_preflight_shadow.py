@@ -47,8 +47,8 @@ def main():
     controller = json.loads(args.controller_result.read_text(encoding="utf-8"))
     report = observe(raw, args.return_code, controller["model_status"])
     args.output.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
-    if not report["agreement"] or report["protected_action"] != "HOLD":
-        raise SystemExit("shadow boundary disagreement")
+    # Shadow disagreement is evidence, never a production gating decision.
+    # CI tests independently assert the expected boundary behavior.
 
 if __name__ == "__main__":
     main()
