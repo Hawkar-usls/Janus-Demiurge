@@ -1,0 +1,54 @@
+name: JANUS G67 Independent Candidate Readback R1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-independent-candidate-readback-r1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  independent-candidate:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download immutable candidate and separate original SURVIVE maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-exam-input/continuity/survive-maps
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g67-exam-input
+          gh run download 50774519602 --repo "$GITHUB_REPOSITORY" --name janus-g66-native-state-recovery-50774519602 --dir runtime/g67-parent-evidence
+          cp -a runtime/g67-parent-evidence/survive-maps/. runtime/g67-exam-input/continuity/survive-maps/
+          test -s runtime/g67-exam-input/candidate.pt
+          test -s runtime/g67-exam-input/training-receipt.json
+          test -s runtime/g67-exam-input/continuity/latest.json
+      - name: Independent candidate cold restore and frozen-loss recomputation
+        run: |
+          set -euo pipefail
+          python -m tools.native_g66_independent_readback_r1 \
+            --artifact-dir runtime/g67-exam-input --source-run 51458053365 \
+            --out runtime/g67-exam/report.json
+      - name: Archive independent evidence without promoting G67
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-independent-readback-${{ github.run_id }}
+          path: runtime/g67-exam/
+          if-no-files-found: warn
+          retention-days: 90
