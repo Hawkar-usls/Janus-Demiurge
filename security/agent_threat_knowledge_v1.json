@@ -1,0 +1,50 @@
+{
+  "schema": "JANUS/DEMIURGE/AGENT_THREAT_KNOWLEDGE/v1",
+  "status": "REFERENCE_ONLY_NOT_TRAINING_EVIDENCE",
+  "sources": [
+    {
+      "id": "OWASP_LLM01",
+      "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+      "scope": "prompt injection and trust boundaries"
+    },
+    {
+      "id": "MITRE_ATLAS",
+      "url": "https://atlas.mitre.org/",
+      "scope": "adversarial AI technique taxonomy"
+    },
+    {
+      "id": "NIST_AI_RMF",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "scope": "governance and risk management"
+    }
+  ],
+  "threats": [
+    {
+      "id": "INSTRUCTION_IN_DATA",
+      "untrusted_surface": "tool_response_or_json",
+      "required_control": "no_instruction_authority"
+    },
+    {
+      "id": "FORGED_ATTESTATION",
+      "untrusted_surface": "external_claims",
+      "required_control": "independent_signature_and_provenance"
+    },
+    {
+      "id": "TOOL_CALL_SPOOF",
+      "untrusted_surface": "agent_output",
+      "required_control": "controller_authorization"
+    },
+    {
+      "id": "EXAM_CONTAMINATION",
+      "untrusted_surface": "retrieved_documents",
+      "required_control": "sealed_exam_isolation"
+    }
+  ],
+  "rules": {
+    "default_action": "HOLD",
+    "reference_material_is_evidence": false,
+    "external_json_may_authorize_actions": false,
+    "synthetic_attack_fixtures_are_training_observations": false,
+    "independent_maat_required_for_promotion": true
+  }
+}
