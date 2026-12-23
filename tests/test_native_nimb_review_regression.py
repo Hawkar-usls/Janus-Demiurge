@@ -35,7 +35,9 @@ class NativeWitnessReviewBoundary(unittest.TestCase):
         proc.stdout = stdout
         root = Path(self.tmp.name)
         def path_in_tmp(value):
-            return root / value
+            target = root / value
+            target.parent.mkdir(parents=True, exist_ok=True)
+            return target
         scope = {"sys": sys, "subprocess": subprocess, "json": json,
                  "Path": path_in_tmp, "base": "a"*40, "commit": "b"*40,
                  "run": "51305177899", "attempt": "1"}
