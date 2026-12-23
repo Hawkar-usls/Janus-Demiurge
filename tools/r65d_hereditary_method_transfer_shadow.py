@@ -13,7 +13,7 @@ REJECTED_RUNS = ("49078977940", "49603465657")
 def audit(state_path=STATE, history_path=HISTORY, receipts=RECEIPTS):
     state = json.loads(Path(state_path).read_text())
     prior = json.loads(Path(history_path).read_text())
-    if not t.verified(prior):
+    if prior.get("seal") != t.digest({k:v for k,v in prior.items() if k != "seal"}):
         raise ValueError("PHYLOGENESIS_HISTORY_SEAL_INVALID")
     entries = prior["history"]
     if len({e["run"] for e in entries}) != len(entries):
