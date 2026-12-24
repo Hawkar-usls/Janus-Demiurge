@@ -1,0 +1,37 @@
+name: JANUS Continuous Generation Controller R1
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_generation_controller_r1.py'
+      - '.github/workflows/janus-continuous-generation-controller-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-generation-controller-single-writer
+  cancel-in-progress: false
+jobs:
+  generation-decision:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate candidate and protected evidence without promotion
+        run: python -m tools.janus_generation_controller_r1
+      - name: Archive decision including HOLD
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-generation-decision-${{ github.run_id }}
+          path: runtime/generation-controller/decision.json
+          if-no-files-found: warn
+          retention-days: 90
