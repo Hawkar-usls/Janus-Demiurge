@@ -27,13 +27,12 @@ def extend(previous,receipt,raw):
     if previous is not None:
         if previous.get("schema")!=SCHEMA or previous.get("chain_sha256")!=digest(canonical({k:v for k,v in previous.items() if k!="chain_sha256"})):
             raise ValueError("PREVIOUS_CHAIN_INVALID")
-        if previous.get("run_id")!=receipt["run_id"]:
-            raise ValueError("RUN_ID_CHANGED")
         if previous.get("last_poll_received_utc","")>=receipt["request_started_utc"]:
             raise ValueError("NON_MONOTONIC_POLLS")
     entry={"schema":SCHEMA,"run_id":receipt["run_id"],
         "sequence":previous["sequence"]+1 if previous else 1,
         "parent_chain_sha256":previous["chain_sha256"] if previous else None,
+        "parent_run_id":previous["run_id"] if previous else None,
         "raw_response_sha256":receipt["raw_response_sha256"],
         "status":receipt["status"],
         "last_poll_received_utc":receipt["response_received_utc"],
