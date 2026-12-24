@@ -1,0 +1,62 @@
+name: JANUS G66 Independent SURVIVE Handoff R1
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Existing producer run ID with full candidate bytes'
+        required: true
+        type: string
+      source_head:
+        description: 'Exact producer head SHA (40 hex)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  independent-survive:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_RUN: ${{ inputs.source_run }}
+      SOURCE_HEAD: ${{ inputs.source_head }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Verify immutable producer identity and fetch existing artifact only
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]{1,20}$ ]] && [[ "$SOURCE_HEAD" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > /tmp/source-run.json
+          python - <<'PY'
+          import json,os
+          x=json.load(open('/tmp/source-run.json'))
+          assert x['id']==int(os.environ['SOURCE_RUN'])
+          assert x['head_sha']==os.environ['SOURCE_HEAD']
+          assert x['head_branch']=='main' and x['conclusion']=='success'
+          assert x['run_attempt']==1
+          assert x['path'].split('@')[0]=='.github/workflows/janus-g66-hereditary-one-step-r1.yml'
+          PY
+          mkdir -p runtime/g66-survive-handoff/source
+          gh run download "$SOURCE_RUN" -n "g66-hereditary-one-step-$SOURCE_RUN" -D runtime/g66-survive-handoff/source
+          test -s runtime/g66-survive-handoff/source/candidate/latest.json
+          test -s runtime/g66-survive-handoff/source/candidate/latest-receipt.json
+          test -s runtime/g66-survive-handoff/source/receipt.json
+      - name: Independent candidate custody and frozen anchor
+        run: python -m tools.g66_survive_handoff_r1
+      - name: Publish read-only SURVIVE subcheck
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g66-survive-handoff-${{ github.run_id }}
+          path: runtime/g66-survive-handoff/survive-anchor.json
+          if-no-files-found: warn
+          retention-days: 14
