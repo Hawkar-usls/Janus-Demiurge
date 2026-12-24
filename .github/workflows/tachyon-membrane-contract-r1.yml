@@ -20,4 +20,4 @@ jobs:
       - name: Check Python and fail-closed boundary tests
         run: |
           python3 -m py_compile tools/tachyon_experience_bridge_r1.py tests/test_tachyon_experience_bridge_r1.py
-          python3 -m unittest tests.test_tachyon_experience_bridge_r1 -v
+          python3 -m unittest discover -s tests -p 'test_tachyon_experience_bridge_r1.py' -v
