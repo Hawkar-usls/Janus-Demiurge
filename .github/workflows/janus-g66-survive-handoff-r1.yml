@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/janus-g66-survive-handoff-r1.yml'
       - 'tools/g66_survive_handoff_r1.py'
+      - 'tools/g67_existing_candidate_panel_readiness_r1.py'
   workflow_dispatch:
     inputs:
       source_run:
@@ -41,6 +42,8 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]{1,20}$ ]] && [[ "$SOURCE_HEAD" =~ ^[a-f0-9]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > /tmp/source-run.json
+          mkdir -p runtime/g66-survive-handoff
+          cp /tmp/source-run.json runtime/g66-survive-handoff/source-run.json
           python - <<'PY'
           import json,os
           x=json.load(open('/tmp/source-run.json'))
@@ -57,11 +60,15 @@ jobs:
           test -s runtime/g66-survive-handoff/source/receipt.json
       - name: Independent candidate custody and frozen anchor
         run: python -m tools.g66_survive_handoff_r1
+      - name: Inventory real prospective MAAT sources without scoring
+        run: python -m tools.g67_existing_candidate_panel_readiness_r1
       - name: Publish read-only SURVIVE subcheck
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: g66-survive-handoff-${{ github.run_id }}
-          path: runtime/g66-survive-handoff/survive-anchor.json
+          path: |
+            runtime/g66-survive-handoff/survive-anchor.json
+            runtime/g66-survive-handoff/panel-readiness.json
           if-no-files-found: warn
           retention-days: 14
