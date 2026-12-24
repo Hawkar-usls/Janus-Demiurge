@@ -313,6 +313,30 @@ def build_research_spine(
             "TARGET_BRANCH + VERIFY + RECEIPT BEFORE PASS",
         ],
     }
+    # MYTH BUSTER: reuse existing TOPA/Fundamentum adversarial path, not a second model.
+    # This is research-context routing only; no execution or training authority.
+    myth_path = Path(__file__).resolve().parents[2] / "research/myth_buster/core_challenge_contract.json"
+    if myth_path.is_file():
+        myth_raw = myth_path.read_bytes()
+        myth = json.loads(myth_raw)
+        if (myth.get("schema") != "janus.myth_buster.core_challenge.v1"
+                or myth.get("guards", {}).get("read_only") is not True
+                or myth.get("guards", {}).get("auto_promotion") is not False
+                or myth.get("guards", {}).get("MAAT") != "INDEPENDENT"):
+            raise ValueError("MYTH_BUSTER_CONTRACT_INVALID")
+        obj["research_spine"]["myth_buster"] = {
+            "status": "SHADOW_RESEARCH_CONTEXT",
+            "contract_sha256": sha256_bytes(myth_raw),
+            "route": "EXISTING_TOPA_FUNDAMENTUM",
+            "claim_ceiling": "No automated falsification, independent validation, or learning proven",
+            "enabled_for_training": False,
+            "auto_promote": False,
+        }
+    else:
+        obj["research_spine"]["myth_buster"] = {
+            "status": "HOLD_CONTRACT_MISSING",
+            "enabled_for_training": False,
+        }
     obj["context_sha256"] = sha256_bytes(canonical_bytes(obj))
     return obj
 
