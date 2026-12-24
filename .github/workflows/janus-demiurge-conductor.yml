@@ -721,6 +721,16 @@ jobs:
           path: runtime/DESERT_ROSE_R12.json
           if-no-files-found: error
           retention-days: 14
+      - name: DESERT ROSE R1.3 — bounded read-only context handoff
+        run: |
+          python -m unittest tests.test_desert_rose_context_spine_r13
+          python -m tools.desert_rose_r13_conductor_adapter --rose runtime/DESERT_ROSE_R12.json --main-sha '${{ github.sha }}' --output runtime/DESERT_ROSE_CONTEXT_R13.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-context-r13-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_CONTEXT_R13.json
+          if-no-files-found: error
+          retention-days: 14
   tachyon-r20-second-runner:
     needs: organism-observation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.0:')
