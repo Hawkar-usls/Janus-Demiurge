@@ -16,10 +16,10 @@ def bridge():
     maat=Path("runtime/g67-maat/maat-entry.json")
     found={k:p.is_file() for k,p in (("training",training),("candidate",candidate),("readback",readback),("maat",maat))}
     evidence={"generation":67,"parent_sha256":PARENT}
-    if all(found.values()):
+    if found["training"] and found["candidate"] and found["readback"]:
         t=json.loads(training.read_text())
         r=json.loads(readback.read_text())
-        m=json.loads(maat.read_text())
+        m=json.loads(maat.read_text()) if found["maat"] else {}
         child=filehash(candidate)
         if (t.get("candidate_checkpoint_sha256")==child
             and t.get("parent_checkpoint_sha256")==PARENT
