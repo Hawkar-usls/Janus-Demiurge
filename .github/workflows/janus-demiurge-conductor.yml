@@ -361,7 +361,7 @@ jobs:
           name: dormammu-shadow-feedback-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dormammu/feedback.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   organism-observation:
     permissions:
@@ -403,7 +403,7 @@ jobs:
           name: dormammu-homeostasis-observation-${{ github.run_id }}
           path: runtime/DORMAMMU_HOMEOSTASIS.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: Observe real canonical organism and current GitHub runs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -537,7 +537,7 @@ jobs:
           name: physarius-r29-${{ github.run_id }}
           path: runtime/PHYSARIUS_R29.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
       - name: Read resource feedback without granting dispatch or training authority
         run: |
           python - <<'PY'
@@ -559,7 +559,7 @@ jobs:
           name: key-r36b5-causal-${{ github.run_id }}
           path: runtime/KEY_R36B5_CAUSAL.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: Compare measured resource economy routes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -569,7 +569,7 @@ jobs:
           name: key-r36b6-economy-${{ github.run_id }}
           path: runtime/KEY_R36B6_ECONOMY.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: Refresh whole organism and measure bounded adaptive crossover
         env:
           GH_TOKEN: ${{ github.token }}
@@ -581,7 +581,7 @@ jobs:
             runtime/KEY_R36B7_ORGANS.json
             runtime/KEY_R36B7_CROSSOVER.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: Import exact verified CINEMA historical node receipt
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/download-artifact@v4
@@ -630,21 +630,21 @@ jobs:
         with:
           name: organic-synchronization-r27-${{ github.run_id }}
           path: runtime/ORGANIC_SYNCHRONIZATION_R27.json
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request' && always()
         with:
           name: conductor-homeostasis-r26-${{ github.run_id }}
           path: runtime/CONDUCTOR_HOMEOSTASIS_R26.json
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request' && always()
         with:
           name: conductor-growth-r24-${{ github.run_id }}
           path: runtime/CONDUCTOR_GROWTH_R24.json
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -652,7 +652,7 @@ jobs:
           name: conductor-r2-organism-observation-${{ github.run_id }}
           path: runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
       - name: Prepare repository-local immutable Conductor state
         id: cache_plan
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false
@@ -708,7 +708,7 @@ jobs:
           name: living-readme-review-queue-${{ github.run_id }}
           path: runtime/LIVING_README_REVIEW_QUEUE.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
       - name: DESERT ROSE — read-only documentation homeostasis
         env:
           GH_TOKEN: ${{ github.token }}
@@ -720,7 +720,7 @@ jobs:
           name: desert-rose-r12-${{ github.run_id }}
           path: runtime/DESERT_ROSE_R12.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   tachyon-r20-second-runner:
     needs: organism-observation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'CONDUCTOR R2.0:')
@@ -749,7 +749,7 @@ jobs:
           name: tachyon-r20-second-runner-${{ github.run_id }}
           path: runtime/TACHYON_R20_SECOND_RUNNER.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
   organism-cache-restore:
     needs: organism-observation
     if: needs.organism-observation.outputs.cache_key != ''
@@ -876,7 +876,7 @@ jobs:
             runtime/ANTI_STUB_R1.json
             demiurge/conductor/state/ANTI_STUB_QUEUE_R2.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: RUBICON live Meta Registry audit using current real records
         env:
@@ -888,7 +888,7 @@ jobs:
           name: rubicon-live-registry-r13a-${{ github.run_id }}
           path: demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - uses: actions/download-artifact@v4
         with:
@@ -903,7 +903,7 @@ jobs:
           name: rubicon-organic-failure-r13c-${{ github.run_id }}
           path: demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: DORMAMMU recheck after original native RUBICON diagnostic intake
         env:
@@ -914,7 +914,7 @@ jobs:
           name: dormammu-homeostasis-native-${{ github.run_id }}
           path: runtime/DORMAMMU_HOMEOSTASIS.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: R6.5 read actual acquisition feedback before next cognitive cycle
         run: |
           python -m py_compile tools/native_epistemic_feedback_r65.py
@@ -924,7 +924,7 @@ jobs:
           name: r65-epistemic-feedback-${{ github.run_id }}
           path: demiurge/conductor/state/R65_EPISTEMIC_FEEDBACK.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
       - name: Restore pinned DEMI HEAD observer for the existing Conductor job
         continue-on-error: true
         uses: actions/checkout@v4
@@ -1622,7 +1622,7 @@ jobs:
             runtime/organic-candidate-r12/*.json.gz
             runtime/agape-learned-r31/predictor.json.gz
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 90
 
       - name: Honor fail-closed terminal
         if: always()
@@ -1877,7 +1877,7 @@ jobs:
           name: conductor-agent-r54c-${{ github.run_id }}-${{ github.run_attempt }}
           path: runtime/r54c/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   agent-causal-custody:
     needs: agent-causal-symbiosis
@@ -1994,7 +1994,7 @@ jobs:
             runtime/yo-r1/result.json
             runtime/yo-r1/*.json.gz
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   yo-neural-custody:
     needs: yo-neural-continuity
