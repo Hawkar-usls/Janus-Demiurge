@@ -43,6 +43,36 @@ def audit(state_path: Path, inquiry_dir: Path):
         verified.append({"run":run,"attempt":attempt,"question":q.get("selected"),
                          "receipt_sha256":q["sha256"],"observed_job_prefix_ns":cost_ns})
     observed = [x for x in verified if x["observed_job_prefix_ns"] is not None]
+    by_sha = {x["receipt_sha256"]: x for x in verified}
+    r35 = []
+    unmatched = []
+    for item in state.get("curiosity_history", []):
+        if item.get("seal") != temporal.digest({k:v for k,v in item.items() if k!="seal"}):
+            raise ValueError("R35 historical seal mismatch")
+        if item.get("authority") is not False:
+            raise ValueError("R35 authority mismatch")
+        qsha = item.get("question_sha256")
+        if qsha is None:
+            continue
+        question = by_sha.get(qsha)
+        if question is None:
+            unmatched.append({"run":item.get("run"),"question_run":item.get("question_run")})
+            continue
+        if item.get("question_run") != question["run"]:
+            raise ValueError("R35 question identity mismatch")
+        if item.get("question_type") != question["question"]:
+            raise ValueError("R35 question type mismatch")
+        r35.append({"run":item["run"],"question_run":question["run"],
+                    "question_sha256":qsha,"status":item.get("status"),
+                    "question_type":item.get("question_type"),
+                    "question_cost_seconds":item.get("question_cost_seconds"),
+                    "delta_candidate_utility":item.get("delta_candidate_utility"),
+                    "paired_updates":item.get("paired_updates",0)})
+    eligible = [x for x in r35 if x["status"]=="MATCHED_CANDIDATE_PAIR"
+                and isinstance(x["delta_candidate_utility"], (int,float))
+                and isinstance(x["question_cost_seconds"], (int,float))
+                and x["question_cost_seconds"]>0]
+    # R35 candidate pairs are not matched Cortex-versus-R32 outcomes.
     # No causal comparison without prospective matched outcome labels.
     return {"schema":"janus.aura_akinator_markov.historical_audit.r1",
             "status":"HOLD_NO_MATCHED_UTILITY_LABELS",
@@ -51,7 +81,12 @@ def audit(state_path: Path, inquiry_dir: Path):
             "missing_r32_receipts":len(missing),
             "observations":verified,
             "missing":missing,
-            "r35_matched_candidate_pairs":None,
+            "r35_linked_receipts":len(r35),
+            "r35_unmatched_question_refs":len(unmatched),
+            "r35_status_counts":{k:sum(x["status"]==k for x in r35) for k in sorted(set(x["status"] for x in r35))},
+            "r35_matched_candidate_pairs":len(eligible),
+            "r35_observations":r35,
+            "r35_unmatched":unmatched,
             "cortex_improvement":None,
             "compute_savings":None,
             "new_gradient_updates":0,
