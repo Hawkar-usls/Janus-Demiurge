@@ -6,6 +6,7 @@ on:
       - 'research/myth_buster/**'
       - 'tools/myth_buster_core_preflight.py'
       - 'janus_model/extensions/research_spine.py'
+      - 'tools/myth_buster_dual_challenge.py'
       - '.github/workflows/myth-buster-core-preflight.yml'
   workflow_dispatch:
 permissions:
@@ -21,9 +22,12 @@ jobs:
           python-version: '3.11'
       - run: python -m py_compile janus_model/extensions/research_spine.py tools/myth_buster_core_preflight.py
       - run: python tools/myth_buster_core_preflight.py
+      - run: python tools/myth_buster_dual_challenge.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: janus-myth-buster-core-preflight
-          path: runtime/myth_buster/preflight_receipt.json
+          path: |
+            runtime/myth_buster/preflight_receipt.json
+            runtime/myth_buster/dual_challenge_receipt.json
           if-no-files-found: error
