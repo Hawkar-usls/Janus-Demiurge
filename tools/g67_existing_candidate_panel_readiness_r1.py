@@ -62,6 +62,6 @@ def main():
     }
     result["sha256"]=proof.sha(result)
     out=ROOT/"panel-readiness.json"
-    out.write_text(json.dumps(result,sort_keys=True,indent=2)+"\\n")
+    out.write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
     print("G67_PANEL_READINESS="+json.dumps(result,sort_keys=True))
 if __name__=="__main__": main()
