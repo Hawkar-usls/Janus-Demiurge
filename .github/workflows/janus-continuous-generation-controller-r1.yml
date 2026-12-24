@@ -10,6 +10,7 @@ on:
       - '.github/workflows/janus-continuous-generation-controller-r1.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: janus-generation-controller-single-writer
   cancel-in-progress: false
@@ -25,7 +26,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Test fail-closed admission rules\n        run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'\n      - name: Validate candidate and protected evidence without promotion
+      - name: Test fail-closed admission rules
+        run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'
+      - name: Validate candidate and protected evidence without promotion
         run: python -m tools.janus_generation_controller_r1
       - name: Archive decision including HOLD
         if: always()
