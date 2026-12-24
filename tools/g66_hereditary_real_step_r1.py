@@ -26,19 +26,26 @@ def run():
     need(receipt["candidate_checkpoint_sha256"]==parent["checkpoint_sha256"] and wrapped["manifest"]["sha256"]==MANIFEST,"PARENT_BIND")
     plan=lane.published(Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1/plan.json"))
     rows=live.historical_rows(plan)
-    need(len(rows)==65 and rows[0]["feature"] and isinstance(rows[0]["feature"],str),"REAL_SOURCE_REQUIRED")
+    need(len(rows)==65 and isinstance(rows[0]["feature"],list) and rows[0]["target"] in ("success","failure"),"REAL_SOURCE_REQUIRED")
     model,_=load_checkpoint(parent["checkpoint_path"],expected_sha256=parent["checkpoint_sha256"])
     opt=torch.optim.AdamW(model.parameters(),lr=ident["lr"],weight_decay=.01)
     sampler=torch.Generator()
     prior=c.inherit_optimizer(SOURCE,ident,MANIFEST,model,opt,sampler,alpha=1.0,beta=1.0)
+    # inherit_optimizer intentionally preserves caller RNG; explicitly restore historical RNG for exact continuation.
+    historical,_=c.read(SOURCE,ident,MANIFEST)
+    random.setstate(historical["python_rng"])
+    torch.set_rng_state(historical["torch_rng"])
+    sampler.set_state(historical["batch_rng"])
     need(prior==24 and all(s["step"].item()==24 for s in opt.state.values()),"INHERITED_STEP")
     before=bind(dict(model.state_dict()))
     source=rows[0]
-    ids=ByteTokenizer.encode(source["feature"],bos=True,eos=True)
-    need(len(ids)>=3,"TRAINING_TEXT_TOO_SHORT")
-    ids=ids[:min(len(ids),model.config.context_length+1)]
-    x=torch.tensor([ids[:-1]],dtype=torch.long)
-    y=torch.tensor([ids[1:]],dtype=torch.long)
+    ids=source["feature"]
+    need(len(ids)>=3 and all(type(t) is int and 0<=t<258 for t in ids),"TRAINING_TOKENS_INVALID")
+    # Supervise the recorded real success/failure label; never invent a target.
+    label=ByteTokenizer.encode(source["target"])[0]
+    seq=ids[-(model.config.context_length):]
+    x=torch.tensor([seq],dtype=torch.long)
+    y=torch.tensor([seq[1:]+[label]],dtype=torch.long)
     model.train()
     opt.zero_grad(set_to_none=True)
     _,loss=model(x,y)
