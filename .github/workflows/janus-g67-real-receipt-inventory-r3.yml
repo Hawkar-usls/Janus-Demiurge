@@ -1,0 +1,38 @@
+name: JANUS G67 Real Receipt Inventory R3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-real-receipt-inventory-r3.yml'
+      - 'tools/maat_g67_real_receipt_inventory_r3.py'
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install native audit dependencies
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Inventory real committed JANUS receipts without exam admission
+        run: python -m tools.maat_g67_real_receipt_inventory_r3
+      - name: Archive source inventory even on HOLD
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-real-receipt-inventory-${{ github.run_id }}
+          path: runtime/g67-maat-source-inventory-r3/inventory.json
+          retention-days: 90
+          if-no-files-found: warn
