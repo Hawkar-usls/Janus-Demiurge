@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       source_runs:
-        description: 'Space-separated exact first-attempt Conductor run IDs (1-4)'
+        description: 'auto (newest eligible staged CONDUCTOR sources) or 1-4 exact run IDs'
         type: string
-        default: '51050149508 51066812121 51120384757'
+        default: 'auto'
   pull_request:
     paths:
       - 'tools/nimb_intake_reconciliation.py'
@@ -59,7 +59,7 @@ jobs:
       - name: Independently reobserve exact source receipts and stage data-only tree
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUNS: ${{ inputs.source_runs || '51050149508 51066812121 51120384757' }}
+          SOURCE_RUNS: ${{ inputs.source_runs || 'auto' }}
         run: |
           set -euo pipefail
           read -r -a RUNS <<< "$SOURCE_RUNS"
