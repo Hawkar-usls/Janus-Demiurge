@@ -1,0 +1,80 @@
+{
+  "schema": "janus.meta_registry.historical_recovery_candidate.v1",
+  "date": "2026-12-25",
+  "source": "Read-only Yaksa E:\\Janus_Love historical inspection plus GitHub code search",
+  "authority": false,
+  "production_promotion": false,
+  "training_label": false,
+  "independent_exam": false,
+  "status": "CANDIDATE_ONLY_YOLO_PREFLIGHT_REQUIRED",
+  "findings": [
+    {
+      "id": "HISTORICAL_SURVIVE_OPTIMIZER_RESTORE_GAP",
+      "path": "Janus_Titan/All Star/core.py",
+      "definition_lines": [
+        515,
+        539
+      ],
+      "call_line": 1686,
+      "observation": "restore_model_state accepts optimizer and loads its state when supplied; SURVIVE call omits optimizer. Similar calls in other archived variants.",
+      "impact": "Historical rollback path restores model weights but not optimizer through this call.",
+      "modern_presence": "NOT_VERIFIED"
+    },
+    {
+      "id": "JGPT_BRIDGE_ADAMW_CUSTODY",
+      "paths": [
+        "jgpt_pc_bridge_v11_evolution/checkpoint_12.pt",
+        "jgpt_pc_bridge_v11_evolution/checkpoint_19.pt",
+        "jgpt_pc_bridge_v12_swarm_demiurge/checkpoint_304.pt",
+        "jgpt_pc_bridge_v12_swarm_demiurge/checkpoint_308.pt"
+      ],
+      "observation": "Each checkpoint has 77 model tensors and 77 optimizer states with step, exp_avg, exp_avg_sq. Steps 1920,3040,56221,56485. All 77 moment tensors change within each version.",
+      "limits": "No confirmed cross-version loader lineage or training RNG custody."
+    },
+    {
+      "id": "HISTORICAL_SOURCE_INGESTION_RISK",
+      "paths": [
+        "mod_scavenger(1).py",
+        "mod_beetle(1).py"
+      ],
+      "observation": "Archived ingestion code deletes source files after attempted processing, potentially without verified durable receipt.",
+      "modern_presence": "NOT_VERIFIED"
+    },
+    {
+      "id": "HISTORICAL_RESEARCH_OPERATORS",
+      "paths": [
+        "mod_synapse(1).py",
+        "argus(1).py",
+        "mod_retina(1).py"
+      ],
+      "observation": "Historical graph memory, hardware monitoring and visual ingestion designs; static source only, not proof of current absence.",
+      "limits": "Synapse has syntax error; Retina may delete image on failure."
+    },
+    {
+      "id": "HISTORICAL_EVIDENCE_CONTAMINATION",
+      "paths": [
+        "quantum_success_sim.py",
+        "mod_ghost_rider(1).py"
+      ],
+      "observation": "Synthetic/fallback success counts and deliberately distorted claims must never enter factual training or MAAT evidence."
+    }
+  ],
+  "current_repo_search": {
+    "repo": "Hawkar-usls/Janus-Demiurge",
+    "reference_commit": "5aadda989f5ca310aea224d63c8d823c39c4ae72",
+    "already_present_examples": [
+      "tools/native_hereditary_optimization_r58.py",
+      "tools/native_hereditary_evidence_r59.py",
+      "tools/survive_r6c_retention_diagnostic.py",
+      "tools/meta_registry_experience_intake_r1.py"
+    ],
+    "conclusion": "Do not reimplement existing hereditary, retention or registry mechanisms without exact current-main comparison."
+  },
+  "prioritized_actions": [
+    "P0: compare current main optimizer restoration and RNG contracts with historical gap; fix only if still present",
+    "P0: verify ingestion source retention, provenance and sealed exam isolation in current main",
+    "P1: test whether historical graph memory or monitoring offers measurable capability missing from current main",
+    "P1: import bounded operators only with source SHA, isolation, SURVIVE, independent MAAT and PR review"
+  ],
+  "release": "G66 CHAMPION; G67 HOLD; no historical model promoted"
+}
