@@ -1,5 +1,10 @@
 name: JANUS G66 Independent SURVIVE Handoff R1
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g66-survive-handoff-r1.yml'
+      - 'tools/g66_survive_handoff_r1.py'
   workflow_dispatch:
     inputs:
       source_run:
@@ -18,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN: ${{ inputs.source_run }}
-      SOURCE_HEAD: ${{ inputs.source_head }}
+      SOURCE_RUN: ${{ inputs.source_run || '51636816056' }}
+      SOURCE_HEAD: ${{ inputs.source_head || 'ce11883d3a5ec1769908939c817e7f3fa187ea66' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
