@@ -1,0 +1,29 @@
+name: COSMOS T3 Planck Observational Intake 1346
+on:
+  push:
+    branches: [research/cosmos-torus-t3-1346]
+    paths:
+      - 'tools/cosmos_torus_t3_planck_intake.py'
+      - '.github/workflows/cosmos-torus-t3-planck-intake-1346.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  planck-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: Acquire authentic Planck observational artifacts and hash them
+        run: python tools/cosmos_torus_t3_planck_intake.py
+      - name: Publish real-data intake receipt even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cosmos-torus-t3-planck-intake-1346
+          path: runtime/cosmos/torus_t3_observation_receipt.json
+          if-no-files-found: warn
+          retention-days: 30
