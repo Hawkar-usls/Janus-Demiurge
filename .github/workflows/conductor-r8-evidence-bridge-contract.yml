@@ -1,0 +1,17 @@
+name: CONDUCTOR R8 evidence bridge contract
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_r8_evidence_bridge.py'
+      - 'tests/test_conductor_r8_evidence_bridge.py'
+      - '.github/workflows/conductor-r8-evidence-bridge-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail-closed evidence bridge unit tests
+        run: python -m unittest discover -s tests -p 'test_conductor_r8_evidence_bridge.py' -v
