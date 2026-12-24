@@ -198,7 +198,7 @@ def discover_fresh_staged_sources(base, limit=MAX_SOURCES, read_api=admission.ap
     for run in page["workflow_runs"]:
         if (run.get("path")!=".github/workflows/janus-demiurge-conductor.yml"
             or run.get("head_branch")!="main" or run.get("run_attempt")!=1
-            or run.get("status")!="completed" or run.get("conclusion")!="success"
+            or run.get("status")!="completed" or run.get("conclusion") not in ("success","failure")
             or (run.get("repository") or {}).get("full_name")!=n.REPO
             or (run.get("head_repository") or {}).get("full_name")!=n.REPO
             or not n.SHA.fullmatch(run.get("head_sha",""))
