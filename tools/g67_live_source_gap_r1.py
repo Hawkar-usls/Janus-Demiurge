@@ -41,6 +41,6 @@ def main():
          "training_admitted":False,"exam_admitted":False,
          "protected_skill_panel":"NOT_AVAILABLE","g67":"HOLD","production_authority":False}
     out["sha256"]=proof.sha(out)
-    (ROOT/"live-source-gap.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\\n")
+    (ROOT/"live-source-gap.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\n")
     print("G67_LIVE_SOURCE_GAP="+json.dumps({k:v for k,v in out.items() if k!="live_discovery_hints"},sort_keys=True))
 if __name__=="__main__":main()
