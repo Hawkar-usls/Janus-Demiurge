@@ -4,6 +4,7 @@ A verified R40 intake receipt may be proposed for independent review, never
 automatically admitted as a training label. No second core or scheduler.
 """
 import json
+import re
 from pathlib import Path
 from janus_model.extensions import temporal_address as t
 
@@ -21,7 +22,12 @@ def propose(receipt):
         v = receipt.get(field)
         if type(v) is not str or len(v) != 40 or any(c not in "0123456789abcdef" for c in v):
             raise ValueError("SOURCE_IDENTITY_" + field)
-    if not isinstance(receipt.get("registry_path"), str) or not receipt["registry_path"].startswith("data/terminal-adaptive-attention/r40/"):
+    writer_run = receipt.get("writer_run")
+    if not isinstance(writer_run, str) or not re.fullmatch(r"[0-9]{1,20}", writer_run):
+        raise ValueError("SOURCE_WRITER_RUN")
+    if not isinstance(receipt.get("consumer_run"), str) or not re.fullmatch(r"[0-9]{1,20}", receipt["consumer_run"]):
+        raise ValueError("SOURCE_CONSUMER_RUN")
+    if not isinstance(receipt.get("registry_path"), str) or not re.fullmatch(r"data/terminal-adaptive-attention/r40/" + re.escape(writer_run) + r"-[0-9]{1,5}\.json", receipt["registry_path"]):
         raise ValueError("SOURCE_PATH")
     if type(receipt.get("observation")) is not dict:
         raise ValueError("NO_OBSERVATION")
@@ -32,6 +38,9 @@ def propose(receipt):
         "source_registry_commit": receipt["registry_commit"],
         "source_registry_path": receipt["registry_path"],
         "source_writer_head": receipt["writer_head"],
+        "source_writer_run": receipt["writer_run"],
+        "source_consumer_run": receipt["consumer_run"],
+        "source_packet_sha256": receipt.get("causal_attention_r53", {}).get("packet_sha256"),
         "status": "PROPOSED_INDEPENDENT_REVIEW",
         "independent_outcome_attested": False,
         "temporal_leakage_excluded": False,
