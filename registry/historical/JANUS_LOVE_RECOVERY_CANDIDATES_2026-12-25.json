@@ -116,5 +116,63 @@
     "intake_gap": "meta_registry_experience_intake_r1.py is read-only research, marks historical replay only, native trainer admitted rows=0, fresh_r7_admitted=0, gradient_updates=0; cannot infer live ingestion failure from this research tool alone.",
     "next": "Inspect actual latest controller Actions run artifacts and producer run receipts, then trace missing artifact exact field and live intake pipeline before proposing minimal code change.",
     "no_fake_hashes": true
+  },
+  "live_actions_evidence_r13": {
+    "run": 51684215795,
+    "run_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/51684215795",
+    "artifacts": [
+      {
+        "name": "janus-generation-decision-51684215795",
+        "size_bytes": 417
+      },
+      {
+        "name": "janus-generation-real-evidence-51684215795",
+        "size_bytes": 584
+      }
+    ],
+    "job_logs": {
+      "historical_real_evidence": {
+        "candidate": true,
+        "training": true,
+        "readback": true,
+        "maat": false,
+        "reasons": [
+          "INVALID_CANDIDATE_IDENTITY"
+        ],
+        "decision": "HOLD"
+      },
+      "generation_decision": {
+        "reasons": [
+          "MISSING_PARENT_BOUND_CANDIDATE"
+        ],
+        "decision": "HOLD"
+      }
+    },
+    "confirmed_workflow_gap": "Workflow has two parallel jobs with no needs/dependency and separate ephemeral runtime folders. generation-decision invokes controller without downloading candidate-evidence.json. historical-real-evidence downloads candidate and readback but not maat-entry.json, and its bridge explicitly requires maat-entry to emit candidate_sha256. Thus two distinct fail-closed HOLD results.",
+    "related_run_checks": [
+      {
+        "run": 51682638851,
+        "name": "JANUS G67 MAAT Independent Anchor R1",
+        "jobs": [
+          "independent-anchor success",
+          "contract skipped"
+        ],
+        "artifacts": []
+      },
+      {
+        "run": 51682264168,
+        "name": "JANUS Native Model",
+        "status": "success",
+        "native_witness": "HOLD_PENDING_REVIEW; main_admitted false; training status not asserted"
+      },
+      {
+        "run": 51681626397,
+        "name": "JANUS SURVIVE R7 Fresh Admission",
+        "status": "skipped",
+        "artifacts": []
+      }
+    ],
+    "limits": "Inspected artifact inventory and actual GitHub Actions logs; ZIP bytes of controller artifacts and historical candidate were not independently downloaded or rehashed. No verified fresh admitted observation count from live R7 pipeline.",
+    "safe_fix_plan": "Before modifying workflow, locate legitimate maat-entry artifact producer and sealed receipt producers. Then wire existing producer outputs into a single downstream read-only decision job using explicit needs and SHA verification; no synthetic receipts or bypass. Tests must show HOLD for missing evidence and only real PASS receipts can allow eligibility."
   }
 }
