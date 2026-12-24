@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def build(original: bytes, *, source_repo: str, run_id: str, run_attempt: str, artifact_name: str) -> dict:
-    if not original or len(original) > 262144:
+    if not original or len(original) > 786432:
         raise ValueError("ORIGINAL_BYTES_MISSING_OR_OVERSIZE")
     if not source_repo or not run_id.isdigit() or not run_attempt.isdigit() or not artifact_name:
         raise ValueError("INVALID_SOURCE_IDENTITY")
