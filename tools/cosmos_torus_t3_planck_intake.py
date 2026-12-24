@@ -1,36 +1,96 @@
 #!/usr/bin/env python3
-"""Real Planck observational intake; no fabricated T3 model likelihood."""
-import hashlib, json, math, os, pathlib, urllib.request, datetime
-ROOT=pathlib.Path("runtime/cosmos")
-ROOT.mkdir(parents=True,exist_ok=True)
-FILES=[
- ("TT","https://zenodo.org/records/16283859/files/COM_PowerSpect_CMB-TT-binned_R3.01.txt?download=1","ef320d7452d00bc38214df320f61eed2"),
- ("SMICA","https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/component-maps/cmb/COM_CMB_IQU-smica_2048_R3.00_full.fits",None)
-]
-def acquire(kind,url,expected_md5):
-    target=ROOT/("planck_tt.txt" if kind=="TT" else "planck_smica.fits")
-    md5=hashlib.md5();sha=hashlib.sha256();size=0
-    request=urllib.request.Request(url,headers={"User-Agent":"JANUS-COSMOS-T3-research/1.0"})
-    with urllib.request.urlopen(request,timeout=90) as src,target.open("wb") as dst:
+"""Authentic Planck SMICA intake -> low-resolution CMB correlation diagnostic.
+This does NOT constitute a T3 versus LambdaCDM likelihood comparison.
+"""
+import datetime
+import hashlib
+import json
+import pathlib
+import urllib.request
+
+ROOT = pathlib.Path("runtime/cosmos")
+ROOT.mkdir(parents=True, exist_ok=True)
+URL = "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/component-maps/cmb/COM_CMB_IQU-smica_2048_R3.00_full.fits"
+MAX_BYTES = 2_000_000_000
+TARGET_NSIDE = 64
+
+def fetch():
+    target = ROOT / "planck_smica_source.fits"
+    sha = hashlib.sha256()
+    size = 0
+    request = urllib.request.Request(URL, headers={"User-Agent": "JANUS-COSMOS-T3/1.1"})
+    with urllib.request.urlopen(request, timeout=180) as source, target.open("wb") as output:
+        content_length = source.headers.get("Content-Length")
+        if content_length and int(content_length) > MAX_BYTES:
+            raise ValueError("source Content-Length exceeds 2GB safety cap")
         while True:
-            chunk=src.read(1024*1024)
-            if not chunk:break
-            dst.write(chunk);md5.update(chunk);sha.update(chunk);size+=len(chunk)
-            if size>600_000_000:raise ValueError("file size safety limit")
-    if expected_md5 and md5.hexdigest()!=expected_md5:raise ValueError("Planck published MD5 mismatch")
-    if kind=="SMICA":
-        with target.open("rb") as f: header=f.read(80)
-        if not (header.startswith(b"SIMPLE  =") or header.startswith(b"XTENSION=")):raise ValueError("invalid FITS header")
-    return {"kind":kind,"source_url":url,"size_bytes":size,"md5":md5.hexdigest(),"sha256":sha.hexdigest(),"published_md5_verified":bool(expected_md5),"format_check":"FITS_HEADER" if kind=="SMICA" else "TEXT"}
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise ValueError("source exceeds 2GB safety cap")
+            output.write(chunk)
+            sha.update(chunk)
+    with target.open("rb") as stream:
+        if not stream.read(80).startswith(b"SIMPLE  ="):
+            raise ValueError("not a FITS primary header")
+    return target, {"url": URL, "source_size_bytes": size, "source_sha256": sha.hexdigest(), "format": "FITS"}
+
 def main():
-    receipt={"schema":"janus.cosmos.t3.observation_intake.v1","utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"agent":"SCOUT_COSMOS_04","input_artifacts":[],"observational_intake":"FAIL","t3_vs_lcdm":"NOT_COMPUTED","topology_verdict":"INCONCLUSIVE","reason":"No validated T3 sky covariance, topology likelihood, matched-circles search or independent exam. TT best-fit values are not an independent test.","historical_agent_state_modified":False}
+    receipt = {
+        "schema": "janus.cosmos.t3.observation_intake.v2",
+        "created_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "agent_id": "SCOUT_COSMOS_04",
+        "observational_intake": "FAIL",
+        "t3_vs_lcdm": "NOT_COMPUTED",
+        "science_verdict": "INCONCLUSIVE",
+        "z2_action": "UNSPECIFIED",
+        "warning": "Unmasked SMICA TT correlation is an exploratory diagnostic, not a topology test; foreground/systematic contamination and a null distribution remain unassessed.",
+        "historical_agent_state_modified": False,
+    }
+    source = None
     try:
-        for kind,url,md5 in FILES:receipt["input_artifacts"].append(acquire(kind,url,md5))
-        receipt["observational_intake"]="PASS"
+        import healpy as hp
+        import numpy as np
+        source, metadata = fetch()
+        receipt["source"] = metadata
+        temperature = hp.read_map(str(source), field=0, dtype=np.float32, verbose=False)
+        source_nside = hp.get_nside(temperature)
+        if source_nside != 2048:
+            raise ValueError(f"unexpected source nside: {source_nside}")
+        low = hp.ud_grade(temperature, nside_out=TARGET_NSIDE)
+        if not np.all(np.isfinite(low)):
+            raise ValueError("invalid/unseen CMB temperature pixels: fail closed")
+        low_path = ROOT / "planck_smica_temperature_nside64.fits"
+        hp.write_map(str(low_path), low, overwrite=True, dtype=np.float32)
+        ell_max = min(3 * TARGET_NSIDE - 1, 128)
+        cl = hp.anafast(low, lmax=ell_max)
+        receipt["low_resolution"] = {
+            "nside": TARGET_NSIDE,
+            "source_nside": source_nside,
+            "pixel_count": int(low.size),
+            "sha256": hashlib.sha256(low_path.read_bytes()).hexdigest(),
+            "file": low_path.name,
+            "processing": "healpy.ud_grade, temperature field only, no mask",
+        }
+        receipt["angular_correlation_diagnostic"] = {
+            "method": "healpy.anafast on downgraded SMICA T map",
+            "ell_max": ell_max,
+            "cl_ell_2_10": [float(x) for x in cl[2:11]],
+            "topology_inference": "NOT_VALID_WITHOUT_MODEL_AND_NULL",
+        }
+        receipt["observational_intake"] = "PASS"
     except Exception as exc:
-        receipt["error"]=str(exc)
+        receipt["error"] = f"{type(exc).__name__}: {exc}"
     finally:
-        (ROOT/"torus_t3_observation_receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
-        print(json.dumps(receipt,indent=2))
-    if receipt["observational_intake"]!="PASS":raise SystemExit(1)
-if __name__=="__main__":main()
+        if source is not None:
+            source.unlink(missing_ok=True)
+        path = ROOT / "torus_t3_observation_receipt.json"
+        path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n")
+        print(json.dumps(receipt, ensure_ascii=False, indent=2))
+    if receipt["observational_intake"] != "PASS":
+        raise SystemExit(1)
+
+if __name__ == "__main__":
+    main()
