@@ -22,7 +22,7 @@ def build(original: bytes, *, source_repo: str, run_id: str, run_attempt: str, a
     if not isinstance(state, dict):
         raise ValueError("INVALID_ORIGINAL_OBJECT")
     for key, expected in (("repository", source_repo), ("run_id", run_id), ("run_attempt", run_attempt)):
-        if str(state.get(key, "")) != expected:
+        if key in state and str(state[key]) != expected:
             raise ValueError("SOURCE_IDENTITY_MISMATCH_" + key)
     return {
         "schema": "janus.conductor.registry_receipt.v1",
@@ -30,6 +30,7 @@ def build(original: bytes, *, source_repo: str, run_id: str, run_attempt: str, a
         "source": {"repository": source_repo, "run_id": run_id,
                    "run_attempt": run_attempt, "artifact_name": artifact_name},
         "original_sha256": hashlib.sha256(original).hexdigest(),
+        "identity_basis": "WORKFLOW_CONTEXT_AND_ORIGINAL_BYTES",
         "original_size_bytes": len(original),
         "original_base64": base64.b64encode(original).decode("ascii"),
         "authority": "ARCHIVE_CANDIDATE_ONLY",
