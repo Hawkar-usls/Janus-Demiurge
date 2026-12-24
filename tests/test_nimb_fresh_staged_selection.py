@@ -12,7 +12,7 @@ def run(number,conclusion="success"):
             "repository":{"full_name":REPO},"head_repository":{"full_name":REPO}}
 class FreshStagedSelectionTests(unittest.TestCase):
     def test_only_staged_first_attempt_conductor(self):
-        rows=[run(101),run(102),run(103,"failure"),run(104)]
+        rows=[run(101),run(102,"failure"),run(103,"failure"),run(104)]
         rows[-1]["run_attempt"]=2
         def staged(number,attempt,path):
             return {"janus/nimb-review/conductor/"+number+"-1":"b"*40} if number=="102" else {}
