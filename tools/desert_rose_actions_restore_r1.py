@@ -32,7 +32,7 @@ def recover(token,current_run,opener=urlopen):
         b=z.read("chain.json")
     if len(b)>100_000:raise ValueError("CHAIN_OVERSIZE")
     previous=json.loads(b)
-    if selected["name"]!=PREFIX+str(previous.get("run_id"))+"-"+str(previous.get("sequence")):
+    if selected["name"]!=PREFIX+str(previous.get("writer_actions_run_id")):
         raise ValueError("ARTIFACT_CHAIN_IDENTITY")
     return previous,hashlib.sha256(b).hexdigest(),selected["id"]
 def main():
@@ -48,9 +48,10 @@ def main():
     found=recover(token,int(os.environ.get("GITHUB_RUN_ID","0")))
     if found is None and not a.genesis:raise ValueError("MISSING_PARENT_NO_GENESIS")
     previous=found[0] if found else None
-    if previous is not None and previous.get("run_id")!=a.run_id:
-        raise ValueError("CROSS_RUN_TARGET_CHANGED")
     result=extend(previous,json.loads(a.receipt.read_bytes()),a.raw.read_bytes())
+    result["writer_actions_run_id"]=int(os.environ.get("GITHUB_RUN_ID","0"))
+    from tools.desert_rose_witness_chain_r1 import digest,canonical
+    result["chain_sha256"]=digest(canonical({k:v for k,v in result.items() if k!="chain_sha256"}))
     a.output.parent.mkdir(parents=True,exist_ok=True)
     with a.output.open("x",encoding="utf8") as f:
         json.dump(result,f,sort_keys=True,indent=2);f.write("\n")
