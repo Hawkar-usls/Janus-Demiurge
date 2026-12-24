@@ -1,0 +1,70 @@
+name: JANUS Continuous Generation Controller R1
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_generation_controller_r1.py'
+      - '.github/workflows/janus-continuous-generation-controller-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-generation-controller-single-writer
+  cancel-in-progress: false
+jobs:
+  generation-decision:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test fail-closed admission rules\n        run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'\n      - name: Validate candidate and protected evidence without promotion
+        run: python -m tools.janus_generation_controller_r1
+      - name: Archive decision including HOLD
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-generation-decision-${{ github.run_id }}
+          path: runtime/generation-controller/decision.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  historical-real-evidence:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download real historical G67 candidate and readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-maat-input runtime/g67-maat
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g67-maat-input
+          gh run download 51458993964 --repo "$GITHUB_REPOSITORY" --name janus-g67-independent-readback-51458993964 --dir runtime/g67-maat
+          test -s runtime/g67-maat-input/candidate.pt
+          test -s runtime/g67-maat-input/training-receipt.json
+          test -s runtime/g67-maat/report.json
+          mv runtime/g67-maat/report.json runtime/g67-maat/readback.json
+      - name: Check real parent-bound evidence without promotion
+        run: python -m tools.janus_generation_real_evidence_bridge_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-generation-real-evidence-${{ github.run_id }}
+          path: runtime/generation-controller/real-evidence-decision.json
+          if-no-files-found: warn
+          retention-days: 90
