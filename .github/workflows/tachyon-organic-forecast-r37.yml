@@ -54,14 +54,20 @@ jobs:
           if-no-files-found: ignore
 
       - name: Propose sealed TACHYON observation to organism review boundary
-        if: ${{ hashFiles(format('{0}/terminal-attention-intake.json', runner.temp)) != '' }}
+        id: bridge
         run: |
+          if [ ! -f "${{ runner.temp }}/terminal-attention-intake.json" ]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           python3 -m tools.tachyon_experience_bridge_r1 --source "${{ runner.temp }}/terminal-attention-intake.json" --output "${{ runner.temp }}/tachyon-experience-proposal.json"
+          echo 'available=true' >> "$GITHUB_OUTPUT"
       - name: Preserve non-admitted organism experience proposal
-        if: ${{ hashFiles(format('{0}/tachyon-experience-proposal.json', runner.temp)) != '' }}
+        if: steps.bridge.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: tachyon-experience-proposal-r1-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/tachyon-experience-proposal.json
           retention-days: 14
           if-no-files-found: error
+#REMOVEBELOW
