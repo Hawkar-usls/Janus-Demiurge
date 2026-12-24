@@ -44,6 +44,23 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_context_spine_r13.py'
+      - 'tools/desert_rose_r13_conductor_adapter.py'
+      - 'protocol/DESERT_ROSE_CONTEXT_SPINE_R13.json'
+      - 'tests/test_desert_rose_context_spine_r13.py'
+      - 'tools/desert_rose_hereditary_events_r1.py'
+      - 'tests/test_desert_rose_hereditary_events_r1.py'
+      - 'tools/desert_rose_experience_admission_r1.py'
+      - 'tests/test_desert_rose_experience_admission_r1.py'
+      - 'tools/desert_rose_hereditary_resume_r1.py'
+      - 'tests/test_desert_rose_hereditary_resume_r1.py'
+      - 'tools/desert_rose_github_poll_witness_r1.py'
+      - 'tests/test_desert_rose_github_poll_witness_r1.py'
+      - 'tools/desert_rose_witness_chain_r1.py'
+      - 'tests/test_desert_rose_witness_chain_r1.py'
+      - 'tools/desert_rose_actions_restore_r1.py'
+      - 'tests/test_desert_rose_actions_restore_r1.py'
+      - '.github/workflows/desert-rose-github-event-witness-r1.yml'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -121,6 +138,23 @@ on:
       - 'tests/test_neural_activity_metrology_r28.py'
       - 'tools/conductor_living_readme_r11.py'
       - 'tools/desert_rose_r12.py'
+      - 'tools/desert_rose_context_spine_r13.py'
+      - 'tools/desert_rose_r13_conductor_adapter.py'
+      - 'protocol/DESERT_ROSE_CONTEXT_SPINE_R13.json'
+      - 'tests/test_desert_rose_context_spine_r13.py'
+      - 'tools/desert_rose_hereditary_events_r1.py'
+      - 'tests/test_desert_rose_hereditary_events_r1.py'
+      - 'tools/desert_rose_experience_admission_r1.py'
+      - 'tests/test_desert_rose_experience_admission_r1.py'
+      - 'tools/desert_rose_hereditary_resume_r1.py'
+      - 'tests/test_desert_rose_hereditary_resume_r1.py'
+      - 'tools/desert_rose_github_poll_witness_r1.py'
+      - 'tests/test_desert_rose_github_poll_witness_r1.py'
+      - 'tools/desert_rose_witness_chain_r1.py'
+      - 'tests/test_desert_rose_witness_chain_r1.py'
+      - 'tools/desert_rose_actions_restore_r1.py'
+      - 'tests/test_desert_rose_actions_restore_r1.py'
+      - '.github/workflows/desert-rose-github-event-witness-r1.yml'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -719,6 +753,16 @@ jobs:
         with:
           name: desert-rose-r12-${{ github.run_id }}
           path: runtime/DESERT_ROSE_R12.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: DESERT ROSE R1.3 — bounded read-only context handoff
+        run: |
+          python -m unittest tests.test_desert_rose_context_spine_r13 tests.test_desert_rose_hereditary_events_r1 tests.test_desert_rose_experience_admission_r1 tests.test_desert_rose_hereditary_resume_r1 tests.test_desert_rose_github_poll_witness_r1 tests.test_desert_rose_witness_chain_r1 tests.test_desert_rose_actions_restore_r1
+          python -m tools.desert_rose_r13_conductor_adapter --rose runtime/DESERT_ROSE_R12.json --main-sha '${{ github.sha }}' --output runtime/DESERT_ROSE_CONTEXT_R13.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-context-r13-${{ github.run_id }}
+          path: runtime/DESERT_ROSE_CONTEXT_R13.json
           if-no-files-found: error
           retention-days: 14
   tachyon-r20-second-runner:

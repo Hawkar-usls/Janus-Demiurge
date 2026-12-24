@@ -1,0 +1,89 @@
+{
+  "schema": "janus.meta_registry.retrocausality_unproven_observation.v1",
+  "record_id": "JANUS-RETROCAUSALITY-UNPROVEN-CONDUCTOR-2026-12-24",
+  "title": "CONDUCTOR pending-to-in_progress transition during Desert Rose diagnosis",
+  "event_date_utc": "2026-12-24",
+  "observed_transition_exact_time_utc": null,
+  "observed_transition_time_precision": "date_only; exact transition timestamp not independently established",
+  "classification": {
+    "class": "RETROCAUSALITY_UNPROVEN_EXAMPLE",
+    "claim_status": "UNPROVEN",
+    "physical_retrocausality_proven": false,
+    "causal_inference": "NONE",
+    "interpretation": "Temporal coincidence between troubleshooting and GitHub Actions queue release; ordinary scheduling/concurrency remains plausible."
+  },
+  "repository": "Hawkar-usls/Janus-Demiurge",
+  "pull_request": {
+    "number": 1331,
+    "url": "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1331",
+    "draft": true,
+    "head_sha": "7e7df13feae2b99786ad153cdc07385c2042e2ad"
+  },
+  "workflow": {
+    "name": "JANUS Demiurge Conductor v1",
+    "run_id": 51586046694,
+    "url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/51586046694",
+    "event": "pull_request",
+    "created_at_utc": "2026-12-24T12:34:30Z",
+    "first_observed_status": "pending",
+    "first_observed_job_count": 0,
+    "later_observed_status": "in_progress",
+    "later_observed_jobs": [
+      {
+        "name": "organism-observation",
+        "status": "in_progress"
+      },
+      {
+        "name": "dormammu-shadow-feedback",
+        "status": "in_progress"
+      },
+      {
+        "name": "g66-encoding-exclusion-audit",
+        "status": "in_progress"
+      },
+      {
+        "name": "yo-neural-continuity",
+        "status": "completed",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "yo-neural-custody",
+        "status": "completed",
+        "conclusion": "skipped"
+      }
+    ],
+    "artifact_count_at_later_observation": 0,
+    "concurrency": {
+      "group_expression": "${{ github.event_name == 'pull_request' && format('janus-demiurge-conductor-pr-{0}', github.event.pull_request.number) || 'janus-demiurge-conductor' }}",
+      "cancel_in_progress": false
+    }
+  },
+  "other_ci": {
+    "completed_success_count": 6
+  },
+  "operator_actions_between_observations": {
+    "rerun": false,
+    "limits_changed": false,
+    "workflow_modified": false,
+    "new_pr_created": false
+  },
+  "alternative_explanations": [
+    "Normal GitHub Actions scheduler delay",
+    "Workflow concurrency queue",
+    "GitHub-hosted runner availability"
+  ],
+  "scientific_limits": {
+    "no_pre_registered_prediction": true,
+    "no_randomized_control": true,
+    "no_independent_repetition": true,
+    "no_evidence_of_future_to_past_information_transfer": true
+  },
+  "evidence_links": [
+    "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/51586046694",
+    "https://github.com/Hawkar-usls/Janus-Demiurge/pull/1331"
+  ],
+  "training_admission": false,
+  "production_authority": false,
+  "g67_promotion": false,
+  "publication": "REVIEW_ONLY"
+}

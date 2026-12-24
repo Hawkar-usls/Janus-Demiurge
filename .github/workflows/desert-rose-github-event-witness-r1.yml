@@ -1,0 +1,52 @@
+name: Desert Rose GitHub Event Witness R1
+on:
+  workflow_run:
+    workflows: ["JANUS Demiurge Conductor v1"]
+    types: [requested, in_progress, completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Existing GitHub Actions run ID (read-only)"
+        required: true
+      genesis:
+        description: "Explicitly authorize first chain root only"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desert-rose-witness-${{ github.event.workflow_run.id || inputs.run_id }}-${{ github.event.action || 'manual' }}
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Timestamp and seal one GitHub response
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: |
+          python -m py_compile tools/desert_rose_github_poll_witness_r1.py
+          python tools/desert_rose_github_poll_witness_r1.py --run-id "$TARGET_RUN_ID" --output-dir runtime/desert-rose-witness
+      - name: Restore verified predecessor chain (fail closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          EXPLICIT_GENESIS: ${{ inputs.genesis || false }}
+        run: |
+          args=()
+          if [ "$EXPLICIT_GENESIS" = "true" ]; then args+=(--genesis); fi
+          python -m tools.desert_rose_actions_restore_r1 --run-id "$TARGET_RUN_ID" --receipt runtime/desert-rose-witness/desert_rose_poll.json --raw runtime/desert-rose-witness/github_response.raw.json --output runtime/desert-rose-witness/chain.json "${args[@]}"
+      - name: Publish raw bytes, digest receipt and Tachyon review-only proposal
+        uses: actions/upload-artifact@v4
+        with:
+          name: desert-rose-chain-r1-${{ github.run_id }}
+          path: runtime/desert-rose-witness/
+          if-no-files-found: error
+          retention-days: 90
