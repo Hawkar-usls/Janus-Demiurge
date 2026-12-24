@@ -1,0 +1,30 @@
+name: AURA AKINATOR Cortex Historical Read-Only Audit
+on:
+  pull_request:
+    paths:
+      - 'tools/aura_akinator_markov_*.py'
+      - 'tests/test_aura_akinator_markov_*.py'
+      - '.github/workflows/aura-akinator-cortex-historical-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  historical-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cortex unit tests
+        run: python -m unittest discover -s tests -p 'test_aura_akinator_markov*.py'
+      - name: Existing historical receipts only; no trainer
+        run: python -m tools.aura_akinator_markov_historical_audit_r1 --out runtime/aura-akinator-markov/historical-audit.json
+      - name: Publish read-only audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-akinator-markov-historical-audit
+          path: runtime/aura-akinator-markov/historical-audit.json
+          if-no-files-found: warn
