@@ -52,6 +52,8 @@ on:
       - 'tests/test_desert_rose_hereditary_events_r1.py'
       - 'tools/desert_rose_experience_admission_r1.py'
       - 'tests/test_desert_rose_experience_admission_r1.py'
+      - 'tools/desert_rose_hereditary_resume_r1.py'
+      - 'tests/test_desert_rose_hereditary_resume_r1.py'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -137,6 +139,8 @@ on:
       - 'tests/test_desert_rose_hereditary_events_r1.py'
       - 'tools/desert_rose_experience_admission_r1.py'
       - 'tests/test_desert_rose_experience_admission_r1.py'
+      - 'tools/desert_rose_hereditary_resume_r1.py'
+      - 'tests/test_desert_rose_hereditary_resume_r1.py'
       - 'protocol/DESERT_ROSE_R12.json'
       - '.janus/DESERT_ROSE_CLAIMS.json'
       - 'tools/conductor_resource_routing_r36b4.py'
@@ -739,7 +743,7 @@ jobs:
           retention-days: 14
       - name: DESERT ROSE R1.3 — bounded read-only context handoff
         run: |
-          python -m unittest tests.test_desert_rose_context_spine_r13 tests.test_desert_rose_hereditary_events_r1 tests.test_desert_rose_experience_admission_r1
+          python -m unittest tests.test_desert_rose_context_spine_r13 tests.test_desert_rose_hereditary_events_r1 tests.test_desert_rose_experience_admission_r1 tests.test_desert_rose_hereditary_resume_r1
           python -m tools.desert_rose_r13_conductor_adapter --rose runtime/DESERT_ROSE_R12.json --main-sha '${{ github.sha }}' --output runtime/DESERT_ROSE_CONTEXT_R13.json
       - uses: actions/upload-artifact@v4
         with:
