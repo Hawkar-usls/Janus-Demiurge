@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Validate candidate and protected evidence without promotion
+      - name: Test fail-closed admission rules\n        run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'\n      - name: Validate candidate and protected evidence without promotion
         run: python -m tools.janus_generation_controller_r1
       - name: Archive decision including HOLD
         if: always()
