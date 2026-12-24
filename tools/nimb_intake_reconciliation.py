@@ -182,6 +182,42 @@ def build(base, runs, producer):
     return files,manifest
 
 
+
+def discover_fresh_staged_sources(base, limit=MAX_SOURCES, read_api=admission.api,
+                                  staged=admission.staged_refs):
+    """Bounded live discovery of *existing* immutable CONDUCTOR proposals.
+
+    Never turn an arbitrary GitHub run into a training/exam receipt. build()
+    independently reattests the exact source logs and proposal bytes.
+    """
+    need(1 <= limit <= MAX_SOURCES and n.SHA.fullmatch(base), "AUTO_SCOPE")
+    page=read_api("actions/workflows/janus-demiurge-conductor.yml/runs?branch=main&per_page=100")
+    need(isinstance(page,dict) and isinstance(page.get("workflow_runs"),list)
+         and len(page["workflow_runs"])<=100, "AUTO_API_BOUND")
+    eligible=[]
+    for run in page["workflow_runs"]:
+        if (run.get("path")!=".github/workflows/janus-demiurge-conductor.yml"
+            or run.get("head_branch")!="main" or run.get("run_attempt")!=1
+            or run.get("status")!="completed" or run.get("conclusion")!="success"
+            or (run.get("repository") or {}).get("full_name")!=n.REPO
+            or (run.get("head_repository") or {}).get("full_name")!=n.REPO
+            or not n.SHA.fullmatch(run.get("head_sha",""))
+            or not admission.ancestor(run["head_sha"],base)):
+            continue
+        run_id=str(run.get("id",""))
+        if not n.ID.fullmatch(run_id):continue
+        refs=staged(run_id,"1",run["path"])
+        if "janus/nimb-review/conductor/"+run_id+"-1" not in refs:
+            continue
+        eligible.append(run_id)
+    selected=sorted(set(eligible),key=int,reverse=True)[:limit]
+    need(bool(selected),"NO_FRESH_STAGED_CONDUCTOR_SOURCE")
+    print("NIMB_AUTO_STAGED_SOURCE_SELECTION",json.dumps(
+        {"source_runs":selected,"scope":"STAGED_CONDUCTOR_ONLY__REVERIFY_IN_BUILD",
+         "training_authority":False,"exam_authority":False},sort_keys=True),flush=True)
+    return selected
+
+
 def stage(runs):
     producer=os.environ["GITHUB_RUN_ID"];base=n.out("rev-parse","HEAD")
     need(admission.current_main()==base,"STALE_BASE")
@@ -249,7 +285,8 @@ def cli():
     if a.cmd=="stage":
         need(os.environ.get("GITHUB_REF")=="refs/heads/main" and
              os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"),"STAGE_SCOPE")
-        stage(a.runs or list(DEFAULT))
+        selected=discover_fresh_staged_sources(admission.current_main()) if a.runs==["auto"] else (a.runs or list(DEFAULT))
+        stage(selected)
     else:
         need(os.environ.get("GITHUB_EVENT_NAME")=="pull_request_target","VERIFY_SCOPE")
         verify(a.head,a.producer)
