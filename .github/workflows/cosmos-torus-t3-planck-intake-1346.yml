@@ -17,13 +17,17 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.11'
-      - name: Acquire authentic Planck observational artifacts and hash them
+      - name: Install CMB processing dependency
+        run: python -m pip install 'healpy==1.18.1'
+      - name: Download Planck SMICA and compute low-resolution CMB diagnostics
         run: python tools/cosmos_torus_t3_planck_intake.py
-      - name: Publish real-data intake receipt even on failure
+      - name: Publish receipt and low-resolution map (not full original)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cosmos-torus-t3-planck-intake-1346
-          path: runtime/cosmos/torus_t3_observation_receipt.json
+          path: |
+            runtime/cosmos/torus_t3_observation_receipt.json
+            runtime/cosmos/planck_smica_temperature_nside64.fits
           if-no-files-found: warn
           retention-days: 30
