@@ -38,8 +38,18 @@ def main():
     rows=paired_anchor(parent,candidate,anchor,contract)
     p=sum(x["parent_nll"] for x in rows)/len(rows)
     q=sum(x["candidate_nll"] for x in rows)/len(rows)
-    verdict=anchor_verdict(p,q,plan["frozen_contracts"]["protected_relative_regression_max"])
-    out={"schema":"janus.g66.survive.handoff.r1","source_run":os.environ["SOURCE_RUN"],"source_head":os.environ["SOURCE_HEAD"],"candidate_manifest_sha256":expected,"candidate_weights_sha256":report["candidate_weights_sha256"],"optimizer_step":25,"exact_custody":"PASS","anchor":verdict,"full_survive":"HOLD","maat":"NOT_RUN","g67":"HOLD","production_authority":False}
+    limit=plan["frozen_contracts"]["protected_relative_regression_max"]
+    verdict=anchor_verdict(p,q,limit)
+    # These are fixed anchor partitions, not independent protected-skill panels.
+    partitions=[]
+    for k in range(6):
+        block=rows[k*4:(k+1)*4]
+        need(len(block)==4,"INCOMPLETE_ANCHOR_PARTITION")
+        pp=sum(z["parent_nll"] for z in block)/4
+        qq=sum(z["candidate_nll"] for z in block)/4
+        partitions.append({"partition":k,"paired_batches":4,**anchor_verdict(pp,qq,limit)})
+    partition_status="FAIL" if any(z["anchor_subexam"]=="FAIL" for z in partitions) else "PASS"
+    out={"schema":"janus.g66.survive.handoff.r1","source_run":os.environ["SOURCE_RUN"],"source_head":os.environ["SOURCE_HEAD"],"candidate_manifest_sha256":expected,"candidate_weights_sha256":report["candidate_weights_sha256"],"optimizer_step":25,"exact_custody":"PASS","anchor":verdict,"anchor_partitions":partitions,"anchor_partition_subexam":partition_status,"protected_skill_panel":"NOT_AVAILABLE","full_survive":"HOLD","maat":"NOT_RUN","g67":"HOLD","production_authority":False}
     out["sha256"]=g67.sha(out)
     ROOT.mkdir(parents=True,exist_ok=True)
     (ROOT/"survive-anchor.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\n")
