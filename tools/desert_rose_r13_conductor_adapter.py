@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from tools.desert_rose_context_spine_r13 import build
+from tools.desert_rose_context_spine_r13 import build, ALLOWED_REPOS
 
 def adapt(rose, main_sha):
     if rose.get("schema") != "janus.desert_rose.homeostasis.v1" or rose.get("authority_delta") != 0 or rose.get("write_count") != 0 or rose.get("external_ai_calls") != 0:
@@ -19,6 +19,8 @@ def adapt(rose, main_sha):
         if not isinstance(row, dict):
             raise ValueError("INVALID_REPOSITORY")
         repo, sha = row.get("repository"), row.get("head_sha")
+        if repo not in ALLOWED_REPOS:
+            continue
         if not isinstance(sha, str) or len(sha) != 40:
             raise ValueError("INVALID_HEAD")
         # Only fixed-format, source-bound metadata. No untrusted free-text.
