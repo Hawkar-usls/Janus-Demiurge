@@ -23,6 +23,8 @@ jobs:
         run: python -m tools.aura_akinator_markov_historical_audit_r1 --out runtime/aura-akinator-markov/historical-audit.json
       - name: Counterfactual replay on the same sealed history
         run: python -m tools.aura_akinator_markov_counterfactual_r1 --out runtime/aura-akinator-markov/counterfactual-r1.json
+      - name: Independent question-label admission and calibration gate
+        run: python -m tools.aura_akinator_markov_label_admission_r1 --out runtime/aura-akinator-markov/label-admission-r1.json
       - name: Publish read-only audit
         if: always()
         uses: actions/upload-artifact@v4
