@@ -1,0 +1,49 @@
+name: JANUS G66 Exact Hereditary One-Step Witness R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/g66_hereditary_real_step_r1.py'
+      - '.github/workflows/janus-g66-hereditary-one-step-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: janus-g66-hereditary-one-step
+  cancel-in-progress: false
+jobs:
+  inherited-gradient:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore existing KEY CPU runtime
+        uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Retrieve exact historical parent continuity bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+      - name: Real training example and inherited AdamW 24 to 25, then cold readback
+        run: python -m tools.g66_hereditary_real_step_r1
+      - name: Publish evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g66-hereditary-one-step-${{ github.run_id }}
+          path: |
+            runtime/g66-hereditary-step-r1/receipt.json
+            runtime/g66-hereditary-step-r1/candidate/latest-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
