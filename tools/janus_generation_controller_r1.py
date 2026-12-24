@@ -1,0 +1,57 @@
+"""Fail-closed generation admission controller; no unverified candidate can become champion."""
+import hashlib,json,os,re
+from pathlib import Path
+EXAMS=("ACQUISITION","RETENTION","APPLICATION","HEREDITY","AUTONOMY")
+HEX=re.compile(r"^[0-9a-f]{64}$")
+ROOT=Path("runtime/generation-controller")
+def digest(obj):return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+def valid_receipt(obj,kind,parent,candidate):
+    if not isinstance(obj,dict) or obj.get("kind")!=kind or obj.get("parent_sha256")!=parent or obj.get("candidate_sha256")!=candidate:return False
+    h=obj.get("sha256")
+    return isinstance(h,str) and HEX.fullmatch(h) and h==digest({k:v for k,v in obj.items() if k!="sha256"})
+def decide(state,evidence):
+    generation=state["generation"]
+    parent=state["champion_sha256"]
+    if not isinstance(generation,int) or generation<1 or not HEX.fullmatch(parent):raise ValueError("INVALID_CHAMPION_STATE")
+    out={"schema":"janus.generation.controller.r1","generation":generation,"next_generation":generation+1,
+         "champion_sha256":parent,"decision":"HOLD","production_authority":False,
+         "next_champion_sha256":parent,"reasons":[]}
+    if not isinstance(evidence,dict) or evidence.get("parent_sha256")!=parent or evidence.get("generation")!=generation+1:
+        out["reasons"].append("MISSING_PARENT_BOUND_CANDIDATE");return out
+    candidate=evidence.get("candidate_sha256")
+    if not isinstance(candidate,str) or not HEX.fullmatch(candidate) or candidate==parent:
+        out["reasons"].append("INVALID_CANDIDATE_IDENTITY");return out
+    out["candidate_sha256"]=candidate
+    for kind in ("hereditary_state","source_isolation","survive","independent_maat"):
+        receipt=evidence.get(kind)
+        if not valid_receipt(receipt,kind,parent,candidate):
+            out["reasons"].append("MISSING_OR_INVALID_"+kind.upper());continue
+        if receipt.get("status")=="FAIL":out["reasons"].append(kind.upper()+"_FAIL")
+        elif receipt.get("status")!="PASS":out["reasons"].append(kind.upper()+"_HOLD")
+        if kind=="hereditary_state" and not all(receipt.get(k) is True for k in ("weights_restored","adamw_restored","python_rng_restored","torch_rng_restored","batch_rng_restored","survive_maps_restored")):
+            out["reasons"].append("INCOMPLETE_HEREDITARY_STATE")
+        if kind=="source_isolation" and not all(receipt.get(k) is True for k in ("training_membership_proven","validation_membership_proven","spent_exam_excluded","semantic_disjointness_proven","pre_scoring_freeze_proven")):
+            out["reasons"].append("SOURCE_ISOLATION_UNPROVEN")
+        if kind=="independent_maat":
+            exams=receipt.get("exams",{})
+            if not isinstance(exams,dict) or any(exams.get(x)!="PASS" for x in EXAMS):
+                out["reasons"].append("FIVE_EXAMS_NOT_ALL_PASS")
+    if any(x.endswith("_FAIL") for x in out["reasons"]):out["decision"]="REJECT"
+    elif not out["reasons"]:out["decision"]="ELIGIBLE_FOR_SEPARATE_ATOMIC_PROMOTION"
+    # This controller never writes champion state. A protected, single-writer
+    # promotion service must compare-and-swap the parent SHA before committing.
+    return out
+def main():
+    if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or os.getenv("GITHUB_REF")!="refs/heads/main":raise RuntimeError("MAIN_ACTIONS_ONLY")
+    state_path=ROOT/"champion.json"; evidence_path=ROOT/"candidate-evidence.json"
+    if state_path.exists():
+        state=json.loads(state_path.read_text())
+    else:
+        state={"generation":66,"champion_sha256":"2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"}
+    evidence=json.loads(evidence_path.read_text()) if evidence_path.exists() else {}
+    report=decide(state,evidence)
+    ROOT.mkdir(parents=True,exist_ok=True)
+    report["sha256"]=digest(report)
+    (ROOT/"decision.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+    print("GENERATION_CONTROLLER_DECISION="+json.dumps(report,sort_keys=True))
+if __name__=="__main__":main()
