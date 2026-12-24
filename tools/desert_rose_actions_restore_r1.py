@@ -18,17 +18,25 @@ def api(url,token,opener=urlopen):
           "X-GitHub-Api-Version":"2022-11-28"})
     with opener(req,timeout=30) as response:return response.read(10_000_001)
 def recover(token,current_run,opener=urlopen):
-    url=f"https://api.github.com/repos/{REPO}/actions/artifacts?per_page=100"
-    listing=json.loads(api(url,token,opener))
-    matches=[x for x in listing.get("artifacts",[]) if x.get("name","").startswith(PREFIX)
-        and not x.get("expired") and x.get("workflow_run",{}).get("id")!=current_run]
+    matches=[]
+    for page in range(1,51):
+        url=f"https://api.github.com/repos/{REPO}/actions/artifacts?per_page=100&page={page}"
+        listing=json.loads(api(url,token,opener))
+        batch=listing.get("artifacts",[])
+        if not isinstance(batch,list):raise ValueError("INVALID_ARTIFACT_LIST")
+        matches.extend(x for x in batch if x.get("name","").startswith(PREFIX)
+            and not x.get("expired") and x.get("workflow_run",{}).get("id")!=current_run)
+        if len(batch)<100:break
+    else:raise ValueError("ARTIFACT_PAGINATION_LIMIT")
     if not matches:return None
     matches.sort(key=lambda x:(x.get("created_at",""),x["id"]),reverse=True)
     selected=matches[0]
     archive=api(f"https://api.github.com/repos/{REPO}/actions/artifacts/{selected['id']}/zip",token,opener)
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         names=z.namelist()
-        if names!=["chain.json"]:raise ValueError("ARTIFACT_LAYOUT_INVALID")
+        if "chain.json" not in names or len(names)!=len(set(names)) or any("/" in n or ".." in n for n in names):
+            raise ValueError("ARTIFACT_LAYOUT_INVALID")
+        if z.getinfo("chain.json").file_size>100_000:raise ValueError("CHAIN_OVERSIZE")
         b=z.read("chain.json")
     if len(b)>100_000:raise ValueError("CHAIN_OVERSIZE")
     previous=json.loads(b)
