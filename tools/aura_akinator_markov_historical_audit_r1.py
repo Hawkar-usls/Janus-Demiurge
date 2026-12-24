@@ -6,7 +6,6 @@ Never treats selected questions or model scores as utility labels.
 import argparse
 import json
 from pathlib import Path
-from tools import temporal_epistemic_economy_r38 as economy
 from janus_model.extensions import temporal_address as temporal
 
 def audit(state_path: Path, inquiry_dir: Path):
@@ -62,8 +61,8 @@ def audit(state_path: Path, inquiry_dir: Path):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--state",type=Path,default=economy.STATE)
-    parser.add_argument("--inquiries",type=Path,default=economy.STATE.parent/"temporal-akinator-r32")
+    parser.add_argument("--state",type=Path,default=Path('janus_model/state/TEMPORAL_ALLOCATION_R32.json'))
+    parser.add_argument("--inquiries",type=Path,default=Path("janus_model/state/temporal-akinator-r32"))
     parser.add_argument("--out",type=Path)
     args=parser.parse_args()
     result=audit(args.state,args.inquiries)
