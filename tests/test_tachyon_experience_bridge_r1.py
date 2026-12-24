@@ -8,6 +8,8 @@ class TestTachyonExperienceBridge(unittest.TestCase):
             "schema": "janus.tachyon.terminal_attention.intake.r40.v1",
             "registry_commit": "a" * 40,
             "writer_head": "b" * 40,
+            "writer_run": "123",
+            "consumer_run": "456",
             "registry_path": "data/terminal-adaptive-attention/r40/123-1.json",
             "observation": {"validated_historical_samples": 1},
             "training_admission": False,
@@ -21,6 +23,15 @@ class TestTachyonExperienceBridge(unittest.TestCase):
         self.assertIs(r["training_admitted"], False)
         self.assertIs(r["promotion_authority"], False)
         self.assertEqual(r["gradient_updates"], 0)
+        self.assertEqual(r["source_writer_run"], "123")
+        self.assertEqual(r["source_consumer_run"], "456")
+
+    def test_writer_identity_mismatch_rejected(self):
+        x = self.source()
+        x["writer_run"] = "999"
+        x = t.seal({k: v for k, v in x.items() if k != "sha256"})
+        with self.assertRaises(ValueError):
+            propose(x)
 
     def test_tamper_rejected(self):
         x = self.source()
