@@ -15,3 +15,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fail-closed evidence bridge unit tests
         run: python -m unittest discover -s tests -p 'test_conductor_r8_evidence_bridge.py' -v
+      - name: Verify real Meta Registry receipt without training admission
+        env:
+          EXPECTED_ORIGINAL_SHA: cf94e8d7cf5da7d2285a12c35009375295e125384eac1acbc479789af4d42d4e
+        run: |
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          from tools.conductor_r8_evidence_bridge import inspect
+          url = "https://api.github.com/repos/Hawkar-usls/janus-meta-registry/contents/data/conductor/CONDUCTOR-51603980952-1.json?ref=main"
+          request = urllib.request.Request(url, headers={"Accept":"application/vnd.github+json","User-Agent":"janus-readonly-r8-bridge"})
+          with urllib.request.urlopen(request, timeout=25) as response:
+              obj = json.load(response)
+          raw = base64.b64decode(obj["content"], validate=False)
+          receipt = json.loads(raw)
+          assert receipt["original_sha256"] == os.environ["EXPECTED_ORIGINAL_SHA"], "ARCHIVE_SHA_CHANGED"
+          result = inspect(raw)
+          assert result["source_integrity_verified"], result
+          assert result["r8_admission"] == "HOLD"
+          assert result["training_examples_created"] == 0
+          assert not result["independent_maat"]
+          assert "SEMANTIC_EXAM_ISOLATION_UNPROVEN" in result["errors"]
+          print("REAL_ARCHIVE_READONLY_VERIFIED", json.dumps(result, sort_keys=True))
+          PY
