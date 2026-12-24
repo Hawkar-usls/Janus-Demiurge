@@ -653,6 +653,27 @@ jobs:
           path: runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json
           if-no-files-found: error
           retention-days: 90
+      - name: Build SHA-bound Meta Registry candidate from actual Conductor observation
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -s runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json; then
+            python -m tools.conductor_registry_receipt runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-registry-candidate.json \
+              --source-repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
+              --run-attempt "$GITHUB_RUN_ATTEMPT" \
+              --artifact-name "conductor-r2-organism-observation-$GITHUB_RUN_ID"
+          else
+            echo "ORIGINAL_BYTES_MISSING: archive candidate HOLD"
+          fi
+      - name: Retain registry candidate for independent relay and audit
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: conductor-registry-candidate-${{ github.run_id }}
+          path: runtime/conductor-registry-candidate.json
+          retention-days: 90
+          if-no-files-found: warn
       - name: Prepare repository-local immutable Conductor state
         id: cache_plan
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false
