@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generation-decision:
+    needs: historical-real-evidence
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -29,6 +30,11 @@ jobs:
           python-version: '3.11'
       - name: Test fail-closed admission rules
         run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'
+      - name: Receive verified candidate identity from historical evidence job
+        uses: actions/download-artifact@v4
+        with:
+          name: janus-generation-real-evidence-${{ github.run_id }}
+          path: runtime/generation-controller
       - name: Validate candidate and protected evidence without promotion
         run: python -m tools.janus_generation_controller_r1
       - name: Archive decision including HOLD
@@ -63,12 +69,16 @@ jobs:
           test -s runtime/g67-maat-input/training-receipt.json
           test -s runtime/g67-maat/report.json
           mv runtime/g67-maat/report.json runtime/g67-maat/readback.json
+      - name: Generate existing candidate-bound MAAT entry (HOLD until exams pass)
+        run: python -m tools.maat_g67_candidate_entry_r1
       - name: Check real parent-bound evidence without promotion
         run: python -m tools.janus_generation_real_evidence_bridge_r1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: janus-generation-real-evidence-${{ github.run_id }}
-          path: runtime/generation-controller/real-evidence-decision.json
+          path: |
+            runtime/generation-controller/real-evidence-decision.json
+            runtime/generation-controller/candidate-evidence.json
           if-no-files-found: warn
           retention-days: 90
