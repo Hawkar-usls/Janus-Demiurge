@@ -24,6 +24,10 @@ def main():
     cutoff=panels.utc(source["updated_at"])
     records=panels.verified_observations(contract)
     future=[row for row in records if panels.utc(row["created_at"])>cutoff]
+    latest=max((panels.utc(row["created_at"]) for row in records),default=None)
+    earlier=[row for row in records if panels.utc(row["created_at"])<=cutoff]
+    roots_after={row["root"] for row in future}
+    latest_before=max((panels.utc(row["created_at"]) for row in earlier),default=None)
     classes=Counter(row["target"] for row in future)
     families={(row["repository"],row["workflow"]) for row in future}
     result={
@@ -34,6 +38,12 @@ def main():
       "candidate_weights_sha256":candidate["candidate_weights_sha256"],
       "candidate_publication_cutoff_utc":cutoff.isoformat(),
       "verified_observation_rows":len(records),
+      "latest_verified_source_utc":latest.isoformat() if latest else None,
+      "latest_before_candidate_utc":latest_before.isoformat() if latest_before else None,
+      "post_candidate_distinct_source_roots":len(roots_after),
+      "freshness_gap_seconds":int((cutoff-latest).total_seconds()) if latest else None,
+      "freshness_diagnosis":"NO_COMMITTED_POST_CANDIDATE_RECEIPTS" if not future else "POST_CANDIDATE_RECEIPTS_PRESENT",
+      "scope_warning":"COMMITTED_INTAKE_ONLY__DOES_NOT_PROVE_ABSENCE_OF_LIVE_ACTIONS",
       "post_candidate_rows":len(future),
       "post_candidate_success":classes["success"],
       "post_candidate_failure":classes["failure"],
