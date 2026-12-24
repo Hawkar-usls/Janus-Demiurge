@@ -48,7 +48,7 @@ def main():
     record,raw=capture(a.run_id,token)
     a.output_dir.mkdir(parents=True,exist_ok=True)
     for name,data in (("github_response.raw.json",raw),
-                      ("desert_rose_poll.json",(json.dumps(record,sort_keys=True,indent=2)+"\\n").encode())):
+                      ("desert_rose_poll.json",(json.dumps(record,sort_keys=True,indent=2)+"\n").encode())):
         with (a.output_dir/name).open("xb") as f: f.write(data)
     proposal={"schema":"janus.tachyon.desert_rose_observation_proposal.r1",
        "source_run_id":record["run_id"],"source_sha256":record["raw_response_sha256"],
@@ -59,5 +59,5 @@ def main():
        "gradient_updates":0,"causal_inference":"NONE",
        "retrocause_proven":False,"sealed_exam_excluded":False}
     with (a.output_dir/"tachyon_proposal.json").open("x",encoding="utf8") as f:
-        json.dump(proposal,f,sort_keys=True,indent=2);f.write("\\n")
+        json.dump(proposal,f,sort_keys=True,indent=2);f.write("\n")
 if __name__=="__main__": main()
