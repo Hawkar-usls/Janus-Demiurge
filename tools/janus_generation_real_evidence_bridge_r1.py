@@ -5,7 +5,12 @@ This does not assert missing independent exams or authorize promotion.
 import hashlib,json,os
 from pathlib import Path
 from tools.janus_generation_controller_r1 import decide,digest
-from janus_model.extensions.native_continuity import filehash
+def filehash(path):
+    h=hashlib.sha256()
+    with open(path,'rb') as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 ROOT=Path("runtime/generation-controller")
 PARENT="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
