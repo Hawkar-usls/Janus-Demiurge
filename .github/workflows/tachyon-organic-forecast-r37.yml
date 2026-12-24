@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/tachyon-organic-forecast-r37.yml'
       - 'tools/tachyon_terminal_attention_intake_r40.py'
+      - 'tools/tachyon_experience_bridge_r1.py'
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -51,3 +52,16 @@ jobs:
           path: ${{ runner.temp }}/terminal-attention-intake.json
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Propose sealed TACHYON observation to organism review boundary
+        if: ${{ hashFiles(format('{0}/terminal-attention-intake.json', runner.temp)) != '' }}
+        run: |
+          python3 -m tools.tachyon_experience_bridge_r1 --source "${{ runner.temp }}/terminal-attention-intake.json" --output "${{ runner.temp }}/tachyon-experience-proposal.json"
+      - name: Preserve non-admitted organism experience proposal
+        if: ${{ hashFiles(format('{0}/tachyon-experience-proposal.json', runner.temp)) != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tachyon-experience-proposal-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tachyon-experience-proposal.json
+          retention-days: 14
+          if-no-files-found: error
