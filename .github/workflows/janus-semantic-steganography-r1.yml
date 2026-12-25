@@ -1,0 +1,28 @@
+name: JANUS Semantic Steganography R1 Read Only
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/semantic_steganography_r1.py'
+      - 'tests/test_semantic_steganography_r1.py'
+      - '.github/workflows/janus-semantic-steganography-r1.yml'
+permissions:
+  contents: read
+jobs:
+  codec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independent codec tests
+        run: python -m unittest discover -s tests -p 'test_semantic_steganography_r1.py' -v
+      - name: Generate shadow receipt
+        run: |
+          mkdir -p receipts
+          python -m tools.semantic_steganography_r1 > receipts/decision.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-steganography-r1-${{ github.run_id }}
+          path: receipts/decision.json
