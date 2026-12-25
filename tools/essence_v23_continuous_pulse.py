@@ -208,6 +208,48 @@ def plan(lane_inputs, *, now):
     return decisions
 
 
+
+def reflect(decisions):
+    """Deterministic self-observation; proposals are NOT verified improvements.
+
+    A HOLD blocks only its own lane, never unrelated research. Preserve
+    negative evidence, do not fabricate novelty, and do not bypass gates.
+    """
+    remedies = {
+        "HOLD_NO_SOURCE_COMMITS": "OBSERVE_SOURCE_HISTORY",
+        "HOLD_NO_NEW_INPUT": "SEEK_INDEPENDENT_NEW_EVIDENCE",
+        "HOLD_WORKER_ALREADY_RUNNING": "WAIT_FOR_EXISTING_WORKER",
+        "HOLD_DISPATCH_COOLDOWN": "WAIT_FOR_COOLDOWN",
+        "HOLD_WORKER_RETRY_BACKOFF": "REVIEW_PREVIOUS_FAILURE",
+        "HOLD_UNTRUSTED_EVIDENCE": "AUDIT_PROVENANCE",
+        "HOLD_SOURCE_FETCH_FAILED": "RESTORE_EVIDENCE_ACCESS",
+        "HOLD_FUTURE_SOURCE_TIME": "AUDIT_TEMPORAL_BOUNDARY",
+        "HOLD_PULSE_CAPACITY": "DEFER_WITHOUT_DUPLICATE_DISPATCH",
+        "HOLD_DISPATCH_FAILED": "REVIEW_DISPATCH_FAILURE",
+        "DISPATCH_REQUESTED_NOT_WORKER_PASS": "AWAIT_WORKER_RECEIPT",
+        "DRY_RUN_ONLY": "NO_ACTION_DRY_RUN",
+    }
+    findings = []
+    for item in decisions:
+        status = item["status"]
+        findings.append({
+            "lane": item["lane"],
+            "observed_status": status,
+            "next_research_action": remedies.get(status, "REVIEW_LANE_RECEIPT"),
+            "hypothesis_only": True,
+            "source_sha": item.get("source_sha"),
+            "last_workflow_run": item.get("last_workflow_run"),
+        })
+    return {
+        "schema": "janus.essence.self_reflection/1",
+        "findings": findings,
+        "hold_is_global_stop": False,
+        "candidate_admitted": False,
+        "code_change_authorized": False,
+        "model_promotion_authorized": False,
+    }
+
+
 def run(*, token, do_dispatch):
     if not token or len(token) > 4096:
         raise ValueError("MISSING_OR_INVALID_GITHUB_TOKEN")
@@ -262,6 +304,7 @@ def run(*, token, do_dispatch):
         "max_dispatched_workflows": MAX_DISPATCHES_PER_PULSE,
         "requested_dispatches": dispatched,
         "lanes": decisions,
+        "self_reflection": reflect(decisions),
         "external_blind_improvement_proven": False,
         "module_candidate_is_trusted_code": False,
         "arbitrary_workflow_dispatch": False,
