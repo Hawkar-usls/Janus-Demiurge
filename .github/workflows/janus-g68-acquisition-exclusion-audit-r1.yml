@@ -1,0 +1,36 @@
+name: JANUS G68 Acquisition Exclusion Audit R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download exact CONDUCTOR source custody
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime/g68-acquisition
+          gh run download 51798026086 --repo "$GITHUB_REPOSITORY" --name janus-g68-conductor-custody-51798026086 --dir runtime/g68-acquisition
+      - name: Exclude known training and committed source overlap; fail closed on missing exam provenance
+        run: python -m tools.janus_g68_acquisition_exclusion_audit_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-acquisition-exclusion-${{ github.run_id }}
+          path: runtime/g68-acquisition/exclusion-audit.json
+          if-no-files-found: warn
