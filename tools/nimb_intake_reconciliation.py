@@ -288,7 +288,9 @@ def cli():
         selected=discover_fresh_staged_sources(admission.current_main()) if a.runs==["auto"] else (a.runs or list(DEFAULT))
         stage(selected)
     else:
-        need(os.environ.get("GITHUB_EVENT_NAME")=="pull_request_target","VERIFY_SCOPE")
+        need(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
+             os.environ.get("GITHUB_REF")=="refs/heads/main" and
+             os.environ.get("GITHUB_SHA")==admission.current_main(), "VERIFY_SCOPE")
         verify(a.head,a.producer)
 
 
