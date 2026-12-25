@@ -8,7 +8,7 @@ from tools.interlinea_json_anomalies_r1 import scan_anomalies
 
 MAX_FILE = 1024 * 1024
 MAX_FILES = 100
-PREFIX = ("archaeology/nas_steward_v161/receipts/",)
+PREFIX = ("archaeology/nas_steward_v161/receipts/", "demiurge/conductor/evidence/aifc/", "demiurge/conductor/state/AGAPE_ADAPTIVE_R3/", "demiurge/conductor/state/AGAPE_BICAMERAL_R2B/")
 def scan_value(value, pointer=""):
     found = []
     if isinstance(value, dict):
