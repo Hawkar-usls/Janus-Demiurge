@@ -47,7 +47,7 @@ jobs:
       - name: Verify bounded orchestration without network or model load
         run: |
           python -m py_compile tools/essence_v23_continuous_pulse.py
-          python -m unittest -v tests.test_essence_v23_continuous_pulse tests.test_essence_v23_self_reflection tests.test_essence_v23_async_microkernel_relay
+          python -m unittest -v tests.test_essence_v23_continuous_pulse tests.test_essence_v23_self_reflection tests.test_essence_v23_async_microkernel_relay tests.test_essence_v23_adaptive_order
 
   pulse:
     needs: verify
@@ -100,6 +100,11 @@ jobs:
           assert relay["gradient_updates"] == 0
           assert relay["champion_promotion_authorized"] is False
           assert len(relay["packets"]) == len(receipt["lanes"])
+          adaptive = receipt["adaptive_research_order"]
+          assert adaptive["dispatch_order_modified"] is False
+          assert adaptive["speedup_proven"] is False
+          assert adaptive["learning_updates"] == 0
+          assert len(adaptive["ranked_research"]) == len(receipt["lanes"])
           PY
       - name: Assert no self-governance escalation
         shell: bash
