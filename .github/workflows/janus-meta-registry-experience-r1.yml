@@ -1,5 +1,8 @@
 name: JANUS META REGISTRY Experience Intake R1
 on:
+  pull_request:
+    branches: [main]
+    paths: ['tools/meta_registry_experience_intake_r1.py', '.github/workflows/janus-meta-registry-experience-r1.yml']
   workflow_dispatch:
   push:
     branches: [main]
@@ -9,9 +12,53 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: janus-meta-registry-experience-r1
+  group: janus-meta-registry-experience-r1${{ github.event.pull_request.number || '' }}
   cancel-in-progress: false
 jobs:
+  cultural-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check real registry data, lineage and exclusion family
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          from tools.meta_registry_experience_intake_r1 import cultural_intake
+          a = cultural_intake()
+          assert len(a["excluded_from_exam"]) == 4
+          assert a["relation"]["shared_exclusion_group"] == a["excluded_from_exam"][-2:]
+          assert a["native_trainer_admitted_rows"] == a["gradient_updates"] == 0
+          assert a["independent_exam"] is False and a["authority"] is False
+          print("CULTURE_INTEGRITY_PASS", a["sha256"], a["capstone_sha256"])
+          PY
+  cultural-probe:
+    needs: cultural-integrity
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Read annotations with the existing frozen cultural probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -c 'from tools.meta_registry_experience_intake_r1 import cultural_probe; cultural_probe()'
+          sha256sum runtime/cultural-probe.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cultural-probe-${{ github.run_id }}
+          path: runtime/cultural-probe.json
+          if-no-files-found: error
   registry-audit:
     if: ${{ github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
