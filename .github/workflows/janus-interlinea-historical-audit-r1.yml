@@ -1,0 +1,40 @@
+name: JANUS INTERLINEA Historical Receipt Audit R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independent tests
+        run: python -m unittest discover -s tests -p 'test_interlinea*_r1.py'
+      - name: Scan versioned historical receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python - <<'PY'
+          import json, pathlib
+          from tools.interlinea_receipt_audit_r1 import audit
+          paths=sorted(str(p) for p in pathlib.Path("archaeology/nas_steward_v161/receipts").glob("*.json"))
+          result=audit(".",paths)
+          counts={}
+          for record in result["records"]:
+              for item in record["findings"]:
+                  counts[item["status"]]=counts.get(item["status"],0)+1
+          result["finding_counts"]=counts
+          result["negative_control_files_without_findings"]=sum(not r["findings"] for r in result["records"])
+          result["false_positive_rate_proven"]=False
+          pathlib.Path("out/interlinea-audit.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print(json.dumps({"files_scanned":len(paths),"finding_counts":counts,"negative_control_files_without_findings":result["negative_control_files_without_findings"],"false_positive_rate_proven":False}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interlinea-readonly-audit
+          path: out/interlinea-audit.json
+          if-no-files-found: error
