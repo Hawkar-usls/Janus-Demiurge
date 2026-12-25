@@ -22,7 +22,8 @@ def main():
         if native.sha256_file(path)!=sha:raise RuntimeError(label+"_SHA256_MISMATCH")
         models[label],_=native.load_checkpoint(path,expected_sha256=sha)
     base=models["G68-B"]
-    opt=torch.optim.AdamW(base.parameters(),lr=7.5e-6,weight_decay=0.01)
+    cold=type(base)(base.config)
+    opt=torch.optim.AdamW(cold.parameters(),lr=7.5e-6,weight_decay=0.01)
     gen=torch.Generator()
     folder=root/"G68-B/continuity"
     wrapper=json.loads((folder/"latest.json").read_bytes())
@@ -30,7 +31,6 @@ def main():
     if manifest["sha256"]!=MANIFEST or manifest["identity"].get("parent")!=SHA["G67"]:
         raise RuntimeError("G68_B_CONTINUITY_LINEAGE")
     ident=manifest["identity"]
-    cold=type(base)(base.config)
     trace=continuity.restore(folder,ident,MANIFEST,cold,opt,gen)
     if len(trace)!=12 or ident.get("optimizer_step_offset")!=36 or {int(v["step"].item()) for v in opt.state.values()}!={48}:
         raise RuntimeError("G68_B_OPTIMIZER_INHERITANCE")
