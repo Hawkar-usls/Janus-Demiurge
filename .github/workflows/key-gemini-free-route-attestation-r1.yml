@@ -1,0 +1,26 @@
+name: JANUS KEY Gemini free-route attestation R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GEMINI_KEY: ${{ secrets.JANUS_GOLEM_GEMINI_TOKEN }}
+      GOOGLE_OAUTH: ${{ secrets.GOOGLE_OAUTH_ACCESS_TOKEN }}
+    steps:
+      - name: Fail-closed free-route attestation without generation
+        shell: python
+        run: |
+          import os,json,pathlib
+          key=bool(os.environ.get("GEMINI_KEY"))
+          oauth=bool(os.environ.get("GOOGLE_OAUTH"))
+          d={"schema":"janus.key.gemini_free_route_attestation.r1","key_present":key,"google_billing_proof_credential_present":oauth,"billing_disabled_verified":False,"free_route_authorized":False,"model_calls":0,"paid_budget_usd":0,"decision":"HOLD","reason":"NO_VERIFIED_LIVE_BILLING_DISABLED_PROOF" if key else "GEMINI_KEY_MISSING"}
+          p=pathlib.Path("key-attestation");p.mkdir(exist_ok=True);(p/"decision.json").write_text(json.dumps(d,indent=2))
+          print("KEY GEMINI route:",d["decision"],d["reason"])
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-gemini-attestation-${{ github.run_id }}
+          path: key-attestation/decision.json
