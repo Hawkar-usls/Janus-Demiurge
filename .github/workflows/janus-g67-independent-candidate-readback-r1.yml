@@ -79,6 +79,39 @@ jobs:
           (root/"hereditary_state.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\\n")
           print("G67_HEREDITARY_RECEIPT="+json.dumps(proof,sort_keys=True))
           PY
+      - name: Seal candidate-bound retention comparison without claiming protected replay
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from tools.janus_generation_controller_r1 import digest
+          root=Path("runtime/g67-exam")
+          report=json.loads((root/"report.json").read_text())
+          assert report["exam_run"]==os.environ["GITHUB_RUN_ID"]
+          assert report["source_run"]!=report["exam_run"]
+          measurements=report["independent_loss_readback"]
+          assert set(measurements)=={"anchor","adaptive"}
+          limit=report["protected_relative_regression_limit"]
+          violations={k:v["relative_regression"]>limit for k,v in measurements.items()}
+          receipt={
+            "kind":"survive",
+            "parent_sha256":report["parent_checkpoint_sha256"],
+            "candidate_sha256":report["candidate_checkpoint_sha256"],
+            "producer_run_id":report["source_run"],
+            "exam_run_id":report["exam_run"],
+            "readback_report_sha256":report["sha256"],
+            "status":"FAIL" if any(violations.values()) else "HOLD",
+            "reason":"FROZEN_LOSS_REGRESSION" if any(violations.values()) else "INDEPENDENT_PROTECTED_SKILL_REPLAY_NOT_YET_PROVEN",
+            "frozen_loss_comparison":measurements,
+            "relative_regression_limit":limit,
+            "violations":violations,
+            "protected_skill_replay_complete":False,
+            "production_authority":False
+          }
+          receipt["sha256"]=digest(receipt)
+          (root/"survive.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\\n")
+          print("G67_RETENTION_DIAGNOSTIC="+json.dumps(receipt,sort_keys=True))
+          PY
       - name: Archive independent evidence without promoting G67
         if: always()
         uses: actions/upload-artifact@v4
