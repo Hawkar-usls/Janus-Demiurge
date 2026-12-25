@@ -1,0 +1,43 @@
+name: JANUS G68 Independent SURVIVE MAAT Entry R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-g68-independent-maat-r1
+  cancel-in-progress: false
+jobs:
+  independent-evaluation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Fetch separately produced founder and descendant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-independent/founder runtime/g68-independent/descendant
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-independent/founder
+          gh run download 51787637938 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51787637938 --dir runtime/g68-independent/descendant
+          echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68-independent/founder/candidate.pt' | sha256sum -c -
+          echo '02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685  runtime/g68-independent/descendant/candidate.pt' | sha256sum -c -
+      - name: Independent frozen anchor comparison and MAAT evidence inventory
+        run: python -m tools.janus_g68_independent_maat_entry_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-independent-maat-entry-${{ github.run_id }}
+          path: runtime/g68-independent/survive-maat.json
+          if-no-files-found: warn
+          retention-days: 90
