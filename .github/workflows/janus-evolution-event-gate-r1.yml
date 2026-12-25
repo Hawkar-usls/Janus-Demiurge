@@ -1,0 +1,60 @@
+name: JANUS Evolution Evidence Event Gate R1
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['JANUS G68 Independent Branch Cold Restore R1']
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-evolution-event-gate-single-reader
+  cancel-in-progress: false
+jobs:
+  evidence-gate:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Resolve exact source audit run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_EVENT_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_EVENT_RUN" ]; then
+            run="$SOURCE_EVENT_RUN"
+          else
+            run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow janus-g68-branch-independent-r1.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          fi
+          test -n "$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Fetch independent immutable receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ steps.source.outputs.run }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-branches
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "janus-g68-branch-independent-$SOURCE_RUN" --dir runtime/g68-branches
+          test -s runtime/g68-branches/independent-branch-receipt.json
+      - name: Decide without launching on HOLD
+        run: python -m tools.janus_evolution_event_gate_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-evolution-event-gate-${{ github.run_id }}
+          path: runtime/evolution-controller/decision.json
+          if-no-files-found: warn
+          retention-days: 90
