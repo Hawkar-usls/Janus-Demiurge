@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
       - name: Retrieve actual producer run identities and timestamps
         env:
           GH_TOKEN: ${{ github.token }}
