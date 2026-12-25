@@ -1,5 +1,6 @@
 """Regression: the historical bridge must not invent candidate or exam proof."""
 import os
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,45 @@ class TestRealEvidenceBridge(unittest.TestCase):
         self.assertEqual(result["decision"], "HOLD")
         self.assertFalse(result["production_authority"])
         self.assertTrue(any(x.startswith("MISSING_OR_INVALID_") for x in result["reasons"]))
+
+    def test_adapter_rejects_unbound_and_unverified_receipts(self):
+        from tools.janus_generation_controller_r1 import digest
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "receipts").mkdir()
+            evidence = {"generation":67,"parent_sha256":bridge.PARENT,"candidate_sha256":"b"*64}
+            receipt = {"kind":"hereditary_state","parent_sha256":bridge.PARENT,
+                       "candidate_sha256":"c"*64,"status":"PASS"}
+            receipt["sha256"] = digest(receipt)
+            (root/"receipts"/"hereditary_state.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root)
+            self.assertNotIn("hereditary_state",evidence)
+            receipt["candidate_sha256"]="b"*64
+            # Old digest is invalid, and must still fail closed.
+            (root/"receipts"/"hereditary_state.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root)
+            self.assertNotIn("hereditary_state",evidence)
+            receipt["sha256"]=digest({k:v for k,v in receipt.items() if k!="sha256"})
+            (root/"receipts"/"hereditary_state.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root)
+            self.assertEqual(evidence["hereditary_state"],receipt)
+            self.assertEqual(bridge.decide(
+                {"generation":66,"champion_sha256":bridge.PARENT},evidence
+            )["decision"],"HOLD")
+
+    def test_independent_receipts_require_distinct_runs(self):
+        from tools.janus_generation_controller_r1 import digest
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/"receipts").mkdir()
+            evidence={"generation":67,"parent_sha256":bridge.PARENT,"candidate_sha256":"b"*64}
+            receipt={"kind":"independent_maat","parent_sha256":bridge.PARENT,
+                     "candidate_sha256":"b"*64,"status":"PASS",
+                     "producer_run_id":"123","exam_run_id":"123"}
+            receipt["sha256"]=digest(receipt)
+            (root/"receipts"/"independent_maat.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root)
+            self.assertNotIn("independent_maat",evidence)
 
 if __name__ == "__main__":
     unittest.main()
