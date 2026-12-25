@@ -1,0 +1,43 @@
+{
+  "rewrites": [
+    {
+      "source": "/callback",
+      "destination": "/api/callback"
+    },
+    {
+      "source": "/beacon",
+      "destination": "/api/beacon"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/callback.js": {
+      "maxDuration": 30
+    },
+    "api/beacon-run.js": {
+      "maxDuration": 60
+    }
+  }
+}
