@@ -59,7 +59,14 @@ def check(root, source_run, output):
     restore_model=type(child)(child.config)
     opt=torch.optim.AdamW(restore_model.parameters(),lr=ident["lr"],weight_decay=0.01)
     g=torch.Generator()
+    source_state,_=continuity.read(archive,ident,manifest["sha256"])
     trace=continuity.restore(archive,ident,manifest["sha256"],restore_model,opt,g)
+    rng_restoration_verified={
+        "python_rng": __import__("random").getstate()==source_state["python_rng"],
+        "torch_rng": torch.equal(torch.get_rng_state(),source_state["torch_rng"]),
+        "batch_rng": torch.equal(g.get_state(),source_state["batch_rng"]),
+    }
+    require(all(rng_restoration_verified.values()),"RNG_RESTORE_MISMATCH")
     require(len(trace)==12 and {int(v["step"].item()) for v in opt.state.values()}=={36}
             and all(torch.equal(v,child.state_dict()[k]) for k,v in restore_model.state_dict().items()),
             "COLD_RESTORE_CHILD")
@@ -88,7 +95,7 @@ def check(root, source_run, output):
         "candidate_continuity_manifest_sha256":manifest["sha256"],
         "input_hashes":{k:continuity.filehash(v) for k,v in paths.items()},
         "exam_implementation_sha256":continuity.filehash(Path(__file__)),
-        "cold_restore":"PASS","new_trace_records":12,"optimizer_steps":36,
+        "cold_restore":"PASS","rng_restoration_verified":rng_restoration_verified,"new_trace_records":12,"optimizer_steps":36,
         "protection_capsule_verified":True,"protected_relative_regression_limit":limit,
         "independent_loss_readback":result,"local_retention_alarm":violation,
         "status":"FAIL" if violation else "HOLD",
