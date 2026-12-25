@@ -44,6 +44,38 @@ jobs:
           python -m tools.native_g66_independent_readback_r1 \
             --artifact-dir runtime/g67-exam-input --source-run 51458053365 \
             --out runtime/g67-exam/report.json
+      - name: Seal candidate-bound hereditary evidence conservatively
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.janus_generation_controller_r1 import digest
+          root=Path("runtime/g67-exam")
+          report=json.loads((root/"report.json").read_text())
+          assert report["source_run"]=="51458053365"
+          assert report["exam_run"]==__import__("os").environ["GITHUB_RUN_ID"]
+          assert report["cold_restore"]=="PASS" and report["protection_capsule_verified"] is True
+          proof={
+            "kind":"hereditary_state",
+            "parent_sha256":report["parent_checkpoint_sha256"],
+            "candidate_sha256":report["candidate_checkpoint_sha256"],
+            "status":"HOLD",
+            "producer_run_id":report["source_run"],
+            "exam_run_id":report["exam_run"],
+            "readback_report_sha256":report["sha256"],
+            "continuity_manifest_sha256":report["candidate_continuity_manifest_sha256"],
+            "weights_restored":True,
+            "adamw_restored":True,
+            "python_rng_restored":False,
+            "torch_rng_restored":False,
+            "batch_rng_restored":False,
+            "survive_maps_restored":True,
+            "reason":"RNG_STATES_RESTORED_BY_CODE_BUT_NOT_INDEPENDENTLY_COMPARED_TO_SOURCE_BYTES"
+          }
+          proof["sha256"]=digest(proof)
+          (root/"hereditary_state.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\\n")
+          print("G67_HEREDITARY_RECEIPT="+json.dumps(proof,sort_keys=True))
+          PY
       - name: Archive independent evidence without promoting G67
         if: always()
         uses: actions/upload-artifact@v4
