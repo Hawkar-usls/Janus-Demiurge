@@ -412,7 +412,7 @@ def shadow_queue(decisions, inputs, now):
                 rows=rows, speedup_proven=False, lesson_utility="UNKNOWN")
 
 
-def run(*, token, do_dispatch):
+def run(*, token, do_dispatch, live=False):
     if not token or len(token) > 4096:
         raise ValueError("MISSING_OR_INVALID_GITHUB_TOKEN")
     event = os.environ.get("GITHUB_EVENT_NAME")
@@ -430,8 +430,19 @@ def run(*, token, do_dispatch):
     inputs, source_failures = observe_lanes(token)
     decisions = plan(inputs, now=now)
     shadow = shadow_queue(decisions, inputs, now)
+    queue = None
+    ordered = decisions
+    if live:
+        from tools import be_my_baby as baby
+        if not do_dispatch or os.environ.get("GITHUB_REPOSITORY") != TARGET:
+            raise ValueError("LIVE_QUEUE_REQUIRES_TARGET_DISPATCH")
+        baby.require(sha256(json.loads(baby.MANIFEST.read_text(encoding="utf-8"))) == baby.MANIFEST_SHA)
+        parent = baby.restore(os.environ["GITHUB_RUN_ID"])
+        queue = baby.choose(shadow, parent)
+        ordered = baby.apply_queue(decisions, queue)
+        queue["attempted"] = []
     dispatched = 0
-    for item in decisions:
+    for item in ordered:
         if item["lane"] in source_failures:
             item["status"] = "HOLD_SOURCE_FETCH_FAILED"
             item["reason"] = source_failures[item["lane"]]
@@ -440,6 +451,8 @@ def run(*, token, do_dispatch):
         if not do_dispatch:
             item["status"] = "DRY_RUN_ONLY"
             continue
+        if queue is not None:
+            queue["attempted"].append(item["lane"])
         lane = next(x for x in LANES if x.name == item["lane"])
         try:
             url = BASE + TARGET + "/actions/workflows/" + quote(lane.workflow, safe="") + "/dispatches"
@@ -470,6 +483,8 @@ def run(*, token, do_dispatch):
         "automatic_merge": False,
         "main_code_changed_by_pulse": False
     }
+    if queue is not None:
+        receipt["live_queue"] = queue
     receipt["receipt_sha256"] = sha256(receipt)
     return receipt
 
@@ -478,11 +493,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
     p.add_argument("--execute", action="store_true")
+    p.add_argument("--live-queue", action="store_true")
     args = p.parse_args()
     destination = Path(args.out)
     if destination.exists():
         raise FileExistsError("IMMUTABLE_PULSE_RECEIPT")
-    result = run(token=os.environ.get("GH_TOKEN", ""), do_dispatch=args.execute)
+    result = run(token=os.environ.get("GH_TOKEN", ""), do_dispatch=args.execute, live=args.live_queue)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(result, ensure_ascii=False,
                                       sort_keys=True, indent=2) + "\n",

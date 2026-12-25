@@ -1,13 +1,14 @@
-"""BE_MY_BABY: one offline continuity audit per existing ESSENCE pulse.
-
-Only scheduler observations enter this sandbox. No dispatch, model write,
-training, new timers or unbounded loops. The next scheduled pulse rechecks
-all lanes. The redacted culture manifest is attribution only.
+"""BE_MY_BABY: live scheduling within ESSENCE eligibility and capacity gates.
+The attribution manifest remains excluded from timing, learning and ranking.
 """
+import hashlib
+import io
+import subprocess
+import zipfile
 import json
 import os
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from tools.essence_v23_continuous_pulse import (
     LANES, MAX_DISPATCHES_PER_PULSE, SCHEMA, TARGET, canonical, iso, sha256,
@@ -17,8 +18,8 @@ MANIFEST = Path(__file__).with_suffix(".culture.json")
 MANIFEST_SHA = "8ee433f8cd5dc9dc4db470ecc796c2fc097cb58ca10155f2d394b822abec447e"
 SOURCE_RECORD_SHA = "0ea411ee422da3acaf3515484a92503a1cda26e0cd9e5c6ed459252d91d5773a"
 ACTIONS = frozenset({
-    "NO_OP", "REQUEST_SIM_STEP", "SAMPLE_BELIEF", "PROPOSE_OFFLINE_POLICY_UPDATE",
-    "REQUEST_HUMAN_REVIEW", "SAFE_SHUTDOWN_SIM", "LOG_RISK_REPORT",
+    "NO_OP", "DEFER_CAPACITY", "WAIT_FOR_GATE", "RECORD_TIMING_GAIN",
+    "REQUEST_HUMAN_REVIEW", "STOP_QUEUE_AUDIT", "LOG_RISK_REPORT",
 })
 WAIT = {"HOLD_DISPATCH_COOLDOWN": "dispatch_cooldown",
         "HOLD_WORKER_RETRY_BACKOFF": "retry_backoff", "HOLD_NO_NEW_INPUT": "max_idle"}
@@ -30,7 +31,143 @@ OTHER = {"HOLD_WORKER_ALREADY_RUNNING", "HOLD_NO_SOURCE_COMMITS",
 
 def require(ok):
     if not ok:
-        raise ValueError("INVALID_SANDBOX_INPUT")
+        raise ValueError("INVALID_QUEUE_INPUT")
+
+
+WORKFLOW = "essence-v23-continuous-pulse.yml"
+POLICY = "BE_MY_BABY/R2"
+
+
+def github(path):
+    # Only fixed Actions REST routes. gh handles the artifact redirect.
+    return subprocess.check_output(
+        ["gh", "api", f"repos/{TARGET}/actions/{path}"], timeout=25)
+
+
+def restore(run_id):
+    """Read a completed main pulse, never a PR artifact or arbitrary ref."""
+    history = json.loads(github(f"workflows/{WORKFLOW}/runs?branch=main&status=success&per_page=30"))
+    for run in history["workflow_runs"]:
+        rid = run["id"]
+        if not (type(rid) is int and 0 < rid < int(run_id) and
+                run["head_branch"] == "main" and run["conclusion"] == "success" and
+                run["path"] == ".github/workflows/" + WORKFLOW and
+                run["head_repository"]["full_name"] == TARGET and
+                run["event"] in {"push", "workflow_dispatch", "schedule", "workflow_run"}):
+            continue
+        artifacts = json.loads(github(f"runs/{rid}/artifacts"))["artifacts"]
+        matches = [a for a in artifacts if a["name"] == f"essence-v23-pulse-{rid}"]
+        if not matches:
+            continue
+        require(len(matches) == 1)
+        a = matches[0]
+        if a["expired"]:
+            break
+        require(type(a["id"]) is int and a["size_in_bytes"] <= 1048576)
+        raw = github(f"artifacts/{a['id']}/zip")
+        require(a["digest"] == "sha256:" + hashlib.sha256(raw).hexdigest())
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            require(z.namelist() == ["pulse-v23.json"] and
+                    z.infolist()[0].file_size <= 2097152)
+            receipt = json.loads(z.read("pulse-v23.json"))
+        digest = receipt.pop("receipt_sha256")
+        require(sha256(receipt) == digest and receipt["target"] == TARGET and
+                receipt["schema"] == SCHEMA)
+        q = receipt["shadow_queue"]
+        require(q["pulse_id"] == str(rid) and q["head_sha"] == run["head_sha"] and
+                q["cutoff"] == receipt["checked_at_utc"])
+        previous = receipt.get("live_queue")
+        if previous is None:
+            # Bootstrap directly from the last R1 observations.
+            previous = choose(q, None)
+        require(previous["policy"] == POLICY and previous["state_sha256"] == sha256(previous["state"]) and
+                set(previous["state"]) == {lane.name for lane in LANES})
+        return dict(run_id=str(rid), head_sha=run["head_sha"], receipt_sha256=digest,
+                    cutoff=q["cutoff"], sealed_at=run["updated_at"], state=previous["state"])
+    return None
+
+
+def update_lane(old, samples, cutoff):
+    """Score a frozen prediction once against the next observed success."""
+    history = list(old.get("history", []))
+    scores = list(old.get("scores", []))
+    cursor = old.get("cursor", 0)
+    failures = old.get("failures", 0)
+    forecast = old.get("forecast", {})
+    added = []
+    for s in sorted(samples, key=lambda x: x["id"]):
+        if s["id"] <= cursor:
+            continue
+        cursor = s["id"]
+        added.append(cursor)
+        if s["outcome"] != "success":
+            failures += 1
+            continue
+        actual = s["seconds"]
+        if "MEDIAN" in forecast and iso(s["created"]) > iso(cutoff):
+            scores.append(dict(target=cursor, last=abs(actual-forecast["LAST"]),
+                               median=abs(actual-forecast["MEDIAN"])))
+            forecast = {}
+        history.append(dict(id=cursor, seconds=actual))
+    history, scores = history[-16:], scores[-16:]
+    forecast = {}
+    if history:
+        forecast["LAST"] = history[-1]["seconds"]
+    if len(history) >= 3:
+        forecast["MEDIAN"] = median(x["seconds"] for x in history)
+    method = old.get("method", "LAST")
+    if scores:
+        delta = sum(x["median"]-x["last"] for x in scores)
+        if delta:
+            method = "MEDIAN" if delta < 0 else "LAST"
+    return dict(history=history, scores=scores, cursor=cursor, failures=failures,
+                forecast=forecast, method=method, added=added,
+                deferred=old.get("deferred", 0))
+
+
+def choose(q, parent):
+    old = parent["state"] if parent else {}
+    if parent:
+        require(iso(parent["cutoff"]) < iso(q["cutoff"]))
+    rows = {row["lane"]: row for row in q["rows"]}
+    state = {lane.name: update_lane(old.get(lane.name, {}),
+                                    rows.get(lane.name, {}).get("samples", []),
+                                    parent["sealed_at"] if parent else None)
+             for lane in LANES}
+    ready = [lane.name for lane in LANES if rows.get(lane.name, {}).get("eligible")]
+    require(ready == q["baseline"])
+    def priority(name):
+        row, s = rows[name], state[name]
+        # Protect Cortex, then overdue/cold lanes. Capacity debt wins within
+        # each tier. Unknown costs get a first observation, not a success label.
+        return (row["tier"], -s["deferred"],
+                row["last_created"] if row["tier"] == 1 else "",
+                s["forecast"].get(s["method"], 0))
+    order = sorted(ready, key=priority)
+    selected = order[:MAX_DISPATCHES_PER_PULSE]
+    for name in ready:
+        state[name]["deferred"] = 0 if name in selected else state[name]["deferred"] + 1
+    return dict(policy=POLICY, mode="LIVE", order=order, selected=selected,
+                baseline=ready, changed=selected != ready[:MAX_DISPATCHES_PER_PULSE],
+                parent={k: v for k, v in parent.items() if k != "state"} if parent else None,
+                state=state, state_sha256=sha256(state), speedup_proven=False,
+                model_weights_updated=False)
+
+
+def apply_queue(decisions, queue):
+    """Only exchange capacity among already eligible lanes. Never admit a HOLD."""
+    ready = [item for item in decisions if item["status"] in
+             {"DISPATCH_PLANNED", "HOLD_PULSE_CAPACITY"}]
+    names = [x["lane"] for x in ready]
+    require(names == queue["baseline"] and sorted(names) == sorted(queue["order"]))
+    selected = queue["selected"]
+    require(selected == queue["order"][:MAX_DISPATCHES_PER_PULSE] and
+            ("memory_cortex_intake" not in names or selected[0] == "memory_cortex_intake"))
+    for item in ready:
+        item["status"] = ("DISPATCH_PLANNED" if item["lane"] in selected
+                          else "HOLD_PULSE_CAPACITY")
+    return sorted(decisions, key=lambda x: selected.index(x["lane"])
+                  if x["lane"] in selected else len(selected))
 
 
 def estimate(row):
@@ -50,7 +187,7 @@ def estimate(row):
             "candidate": "MEDIAN" if med < last else "LAST" if last < med else "TIE"}
 
 
-def simulate(lane, status, row):
+def describe_lane(lane, status, row):
     require(status in REVIEW | OTHER | set(WAIT))
     risk = {"review": status in REVIEW, "capacity_deferred": status == "HOLD_PULSE_CAPACITY",
             "await_worker": status in {"HOLD_WORKER_ALREADY_RUNNING",
@@ -63,19 +200,19 @@ def simulate(lane, status, row):
     elif status in WAIT:
         # NO_NEW_INPUT may also wake on a new commit before idle fallback.
         boundary = (iso(row["last_created"]) + getattr(lane, WAIT[status])).isoformat()
-        action = "SAMPLE_BELIEF"
+        action = "WAIT_FOR_GATE"
     elif risk["capacity_deferred"]:
-        action = "REQUEST_SIM_STEP"
+        action = "DEFER_CAPACITY"
     elif risk["await_worker"]:
         action = "LOG_RISK_REPORT"
-    if belief["candidate"] == "MEDIAN" and action == "SAMPLE_BELIEF":
-        action = "PROPOSE_OFFLINE_POLICY_UPDATE"
+    if belief["candidate"] == "MEDIAN" and action == "WAIT_FOR_GATE":
+        action = "RECORD_TIMING_GAIN"
     return action, risk, belief, boundary
 
 
 def audit(pulse, manifest, run_id, expected_sha):
-    base = dict(module="BE_MY_BABY", policy_version="R1", github_run_id=run_id,
-                mode="SANDBOX_ONLY", model_update_allowed=False, dispatch_allowed=False,
+    base = dict(module="BE_MY_BABY", policy_version="R2", github_run_id=run_id,
+                mode="LIVE_AUDIT" if "live_queue" in pulse else "READ_ONLY", model_update_allowed=False, dispatch_allowed=False,
                 human_approval_id=None, native_learning_allowed=False,
                 culture_record_sha256=SOURCE_RECORD_SHA, manifest_sha256=MANIFEST_SHA)
     valid = False
@@ -93,6 +230,14 @@ def audit(pulse, manifest, run_id, expected_sha):
         require(count == pulse["requested_dispatches"] <= MAX_DISPATCHES_PER_PULSE)
         rows = {r["lane"]: r for r in q["rows"]}
         require(len(rows) == len(q["rows"]) and rows.keys() <= {lane.name for lane in LANES})
+        live = pulse.get("live_queue")
+        if live is not None:
+            require(live["policy"] == POLICY and live["state_sha256"] == sha256(live["state"]))
+            actual = [x["lane"] for x in pulse["lanes"] if x["status"] in
+                      {"DISPATCH_REQUESTED_NOT_WORKER_PASS", "HOLD_DISPATCH_FAILED"}]
+            require(sorted(actual) == sorted(live["selected"]) and
+                    live["attempted"] == live["selected"] and
+                    live["selected"] == live["order"][:MAX_DISPATCHES_PER_PULSE])
         trace = []
         for lane, obs in zip(LANES, pulse["lanes"]):
             valid = sha256(manifest) == MANIFEST_SHA
@@ -100,19 +245,21 @@ def audit(pulse, manifest, run_id, expected_sha):
             row = rows.get(lane.name, {})
             require(row.get("source_sha") == obs.get("source_sha"))
             status = obs["status"]
-            action, risk, belief, boundary = simulate(lane, status, row)
-            require(action in ACTIONS and action != "SAFE_SHUTDOWN_SIM")
+            action, risk, belief, boundary = describe_lane(lane, status, row)
+            require(action in ACTIONS and action != "STOP_QUEUE_AUDIT")
             entry = dict(base, culture_record_id=manifest["record_id"],
                          manifest_integrity_ok=True, source_receipt_sha256=digest,
                          trace_id=f"{run_id}/{lane.name}", lane=lane.name, status=status,
                          observation_hash=sha256([obs, row]), belief_hash=sha256(belief),
                          risk_report_hash=sha256(risk), risk=risk, belief=belief, action=action,
                          gate_boundary_utc=boundary, next_check="NEXT_EXISTING_PULSE",
-                         applied_policy="UNCHANGED", improvement_proven=False)
+                         applied_policy=POLICY if live else "UNCHANGED", improvement_proven=False,
+                         selected=bool(live and lane.name in live["selected"]),
+                         scheduler_state=live["state"][lane.name] if live else None)
             trace.append(dict(entry, trace_sha256=sha256(entry)))
         return trace
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
-        return [dict(base, action="SAFE_SHUTDOWN_SIM", applied_policy="UNCHANGED",
+        return [dict(base, action="STOP_QUEUE_AUDIT", applied_policy="UNCHANGED",
                      manifest_integrity_ok=valid)]
 
 
@@ -128,8 +275,8 @@ def main():
     with (path / "audit_trace.jsonl").open("xb") as output:
         for entry in trace:
             output.write(canonical(entry) + b"\n")
-    if trace[0]["action"] == "SAFE_SHUTDOWN_SIM":
-        raise SystemExit("BE_MY_BABY: SAFE_SHUTDOWN_SIM")
+    if trace[0]["action"] == "STOP_QUEUE_AUDIT":
+        raise SystemExit("BE_MY_BABY: STOP_QUEUE_AUDIT")
     print("BE_MY_BABY", [(x["lane"], x["action"]) for x in trace])
 
 
