@@ -1,0 +1,120 @@
+name: JANUS MCP CORE R2.2 training recovery
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r22/**'
+      - 'research/mcp_orchestrator/server.py'
+      - '.github/workflows/janus-mcp-core-r22.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r22-training-recovery
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  interrupt:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r22-training-recovery' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      checkpoint_id: ${{ steps.checkpoint.outputs.artifact-id }}
+      checkpoint_digest: ${{ steps.checkpoint.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train control and kill training process after step 9
+        run: python -m research.mcp_orchestrator.r22.recovery_exam interrupt --out stage
+      - uses: actions/upload-artifact@v4
+        id: checkpoint
+        with:
+          name: mcp-r22-interrupted
+          path: |
+            stage/step09.pt
+            stage/checkpoint.json
+            stage/interrupted.json
+            stage/nimb.sqlite
+          if-no-files-found: error
+          retention-days: 30
+  recover:
+    needs: interrupt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.interrupt.outputs.checkpoint_id }}
+          path: incoming
+          merge-multiple: true
+      - name: Resume existing task and compare against uninterrupted model
+        env:
+          CHECKPOINT_ARTIFACT_DIGEST: ${{ needs.interrupt.outputs.checkpoint_digest }}
+        run: |
+          python -m research.mcp_orchestrator.r22.recovery_exam recover --incoming incoming --out result --artifact-digest "$CHECKPOINT_ARTIFACT_DIGEST"
+      - name: Exercise MCP SDK tools over stdio
+        run: |
+          python -m pip install --disable-pip-version-check -r research/mcp_orchestrator/requirements.txt
+          python -m research.mcp_orchestrator.r22.test_stdio result/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcp-r22-result
+          path: |
+            result/report.json
+            result/nimb.sqlite
+          if-no-files-found: warn
+          retention-days: 90
