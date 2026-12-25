@@ -14,6 +14,38 @@ def filehash(path):
 
 ROOT=Path("runtime/generation-controller")
 PARENT="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+PROOF_KINDS=("hereditary_state","source_isolation","survive","independent_maat")
+def attach_verified_receipts(evidence, root=ROOT):
+    """Only forward pre-existing, parent/candidate-bound receipts; never synthesize PASS.
+
+    Receipt files are inputs from separately audited producers, not assertions
+    generated from the training or readback metadata by this bridge.
+    """
+    child=evidence.get("candidate_sha256")
+    if not child:
+        return evidence
+    from tools.janus_generation_controller_r1 import valid_receipt
+    for kind in PROOF_KINDS:
+        path=root/"receipts"/(kind+".json")
+        if not path.is_file():
+            continue
+        try:
+            receipt=json.loads(path.read_text())
+        except (OSError,ValueError,UnicodeError):
+            continue
+        if not valid_receipt(receipt,kind,PARENT,child):
+            continue
+        # Independent evaluations must identify a distinct, existing executor.
+        if kind in ("survive","independent_maat"):
+            producer=receipt.get("producer_run_id")
+            examiner=receipt.get("exam_run_id")
+            if not (isinstance(producer,str) and producer.isdecimal()
+                    and isinstance(examiner,str) and examiner.isdecimal()
+                    and producer!=examiner):
+                continue
+        evidence[kind]=receipt
+    return evidence
+
 def bridge():
     training=Path("runtime/g67-maat-input/training-receipt.json")
     candidate=Path("runtime/g67-maat-input/candidate.pt")
@@ -35,6 +67,7 @@ def bridge():
             evidence["candidate_sha256"]=child
             # No receipt is fabricated: missing generation-agnostic proof
             # fields remain absent and controller must HOLD.
+    attach_verified_receipts(evidence)
     result=decide({"generation":66,"champion_sha256":PARENT},evidence)
     result["candidate_evidence"]=evidence
     result["real_artifacts_found"]=found
