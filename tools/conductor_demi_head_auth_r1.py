@@ -37,7 +37,7 @@ def verify(signal, secret, *, trusted_main_sha, allowlist, consumed_signal_ids=N
         receipt["status"] = "INVALID_FIELDS"
     elif (signal["schema"] != SCHEMA or signal["issuer"] != "DEMI-HEAD"
           or not re.fullmatch(r"[A-Za-z0-9._:-]{1,120}", signal["signal_id"])
-          or not HEX.fullmatch(signal["target_commit_sha"])
+          or not COMMIT_SHA.fullmatch(signal["target_commit_sha"])
           or not HEX.fullmatch(signal["source_sha256"])
           or not HEX.fullmatch(signal["signature"])):
         receipt["status"] = "INVALID_FIELDS"
