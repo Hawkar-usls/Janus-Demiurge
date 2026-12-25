@@ -1,6 +1,9 @@
 name: JANUS G68 Independent Branch Cold Restore R1
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['JANUS G67 Founder to G68 Hereditary Research R1']
+    types: [completed]
 permissions:
   contents: read
   actions: read
@@ -9,12 +12,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   branch-exam:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/research/g68-hereditary-branch-selection-r1' && github.run_attempt == 1
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: research/g68-hereditary-branch-selection-r1
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
