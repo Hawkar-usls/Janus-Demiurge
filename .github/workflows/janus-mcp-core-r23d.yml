@@ -1,0 +1,138 @@
+name: JANUS MCP CORE R2.3d cumulative cognitive plasticity
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r23d/**'
+      - '.github/workflows/janus-mcp-core-r23d.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r23d-plasticity
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_CBWR: COMPATIBLE
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  train:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23d-cumulative-plasticity' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        arm: [control, replay, projected]
+    env:
+      ARM: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: 08aa908c2bfbbe84faea6b13b05eafb034ac29ff
+          path: pinned-archive
+          persist-credentials: false
+      - run: python -m research.mcp_orchestrator.r23d.exam --archive pinned-archive --out result --arm "$ARM"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r23d-${{ matrix.arm }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
+  archive:
+    needs: train
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23d-cumulative-plasticity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: r23d-*
+          path: incoming
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json,hashlib,shutil
+          from pathlib import Path
+          from research.mcp_orchestrator.r21.recovery_policy import verify,seal,canonical
+          root=Path('incoming');out=Path('ledger/research/mcp_orchestrator/r23d_ledger')/os.environ['GITHUB_RUN_ID']/os.environ['GITHUB_RUN_ATTEMPT']
+          out.mkdir(parents=True,exist_ok=True);found={};errors=[]
+          for arm in ('control','replay','projected'):
+              try:
+                  src=root/('r23d-'+arm)
+                  r=json.loads((src/'report.json').read_text());m=json.loads((src/'genome.json').read_text())
+                  assert verify(r) and verify(m) and r['run']==int(os.environ['GITHUB_RUN_ID']) and r['attempt']==int(os.environ['GITHUB_RUN_ATTEMPT']) and r['head']==os.environ['WORKER_COMMIT'] and r['arm']==arm and r['genome']==m['sha256']
+                  assert hashlib.sha256((src/'tensors.bin').read_bytes()).hexdigest()==m['payload_sha256']
+                  assert hashlib.sha256((src/'outputs.json').read_bytes()).hexdigest()==r['outputs_sha256']
+                  files={}
+                  for n in ('report.json','outputs.json','genome.json','tensors.bin'):
+                      p=src/n;assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<10000000
+                      dest=out/arm/n;dest.parent.mkdir(parents=True,exist_ok=True)
+                      if dest.exists():assert dest.read_bytes()==p.read_bytes()
+                      else:shutil.copyfile(p,dest)
+                      files[n]=hashlib.sha256(p.read_bytes()).hexdigest()
+                  found[arm]={'files':files,'report':r['sha256'],'active_gate':r['active_gate'],'routed_gate':r['routed_gate'],'active':r['active'],'routed':r['routed']}
+              except (OSError,ValueError,KeyError,AssertionError,TypeError) as exc:errors.append(arm+':'+type(exc).__name__)
+          report=seal({'schema':'janus.mcp.r23d.archive','run':int(os.environ['GITHUB_RUN_ID']),'head':os.environ['WORKER_COMMIT'],'found':found,'errors':errors,'status':'DIAGNOSTIC_COMPLETE' if not errors else 'HOLD_INCOMPLETE','production_authority':False,'gs_credit':0})
+          p=out/'archive.json';raw=canonical(report)+b'\n'
+          if p.exists():assert p.read_bytes()==raw
+          else:p.write_bytes(raw)
+          print('MCP_R23D_AGGREGATE='+canonical(report).decode())
+          PY
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST=research/mcp_orchestrator/r23d_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve matched cumulative plasticity arms and functional outcomes"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23D_ARCHIVE=$(git rev-parse HEAD)"
+          python -c 'import json,os;assert json.load(open("research/mcp_orchestrator/r23d_ledger/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_RUN_ATTEMPT"]+"/archive.json"))["status"]=="DIAGNOSTIC_COMPLETE"'
