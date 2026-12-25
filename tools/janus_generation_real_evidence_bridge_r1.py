@@ -36,6 +36,7 @@ def bridge():
             # No receipt is fabricated: missing generation-agnostic proof
             # fields remain absent and controller must HOLD.
     result=decide({"generation":66,"champion_sha256":PARENT},evidence)
+    result["candidate_evidence"]=evidence
     result["real_artifacts_found"]=found
     result["source"]="G67_HISTORICAL_CANDIDATE_AND_INDEPENDENT_READBACK"
     result["reason"]="INDEPENDENT_FIVE_EXAM_MAAT_AND_PROSPECTIVE_ISOLATION_NOT_PROVEN"
@@ -44,6 +45,9 @@ def bridge():
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or os.getenv("GITHUB_REF")!="refs/heads/main":raise RuntimeError("MAIN_ACTIONS_ONLY")
     result=bridge();ROOT.mkdir(parents=True,exist_ok=True)
+    evidence=result.pop("candidate_evidence")
+    (ROOT/"candidate-evidence.json").write_text(json.dumps(evidence,sort_keys=True,indent=2)+"\n")
+    result["sha256"]=digest({k:v for k,v in result.items() if k!="sha256"})
     (ROOT/"real-evidence-decision.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
     print("GENERATION_REAL_EVIDENCE="+json.dumps(result,sort_keys=True))
 if __name__=="__main__":main()
