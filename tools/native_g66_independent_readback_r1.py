@@ -72,7 +72,20 @@ def check(root, source_run, output):
             "COLD_RESTORE_CHILD")
     # Independently verify the carried protection capsule against the immutable parent.
     from tools.native_g66_state_recovery_r1 import verify_survive_maps
-    protection=verify_survive_maps(archive/"survive-maps",parent)
+    protection,protected_maps=verify_survive_maps(archive/"survive-maps",parent,return_maps=True)
+    protected_parameter_drift={}
+    with torch.no_grad():
+        parent_params=dict(parent.named_parameters())
+        child_params=dict(child.named_parameters())
+        for kind in ("fisher","mas","combined"):
+            weighted=0.0
+            weight_total=0.0
+            for name,importance in protected_maps[kind].items():
+                delta=(child_params[name].detach().double()-parent_params[name].detach().double()).square()
+                weighted+=float((importance*delta).sum().item())
+                weight_total+=float(importance.sum().item())
+            protected_parameter_drift[kind]={"weighted_squared_drift":weighted,"importance_total":weight_total,
+                                             "normalized_weighted_squared_drift":weighted/weight_total if weight_total>0 else None}
     require(protection["capsule_sha256"]==EXPECTED_SURVIVE,"SURVIVE_CAPSULE")
     corpus=json.loads(paths["corpus"].read_bytes())
     require(corpus["evaluation_contract_sha256"]==contract["contract_sha256"]
@@ -96,7 +109,9 @@ def check(root, source_run, output):
         "input_hashes":{k:continuity.filehash(v) for k,v in paths.items()},
         "exam_implementation_sha256":continuity.filehash(Path(__file__)),
         "cold_restore":"PASS","rng_restoration_verified":rng_restoration_verified,"new_trace_records":12,"optimizer_steps":36,
-        "protection_capsule_verified":True,"protected_relative_regression_limit":limit,
+        "protection_capsule_verified":True,"protected_parameter_drift":protected_parameter_drift,
+        "protected_parameter_drift_scope":"PARAMETER_SENSITIVITY_DIAGNOSTIC_NOT_PROTECTED_SKILL_REPLAY",
+        "protected_relative_regression_limit":limit,
         "independent_loss_readback":result,"local_retention_alarm":violation,
         "status":"FAIL" if violation else "HOLD",
         "exams":{"ACQUISITION":"HOLD","APPLICATION":"HOLD","AUTONOMY":"HOLD",
