@@ -50,10 +50,13 @@ def main():
     training=native.tokens(train)
     model.train()
     losses=[]
+    descent_trace=[]
     for i in range(12):
         x,y=native.native_training_batch(training,12,model.config.context_length,generator,i,streams)
         logits,loss=model(x,y)
-        losses.append(native.maat_guarded_step(model,optimizer,logits,loss,i+1))
+        value=native.maat_guarded_step(model,optimizer,logits,loss,i+1)
+        losses.append(value)
+        descent_trace.append({"step":i+1,"batch_sha256":continuity.batch_digest(x,y),"loss_hex":float(value).hex()})
     if {int(v["step"].item()) for v in optimizer.state.values()}!={48}:
         raise RuntimeError("G68_OPTIMIZER_NOT_INHERITED")
     changed=sum(not torch.equal(v,parent.state_dict()[k]) for k,v in model.state_dict().items())
@@ -64,11 +67,28 @@ def main():
           "source_digest":corpus["source_digest"],"source_repository":corpus["source_repository"],
           "source_commit":corpus["source_commit"],"evaluation_contract_sha256":contract["contract_sha256"]}
     native.save_checkpoint(out/"candidate.pt",model,meta,exclusive=True)
+    # Seal the *descendant* optimizer and all RNG streams, not merely its weights.
+    # A local 12-step trace is paired with the inherited AdamW step offset 36.
+    from types import SimpleNamespace
+    args=SimpleNamespace(steps=12,batch_size=12,lr=7.5e-6,train=train,holdout=holdout,
+                         corpus_manifest=out/"corpus/corpus_manifest.json",anchor=anchor)
+    child_identity=continuity.identity(args,FOUNDER_SHA,ident["seed"],model.config.to_dict())
+    child_identity["optimizer_step_offset"]=36
+    child_receipt=continuity.save(out/"continuity",child_identity,model,optimizer,generator,descent_trace)
+    child_manifest=json.loads((out/"continuity/latest.json").read_bytes())["manifest"]
+    if child_receipt["manifest_sha256"]!=child_manifest["sha256"]:
+        raise RuntimeError("G68_CONTINUITY_RECEIPT_MISMATCH")
+    # Read back sealed bytes; independent cold restore is a separate next gate.
+    restored,verified=continuity.read(out/"continuity",child_identity,child_manifest["sha256"])
+    if verified["step"]!=12 or len(restored["trace"])!=12:
+        raise RuntimeError("G68_CONTINUITY_READBACK_FAILED")
     evidence=portable.seal({"schema":"janus.native.g68.founder_descent.r1","status":"SHADOW_RESEARCH_ONLY",
         "generation":68,"parent_generation":67,"founder_sha256":FOUNDER_SHA,
         "candidate_sha256":native.sha256_file(out/"candidate.pt"),"source_run":SOURCE_RUN,
         "exam_status":"HOLD","optimizer_step_before":36,"optimizer_step_after":48,
         "new_gradient_updates":12,"changed_tensor_count":changed,
+        "descendant_continuity_manifest_sha256":child_manifest["sha256"],
+        "descendant_continuity_receipt_sha256":child_receipt["sha256"],
         "founder_continuity_manifest_sha256":manifest["sha256"],
         "training_corpus_sha256":native.sha256_file(train),
         "holdout_sha256":native.sha256_file(holdout),
