@@ -4,7 +4,7 @@ from pathlib import Path
 from tools import conductor_live_experience_intake_r1 as intake
 from tools import conductor_closed_learning as lane
 from tools.beacon_external_receiver import seal,sha
-RUNS=(51797393318,51796200891,51794443067)
+RUNS=(51805293981,51805650734)
 def api(endpoint):
     return json.loads(subprocess.check_output(["gh","api",endpoint],timeout=25))
 def main():
