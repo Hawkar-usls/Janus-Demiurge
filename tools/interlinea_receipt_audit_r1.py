@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from tools.semantic_steganography_r1 import ZERO, ONE, decode
+from tools.interlinea_json_anomalies_r1 import scan_anomalies
 
 MAX_FILE = 1024 * 1024
 MAX_FILES = 100
@@ -39,7 +40,9 @@ def scan_value(value, pointer=""):
 def audit(root, paths):
     root = Path(root).resolve()
     records=[]
-    for path in paths[:MAX_FILES]:
+    if len(paths) > MAX_FILES:
+        raise ValueError('FILE_LIMIT')
+    for path in paths:
         relative=Path(path).as_posix()
         if not any(relative.startswith(prefix) for prefix in PREFIX):
             raise ValueError("SOURCE_NOT_ALLOWLISTED")
@@ -49,7 +52,7 @@ def audit(root, paths):
         raw=target.read_bytes()
         data=json.loads(raw.decode("utf-8"))
         records.append({"path":relative,"source_sha256":hashlib.sha256(raw).hexdigest(),
-                        "findings":scan_value(data)})
+                        "findings":scan_value(data) + scan_anomalies(data)})
     return {"schema":"janus.interlinea.receipt_audit.r1","scope":"READ_ONLY_REAL_REPOSITORY_JSON",
             "files_scanned":len(records),"records":records,
             "false_positive_rate_proven":False,"training_admission":False,
