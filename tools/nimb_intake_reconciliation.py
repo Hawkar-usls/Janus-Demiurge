@@ -244,6 +244,49 @@ def stage(runs):
           "manifest":manifest["sha256"],"training_authority":False}),flush=True)
 
 
+def consumer_compatibility(head, files, manifest):
+    """Read-only exercise of the existing native intake consumer on exact proposal bytes.
+
+    No checkout of proposal code, no writes, no training or promotion.
+    """
+    from unittest.mock import patch
+    from tools import conductor_closed_learning as lane
+    prefix = ROOT
+    queue_path = prefix + "latest.json"
+    queue = json.loads(files[queue_path], object_pairs_hook=att.pairs)
+    check(queue)
+    need(queue["sha256"] == manifest["queue"] and
+         queue["candidate_groups"] == len(queue["roots"]) <= intake.LIMIT and
+         len(queue["new_roots"]) == len(manifest["new_canonical_roots"]) and
+         sorted(queue["new_roots"]) == manifest["new_canonical_roots"] and
+         queue["holds"] == manifest["quarantined"] and
+         all(queue.get(k) is False for k in
+             ("authority", "training_admitted", "independent_exam")) and
+         not (set(queue["new_roots"]) & {r["root"] for r in queue["holds"]}),
+         "CONSUMER_QUEUE_SCOPE")
+
+    def staged_published(path):
+        key = str(path)
+        need(key.startswith(prefix), "CONSUMER_READ_SCOPE")
+        data = files.get(key)
+        if data is None:
+            data = raw(head, key)
+        return json.loads(data, object_pairs_hook=att.pairs)
+
+    with patch.object(lane, "published", side_effect=staged_published):
+        feedback = lane.live_training_feedback()
+    need(feedback is not None and feedback["sha256"] == queue["sha256"] and
+         feedback["candidate_groups"] == len(queue["roots"]) and
+         feedback["candidate_tasks"] == queue["candidate_tasks"] and
+         feedback["training_admitted"] is False and
+         feedback["independent_exam"] is False and
+         feedback["gradient_updates_new"] == 0 and
+         feedback["complete_cycles_credited"] == 0,
+         "CONSUMER_FEEDBACK_SCOPE")
+    print("NIMB_INTAKE_CONSUMER_COMPATIBILITY_PASS", queue["sha256"],
+          "roots="+str(len(queue["roots"])), "training_authority=false", flush=True)
+
+
 def verify(head, producer):
     need(n.SHA.fullmatch(head) and n.ID.fullmatch(producer),"VERIFY_ID")
     data=admission.api("actions/runs/"+producer)
@@ -268,6 +311,7 @@ def verify(head, producer):
     for path,content in files.items():
         need(raw(head,path)==content,"EXACT_PAYLOAD")
         need(admission.entry(base,path)==admission.entry(main,path),"STALE_PATH")
+    consumer_compatibility(head, files, manifest)
     need(admission.current_main()==main and n.remote_head(ref)==head,"VERIFY_RACE")
     print("NIMB_INTAKE_INDEPENDENT_REOBSERVATION_PASS",head,manifest["sha256"],
           "training_authority=false",flush=True)
