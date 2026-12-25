@@ -48,6 +48,50 @@ jobs:
           (root/'historical-artifact-byte-inventory.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\\n')
           print('HISTORICAL_ARTIFACT_BYTES='+json.dumps({'files':len(rows),'zip_sha256':report['artifact_zip_sha256'],'maat_status':'HOLD'}))
           PY
+          python - <<'PY'
+          import hashlib,json,zipfile
+          from pathlib import Path
+          root=Path('runtime/g67-role-recovery-r1')
+          known={
+            'training_plan':'a9d4722f3408f7101297046d2ffc42bbeffc8bb6e970bf1b8ba6ade6d2142814',
+            'training_result':'328d5df98bce625dfaa2e1407798b6c19f2a5abd80841391da5f89abe182ea89',
+            'training_rows':'6e77778b91072d3e57347b2f45b7abffef2b41eb219a0eae446df16fcc64b751'}
+          indexed=[]
+          with zipfile.ZipFile(root/'historical.zip') as z:
+            for item in z.infolist():
+              if item.is_dir():continue
+              raw=z.read(item)
+              entry={'path':item.filename,'byte_sha256':hashlib.sha256(raw).hexdigest(),
+                     'parsed_json':False,'matches':[],'claimed_roles':[],'status':'UNVERIFIED'}
+              try: obj=json.loads(raw)
+              except (UnicodeDecodeError,ValueError):obj=None
+              if isinstance(obj,(dict,list)):
+                entry['parsed_json']=True
+                def walk(v,location='',depth=0):
+                  if depth>12:return
+                  if isinstance(v,dict):
+                    for k,x in v.items():
+                      p=(location+'.'+str(k)) if location else str(k)
+                      if isinstance(x,str):
+                        if x in known.values():
+                          entry['matches'].append({'field':p,'historical_reference':next(n for n,h in known.items() if h==x)})
+                        if k in ('source_role','partition_role','role') and x in ('training','validation','spent_exam'):
+                          entry['claimed_roles'].append({'field':p,'claim':x,'verified':False})
+                      elif isinstance(x,(dict,list)):walk(x,p,depth+1)
+                  elif isinstance(v,list):
+                    for i,x in enumerate(v[:10000]):
+                      if isinstance(x,(dict,list)):walk(x,location+'['+str(i)+']',depth+1)
+                walk(obj)
+              indexed.append(entry)
+          report={'schema':'janus.g67.historical_content_link_audit.r1',
+                  'artifact_id':16703142064,'producer_run':49177440627,
+                  'files_examined':len(indexed),'files_with_historical_hash_references':sum(bool(x['matches']) for x in indexed),
+                  'files_with_role_claims':sum(bool(x['claimed_roles']) for x in indexed),
+                  'files':indexed,'source_bytes_verified':True,'role_membership_proven':False,
+                  'semantic_disjointness_proven':False,'exam_admitted':False,'maat_status':'HOLD'}
+          (root/'historical-content-link-audit.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\\n')
+          print('HISTORICAL_CONTENT_LINK_AUDIT='+json.dumps({k:v for k,v in report.items() if k!='files'},sort_keys=True))
+          PY
           rm runtime/g67-role-recovery-r1/historical.zip
       - if: always()
         uses: actions/upload-artifact@v4
@@ -56,4 +100,5 @@ jobs:
           path: |
             runtime/g67-role-recovery-r1/receipt.json
             runtime/g67-role-recovery-r1/historical-artifact-byte-inventory.json
+            runtime/g67-role-recovery-r1/historical-content-link-audit.json
           if-no-files-found: warn
