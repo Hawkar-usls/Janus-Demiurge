@@ -47,7 +47,7 @@ jobs:
       - name: Verify bounded orchestration without network or model load
         run: |
           python -m py_compile tools/essence_v23_continuous_pulse.py
-          python -m unittest -v tests.test_essence_v23_continuous_pulse
+          python -m unittest -v tests.test_essence_v23_continuous_pulse tests.test_essence_v23_self_reflection
 
   pulse:
     needs: verify
@@ -83,6 +83,19 @@ jobs:
         run: |
           python -m tools.essence_v23_continuous_pulse \
             --execute --out runtime/essence/pulse-v23.json
+      - name: Verify self-reflection is evidence-only
+        run: |
+          python - <<'PY'
+          import json
+          with open("runtime/essence/pulse-v23.json", encoding="utf-8") as f:
+              receipt = json.load(f)
+          reflection = receipt["self_reflection"]
+          assert reflection["hold_is_global_stop"] is False
+          assert reflection["candidate_admitted"] is False
+          assert reflection["code_change_authorized"] is False
+          assert reflection["model_promotion_authorized"] is False
+          assert len(reflection["findings"]) == len(receipt["lanes"])
+          PY
       - name: Assert no self-governance escalation
         shell: bash
         run: |
