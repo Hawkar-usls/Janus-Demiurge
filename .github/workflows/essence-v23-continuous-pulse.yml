@@ -88,13 +88,17 @@ jobs:
           JANUS_PARENT_WORKFLOW: ${{ github.event.workflow_run.name }}
         run: |
           python -m tools.essence_v23_continuous_pulse \
-            --execute --out runtime/essence/pulse-v23.json
+            --execute --live-queue --out runtime/essence/pulse-v23.json
       - name: Verify self-reflection is evidence-only
         run: |
           python - <<'PY'
           import json
           with open("runtime/essence/pulse-v23.json", encoding="utf-8") as f:
               receipt = json.load(f)
+          queue = receipt["live_queue"]
+          assert queue["mode"] == "LIVE" and queue["attempted"] == queue["selected"]
+          assert queue["model_weights_updated"] is False
+          print("BE_MY_BABY", queue["parent"], queue["selected"])
           reflection = receipt["self_reflection"]
           assert reflection["hold_is_global_stop"] is False
           assert reflection["candidate_admitted"] is False
@@ -131,7 +135,7 @@ jobs:
                   out.write('- '+row['lane']+': '+row['status']+'\n')
               out.write('Model self-evolution proven: NO. Production promotion: DENIED.\n')
           PY
-      - name: BE_MY_BABY offline continuity audit
+      - name: BE_MY_BABY live queue receipt audit
         run: python -m tools.be_my_baby
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -145,6 +149,6 @@ jobs:
         with:
           name: essence-v23-pulse-${{ github.run_id }}
           path: runtime/essence/pulse-v23.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
