@@ -57,6 +57,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
       - name: Download real historical G67 candidate and readback
         env:
           GH_TOKEN: ${{ github.token }}
