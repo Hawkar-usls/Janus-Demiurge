@@ -7,6 +7,7 @@ on:
       - '.github/workflows/janus-g67-role-recovery-r1.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   audit:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge'
@@ -21,9 +22,38 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m tools.maat_g67_role_receipt_recovery_r1
+      - name: Inspect historical producer artifact bytes without role inference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runtime/g67-role-recovery-r1
+          gh api -H 'Accept: application/vnd.github+json' repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/16703142064/zip > runtime/g67-role-recovery-r1/historical.zip
+          python - <<'PY'
+          import hashlib,json,zipfile
+          from pathlib import Path
+          root=Path('runtime/g67-role-recovery-r1')
+          data=(root/'historical.zip').read_bytes()
+          rows=[]
+          with zipfile.ZipFile(root/'historical.zip') as z:
+              for item in z.infolist():
+                  if item.is_dir():continue
+                  raw=z.read(item)
+                  rows.append({'path':item.filename,'size':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),
+                               'role':'UNVERIFIED','admitted':False})
+          report={'schema':'janus.g67.historical_artifact_byte_inventory.r1',
+                  'producer_run':49177440627,'artifact_id':16703142064,
+                  'artifact_zip_sha256':hashlib.sha256(data).hexdigest(),
+                  'files':rows,'validation_membership_proven':False,
+                  'spent_exam_membership_proven':False,'exam_admitted':False,'maat_status':'HOLD'}
+          (root/'historical-artifact-byte-inventory.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\\n')
+          print('HISTORICAL_ARTIFACT_BYTES='+json.dumps({'files':len(rows),'zip_sha256':report['artifact_zip_sha256'],'maat_status':'HOLD'}))
+          PY
+          rm runtime/g67-role-recovery-r1/historical.zip
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: g67-role-recovery-${{ github.run_id }}
-          path: runtime/g67-role-recovery-r1/receipt.json
+          path: |
+            runtime/g67-role-recovery-r1/receipt.json
+            runtime/g67-role-recovery-r1/historical-artifact-byte-inventory.json
           if-no-files-found: warn
