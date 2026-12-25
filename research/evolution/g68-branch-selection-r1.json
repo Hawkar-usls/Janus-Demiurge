@@ -1,0 +1,41 @@
+{
+  "schema": "janus.evolution.branch_selection.r1",
+  "policy": "EVERY_CANDIDATE_IMPROVEMENT_IS_PRESERVED_AS_AN_IMMUTABLE_LINEAGE_BRANCH; ONLY_INDEPENDENT_SURVIVE_AND_MAAT_PASS_CAN_AUTHORIZE_NEXT_PARENT",
+  "generation": 68,
+  "parent": {
+    "generation": 67,
+    "sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba"
+  },
+  "candidates": [
+    {
+      "id": "G68-A",
+      "run": "51787637938",
+      "checkpoint_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+      "continuity": "NOT_PUBLISHED",
+      "independent_anchor_run": "51788431664",
+      "independent_anchor_regression": -0.0016455620394405814,
+      "maat": "HOLD",
+      "admission": "NOT_ADMITTED"
+    },
+    {
+      "id": "G68-B",
+      "run": "51790346513",
+      "checkpoint_sha256": "f3cdc01f10ee1b4de514b0200540c5247bf6e5e4790338e6f2ce65312cb1b3d3",
+      "continuity_manifest_sha256": "86ee53f31642554a599f8d0aae129878716b29d93de00f9e147c23918e2e51ff",
+      "optimizer_step": 48,
+      "independent_anchor": "NOT_TESTED",
+      "maat": "HOLD",
+      "admission": "NOT_ADMITTED"
+    }
+  ],
+  "selected_successor": null,
+  "selection_status": "HOLD",
+  "unresolved": [
+    "Independently cold-restore G68-B AdamW RNG and weights",
+    "Evaluate both variants against same frozen tasks",
+    "Independent protected-skill SURVIVE and all five MAAT exams",
+    "No G69 until a validated successor exists"
+  ],
+  "no_overwrite": true,
+  "production_authority": false
+}
