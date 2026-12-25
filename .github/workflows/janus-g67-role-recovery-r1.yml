@@ -93,6 +93,44 @@ jobs:
           print('HISTORICAL_CONTENT_LINK_AUDIT='+json.dumps({k:v for k,v in report.items() if k!='files'},sort_keys=True))
           PY
           rm runtime/g67-role-recovery-r1/historical.zip
+      - name: Inspect separate historical source artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,subprocess,zipfile,io
+          from pathlib import Path
+          root=Path('runtime/g67-role-recovery-r1')
+          ids=[16703211459,16703252106,16702724888,16703515440]
+          reports=[]
+          for artifact_id in ids:
+            try:
+              data=subprocess.check_output(['gh','api','-H','Accept: application/vnd.github+json',
+                f'repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/{artifact_id}/zip'],timeout=90)
+              files=[]
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for item in z.infolist():
+                  if item.is_dir():continue
+                  raw=z.read(item)
+                  entry={'path':item.filename,'sha256':hashlib.sha256(raw).hexdigest(),'size':len(raw),
+                         'role':'UNVERIFIED','admitted':False,'claimed_roles':[]}
+                  try: obj=json.loads(raw)
+                  except (ValueError,UnicodeDecodeError):obj=None
+                  if isinstance(obj,dict):
+                    for k in ('source_role','partition_role'):
+                      if obj.get(k) in ('training','validation','spent_exam'):
+                        entry['claimed_roles'].append({'field':k,'value':obj[k],'verified':False})
+                  files.append(entry)
+              reports.append({'artifact_id':artifact_id,'zip_sha256':hashlib.sha256(data).hexdigest(),
+                              'status':'INSPECTED_NOT_ADMITTED','files':files})
+            except Exception as exc:
+              reports.append({'artifact_id':artifact_id,'status':'UNAVAILABLE_HOLD','error_type':type(exc).__name__})
+          report={'schema':'janus.g67.alternate_historical_artifact_inventory.r1',
+                  'producer_run':49177440627,'artifacts':reports,
+                  'role_membership_proven':False,'exam_admitted':False,'maat_status':'HOLD'}
+          (root/'alternate-historical-artifact-inventory.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\\n')
+          print('ALTERNATE_HISTORICAL_ARTIFACTS='+json.dumps([{'id':x['artifact_id'],'status':x['status'],'files':len(x.get('files',[]))} for x in reports]))
+          PY
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -101,4 +139,5 @@ jobs:
             runtime/g67-role-recovery-r1/receipt.json
             runtime/g67-role-recovery-r1/historical-artifact-byte-inventory.json
             runtime/g67-role-recovery-r1/historical-content-link-audit.json
+            runtime/g67-role-recovery-r1/alternate-historical-artifact-inventory.json
           if-no-files-found: warn
