@@ -63,12 +63,32 @@ def candidate(obj, root, fetch):
     meta = fetch(prefix)
     observed = obj["run_metadata"]
     label = observed["conclusion"]
-    need(label in ("success", "failure") and meta.get("id") == run and meta.get("run_attempt") == attempt
-         and meta.get("path") == wf and meta.get("head_sha") == head and meta.get("head_branch") == "main"
-         and meta.get("status") == "completed" and meta.get("conclusion") == label
-         and (meta.get("repository") or {}).get("full_name") == repo
-         and (meta.get("head_repository") or {}).get("full_name") == repo
-         and meta.get("created_at") == observed["created_at"], "RUN_METADATA")
+    # Diagnostic only: the original fail-closed RUN_METADATA predicate remains intact.
+    comparisons = {
+        "conclusion_allowed": {"expected": ["success", "failure"], "actual": label,
+                               "match": label in ("success", "failure")},
+        "id": {"expected": run, "actual": meta.get("id")},
+        "run_attempt": {"expected": attempt, "actual": meta.get("run_attempt")},
+        "path": {"expected": wf, "actual": meta.get("path")},
+        "head_sha": {"expected": head, "actual": meta.get("head_sha")},
+        "head_branch": {"expected": "main", "actual": meta.get("head_branch")},
+        "status": {"expected": "completed", "actual": meta.get("status")},
+        "conclusion": {"expected": label, "actual": meta.get("conclusion")},
+        "repository": {"expected": repo, "actual": (meta.get("repository") or {}).get("full_name")},
+        "head_repository": {"expected": repo, "actual": (meta.get("head_repository") or {}).get("full_name")},
+        "created_at": {"expected": observed["created_at"], "actual": meta.get("created_at")},
+    }
+    for field, comparison in comparisons.items():
+        if field != "conclusion_allowed":
+            comparison["match"] = comparison["expected"] == comparison["actual"]
+    if not all(comparison["match"] for comparison in comparisons.values()):
+        print("NIMB_RUN_METADATA_DIAGNOSTIC " + json.dumps({
+            "schema": "janus.nimb.run_metadata_diagnostic.v1",
+            "source_root": root, "source_repository": repo, "source_run": run,
+            "source_attempt": attempt, "checks": comparisons,
+            "attestation": "HOLD", "training_authority": False,
+        }, sort_keys=True), flush=True)
+    need(all(comparison["match"] for comparison in comparisons.values()), "RUN_METADATA")
     packet = fetch(prefix + "/jobs?per_page=50")
     jobs = packet["jobs"]
     need(type(jobs) is list and packet["total_count"] == len(jobs) and 0 < len(jobs) <= 50,
