@@ -21,7 +21,8 @@ jobs:
           python - <<'PY'
           import json, pathlib
           from tools.interlinea_receipt_audit_r1 import audit
-          paths=sorted(str(p) for p in pathlib.Path("archaeology/nas_steward_v161/receipts").glob("*.json"))
+          families=["archaeology/nas_steward_v161/receipts","demiurge/conductor/evidence/aifc","demiurge/conductor/state/AGAPE_ADAPTIVE_R3","demiurge/conductor/state/AGAPE_BICAMERAL_R2B"]
+          paths=sorted(str(p) for family in families for p in pathlib.Path(family).rglob("*.json"))[:100]
           result=audit(".",paths)
           counts={}
           for record in result["records"]:
@@ -30,6 +31,10 @@ jobs:
           result["finding_counts"]=counts
           result["negative_control_files_without_findings"]=sum(not r["findings"] for r in result["records"])
           result["false_positive_rate_proven"]=False
+          result["false_negative_rate_proven"]=False
+          result["independent_ground_truth_available"]=False
+          result["review_queue"]=[{"path":r["path"],"finding_index":i,"label":"UNREVIEWED","finding_status":item["status"]} for r in result["records"] for i,item in enumerate(r["findings"])]
+          result["negative_control_candidates"]=[{"path":r["path"],"label":"UNVERIFIED_NEGATIVE"} for r in result["records"] if not r["findings"]]
           pathlib.Path("out/interlinea-audit.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
           print(json.dumps({"files_scanned":len(paths),"finding_counts":counts,"negative_control_files_without_findings":result["negative_control_files_without_findings"],"false_positive_rate_proven":False}))
           PY
