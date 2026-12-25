@@ -1,0 +1,36 @@
+name: JANUS KEY external provider live handshake R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  handshake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GEMINI_KEY: ${{ secrets.JANUS_GOLEM_GEMINI_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - name: Read-only authenticated provider handshakes
+        shell: python
+        run: |
+          import os,json,pathlib,urllib.request,urllib.error
+          def probe(url,headers):
+            try:
+              with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=15) as response:
+                data=json.loads(response.read(30000))
+                return {"http":response.status,"authenticated":True,"provider_response_shape":sorted(data)[:10] if isinstance(data,dict) else "array"}
+            except urllib.error.HTTPError as e:return {"http":e.code,"authenticated":False,"reason":"PROVIDER_HTTP_REJECTED"}
+            except Exception:return {"authenticated":False,"reason":"NETWORK_OR_RESPONSE_ERROR"}
+          g=os.environ.get("GEMINI_KEY","")
+          h=os.environ.get("HF_TOKEN","")
+          results={}
+          results["gemini"]=probe("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash?key="+g,{"Accept":"application/json"}) if g else {"reason":"KEY_MISSING"}
+          results["huggingface"]=probe("https://huggingface.co/api/whoami-v2",{"Authorization":"Bearer "+h,"Accept":"application/json"}) if h else {"reason":"KEY_MISSING"}
+          receipt={"schema":"janus.key.external_live_handshake.r1","calls_to_external_providers":sum(bool(v) for v in (g,h)),"model_inference_calls":0,"paid_budget_usd":0,"results":results,"decision":"PROVIDER_AUTH_CHECK_ONLY","next_gate":"Provider-specific billing entitlement and explicit permitted inference budget"}
+          p=pathlib.Path("key-handshake");p.mkdir(exist_ok=True);(p/"decision.json").write_text(json.dumps(receipt,indent=2))
+          print(json.dumps(receipt))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-external-live-handshake-${{ github.run_id }}
+          path: key-handshake/decision.json
