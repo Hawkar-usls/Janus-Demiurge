@@ -66,7 +66,7 @@ jobs:
                   "training_membership_proven":False,"validation_membership_proven":False,
                   "spent_exam_exclusion_proven":False,"exam_admitted":False,
                   "production_authority":False,"maat_status":"HOLD"}
-          (root/"live-run-coverage.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\\n")
+          (root/"live-run-coverage.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
           print("G67_LIVE_RUN_COVERAGE="+json.dumps(report,sort_keys=True))
           PY
       - name: Archive independent exam source-readiness JSON
