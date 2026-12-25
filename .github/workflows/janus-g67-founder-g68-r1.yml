@@ -1,0 +1,58 @@
+name: JANUS G67 Founder to G68 Hereditary Research R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-g67-founder-g68-single-writer
+  cancel-in-progress: false
+jobs:
+  descendant:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Retrieve immutable G67 founder and original sealed continuity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68/source runtime/g68/corpus
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68/source
+          echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68/source/candidate.pt' | sha256sum -c -
+          test -s runtime/g68/source/continuity/latest.json
+          test -s runtime/g68/source/training-receipt.json
+      - name: Build new real repository corpus with existing anchor isolation
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/g68/registry
+          python -m janus_model.corpus --registry runtime/g68/registry --out runtime/g68/corpus \
+            --history-manifest janus_model/state/LAST_CORPUS_MANIFEST.json \
+            --training-state janus_model/state/JANUS_MODEL_STATE.json \
+            --arxiv-spine janus_model/state/JANUS_RESEARCH_SPINE.json --max-holdout-bytes 300000
+      - name: Restore G67 weights AdamW RNG and execute G68 inherited gradient updates
+        run: python -m tools.janus_g68_founder_descent_r1
+      - name: Preserve G66 and all original champion records
+        if: always()
+        run: |
+          git diff --exit-code -- janus_model/checkpoints/promoted.pt janus_model/state/JANUS_MODEL_STATE.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-founder-descent-${{ github.run_id }}
+          path: |
+            runtime/g68/generation-receipt.json
+            runtime/g68/candidate.pt
+            runtime/g68/corpus/corpus_manifest.json
+          if-no-files-found: warn
+          retention-days: 30
