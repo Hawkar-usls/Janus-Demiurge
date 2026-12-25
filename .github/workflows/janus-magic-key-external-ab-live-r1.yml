@@ -25,7 +25,7 @@ jobs:
             with urllib.request.urlopen(urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?key="+key,headers={"Accept":"application/json"}),timeout=20) as response:
               listing=json.loads(response.read(250000))
             available=[m["name"].removeprefix("models/") for m in listing.get("models",[]) if "generateContent" in m.get("supportedGenerationMethods",[])]
-            preferred=["gemini-2.5-flash-lite","gemini-2.0-flash-lite","gemini-2.5-flash"]
+            preferred=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.5-flash"]
             model=next((n for n in preferred if n in available),None)
           except Exception as e:discovery_error=type(e).__name__
           receipts=[]
