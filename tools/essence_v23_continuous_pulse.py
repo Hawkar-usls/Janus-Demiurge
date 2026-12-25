@@ -250,6 +250,49 @@ def reflect(decisions):
     }
 
 
+
+def microkernel_relay(decisions):
+    """Asynchronous receipt handoff without a global worker barrier.
+
+    Research lineage: Meta Registry async microkernel cycle review R1,
+    adaptive champion R1 and SURVIVE R6D. This is a data-only routing
+    proposal, never a gradient packet or permission to modify another repo.
+    """
+    roles = {
+        "memory_cortex_intake": "SENSE_MEMORY",
+        "missing_module_discovery": "SENSE_MEMORY",
+        "self_module_proposals": "CUSTODY_FEEDBACK",
+        "fresh_dated_training_source": "AGENT_TRAIN",
+        "peer_lessons": "CUSTODY_FEEDBACK",
+    }
+    packets = []
+    for item in decisions:
+        status = item["status"]
+        packets.append({
+            "lane": item["lane"],
+            "microkernel_role": roles[item["lane"]],
+            "source_sha": item.get("source_sha"),
+            "last_workflow_run": item.get("last_workflow_run"),
+            "observed_status": status,
+            "handoff": ("AWAIT_IMMUTABLE_WORKER_RECEIPT"
+                        if status == "DISPATCH_REQUESTED_NOT_WORKER_PASS"
+                        else "REVIEW_LOCAL_EVIDENCE"),
+            "admission": "HOLD_UNVERIFIED_WORKER_OUTPUT",
+            "independent_receipt_required": True,
+        })
+    return {
+        "schema": "janus.essence.async_microkernel_relay/1",
+        "packets": packets,
+        "local_lanes_independent": True,
+        "global_receipt_barrier": False,
+        "max_dispatches_unchanged": MAX_DISPATCHES_PER_PULSE,
+        "exactly_once_training_claim": False,
+        "gradient_updates": 0,
+        "cross_repository_write_authorized": False,
+        "champion_promotion_authorized": False,
+    }
+
+
 def run(*, token, do_dispatch):
     if not token or len(token) > 4096:
         raise ValueError("MISSING_OR_INVALID_GITHUB_TOKEN")
@@ -305,6 +348,7 @@ def run(*, token, do_dispatch):
         "requested_dispatches": dispatched,
         "lanes": decisions,
         "self_reflection": reflect(decisions),
+        "microkernel_relay": microkernel_relay(decisions),
         "external_blind_improvement_proven": False,
         "module_candidate_is_trusted_code": False,
         "arbitrary_workflow_dispatch": False,
