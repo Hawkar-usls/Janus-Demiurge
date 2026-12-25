@@ -1,0 +1,44 @@
+name: JANUS G68 Real Acquisition Source Intake R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  intake:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Retrieve actual producer run identities and timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-acquisition
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51787637938 > runtime/g68-acquisition/g68-a-run.json
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51790346513 > runtime/g68-acquisition/g68-b-run.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('runtime/g68-acquisition')
+          data={k:json.loads((root/v).read_text()) for k,v in {'G68-A':'g68-a-run.json','G68-B':'g68-b-run.json'}.items()}
+          (root/'producer-runs.json').write_text(json.dumps(data))
+          PY
+      - name: Audit real committed source receipts against candidate cutoff
+        run: python -m tools.janus_g68_real_acquisition_intake_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-real-acquisition-intake-${{ github.run_id }}
+          path: runtime/g68-acquisition/real-source-intake.json
+          if-no-files-found: warn
+          retention-days: 90
