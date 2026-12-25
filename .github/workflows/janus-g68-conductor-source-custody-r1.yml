@@ -1,0 +1,33 @@
+name: JANUS G68 CONDUCTOR Source Custody R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Independently reread exact runs and jobs through CONDUCTOR capture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.janus_g68_conductor_source_custody_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-conductor-custody-${{ github.run_id }}
+          path: runtime/g68-acquisition/conductor-source-custody.json
+          if-no-files-found: warn
+          retention-days: 90
