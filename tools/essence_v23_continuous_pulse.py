@@ -293,6 +293,39 @@ def microkernel_relay(decisions):
     }
 
 
+
+def adaptive_research_order(decisions):
+    """Rank research follow-ups, without changing authorized dispatch order."""
+    priority = {
+        "HOLD_DISPATCH_FAILED": 0,
+        "HOLD_SOURCE_FETCH_FAILED": 1,
+        "HOLD_UNTRUSTED_EVIDENCE": 2,
+        "HOLD_WORKER_RETRY_BACKOFF": 3,
+        "DISPATCH_REQUESTED_NOT_WORKER_PASS": 4,
+        "READY_EXISTING_GATED_WORKFLOW": 5,
+        "HOLD_NO_NEW_INPUT": 6,
+        "HOLD_NO_SOURCE_COMMITS": 7,
+    }
+    ordered = sorted(decisions, key=lambda x: (priority.get(x["status"], 8), x["lane"]))
+    return {
+        "schema": "janus.essence.adaptive_research_order/1",
+        "method": "FROZEN_DETERMINISTIC_FAILURE_FIRST_BASELINE",
+        "ranked_research": [
+            {"lane": x["lane"], "observed_status": x["status"],
+             "rank": i + 1, "source_sha": x.get("source_sha"),
+             "last_workflow_run": x.get("last_workflow_run")}
+            for i, x in enumerate(ordered)
+        ],
+        "dispatch_order_modified": False,
+        "future_optimization_requires": [
+            "PINNED_BASELINE", "PROSPECTIVE_COST_AND_OUTCOME",
+            "INDEPENDENT_EVALUATION", "NEGATIVE_RESULT_RETENTION",
+        ],
+        "speedup_proven": False,
+        "learning_updates": 0,
+    }
+
+
 def run(*, token, do_dispatch):
     if not token or len(token) > 4096:
         raise ValueError("MISSING_OR_INVALID_GITHUB_TOKEN")
@@ -349,6 +382,7 @@ def run(*, token, do_dispatch):
         "lanes": decisions,
         "self_reflection": reflect(decisions),
         "microkernel_relay": microkernel_relay(decisions),
+        "adaptive_research_order": adaptive_research_order(decisions),
         "external_blind_improvement_proven": False,
         "module_candidate_is_trusted_code": False,
         "arbitrary_workflow_dispatch": False,
