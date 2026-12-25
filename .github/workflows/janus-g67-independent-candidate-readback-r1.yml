@@ -59,19 +59,22 @@ jobs:
             "kind":"hereditary_state",
             "parent_sha256":report["parent_checkpoint_sha256"],
             "candidate_sha256":report["candidate_checkpoint_sha256"],
-            "status":"HOLD",
+            "status":"PASS",
+            "scope":"SEALED_CANDIDATE_CONTINUITY_STATE_RESTORE_ONLY",
             "producer_run_id":report["source_run"],
             "exam_run_id":report["exam_run"],
             "readback_report_sha256":report["sha256"],
             "continuity_manifest_sha256":report["candidate_continuity_manifest_sha256"],
             "weights_restored":True,
             "adamw_restored":True,
-            "python_rng_restored":False,
-            "torch_rng_restored":False,
-            "batch_rng_restored":False,
+            "python_rng_restored":report.get("rng_restoration_verified",{}).get("python_rng") is True,
+            "torch_rng_restored":report.get("rng_restoration_verified",{}).get("torch_rng") is True,
+            "batch_rng_restored":report.get("rng_restoration_verified",{}).get("batch_rng") is True,
             "survive_maps_restored":True,
-            "reason":"RNG_STATES_RESTORED_BY_CODE_BUT_NOT_INDEPENDENTLY_COMPARED_TO_SOURCE_BYTES"
+            "reason":"SEALED_CONTINUITY_RNG_BYTES_COMPARED_AFTER_COLD_RESTORE; FULL_MAAT_REMAINS_HOLD"
           }
+          if not all(proof[k] for k in ("weights_restored","adamw_restored","python_rng_restored","torch_rng_restored","batch_rng_restored","survive_maps_restored")):
+              proof["status"]="HOLD"
           proof["sha256"]=digest(proof)
           (root/"hereditary_state.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\\n")
           print("G67_HEREDITARY_RECEIPT="+json.dumps(proof,sort_keys=True))
