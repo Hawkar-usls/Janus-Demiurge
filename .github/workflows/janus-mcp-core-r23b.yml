@@ -1,0 +1,188 @@
+name: JANUS MCP CORE R2.3b portable intelligence state
+on:
+  pull_request:
+    paths:
+      - 'research/mcp_orchestrator/r23b/**'
+      - '.github/workflows/janus-mcp-core-r23b.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-mcp-r23b-portable-state
+  cancel-in-progress: false
+env:
+  WORKER_COMMIT: ${{ github.event.pull_request.head.sha }}
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_CBWR: COMPATIBLE
+  ATEN_CPU_CAPABILITY: default
+  PYTHONSAFEPATH: '1'
+  PYTHONPATH: ${{ github.workspace }}/pinned-native:${{ github.workspace }}/pinned-nimb/tools:${{ github.workspace }}
+jobs:
+  export:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23b-portable-intelligence' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: fa0baf868862f834dbb8c39f82c37e61c869aa1c
+          path: pinned-archive
+          persist-credentials: false
+      - run: python -m research.mcp_orchestrator.r23b.exam produce --archive pinned-archive --out genome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r23b-genome
+          path: genome/
+          if-no-files-found: error
+          retention-days: 7
+  consume:
+    needs: export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        torch: ['2.8.0', '2.7.1']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: aaaaccc724acb32277b9dfdf43eedc6f1482728f
+          path: pinned-native
+          sparse-checkout: janus_model
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 402f42826e01e7f56347cea2cac1b7afd2d53be5
+          path: pinned-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned NIMB and install CPU runtime
+        run: |
+          test "$(git -C pinned-nimb hash-object tools/nimb_r2.py)" = b82ce52d9f38ec6c94a54f93c7a1d9e833627372
+          python -m pip install --disable-pip-version-check torch==${{ matrix.torch }} --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/checkout@v4
+        with:
+          ref: fa0baf868862f834dbb8c39f82c37e61c869aa1c
+          path: pinned-archive
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r23b-genome
+          path: genome
+      - run: python -m research.mcp_orchestrator.r23b.exam consume --archive pinned-archive --source genome --out result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r23b-result-${{ matrix.torch }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
+  archive:
+    needs: [export, consume]
+    if: always() && needs.export.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/mcp-core-r23b-portable-intelligence'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: r23b-*
+          path: incoming
+      - uses: actions/checkout@v4
+        with:
+          ref: research/mcp-orchestrator-receipts
+          path: ledger
+          fetch-depth: 0
+      - name: Archive bounded genomes and all outcomes
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,shutil
+          from pathlib import Path
+          from research.mcp_orchestrator.r21.recovery_policy import verify,seal,canonical
+          src=Path('incoming');out=Path('ledger/research/mcp_orchestrator/r23b_ledger')/os.environ['GITHUB_RUN_ID']/os.environ['GITHUB_RUN_ATTEMPT']
+          out.mkdir(parents=True,exist_ok=True)
+          found={};errors=[]
+          for name in ('r23b-genome','r23b-result-2.8.0','r23b-result-2.7.1'):
+              try:
+                  d=src/name;is_source=name=='r23b-genome'
+                  report='export.json' if is_source else 'report.json'
+                  r=json.loads((d/report).read_text())
+                  assert verify(r) and r['run']==int(os.environ['GITHUB_RUN_ID']) and r['head']==os.environ['WORKER_COMMIT']
+                  paths=[report]
+                  for kind,key in ([('v1','v1'),('v2','v2')] if is_source else [('final','final_manifest')]):
+                      m=json.loads((d/kind/'genome.json').read_text());p=d/kind/'tensors.bin'
+                      assert verify(m) and m['sha256']==r[key] and p.is_file() and p.stat().st_size<10000000 and hashlib.sha256(p.read_bytes()).hexdigest()==m['payload_sha256']
+                      paths.extend([kind+'/genome.json',kind+'/tensors.bin'])
+                  files={}
+                  for n in paths:
+                      f=d/n;assert f.is_file() and not f.is_symlink() and f.stat().st_size<10000000
+                      h=hashlib.sha256(f.read_bytes()).hexdigest();files[n]=h
+                      dest=out/name/n;dest.parent.mkdir(parents=True,exist_ok=True)
+                      if dest.exists():assert hashlib.sha256(dest.read_bytes()).hexdigest()==h
+                      else:shutil.copyfile(f,dest)
+                  found[name]={'files':files,'exact':r.get('exact_pass'),'portable':r.get('portable_diagnostic_pass'),'lossless':r.get('lossless',r.get('lossless_format_migration'))}
+              except (OSError,ValueError,KeyError,AssertionError,TypeError) as exc:errors.append(name+':'+type(exc).__name__)
+          r=seal({'schema':'janus.mcp.r23b.aggregate','run':int(os.environ['GITHUB_RUN_ID']),'head':os.environ['WORKER_COMMIT'],'found':found,'errors':errors,'status':'DIAGNOSTIC_COMPLETE' if not errors else 'HOLD_INCOMPLETE','production_authority':False,'gs_credit':0})
+          p=out/'aggregate.json';raw=canonical(r)+b'\n'
+          if p.exists():assert p.read_bytes()==raw
+          else:p.write_bytes(raw)
+          print('MCP_R23B_AGGREGATE='+canonical(r).decode())
+          PY
+          cd ledger
+          test "$(git branch --show-current)" = research/mcp-orchestrator-receipts
+          DEST=research/mcp_orchestrator/r23b_ledger/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT
+          git config user.name janus-mcp-orchestrator
+          git config user.email janus-mcp-orchestrator@users.noreply.github.com
+          git add -f -- "$DEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "Archive portable intelligence genome migration and continuation evidence"
+            git push origin HEAD:refs/heads/research/mcp-orchestrator-receipts
+          fi
+          test "$(git ls-remote origin refs/heads/research/mcp-orchestrator-receipts | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "MCP_R23B_ARCHIVE=$(git rev-parse HEAD)"
+          python -c 'import json,os;assert json.load(open("research/mcp_orchestrator/r23b_ledger/"+os.environ["GITHUB_RUN_ID"]+"/"+os.environ["GITHUB_RUN_ATTEMPT"]+"/aggregate.json"))["status"]=="DIAGNOSTIC_COMPLETE"'
