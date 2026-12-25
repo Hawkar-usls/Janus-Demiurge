@@ -59,7 +59,7 @@ class ContinuityTest(unittest.TestCase):
         result = b.describe_lane(lane, "HOLD_DISPATCH_COOLDOWN", row)
         self.assertEqual(result[3], "2026-12-26T00:10:00+00:00")
         self.assertEqual(b.describe_lane(lane, "HOLD_SOURCE_FETCH_FAILED", {})[0], "REQUEST_HUMAN_REVIEW")
-        self.assertEqual(b.describe_lane(lane, "HOLD_PULSE_CAPACITY", {})[0], "REQUEST_SIM_STEP")
+        self.assertEqual(b.describe_lane(lane, "HOLD_PULSE_CAPACITY", {})[0], "DEFER_CAPACITY")
         self.assertTrue(b.describe_lane(lane, "DISPATCH_REQUESTED_NOT_WORKER_PASS", {})[1]["await_worker"])
 
     def test_keep_negative_and_positive_replay(self):
