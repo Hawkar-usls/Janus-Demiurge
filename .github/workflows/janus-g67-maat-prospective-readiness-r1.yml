@@ -35,11 +35,47 @@ jobs:
           gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51458053365 > runtime/g67-maat-prospective/source-run.json
       - name: Independently inventory genuine future operational receipts
         run: python -m tools.maat_g67_prospective_readiness_r1
+      - name: Compare live GitHub runs with committed receipt coverage (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, subprocess
+          from datetime import datetime
+          from pathlib import Path
+          root=Path("runtime/g67-maat-prospective")
+          source=json.loads((root/"source-run.json").read_text())
+          cutoff=datetime.fromisoformat(source["updated_at"].replace("Z","+00:00"))
+          runs=[]
+          for page in range(1,4):
+              raw=subprocess.check_output(["gh","api",f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs?per_page=100&page={page}"],text=True)
+              batch=json.loads(raw)["workflow_runs"]
+              runs.extend(batch)
+              if len(batch)<100:break
+          newer=[r for r in runs if datetime.fromisoformat(r["created_at"].replace("Z","+00:00"))>cutoff]
+          completed=[r for r in newer if r["status"]=="completed"]
+          report={"schema":"janus.g67.live_run_coverage_diagnostic.r1","cutoff_utc":cutoff.isoformat(),
+                  "api_pages_limit":3,"api_runs_examined":len(runs),
+                  "api_after_cutoff":len(newer),"api_completed_after_cutoff":len(completed),
+                  "api_success_after_cutoff":sum(r["conclusion"]=="success" for r in completed),
+                  "api_failure_after_cutoff":sum(r["conclusion"]=="failure" for r in completed),
+                  "committed_receipt_post_candidate_rows":json.loads((root/"readiness.json").read_text())["post_candidate_rows"],
+                  "source_scope":"CURRENT_REPOSITORY_GITHUB_ACTIONS_ONLY",
+                  "api_runs_are_not_verified_source_receipts":True,
+                  "training_membership_proven":False,"validation_membership_proven":False,
+                  "spent_exam_exclusion_proven":False,"exam_admitted":False,
+                  "production_authority":False,"maat_status":"HOLD"}
+          (root/"live-run-coverage.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\\n")
+          print("G67_LIVE_RUN_COVERAGE="+json.dumps(report,sort_keys=True))
+          PY
       - name: Archive independent exam source-readiness JSON
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: janus-g67-maat-prospective-readiness-${{ github.run_id }}
-          path: runtime/g67-maat-prospective/readiness.json
+          path: |
+            runtime/g67-maat-prospective/readiness.json
+            runtime/g67-maat-prospective/live-run-coverage.json
           if-no-files-found: warn
           retention-days: 90
