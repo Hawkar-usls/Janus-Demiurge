@@ -1,0 +1,45 @@
+name: JANUS G68 Independent Branch Cold Restore R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-g68-branch-independent-r1
+  cancel-in-progress: false
+jobs:
+  branch-exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/research/g68-hereditary-branch-selection-r1' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Retrieve and verify immutable lineage candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-branches/G67 runtime/g68-branches/G68-A runtime/g68-branches/G68-B
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-branches/G67
+          gh run download 51787637938 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51787637938 --dir runtime/g68-branches/G68-A
+          gh run download 51790346513 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51790346513 --dir runtime/g68-branches/G68-B
+          echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68-branches/G67/candidate.pt' | sha256sum -c -
+          echo '02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685  runtime/g68-branches/G68-A/candidate.pt' | sha256sum -c -
+          echo 'f3cdc01f10ee1b4de514b0200540c5247bf6e5e4790338e6f2ce65312cb1b3d3  runtime/g68-branches/G68-B/candidate.pt' | sha256sum -c -
+      - name: Cold restore descendant and compare same frozen anchor
+        run: python -m tools.janus_g68_branch_independent_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-branch-independent-${{ github.run_id }}
+          path: runtime/g68-branches/independent-branch-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
