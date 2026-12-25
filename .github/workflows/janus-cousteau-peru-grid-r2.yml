@@ -51,7 +51,7 @@ jobs:
           receipt={'mission':'COUSTEAU_PERU_R2','issue':1381,'github_sha':'${{ github.sha }}',
             'timestamp_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'bounds':bounds,'center':{'lat':-14.206419,'lon':-81.648214},
-            'gmrt':records,'gebco_2026':'SUBSET_NOT_YET_ACQUIRED',
+            'gmrt':records,'gebco_2026':'SEE_COMPARISON_RECEIPT',
             'independence_warning':'GMRT topo can include GEBCO fill; topo and topo-mask are not independent measurements',
             'scientific_admission':'HOLD','native_training':'NOT_RUN','maat':'NOT_RUN','promotion':False}
           receipt['receipt_sha256']=hashlib.sha256(json.dumps(receipt,sort_keys=True,separators=(',',':')).encode()).hexdigest()
@@ -59,7 +59,64 @@ jobs:
           assert not receipt['promotion'] and receipt['scientific_admission']=='HOLD'
           print('COUSTEAU_R2',[(r['layer'],r['status']) for r in records],receipt['receipt_sha256'])
           PY
+      - name: Compare GEBCO 2026 to masked GMRT at common nodes
+        run: |
+          python -m pip install --only-binary=:all: netCDF4==1.7.2 numpy==2.2.6
+          python - <<'PY'
+          import numpy as np, netCDF4 as nc, json, hashlib, os
+          from pathlib import Path
+          out=Path('out')
+          root='https://dap.ceda.ac.uk/thredds/dodsC/bodc/gebco/global/gebco_2026/'
+          report=dict(sha=os.environ['GITHUB_SHA'],release='GEBCO_2026',independence='UNKNOWN',
+                      scientific_admission='HOLD',promotion=False,native_training='NOT_RUN',errors=[])
+          grids={}
+          for kind,folder,names in [('depth','ice_surface_elevation',['GEBCO_2026']),
+                                    ('tid','type_identifier_grid',['GEBCO_2026_TID','gebco_2026_tid','GEBCO_2026_tid'])]:
+              for name in names:
+                  url=root+folder+'/netcdf/'+name+'.nc'
+                  try:
+                      with nc.Dataset(url) as d:
+                          x,y=[np.asarray(d[k][:]) for k in ('lon','lat')]
+                          i,j=[np.flatnonzero((v>=lo)&(v<=hi)) for v,lo,hi in [(x,-81.8,-81.5),(y,-14.35,-14.06)]]
+                          var=next(v for v in d.variables.values() if v.dimensions==('lat','lon'))
+                          assert 65<=len(i)<=74 and 65<=len(j)<=74
+                          a=np.ma.asarray(var[j[0]:j[-1]+1,i[0]:i[-1]+1],dtype=float).filled(np.nan)
+                          assert np.isfinite(a).all() and (np.all((a<0)&(a>-11000)) if kind=='depth' else np.all((a>=0)&(a<=255)&(a==np.floor(a))))
+                          file=out/(kind+'.npz')
+                          np.savez(file,lon=x[i],lat=y[j],values=a)
+                          report[kind]=dict(url=url,title=getattr(d,'title',''),variable=var.name,sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+                          grids[kind]=(x[i],y[j],a)
+                      break
+                  except Exception as e:
+                      report['errors'].append([url,str(e)[:150]])
+          try:
+              x,y,a=grids['depth']
+              with nc.Dataset(out/'gmrt-topo-mask.nc') as d:
+                  w,h=map(int,d['dimension'][:])
+                  u=np.linspace(*d['x_range'][:],w)
+                  v=np.linspace(*d['y_range'][:],h)
+                  z=np.ma.asarray(d['z'][:],dtype=float).filled(np.nan).reshape(h,w)[::-1]
+                  report['gmrt_source']=getattr(d,'source','UNKNOWN')
+                  assert u[0]<=min(x)<=max(x)<=u[-1] and v[0]<=min(y)<=max(y)<=v[-1]
+                  b=z[np.abs(v[:,None]-y).argmin(0)[:,None],np.abs(u[:,None]-x).argmin(0)]
+              r=np.hypot((x+81.648214)*107.94,(y[:,None]+14.206419)*110.64)
+              ok=(r<=3.4)&np.isfinite(b)
+              assert ok.sum()>0
+              report.update(pairs=int(ok.sum()),nearest_node_mae_m=float(np.abs(a-b)[ok].mean()),
+                            median_depths_m=[[float(-np.median(t[ok&(r>=lo)&(r<hi)])) for t in (a,b)] for lo,hi in [(0,1),(2.9,3.4)]])
+              if 'tid' in grids:
+                  tx,ty,t=grids['tid']
+                  assert np.allclose(tx,x,rtol=0) and np.allclose(ty,y,rtol=0)
+                  report['tid_counts']={str(int(k)):int((t[ok]==k).sum()) for k in np.unique(t[ok])}
+          except Exception as e:
+              report['errors'].append(['comparison',repr(e)])
+          result=json.dumps(report,sort_keys=True,allow_nan=False)
+          (out/'comparison.json').write_text(result)
+          print('PERU_RESULT',result)
+          assert 'pairs' in report and 'tid_counts' in report
+          PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: cousteau-peru-gmrt-real-grids-${{ github.run_id }}
           path: out/
