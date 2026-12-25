@@ -103,6 +103,8 @@ jobs:
             "status":"FAIL" if any(violations.values()) else "HOLD",
             "reason":"FROZEN_LOSS_REGRESSION" if any(violations.values()) else "INDEPENDENT_PROTECTED_SKILL_REPLAY_NOT_YET_PROVEN",
             "frozen_loss_comparison":measurements,
+            "protected_parameter_drift":report["protected_parameter_drift"],
+            "protected_parameter_drift_scope":report["protected_parameter_drift_scope"],
             "relative_regression_limit":limit,
             "violations":violations,
             "protected_skill_replay_complete":False,
