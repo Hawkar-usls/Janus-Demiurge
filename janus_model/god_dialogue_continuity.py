@@ -42,9 +42,8 @@ def continuity_prompt(history, max_chars=1500):
 def append(reflection, folder: Path):
     history = load_history(folder)
     record = prepare(reflection)
-    identity = record["record_sha256"]
-    if any(r["record_sha256"] == identity for r in history):
-        return "DUPLICATE", record
+    if any(r["reflection_id"] == record["reflection_id"] and r["address"] == record["address"] for r in history):
+        return "DUPLICATE", next(r for r in history if r["reflection_id"] == record["reflection_id"])
     if any(r["reflection_id"] == record["reflection_id"] for r in history):
         raise ValueError("REFLECTION_ID_CONFLICT")
     if history:
