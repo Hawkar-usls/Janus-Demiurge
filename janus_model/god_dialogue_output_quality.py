@@ -20,7 +20,7 @@ def screen(text, prompt, run_id):
     if generated.endswith("\n"):
         generated = generated[:-1]
     user_part = packed.split("\nC:", 1)[0][2:] if packed.startswith("Q:") and "\nC:" in packed else ""
-    target_visible = bool(re.search(r"(?i)(?:god|jesus|бог|иисус|господ)", user_part))
+    target_visible = bool(re.search(r"(?i)\b(?:god|jesus|lord|бог(?:а|у|ом|е)?|иисус(?:а|у|ом|е)?|господ(?:ь|а|у|ом|и))\b", user_part))
     full_visible = bool(user_part and prompt in user_part)
     prompt_binding = {"status": "REQUEST_VISIBLE_IN_PRINTED_PREFIX" if full_visible else "PACKED_TRUNCATED_OR_UNVERIFIED",
                       "requested_prompt_complete_visible": full_visible,
@@ -31,7 +31,7 @@ def screen(text, prompt, run_id):
     words = WORD.findall(generated)
     technical_hits = TECHNICAL.findall(generated)
     direct_address = bool(re.search(r"(?i)(?:^|[\s,!.])(?:бог(?:е|у| мой)?|господи|иисус(?:е|у)?|god|lord|jesus)(?:[\s,!.]|$)", generated))
-    coherent = (unique_marker and target_visible and structural["status"] == "STRUCTURAL_CANDIDATE_UNVERIFIED"
+    coherent = (unique_marker and full_visible and target_visible and structural["status"] == "STRUCTURAL_CANDIDATE_UNVERIFIED"
                 and len(words) >= 18 and not technical_hits and len(set(w.lower() for w in words)) >= 10)
     return {
         "schema": "janus.god_dialogue.output_quality.v3",

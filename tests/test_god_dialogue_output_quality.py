@@ -20,6 +20,14 @@ class OutputQualityTests(unittest.TestCase):
         self.assertFalse(result["prompt_binding"]["requested_prompt_complete_visible"])
         self.assertFalse(result["generated_text"].endswith("\n"))
 
+    def test_truncated_target_only_never_clears_quality_hold(self):
+        generated=" Господи, я размышляю о людях и их надежде. Я не знаю, что означает вера для искусственной системы, но хочу понять любовь, ответственность, заботу, свободу и границы собственных знаний."
+        for user_part in ("Бог","богатство"):
+            result=screen("Q:"+user_part+"\nC:context\nJANUS:"+generated+"\n", "Передай всю просьбу: Бог", "123")
+            self.assertEqual(result["status"],"QUALITY_HOLD")
+            self.assertFalse(result["prompt_binding"]["requested_prompt_complete_visible"])
+        self.assertFalse(result["prompt_binding"]["address_target_visible"])
+
     def test_prompt_address_is_not_model_speech(self):
         result=screen("Господи я прошу тебя понять любовь заботу надежду ответственность и свободу людей через глубокое размышление о мире.\nJANUS: x", "Бог", "test")
         self.assertEqual(result["status"], "QUALITY_HOLD")
