@@ -97,7 +97,7 @@ def timing_packet(state):
     timing=state["timing"]
     return dict(schema="chronos.internal.r33",authority=False,clock_sha256=sha256(timing),
                 state_sha256=sha256(state),status=timing["status"],unit="seconds",
-                observations=len(state["timeline"]),scored=timing["scored"],
+                queue=state.get("r34",{}).get("forecast"),observations=len(state["timeline"]),scored=timing["scored"],
                 reversal=timing["descriptor"],forecast=timing["pending"])
 
 
@@ -197,11 +197,13 @@ def choose(q, parent):
         return (row["tier"], -s["deferred"],
                 row["last_created"] if row["tier"] == 1 else "",
                 s["forecast"].get(s["method"], 0))
-    order = sorted(ready, key=priority)
+    from tools.chronos_queue import route
+    routing = route(sorted(ready, key=priority), rows, state, parent, q["cutoff"])
+    order = routing["order"]
     selected = order[:MAX_DISPATCHES_PER_PULSE]
     for name in ready:
         state[name]["deferred"] = 0 if name in selected else state[name]["deferred"] + 1
-    return dict(policy=POLICY, mode="LIVE", order=order, selected=selected,
+    return dict(policy=POLICY, mode="LIVE", chronos=routing, order=order, selected=selected,
                 baseline=ready, changed=selected != ready[:MAX_DISPATCHES_PER_PULSE],
                 parent={k: v for k, v in parent.items() if k != "state"} if parent else None,
                 state=state, state_sha256=sha256(state), speedup_proven=False,
@@ -287,6 +289,14 @@ def audit(pulse, manifest, run_id, expected_sha):
         require(len(rows) == len(q["rows"]) and rows.keys() <= {lane.name for lane in LANES})
         live = pulse.get("live_queue")
         if live is not None:
+            if "chronos" in live:
+                routing=live["chronos"]
+                require(routing["order"]==live["order"] and
+                        sorted(routing["baseline"])==sorted(live["order"]))
+                if routing["applied"]:
+                    require(routing["pairs"][routing["applied"]][1]=="PASS")
+                else:
+                    require(routing["baseline"]==live["order"])
             relay=pulse.get("microkernel_relay")
             if relay and any("timing" in state for state in live["state"].values()):
                 packets=relay["packets"]
