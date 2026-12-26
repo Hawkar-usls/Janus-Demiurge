@@ -74,7 +74,7 @@ class ContinuityTest(unittest.TestCase):
 
     def test_live_order_and_capacity_debt(self):
         names = [x.name for x in p.LANES]
-        rows = [dict(lane=name, tier=0 if i == 0 else 2, eligible=i != 4,
+        rows = [dict(lane=name, tier=0 if i == 0 else 2, eligible=i < 4,
                      samples=[dict(id=i+1, outcome="success", seconds=20-i)])
                 for i, name in enumerate(names)]
         q = dict(rows=rows, baseline=names[:4], cutoff="2026-12-25T12:00:00Z")
