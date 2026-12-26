@@ -125,7 +125,7 @@ class ContinuityTest(unittest.TestCase):
         self.assertEqual(api.call_count, 2)
         for name, call in zip(chosen, api.call_args_list):
             self.assertIn(next(x.workflow for x in p.LANES if x.name == name), call.args[0])
-        self.assertEqual(len(self.audit()), 5)
+        self.assertEqual(len(self.audit()), len(p.LANES))
 
     def test_restore_verifies_main_archive(self):
         import io
