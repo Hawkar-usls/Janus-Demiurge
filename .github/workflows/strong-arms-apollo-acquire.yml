@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/strong-arms-apollo-acquire.yml'
       - 'tools/strong_arms_acquire_r1.py'
+      - 'tools/strong_arms_visual_audit_r1.py'
       - 'tools/strong_arms_split_r1.py'
       - 'tests/test_strong_arms_split_r1.py'
       - 'protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json'
@@ -24,21 +25,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install 'pypdf==5.9.0'
       - name: Test splitter and timestamp contracts
         run: python -m unittest discover -s tests -p test_strong_arms_split_r1.py -v
-      - name: Install independent PDF layout engine if missing
-        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Install independent raster and OCR engines
+        run: (command -v pdftoppm && command -v tesseract) || (sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng)
       - name: Retrieve exact prior artifact (no NASA redownload)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17940767617/zip > "$RUNNER_TEMP/strong-arms-17940767617.zip"
-      - name: Verify archive and reparse original PDFs
-        run: python tools/strong_arms_acquire_r1.py --replay-zip "$RUNNER_TEMP/strong-arms-17940767617.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17940264178/zip > "$RUNNER_TEMP/strong-arms-17940264178.zip"
+      - name: Verify both archives and audit pixels (no model calls)
+        run: python tools/strong_arms_visual_audit_r1.py --original "$RUNNER_TEMP/strong-arms-17940767617.zip" --replay "$RUNNER_TEMP/strong-arms-17940264178.zip"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: strong-arms-source-replay
-          path: runtime/strong-arms-acquisition/
+          name: strong-arms-visual-audit
+          path: runtime/strong-arms-visual-audit/
           retention-days: 14
