@@ -88,16 +88,18 @@ def fit(train):
         rule = info["gain"]/scale
         label = "signal" if rule>0 else "local"
         logic = dict(scores=[-rule,rule],label=label,margin=2*abs(rule),matched=info["n"])
+        gain = None
         def neural():
+            nonlocal gain
             inp = ((torch.tensor(v,dtype=torch.float64)-mu)/sd).clamp(-5,5).float()
             m = net(inp).item()
             check(math.isfinite(m))
+            gain = scale*m
             return cortex.softmax([-m,m],1.)
         choice = cortex.choose(logic,neural,POLICY,labels=LABELS)
         check(choice["label"] in LABELS)
         return dict(**choice,context=key,support=info["n"],context_gain_ns=info["gain"],
-                    neural_gain_ns=None if not choice["neural_calls"] else
-                    scale*net(((torch.tensor(v,dtype=torch.float64)-mu)/sd).clamp(-5,5).float()).item())
+                    neural_gain_ns=gain)
     return decide,dict(cuts=cuts,contexts=stats,scale_ns=scale,checkpoint=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
