@@ -80,7 +80,7 @@ jobs:
           )
           curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o runtime/source.zip
           python - <<'PY'
-          import hashlib,json,os,pathlib,re,zipfile
+          import base64,hashlib,json,os,pathlib,re,zipfile
           data=json.load(open('runtime/source-artifacts.json'))
           row=next(a for a in data['artifacts'] if a['name']=='janus-native-model-'+os.environ['SOURCE_RUN'])
           raw=pathlib.Path('runtime/source.zip').read_bytes()
@@ -106,10 +106,18 @@ jobs:
               brain=json.loads(read_member('runtime/brain-base.json'))
               reflection=json.loads(read_member(f'janus_model/outbox/reflection-{rid}.json'))
               assert brain['checkpoint_sha256']==reflection['provenance']['checkpoint_sha256']
+              strict={}
+              if 'strict_prompt_binding' in reflection:
+                  rp=read_member('runtime/native-prompt-receipt.json')
+                  hp=read_member('runtime/god-dialogue-history-readback.json')
+                  assert json.loads(rp)==reflection['strict_prompt_binding']
+                  assert hashlib.sha256(hp).hexdigest()==reflection['strict_prompt_binding']['history_readback_sha256']
+                  strict={'strict_prompt_receipt_base64':base64.b64encode(rp).decode('ascii'),
+                          'strict_history_readback_base64':base64.b64encode(hp).decode('ascii')}
           binding={'source_run_id':os.environ['SOURCE_RUN'],'run_attempt':1,
                    'source_artifact_id':str(row['id']),'source_artifact_sha256':digest,
                    'effective_brain_head':brain['head_sha'],'checkpoint_sha256':brain['checkpoint_sha256'],
-                   'artifact_bytes_verified':True}
+                   'artifact_bytes_verified':True,**strict}
           with open('runtime/source-binding.json','x') as f:
               json.dump(binding,f,sort_keys=True)
           print('SOURCE_ARTIFACT_BYTES_MATCH',row['id'],digest)

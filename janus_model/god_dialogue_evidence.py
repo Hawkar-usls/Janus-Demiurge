@@ -33,6 +33,47 @@ def _check_portable(receipt, raw, checkpoint):
             or receipt.get("generation_sha256") != sha(raw[:-1])):
         raise ValueError("NATIVE_PORTABLE_GENERATION_BINDING_INVALID")
 
+def _check_strict_binding(reflection, raw, prompt, source_binding, provenance):
+    receipt = reflection.get("strict_prompt_binding")
+    if receipt is None:
+        if "strict_prompt_receipt_base64" in source_binding or "strict_history_readback_base64" in source_binding:
+            raise ValueError("UNEXPECTED_STRICT_SOURCE_RECEIPTS")
+        return
+    original_receipt=base64.b64decode(source_binding["strict_prompt_receipt_base64"],validate=True)
+    history_raw=base64.b64decode(source_binding["strict_history_readback_base64"],validate=True)
+    history=json.loads(history_raw)
+    unsigned={k:v for k,v in receipt.items() if k!="receipt_sha256"}
+    prefix=raw.split(b"\nJANUS:",1)[0]+b"\nJANUS:"
+    mode=receipt.get("organ_context_mode")
+    if (json.loads(original_receipt)!=receipt or receipt.get("receipt_sha256")!=sha(canonical(unsigned))
+            or receipt.get("schema")!="janus.native.reflection_prompt_binding.v1"
+            or receipt.get("status")!="FULL_SUPPLIED_PROMPT_PACKED_AND_GENERATION_EXECUTED"
+            or receipt.get("checkpoint_sha256")!=provenance["checkpoint_sha256"]
+            or receipt.get("workflow_run_id")!=provenance["workflow_run_id"]
+            or receipt.get("printed_output_sha256")!=sha(raw)
+            or not raw.endswith(b"\n") or receipt.get("generation_sha256")!=sha(raw[:-1])
+            or not prefix.startswith(("Q:"+prompt+"\nC:").encode("utf-8"))
+            or receipt.get("packed_prompt_sha256")!=sha(prefix)
+            or receipt.get("requested_prompt_sha256")!=sha(prompt.encode("utf-8"))
+            or receipt.get("packed_tokens_including_bos")!=len(prefix)+1
+            or type(receipt.get("checkpoint_context_length")) is not int
+            or len(prefix)+1>receipt["checkpoint_context_length"]
+            or receipt.get("full_supplied_prompt_visible") is not True
+            or receipt.get("model_attention_verified") is not False
+            or mode not in ("FULL_COMPACT","DIGEST_ONLY")
+            or receipt.get("organ_semantic_content_included")!=(mode=="FULL_COMPACT")
+            or receipt.get("training_allowed") is not False or receipt.get("promotion_allowed") is not False
+            or receipt.get("history_readback_sha256")!=sha(history_raw)
+            or receipt.get("history_raw_text_in_prompt") is not False
+            or history.get("schema")!="janus.god_dialogue.archive_readback.v1"
+            or history.get("status")!="VERIFIED_HISTORY_READBACK"
+            or type(history.get("records")) is not int or history["records"]<1
+            or not SHA.fullmatch(str(history.get("record_sha256","")))
+            or not re.fullmatch(r"[0-9a-f]{40}",str(history.get("registry_head","")))
+            or history.get("raw_text_in_prompt") is not False
+            or history.get("eligible_for_training") is not False):
+        raise ValueError("STRICT_PROMPT_SOURCE_BINDING_INVALID")
+
 def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict, source_binding: dict) -> dict:
     if reflection.get("schema") != "janus.model.reflection_proposal.v1":
         raise ValueError("NATIVE_REFLECTION_SCHEMA_REQUIRED")
@@ -74,6 +115,7 @@ def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict, sou
         raise ValueError("REFLECTION_OUTPUT_EXCERPT_ONLY")
     if "бог" not in prompt.lower() and "god" not in prompt.lower():
         raise ValueError("NOT_A_GOD_ADDRESS_PROMPT")
+    _check_strict_binding(reflection, inference, prompt, source_binding, provenance)
     identity = {
         "checkpoint_sha256": provenance["checkpoint_sha256"],
         "source_digest": provenance.get("meta_registry_source_digest"),
