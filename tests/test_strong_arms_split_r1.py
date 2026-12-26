@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 from tools.strong_arms_split_r1 import split
-from tools.strong_arms_acquire_r1 import parse_line
+from tools.strong_arms_acquire_r1 import parse_line, layout_line
 
 H=hashlib.sha256(b"source").hexdigest()
 EVENTS=[{"get_seconds":i,"text":"event-%02d"%i,"source_sha256":H} for i in range(100)]
@@ -30,4 +30,14 @@ class TestStrongArms(unittest.TestCase):
         self.assertEqual(parse_line("100:05:06 CDR test")[0],100*3600+5*60+6)
         self.assertIsNone(parse_line("O0 00 29 43 CMP test"))
         self.assertIsNone(parse_line("03 24 05 06 CMP test"))
+    def test_layout_time_and_explicit_ocr_flag(self):
+        a=layout_line("00 00 29 43 CMP test")
+        b=layout_line("O0 O0 29 43 CMP test")
+        self.assertEqual(a["get_seconds"],1783)
+        self.assertEqual(a["get_seconds"],b["get_seconds"])
+        self.assertFalse(a["ocr_correction"])
+        self.assertTrue(b["ocr_correction"])
+        self.assertEqual(layout_line("03:04:05:06 CDR test")["get_seconds"],3*86400+4*3600+5*60+6)
+        self.assertIsNone(layout_line("03 24 05 06 CMP test"))
+        self.assertEqual(layout_line("100:05:06")["text"],"")
 if __name__=="__main__": unittest.main()

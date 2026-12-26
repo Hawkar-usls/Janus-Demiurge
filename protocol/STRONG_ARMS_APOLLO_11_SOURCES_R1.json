@@ -1,6 +1,6 @@
 {
   "schema": "janus.strong_arms.source_inventory.v1",
-  "status": "DISCOVERED_NOT_ADMITTED",
+  "status": "ACQUIRED_NOT_ADMITTED",
   "verified_index": "https://www.nasa.gov/history/mission-transcripts-mercury-gemini-and-apollo/",
   "sources": [
     {
@@ -8,33 +8,36 @@
       "kind": "air_to_ground_technical",
       "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-tec.pdf?emrc=340ba7",
       "role": "candidate_observation",
-      "sha256": null,
-      "downloaded": false,
+      "sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870",
+      "downloaded": true,
       "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
       "expected_pdf_pages": 626,
-      "download_for_source_audit": true
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 626
     },
     {
       "id": "NASA_AS11_PAO",
       "kind": "public_affairs_commentary",
       "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-pao.pdf?emrc=73bc32",
       "role": "candidate_commentary_requires_forecast_filter",
-      "sha256": null,
-      "downloaded": false,
+      "sha256": "1900730fa2f08b5a66502e1ba258b2e1f3f7636af660284ada212589fc91d986",
+      "downloaded": true,
       "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html",
       "expected_pdf_pages": 629,
-      "download_for_source_audit": true
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 633
     },
     {
       "id": "NASA_AS11_CM",
       "kind": "command_module_onboard",
       "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-cm.pdf?emrc=0b1223",
       "role": "candidate_observation",
-      "sha256": null,
-      "downloaded": false,
+      "sha256": "0a47d5a4c82b561ee518ea887741947b1d0e9cff5150c6edb05c0c9b14994133",
+      "downloaded": true,
       "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transscript_cm.pdf",
       "expected_pdf_pages": 248,
-      "download_for_source_audit": true
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 248
     },
     {
       "id": "NASA_A11_MISSION_REPORT",
@@ -58,7 +61,7 @@
     "OCR HTML is derivative, not raw source; preserve mapping and hashes",
     "PAO contains future schedules/predictions that may leak target events; filter by cutoff and label forecasts",
     "Known historical outcome may be memorized by pretrained model; Apollo alone cannot establish learning",
-    "No corpus bytes, independent exam, or model invocation yet"
+    "Acquired bytes remain unadmitted; dual PDF engines share the underlying OCR layer, not independent image transcription. PAO timing semantics and page count require review."
   ],
   "controls": {
     "strict_separation": true,
@@ -77,5 +80,36 @@
     "blob_sha": "934e541e8de8b6080dd384c732a3ce84b60b449d",
     "role": "symbolic_historical_lineage_and_prior_knowledge_risk_not_exam_or_training",
     "note": "H38N6 synthetic examples excluded from Strong Arms empirical corpus. Registry prior exposure established; model-weight exposure unverified."
+  },
+  "replay": {
+    "artifact_id": 17940767617,
+    "artifact_sha256": "1a0e558c3e4ebe9abaaf738a1e098f0e7a0619a23c34d2f37c7900367a0bfd9f",
+    "artifact_bytes": 39147423,
+    "source_run_id": 52021587902,
+    "source_head_sha": "e3dddd5f9bb1190ea3e73b5331defbd4d6283c6f",
+    "registry_receipt_ref": "525045c5cea19340cae305b3b5b6fe716fe4a8dc",
+    "pdfs": [
+      {
+        "id": "NASA_AS11_TEC",
+        "sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870",
+        "bytes": 16388404,
+        "pages": 626,
+        "previous_candidates": 40
+      },
+      {
+        "id": "NASA_AS11_PAO",
+        "sha256": "1900730fa2f08b5a66502e1ba258b2e1f3f7636af660284ada212589fc91d986",
+        "bytes": 19015632,
+        "pages": 633,
+        "previous_candidates": 0
+      },
+      {
+        "id": "NASA_AS11_CM",
+        "sha256": "0a47d5a4c82b561ee518ea887741947b1d0e9cff5150c6edb05c0c9b14994133",
+        "bytes": 5738568,
+        "pages": 248,
+        "previous_candidates": 6
+      }
+    ]
   }
 }
