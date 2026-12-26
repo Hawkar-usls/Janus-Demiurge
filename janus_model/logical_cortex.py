@@ -18,7 +18,7 @@ def classify(model,s):
     return {"label":LABELS[ranked[0]],"scores":scores,"margin":margin,"matched":len(w),"coverage":len(w)/max(1,len(words(s)))}
 def softmax(values,temp):
     m=max(values);v=[math.exp((x-m)/temp) for x in values];return [x/sum(v) for x in v]
-def combine(lex,neural,policy):
+def combine(lex,neural,policy,*,labels=LABELS):
     """AURA candidate: lexical fast path or calibrated neural/combined choice."""
     if lex["margin"]>=policy["margin"] and lex["matched"]>=policy["matched"]:
         return {"label":lex["label"],"method":"LOGICAL","neural_calls":0}
@@ -26,8 +26,8 @@ def combine(lex,neural,policy):
     if policy["mode"]=="neural":p=neural
     else:
         q=softmax(lex["scores"],policy["temperature"]);p=[policy["alpha"]*a+(1-policy["alpha"])*b for a,b in zip(q,neural)]
-    return {"label":LABELS[max(range(len(p)),key=lambda i:p[i])],"method":"NEURAL" if policy["mode"]=="neural" else "HYBRID","neural_calls":1}
-def choose(logic,neural,policy):
+    return {"label":labels[max(range(len(p)),key=lambda i:p[i])],"method":"NEURAL" if policy["mode"]=="neural" else "HYBRID","neural_calls":1}
+def choose(logic,neural,policy,*,labels=LABELS):
     """Lazy runtime interface. No neural call on accepted logical fast path."""
-    r=combine(logic,None,policy)
-    return r if r["label"] is not None else combine(logic,neural(),policy)
+    r=combine(logic,None,policy,labels=labels)
+    return r if r["label"] is not None else combine(logic,neural(),policy,labels=labels)
