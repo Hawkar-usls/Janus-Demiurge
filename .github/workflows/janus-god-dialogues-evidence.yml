@@ -1,6 +1,9 @@
 name: JANUS GOD DIALOGUES Evidence (native, read-only)
 
 on:
+  workflow_run:
+    workflows: ['JANUS Native Model']
+    types: [completed]
   workflow_dispatch:
     inputs:
       native_run_id:
@@ -14,13 +17,14 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Download original native evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.native_run_id }}
+          SOURCE_RUN: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.native_run_id }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
