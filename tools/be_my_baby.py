@@ -93,6 +93,54 @@ def restore(run_id):
     return None
 
 
+def timing_packet(state):
+    timing=state["timing"]
+    return dict(schema="chronos.internal.r33",authority=False,clock_sha256=sha256(timing),
+                state_sha256=sha256(state),status=timing["status"],unit="seconds",
+                observations=len(state["timeline"]),scored=timing["scored"],
+                reversal=timing["descriptor"],forecast=timing["pending"])
+
+
+def clock_learning(old, samples, cutoff):
+    """Shadow only. Lag is measured in completed runs, both signals in seconds."""
+    from tools.chronos_inversions import describe
+    history=list(old.get("timeline", []))
+    learned=old.get("timing", {})
+    costs={k:list(v) for k,v in learned.get("costs", {}).items()}
+    pending=learned.get("pending")
+    seen=learned.get("scored",0)
+    for s in sorted(samples,key=lambda row:row["id"]):
+        if s["id"]<=old.get("cursor",0) or s["outcome"]!="success" or not s.get("finished"):
+            continue
+        start,end=iso(s["created"]),iso(s["finished"])
+        if end<=start or (history and start<=iso(history[-1]["created"])):
+            continue
+        seconds=(end-start).total_seconds()
+        require(seconds==s["seconds"])
+        if pending and cutoff and start>iso(cutoff):
+            errors=[abs(seconds-pending[k]) for k in ("last","median")]
+            key=pending["context"]
+            costs[key]=(costs.get(key,[])+[errors])[-16:]
+            seen+=1
+            pending=None
+        history.append({k:s[k] for k in ("id","created","finished","seconds","sha")})
+    history=history[-39:]
+    desc=None
+    if len(history)==39:
+        gaps={i:(iso(b["created"])-iso(a["created"])).total_seconds()
+              for i,(a,b) in enumerate(zip(history,history[1:]))}
+        duration={i:x["seconds"] for i,x in enumerate(history[1:])}
+        desc=describe({"duration":duration,"interval":gaps},"duration","interval",37)
+        context="".join(str(int(desc[k])) for k in ("flip","polarity","turn"))
+        evidence=costs.get(context,[])
+        method="median" if sum(a-b for a,b in evidence)>0 else "last"
+        pending=dict(context=context,last=duration[37],median=median(list(duration.values())[-16:]),
+                     method=method,after=history[-1]["id"])
+    return dict(timeline=history,timing=dict(status="SHADOW" if desc else "HOLD_HISTORY",
+                authority=False,unit="seconds",lag="one successful dispatch",descriptor=desc,
+                costs=costs,scored=seen,pending=pending))
+
+
 def update_lane(old, samples, cutoff):
     """Score a frozen prediction once against the next observed success."""
     history = list(old.get("history", []))
@@ -126,7 +174,7 @@ def update_lane(old, samples, cutoff):
         delta = sum(x["median"]-x["last"] for x in scores)
         if delta:
             method = "MEDIAN" if delta < 0 else "LAST"
-    return dict(history=history, scores=scores, cursor=cursor, failures=failures,
+    return dict(**clock_learning(old, samples, cutoff), history=history, scores=scores, cursor=cursor, failures=failures,
                 forecast=forecast, method=method, added=added,
                 deferred=old.get("deferred", 0))
 
@@ -239,6 +287,12 @@ def audit(pulse, manifest, run_id, expected_sha):
         require(len(rows) == len(q["rows"]) and rows.keys() <= {lane.name for lane in LANES})
         live = pulse.get("live_queue")
         if live is not None:
+            relay=pulse.get("microkernel_relay")
+            if relay and any("timing" in state for state in live["state"].values()):
+                packets=relay["packets"]
+                require([x["lane"] for x in packets]==[x.name for x in LANES])
+                for packet in packets:
+                    require(packet["chronos"]==timing_packet(live["state"][packet["lane"]]))
             require(live["policy"] == POLICY and live["state_sha256"] == sha256(live["state"]))
             actual = [x["lane"] for x in pulse["lanes"] if x["status"] in
                       {"DISPATCH_REQUESTED_NOT_WORKER_PASS", "HOLD_DISPATCH_FAILED"}]

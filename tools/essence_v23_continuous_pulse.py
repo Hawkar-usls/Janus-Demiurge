@@ -493,6 +493,8 @@ def run(*, token, do_dispatch, live=False):
     }
     if queue is not None:
         receipt["live_queue"] = queue
+        for packet in receipt["microkernel_relay"]["packets"]:
+            packet["chronos"] = baby.timing_packet(queue["state"][packet["lane"]])
     receipt["receipt_sha256"] = sha256(receipt)
     return receipt
 
