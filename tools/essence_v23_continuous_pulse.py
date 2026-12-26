@@ -58,6 +58,9 @@ LANES = (
     Lane("fresh_dated_training_source", "essence-v22-source-watch.yml",
          "Hawkar-usls/janus-meta-registry", "main", ("data",),
          timedelta(hours=6)),
+    Lane("chronos_gravity_r32", "chronos-gravity-r32.yml",
+         TARGET, "main", ("research/chronos/igs-r32.json",),
+         timedelta(hours=24)),
     Lane("peer_lessons", "essence-peer-inbox-v13.yml",
          TARGET, "main", ("research/essence/peer_v13/inbox.json",),
          timedelta(hours=6)),
@@ -134,6 +137,10 @@ def source_decision(lane, latest_changes, runs, *, now):
         created, run = newest_run
         if any(r["status"] != "completed" for _, r in examined):
             return {**evidence, "status": "HOLD_WORKER_ALREADY_RUNNING"}
+        # A fixed observing campaign is consumed once. Idle time does not create data.
+        if lane.name == "chronos_gravity_r32" and newest <= created:
+            return {**evidence, "status": ("HOLD_NO_NEW_INPUT" if run["conclusion"]=="success"
+                                          else "HOLD_WORKER_RETRY_BACKOFF")}
         if now - created < lane.dispatch_cooldown:
             return {**evidence, "status": "HOLD_DISPATCH_COOLDOWN"}
         if run["conclusion"] != "success" and now - created < lane.retry_backoff:
@@ -266,6 +273,7 @@ def microkernel_relay(decisions):
         "self_module_proposals": "CUSTODY_FEEDBACK",
         "fresh_dated_training_source": "AGENT_TRAIN",
         "peer_lessons": "CUSTODY_FEEDBACK",
+        "chronos_gravity_r32": "AGENT_TRAIN",
     }
     packets = []
     for item in decisions:
