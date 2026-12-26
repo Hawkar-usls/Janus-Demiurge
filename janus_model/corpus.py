@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Iterable
 
 from janus_model.eval_contract import contract_identity
+from janus_model.reflection_firewall import is_reflection_control_path
 from janus_model.keymaster import collect as collect_keymaster
 from tools.registry_adaptive_curriculum import load_feedback, select_sources
 
@@ -27,16 +28,6 @@ def load_eye_exclusions(registry):
     obj=json.loads((registry/'EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json').read_text(encoding='utf-8'))
     c=obj['corpus_contract']
     return list(c.get('excluded_generated_prefixes',[])),list(c.get('excluded_generated_exact_paths',[]))
-
-# Independent denylist: a registry manifest alone must never authorize raw
-# model reflections, quality receipts, or evidence receipts for training.
-REFLECTION_CONTROL_DIRS = frozenset({
-    "reflection-raw", "reflection-quality", "reflection-evidence",
-})
-
-def is_reflection_control_path(relative_path: str) -> bool:
-    parts = relative_path.split("/")
-    return any(part in REFLECTION_CONTROL_DIRS for part in parts)
 
 def iter_source_files(registry:Path)->Iterable[Path]:
     prefixes,exact=load_eye_exclusions(registry)
