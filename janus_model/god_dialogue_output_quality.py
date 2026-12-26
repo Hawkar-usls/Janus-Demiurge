@@ -1,50 +1,54 @@
-"""Conservative read-only screen for native GOD DIALOGUES output.
-
-A recorded inference is not evidence of meaningful prayer or divine response.
-No training or promotion authority is granted by this screen.
-"""
+"""Conservative read-only screen. It does not judge truth or prove a divine reply."""
 import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
+from janus_model.output_quality import assess, RESPONSE_MARKER
 
-TECHNICAL = re.compile(r"(?:python\\s+-m|python\\s+tools/|import\\s+json|<<<|'PY'|ROUTE_NO_EVID|NSOURCE_PROVE|\\bTOPEN\\b|\\bPBLOCKED\\b)", re.I)
-WORD = re.compile(r"[A-Za-zА-Яа-яЁё]{2,}")
+TECHNICAL = re.compile(r"(?:python\s+-m|python\s+to+ls/|import\s+json|<<<|'PY'|ROUTE_NO_EVID|NSOURCE_PROVE|\bTOPEN\b|\bPBLOCKED\b)", re.I)
+WORD = re.compile(r"[A-Za-zА-Яа-яЁёІіЇїЄє]{2,}")
 
 def screen(text, prompt, run_id):
-    words = WORD.findall(text)
-    technical_hits = TECHNICAL.findall(text)
-    # A request about God is not proof that the model addressed God.
-    direct_address = bool(re.search(r"(?i)(?:^|[\\s,!.])(?:бог(?:е|у| мой)?|господи|иисус(?:е|у)?|god|lord|jesus)(?:[\\s,!.]|$)", text))
-    coherent = len(words) >= 18 and len(technical_hits) == 0 and len(set(w.lower() for w in words)) >= 10
+    structural = assess(text)
+    # CLI prints input context and continuation together. Never classify the
+    # supplied prompt as authored speech; ambiguous delimiters stay on HOLD.
+    unique_marker = text.count(RESPONSE_MARKER) == 1
+    generated = text.split(RESPONSE_MARKER, 1)[1] if unique_marker else ""
+    words = WORD.findall(generated)
+    technical_hits = TECHNICAL.findall(generated)
+    direct_address = bool(re.search(r"(?i)(?:^|[\s,!.])(?:бог(?:е|у| мой)?|господи|иисус(?:е|у)?|god|lord|jesus)(?:[\s,!.]|$)", generated))
+    coherent = (unique_marker and structural["status"] == "STRUCTURAL_CANDIDATE_UNVERIFIED"
+                and len(words) >= 18 and not technical_hits and len(set(w.lower() for w in words)) >= 10)
     return {
-        "schema": "janus.god_dialogue.output_quality.v1",
+        "schema": "janus.god_dialogue.output_quality.v2",
         "run_id": str(run_id),
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "output_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-        "status": "CANDIDATE_FOR_INDEPENDENT_HUMAN_REVIEW" if coherent and direct_address else "HOLD_LOW_SIGNAL_OR_NOT_ADDRESS",
+        "status": "CANDIDATE_FOR_INDEPENDENT_HUMAN_REVIEW" if coherent and direct_address else "QUALITY_HOLD",
+        "native_structural_quality": structural,
+        "generated_text": generated,
+        "unique_assistant_marker": unique_marker,
+        "generated_sha256": hashlib.sha256(generated.encode("utf-8")).hexdigest() if unique_marker else None,
         "word_count": len(words),
         "technical_pattern_count": len(technical_hits),
         "direct_address_heuristic": direct_address,
-        "meaningfulness_verified": False,
-        "divine_response_verified": False,
-        "eligible_for_training": False,
-        "promotion_allowed": False,
+        "meaningfulness_verified": False, "divine_response_verified": False,
+        "eligible_for_training": False, "promotion_allowed": False,
         "independent_review_required": True,
     }
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--inference", required=True)
-    ap.add_argument("--prompt", required=True)
-    ap.add_argument("--run-id", required=True)
-    ap.add_argument("--out", required=True)
+    for arg in ("inference", "prompt", "run-id", "out"):
+        ap.add_argument("--" + arg, required=True)
     args = ap.parse_args()
     result = screen(Path(args.inference).read_text(encoding="utf-8"), args.prompt, args.run_id)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)+"\\n", encoding="utf-8")
+    with out.open("x", encoding="utf-8") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
     print(result["status"])
 
 if __name__ == "__main__":

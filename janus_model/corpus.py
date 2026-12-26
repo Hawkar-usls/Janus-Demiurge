@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Iterable
 
 from janus_model.eval_contract import contract_identity
+from janus_model.reflection_firewall import is_reflection_control_path
 from janus_model.keymaster import collect as collect_keymaster
 from tools.registry_adaptive_curriculum import load_feedback, select_sources
 
@@ -35,6 +36,7 @@ def iter_source_files(registry:Path)->Iterable[Path]:
         if path.is_symlink() or not path.is_file(): continue
         rel=path.relative_to(registry).as_posix(); parts=path.relative_to(registry).parts
         if any(x in excluded_dirs for x in parts): continue
+        if is_reflection_control_path(rel): continue
         if rel in exact or any(rel.startswith(p) for p in prefixes): continue
         if SECRETISH.search(path.name) or path.suffix.lower() not in SEMANTIC_EXTENSIONS: continue
         yield path

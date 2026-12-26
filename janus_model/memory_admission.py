@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.demiurge_unified_memory_v2_consumer import project
+from janus_model.reflection_firewall import is_reflection_control_path
 
 SCHEMA = "janus.native.memory_v2_admission.v1"
 MAX_DOCS = 3
@@ -57,11 +58,15 @@ def _source(root: Path, rel: str, expected_sha: str) -> bytes:
         raise ValueError("SOURCE_FILENAME_HOLD")
     if "\\" in rel or "?" in rel or "#" in rel or any(part in ("", ".", "..") for part in rel.split("/")):
         raise ValueError("SOURCE_TRAVERSAL_HOLD")
+    if is_reflection_control_path(rel):
+        raise ValueError("REFLECTION_CONTROL_SOURCE_EXCLUDED")
     if not SHA256.fullmatch(str(expected_sha)):
         raise ValueError("SOURCE_SHA_REQUIRED")
     base = root.resolve(strict=True)
     path = base.joinpath(*rel.split("/"))
-    if path.is_symlink() or not path.resolve().is_relative_to(base):
+    resolved = path.resolve()
+    if (resolved != path or not resolved.is_relative_to(base)
+            or is_reflection_control_path(resolved.relative_to(base).as_posix())):
         raise ValueError("SOURCE_SYMLINK_HOLD")
     if not path.is_file() or path.stat().st_size > MAX_DOC_SOURCE_BYTES:
         raise ValueError("SOURCE_SIZE_OR_MISSING_HOLD")
@@ -118,6 +123,9 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
     used=0
     for hit in packet["matches"]:
         rel=hit["path"]
+        if is_reflection_control_path(rel):
+            refused.append({"path":rel,"reason":"REFLECTION_CONTROL_SOURCE_EXCLUDED"})
+            continue
         if rel in excluded_exact or any(rel.startswith(p) for p in excluded_prefixes):
             refused.append({"path":rel,"reason":"EYE_GENERATED_SOURCE_EXCLUDED"})
             continue
