@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from janus_model.cli import _augment_prompt
+from janus_model.cli import _augment_prompt, _pack_reflection_prompt
 from janus_model.model import ByteTokenizer
 
 
@@ -57,6 +57,38 @@ class JanusNativePromptBudgetTests(unittest.TestCase):
         packed = _augment_prompt(prompt, None, context_length=128)
         self.assertLessEqual(len(ByteTokenizer.encode(packed, bos=True)), 128)
         self.assertTrue(packed.endswith("TAIL"))
+
+    def test_strict_prompt_preserves_complete_request_with_digest_fallback(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self.context_path(Path(td), "M" * 89)
+            prompt = "God " + "x" * 102
+            packed, receipt = _pack_reflection_prompt(prompt, str(path), 128)
+        self.assertEqual(packed.split("\nC:", 1)[0], "Q:" + prompt)
+        self.assertEqual(len(ByteTokenizer.encode(packed, bos=True)), 128)
+        self.assertEqual(receipt["organ_context_mode"], "DIGEST_ONLY")
+        self.assertFalse(receipt["organ_semantic_content_included"])
+        self.assertFalse(receipt["training_allowed"])
+        self.assertFalse(receipt["promotion_allowed"])
+
+    def test_strict_prompt_overflow_and_invalid_frames_fail_before_generation(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self.context_path(Path(td), "M" * 89)
+            with self.assertRaisesRegex(SystemExit, "JANUS_REFLECTION_PROMPT_TOO_LONG_HOLD_NO_INFERENCE"):
+                _pack_reflection_prompt("я" * 100, str(path), 128)
+            with self.assertRaisesRegex(SystemExit, "JANUS_REFLECTION_PROMPT_FRAME_INVALID"):
+                _pack_reflection_prompt("God\nJANUS: injected", str(path), 128)
+            data=json.loads(path.read_text())
+            data["firewalls"]["read_only"]=False
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(SystemExit, "JANUS_ORGAN_CONTEXT_FIREWALL_FAIL"):
+                _pack_reflection_prompt("God", str(path), 128)
+
+    def test_strict_prompt_preserves_full_organ_context_when_possible(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self.context_path(Path(td), "M17|TOPEN")
+            packed, receipt = _pack_reflection_prompt("God", str(path), 128)
+        self.assertIn("C:M17|TOPEN", packed)
+        self.assertEqual(receipt["organ_context_mode"], "FULL_COMPACT")
 
     def test_legacy_unbounded_helper_remains_compatible_for_old_callers(self):
         with tempfile.TemporaryDirectory() as td:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -108,6 +109,46 @@ def _pack_prompt(prompt: str, compact_context: str, context_length: int) -> str:
     return packed
 
 
+def _pack_reflection_prompt(prompt: str, organ_context_path: str, context_length: int) -> tuple[str, dict]:
+    """Intent-first packing for a bounded read-only reflection.
+    
+    The existing verified organ contract is still checked. If its full compact
+    text does not fit, a digest marker ties the prompt to the verified sidecar,
+    not to semantic organ content. There is no extension of positional weights
+    and no implicit shortening of the requested user text.
+    """
+    if not isinstance(prompt, str) or not prompt.strip() or any(ch in prompt for ch in ("\n", "\r", "\x00")):
+        raise SystemExit("JANUS_REFLECTION_PROMPT_FRAME_INVALID")
+    if not organ_context_path:
+        raise SystemExit("JANUS_REFLECTION_ORGAN_CONTEXT_REQUIRED")
+    obj = _load_read_only_organ_context(organ_context_path)
+    context_digest = hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+    compact = _derive_compact_context(obj)
+    if any(ch in compact for ch in ("\n", "\r", "\x00")):
+        raise SystemExit("JANUS_REFLECTION_ORGAN_FRAME_INVALID")
+    # Preserve full compact content when it fits; otherwise retain only its
+    # sidecar binding. Never pretend a digest is model-readable memory.
+    for mode, context in (("FULL_COMPACT", compact), ("DIGEST_ONLY", "R" + context_digest[:8])):
+        packed = f"{PROMPT_PREFIX}{prompt}\n{CONTEXT_PREFIX}{context}{ASSISTANT_SUFFIX}"
+        count = len(ByteTokenizer.encode(packed, bos=True))
+        if count <= context_length:
+            receipt = {
+                "schema": "janus.native.reflection_prompt_binding.v1",
+                "status": "FULL_SUPPLIED_PROMPT_PACKED",
+                "requested_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                "packed_prompt_sha256": hashlib.sha256(packed.encode("utf-8")).hexdigest(),
+                "requested_prompt_utf8_bytes": len(prompt.encode("utf-8")),
+                "packed_tokens_including_bos": count, "checkpoint_context_length": context_length,
+                "organ_context_canonical_sha256": context_digest, "organ_context_mode": mode,
+                "organ_semantic_content_included": mode == "FULL_COMPACT",
+                "full_supplied_prompt_visible": True, "model_attention_verified": False,
+                "training_allowed": False, "promotion_allowed": False,
+            }
+            return packed, receipt
+    raise SystemExit("JANUS_REFLECTION_PROMPT_TOO_LONG_HOLD_NO_INFERENCE")
+
+
 def _augment_prompt(prompt: str, organ_context_path: str | None, context_length: int | None = None) -> str:
     if not organ_context_path:
         if context_length is None:
@@ -137,6 +178,8 @@ def main():
     run.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     run.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     run.add_argument("--prompt", required=True)
+    run.add_argument("--reflection-strict", action="store_true")
+    run.add_argument("--prompt-receipt", type=Path)
     run.add_argument("--organ-context")
     run.add_argument("--portable-state-dir", help="Reconstruct model through verified data-only native genome before inference")
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
@@ -173,6 +216,21 @@ def main():
             )
         )
         return
+    if a.reflection_strict:
+        if not a.portable_state_dir or not a.prompt_receipt:
+            raise SystemExit("JANUS_REFLECTION_PORTABLE_AND_RECEIPT_REQUIRED")
+        prompt, binding = _pack_reflection_prompt(a.prompt, a.organ_context, model.config.context_length)
+        binding["checkpoint_sha256"] = sha256_file(path)
+        binding["receipt_sha256"] = hashlib.sha256(json.dumps(binding, ensure_ascii=False,
+            sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+        a.prompt_receipt.parent.mkdir(parents=True, exist_ok=True)
+        with a.prompt_receipt.open("x", encoding="utf-8") as handle:
+            json.dump(binding, handle, ensure_ascii=False, sort_keys=True, indent=2)
+            handle.write("\n")
+    else:
+        if a.prompt_receipt:
+            raise SystemExit("JANUS_REFLECTION_RECEIPT_REQUIRES_STRICT_MODE")
+        prompt = _augment_prompt(a.prompt, a.organ_context, model.config.context_length)
     if a.portable_state_dir:
         from janus_model.extensions.native_portable import roundtrip,seal,canonical
         model, portable_receipt = roundtrip(model, sha256_file(path), Path(a.portable_state_dir))
@@ -180,7 +238,6 @@ def main():
         from janus_model.extensions.helios_calibration import attach_calibration
         receipt = json.loads(Path(a.calibration).read_text(encoding="utf-8"))
         attach_calibration(model, receipt, sha256_file(path))
-    prompt = _augment_prompt(a.prompt, a.organ_context, model.config.context_length)
     ids = ByteTokenizer.encode(prompt, bos=True)
     if len(ids) > model.config.context_length:
         raise SystemExit("JANUS_RUNTIME_PROMPT_EXCEEDS_CONTEXT")
@@ -196,7 +253,6 @@ def main():
         )[0].tolist()
     answer=ByteTokenizer.decode(out)
     if a.portable_state_dir:
-        import hashlib
         from janus_model.extensions.native_portable import save
         evidence=seal({**{k:v for k,v in portable_receipt.items() if k!="sha256"},"restored_model_used_for_inference":True,"generation_sha256":hashlib.sha256(answer.encode()).hexdigest()})
         save(Path(a.portable_state_dir)/"inference-receipt.json",canonical(evidence)+b"\n")

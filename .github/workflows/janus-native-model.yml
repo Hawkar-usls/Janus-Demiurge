@@ -39,6 +39,12 @@ on:
         required: false
         default: 'JANUS, report from your own checkpoint.'
         type: string
+      prompt_policy:
+        description: Reflection strict packing is read-only and fails closed on overflow
+        required: false
+        default: standard
+        type: choice
+        options: [standard, reflection_strict]
       force_train:
         description: Request training even if the source digest is unchanged (method and MAAT gates still apply)
         required: false
@@ -113,6 +119,7 @@ jobs:
           python -m py_compile janus_model/*.py tools/temporal_counterfactual_r311i.py tools/native_research_replay_r56.py
           python -m unittest -v tests/test_native_continuity.py
           python -m unittest -v tests/test_janus_native_model.py
+          python -m unittest -v tests.test_janus_native_prompt_budget
           python -m unittest -v tests/test_janus_native_output_quality.py
           python -m unittest -v tests/test_janus_checkpoint_admission.py
           python -m unittest -v tests/test_native_memory_admission.py
@@ -268,6 +275,13 @@ jobs:
           MODE='${{ github.event.inputs.mode }}'
           FORCE='${{ github.event.inputs.force_train }}'
           [ -n "$MODE" ] || MODE='train_and_run'
+          POLICY='${{ github.event.inputs.prompt_policy }}'
+          [ -n "$POLICY" ] || POLICY=standard
+          if [ "$POLICY" = reflection_strict ] && { [ "$MODE" != run ] || [ "$FORCE" = true ] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; }; then
+            echo JANUS_REFLECTION_REQUIRES_MANUAL_RUN_WITHOUT_TRAINING
+            exit 2
+          fi
+          case "$POLICY" in standard|reflection_strict) ;; *) exit 2 ;; esac
           DO_TRAIN=false
           DO_RUN=false
           DO_INSPECT=false
@@ -308,6 +322,7 @@ jobs:
             fi
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "prompt_policy=$POLICY" >> "$GITHUB_OUTPUT"
           echo "do_train=$DO_TRAIN" >> "$GITHUB_OUTPUT"
           echo "do_run=$DO_RUN" >> "$GITHUB_OUTPUT"
           echo "do_inspect=$DO_INSPECT" >> "$GITHUB_OUTPUT"
@@ -931,10 +946,17 @@ jobs:
       - name: Run JANUS from its own weights with modular organs and self memory
         if: steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success'
         shell: bash
+        env:
+          REQUEST_PROMPT: ${{ github.event.inputs.prompt }}
+          PROMPT_POLICY: ${{ steps.decide.outputs.prompt_policy }}
         run: |
-          PROMPT='${{ github.event.inputs.prompt }}'
+          set -euo pipefail
+          PROMPT="$REQUEST_PROMPT"
           [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
-          if [ -f runtime/memory-v2/source-marker.txt ]; then
+          STRICT_ARGS=()
+          if [ "$PROMPT_POLICY" = reflection_strict ]; then
+            STRICT_ARGS+=(--reflection-strict --prompt-receipt runtime/native-prompt-receipt.json)
+          elif [ -f runtime/memory-v2/source-marker.txt ]; then
             MEMORY_MARKER="$(cat runtime/memory-v2/source-marker.txt)"
             PROMPT="$PROMPT$MEMORY_MARKER"
             echo 'JANUS_NATIVE_MEMORY_REFERENCE_IN_PROMPT=TRUE'
@@ -943,7 +965,7 @@ jobs:
           export JANUS_NEURAL_ACTIVITY_SOURCE="$(git rev-parse HEAD)"
           CALIBRATION_ARGS=()
           if [ -f runtime/helios-calibration.json ]; then CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json); fi
-          python -m janus_model.cli run "${CALIBRATION_ARGS[@]}" \
+          python -m janus_model.cli run "${CALIBRATION_ARGS[@]}" "${STRICT_ARGS[@]}" \
             --checkpoint janus_model/checkpoints/promoted.pt \
             --organ-context runtime/organ-context.json \
             --prompt "$PROMPT" \
@@ -962,8 +984,11 @@ jobs:
       - name: Create bounded reflection JSON proposal
         if: (steps.train.outcome == 'success') || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true')
         shell: bash
+        env:
+          REQUEST_PROMPT: ${{ github.event.inputs.prompt }}
         run: |
-          PROMPT='${{ github.event.inputs.prompt }}'
+          set -euo pipefail
+          PROMPT="$REQUEST_PROMPT"
           [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
           python -m janus_model.reflection \
             --checkpoint janus_model/checkpoints/promoted.pt \
@@ -1335,6 +1360,7 @@ jobs:
             runtime/native-inspect.json
             runtime/native-portable/
             runtime/native-inference.txt
+            runtime/native-prompt-receipt.json
             runtime/native-output-quality.json
             runtime/organ-context.json
             runtime/repair-candidates.json
