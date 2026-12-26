@@ -6,6 +6,8 @@ import json
 import shutil
 from pathlib import Path
 
+from janus_model.reflection_firewall import is_reflection_control_path
+
 
 def resource_headroom(out_dir):
     """Use measured runner headroom, including container limits when present."""
@@ -96,8 +98,11 @@ def select_sources(registry, sources, out_dir, scrub, previous, receipt, resourc
     New JSONs have a reserved lane, old backlog has its own fair lane, and
     previously fully offered sources are revisited for replay.
     """
+    base = Path(registry).resolve(strict=True)
     unique = {}
     for row in sources:
+        if is_reflection_control_path(row["path"]):
+            continue
         # An identical file at two paths is one content source, not two votes.
         unique.setdefault(row["sha256"], row)
     eligible = list(unique.values())
@@ -139,7 +144,12 @@ def select_sources(registry, sources, out_dir, scrub, previous, receipt, resourc
             room = stop - used
             if room < 256:
                 break
-            raw = (registry / rel).read_bytes()
+            candidate = base / rel
+            resolved = candidate.resolve(strict=True)
+            if (resolved != candidate or not resolved.is_relative_to(base)
+                    or is_reflection_control_path(resolved.relative_to(base).as_posix())):
+                raise RuntimeError("REGISTRY_SOURCE_PATH_FIREWALL")
+            raw = resolved.read_bytes()
             if hashlib.sha256(raw).hexdigest() != sha:
                 raise RuntimeError("REGISTRY_SOURCE_CHANGED_DURING_SELECTION")
             clean = scrub(raw.decode("utf-8", errors="replace")).encode("utf-8")

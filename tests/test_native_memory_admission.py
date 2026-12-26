@@ -4,9 +4,10 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha
+from janus_model.memory_admission import SCHEMA, admit, choose_topic, digest, raw_sha, main
 from tools.demiurge_unified_memory_v2_consumer import project
 
 COMMIT = "a"*40
@@ -74,6 +75,92 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.assertEqual(receipt["training_authority"],"CANDIDATE_ONLY_FROZEN_EVAL_GATE_STILL_REQUIRED")
         self.assertFalse(receipt["candidate_promoted"])
         self.assertEqual((self.root/self.path).read_bytes(),self.raw)
+    def test_reflection_paths_cannot_be_admitted_via_verified_memory(self):
+        # Start from the same positive, hash-train-eligible JSON as the success test.
+        # Move it into protected paths and re-pin the actual fixture Git commit.
+        for index, rel in enumerate((
+            "reflection-raw/run.json",
+            "nested/reflection-quality/quality.json",
+            "nested/reflection-evidence/evidence.json",
+            "GOD_DIALOGUES/history.json",
+            "native-reflection/run.json",
+        )):
+            with self.subTest(path=rel):
+                target = self.root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(self.raw)
+                subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+                subprocess.run(["git", "-C", str(self.root), "commit", "-qm", f"fixture {index}"], check=True)
+                self.commit = subprocess.check_output(
+                    ["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True).strip()
+                self.verification["source_commit"] = self.commit
+                self.corpus["source_commit"] = self.commit
+                self.packet["origin"]["source_commit"] = self.commit
+                hit = self.packet["matches"][0]
+                hit["path"] = rel
+                hit["url"] = PREFIX.replace(COMMIT, self.commit) + rel
+                self._rehash()
+                self.context = project(self.packet, source_commit=self.commit, manifest_sha256=MANIFEST)
+                receipt, train, manifest = self.run_admit()
+                self.assertEqual(train, self.train_text)
+                self.assertEqual(receipt["admitted_count"], 0)
+                self.assertEqual(receipt["supplement_bytes"], 0)
+                self.assertEqual(receipt["prompt_marker"], "")
+                self.assertEqual(manifest["source_digest"], self.corpus["source_digest"])
+                self.assertEqual(manifest["memory_v2_admission"]["refused"], [
+                    {"path": rel, "reason": "REFLECTION_CONTROL_SOURCE_EXCLUDED"}])
+
+    def test_reflection_hit_does_not_modify_persisted_train_txt(self):
+        rel = "reflection-raw/run.json"
+        target = self.root / rel
+        target.parent.mkdir()
+        target.write_bytes(self.raw)
+        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "reflection fixture"], check=True)
+        self.commit = subprocess.check_output(
+            ["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True).strip()
+        self.verification["source_commit"] = self.commit
+        self.corpus["source_commit"] = self.commit
+        self.packet["origin"]["source_commit"] = self.commit
+        self.packet["matches"][0].update(path=rel, url=PREFIX.replace(COMMIT, self.commit) + rel)
+        self._rehash()
+        self.context = project(self.packet, source_commit=self.commit, manifest_sha256=MANIFEST)
+        runtime = Path(self.tmp.name) / "runtime"
+        runtime.mkdir()
+        inputs = {"verification": self.verification, "packet": self.packet, "context": self.context}
+        args = ["memory_admission", "--registry", str(self.root), "--corpus-dir", str(runtime),
+                "--run-id", "12", "--event", "schedule", "--output", str(runtime / "admission.json")]
+        for name, obj in inputs.items():
+            path = runtime / (name + ".json")
+            path.write_text(json.dumps(obj), encoding="utf-8")
+            args.extend(["--" + name, str(path)])
+        (runtime / "corpus_manifest.json").write_text(json.dumps(self.corpus), encoding="utf-8")
+        train_path = runtime / "train.txt"
+        train_path.write_bytes(self.train_text.encode())
+        with patch("sys.argv", args):
+            main()
+        self.assertEqual(train_path.read_bytes(), self.train_text.encode())
+        receipt = json.loads((runtime / "admission.json").read_text())
+        manifest = json.loads((runtime / "corpus_manifest.json").read_text())
+        self.assertEqual(receipt["admitted_count"], 0)
+        self.assertEqual(receipt["supplement_bytes"], 0)
+        self.assertEqual(manifest["memory_v2_admission"]["refused"][0]["reason"],
+                         "REFLECTION_CONTROL_SOURCE_EXCLUDED")
+
+    def test_directory_alias_into_reflection_is_not_admitted(self):
+        target = self.root / "reflection-raw"
+        target.mkdir()
+        (target / "run.json").write_bytes(self.raw)
+        (self.root / "alias").symlink_to(target, target_is_directory=True)
+        rel = "alias/run.json"
+        hit = self.packet["matches"][0]
+        hit["path"] = rel
+        hit["url"] = PREFIX.replace(COMMIT, self.commit) + rel
+        self._rehash()
+        self.context = project(self.packet, source_commit=self.commit, manifest_sha256=MANIFEST)
+        with self.assertRaisesRegex(ValueError, "SOURCE_SYMLINK_HOLD"):
+            self.run_admit()
+
     def test_evaluation_holdout_and_already_trained_are_never_duplicated(self):
         self.corpus["records"]=[{"path":self.path,"split":"holdout"}]
         r,train,m=self.run_admit()
