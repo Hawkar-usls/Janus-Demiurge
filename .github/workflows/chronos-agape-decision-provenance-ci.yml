@@ -2,7 +2,7 @@ name: CHRONOS AGAPE Decision Provenance CI
 on:
   pull_request:
     paths:
-      - 'tools/chronos_atom_navigator_r1.*'
+      - 'tools/chronos_gravity_r1.*'
       - 'tools/chronos_relativity_r1.py'
       - 'tools/conductor_decision_provenance.py'
       - 'tools/demiurge_conductor.py'
@@ -52,10 +52,10 @@ jobs:
         run: |
           python -m pip install numpy==2.2.6
           python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-      - name: Native spatial learning and TACHYON time audit
-        run: python -m tools.chronos_atom_navigator_r1
+      - name: Learn from published clock comparisons and verify HRaiN clock map
+        run: python -m tools.chronos_gravity_r1
       - uses: actions/upload-artifact@v4
         with:
-          name: hrain-atom-navigator
-          path: atom-navigation/
+          name: hrain-gravity-clocks
+          path: gravity/
           if-no-files-found: error
