@@ -1,0 +1,65 @@
+name: CHRONOS R31 frozen decision replay
+on:
+  pull_request:
+    paths: ['.github/workflows/chronos-gravity-r31-replay.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51922405112
+          name: chronos-gravity-r31
+      - name: Recompute every choice, source binding and error from sealed outputs
+        run: |
+          python - <<'PY'
+          import json, hashlib, math, statistics
+          from pathlib import Path
+          raw=Path("route.json").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="572e505f7edebcb92c021a9cd9b7f05209e6aef63acbc4eea3094d725e4c8d7f"
+          data=json.loads(raw)
+          frames=data["frames"]
+          meta=data["summary"]
+          assert len(frames)==2704==len({(r["sat"],r["epoch"]) for r in frames})
+          policy=meta["policy"]
+          scale=meta["learned"]["scale_ns"]
+          rows=[]
+          def prob(x):
+              return 1/(1+math.exp(-2*x/scale))
+          for r in frames:
+              d=r["decision"]
+              a,b=d["context_gain_ns"],d["neural_gain_ns"]
+              fast=d["support"]>=policy["matched"] and 2*abs(a)/scale>=policy["margin"]
+              assert fast==(b is None)
+              vote=prob(a) if fast else policy["alpha"]*prob(a)+(1-policy["alpha"])*prob(b)
+              side=int(vote>.5)
+              pred=r["forecast_ns"]
+              assert d["label"]==("local","signal")[side] and pred["router"]==pred[d["label"]]
+              assert all(abs(v-r["observed_ns"])==r["errors_ns"][k] for k,v in pred.items())
+              assert len(r["links"])==6 and abs(sum(x["weight"] for x in r["links"])-1)<1e-8
+              rows.append([r["sat"],r["epoch"],pred["local"],pred["signal"],r["observed_ns"],side,int(not fast),d["context"],b,pred["linear"]])
+          for k,v in meta["mae_ns"].items():
+              assert abs(statistics.fmean(r["errors_ns"][k] for r in frames)-v)<1e-12
+          for i in range(0,len(rows),20):
+              print("DECISIONS",i,json.dumps(rows[i:i+20],separators=(",",":")))
+          print("REPLAY_PASS",len(rows))
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Export verified research model as portable JSON parameters
+        run: |
+          python - <<'PY'
+          import torch,json,hashlib
+          from pathlib import Path
+          assert hashlib.sha256(Path("router.pt").read_bytes()).hexdigest()=="2aa43836fef897f3d56c75483bbd23252d20a95b84571ef70d909d2be0760b9c"
+          state=torch.load("router.pt",map_location="cpu",weights_only=True)
+          for key in ("model","mu","sd","optimizer","rng","steps"):
+              print("PARAM",key,json.dumps(state[key],default=lambda x:x.tolist(),separators=(",",":"),allow_nan=False))
+          PY
