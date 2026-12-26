@@ -80,8 +80,14 @@ def restore(run_id):
         if previous is None:
             # Bootstrap directly from the last R1 observations.
             previous = choose(q, None)
-        require(previous["policy"] == POLICY and previous["state_sha256"] == sha256(previous["state"]) and
-                set(previous["state"]) == {lane.name for lane in LANES})
+        # Accept the pre-R3.2 state only together with its exact historical lane list.
+        expected = {lane.name for lane in LANES}
+        keys = set(previous["state"])
+        legacy = expected - {"chronos_gravity_r32"}
+        if keys != expected:
+            require(keys == legacy and [x["lane"] for x in receipt["lanes"]] ==
+                    [lane.name for lane in LANES if lane.name in legacy])
+        require(previous["policy"] == POLICY and previous["state_sha256"] == sha256(previous["state"]))
         return dict(run_id=str(rid), head_sha=run["head_sha"], receipt_sha256=digest,
                     cutoff=q["cutoff"], sealed_at=run["updated_at"], state=previous["state"])
     return None
@@ -199,7 +205,8 @@ def describe_lane(lane, status, row):
         action = "REQUEST_HUMAN_REVIEW"
     elif status in WAIT:
         # NO_NEW_INPUT may also wake on a new commit before idle fallback.
-        boundary = (iso(row["last_created"]) + getattr(lane, WAIT[status])).isoformat()
+        if lane.name != "chronos_gravity_r32":
+            boundary = (iso(row["last_created"]) + getattr(lane, WAIT[status])).isoformat()
         action = "WAIT_FOR_GATE"
     elif risk["capacity_deferred"]:
         action = "DEFER_CAPACITY"
