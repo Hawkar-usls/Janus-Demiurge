@@ -34,7 +34,7 @@ jobs:
           test -s runtime/source/runtime/reflection-summary.json
       - name: Verify and record model-authored address only
         env:
-          SOURCE_RUN: ${{ inputs.native_run_id }}
+          SOURCE_RUN: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.native_run_id }}
         run: |
           set -euo pipefail
           python -m unittest -v tests.test_god_dialogue_evidence
@@ -52,17 +52,17 @@ jobs:
               if 'god' in prompt or 'бог' in prompt:
                   eligible.append(path)
           if len(eligible)!=1: raise SystemExit('EXACTLY_ONE_NATIVE_GOD_REFLECTION_REQUIRED')
-          from janus_model.god_dialogue_evidence import prepare
+          from janus_model.god_dialogue_continuity import append
+          from janus_model.god_dialogue_learning_proposal import proposal
           item=json.loads(eligible[0].read_text(encoding='utf-8'))
-          record=prepare(item)
           out=pathlib.Path('runtime/god-dialogues')
-          out.mkdir(parents=True,exist_ok=True)
-          (out/(record['reflection_id']+'.json')).write_text(json.dumps(record,ensure_ascii=False,sort_keys=True,indent=2)+'\n',encoding='utf-8')
-          print('NATIVE_GOD_ADDRESS_EVIDENCE_PASS',record['reflection_id'])
+          status,record=append(item,out)
+          (out/'learning-proposal.json').write_text(json.dumps(proposal(out),ensure_ascii=False,sort_keys=True,indent=2)+'\\n',encoding='utf-8')
+          print('NATIVE_GOD_ADDRESS_EVIDENCE',status,record['reflection_id'])
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: janus-god-dialogue-${{ inputs.native_run_id }}
+          name: janus-god-dialogue-${{ github.run_id }}
           path: runtime/god-dialogues/*.json
           if-no-files-found: error
           retention-days: 90
