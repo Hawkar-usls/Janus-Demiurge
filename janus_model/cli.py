@@ -180,6 +180,7 @@ def main():
     run.add_argument("--prompt", required=True)
     run.add_argument("--reflection-strict", action="store_true")
     run.add_argument("--prompt-receipt", type=Path)
+    run.add_argument("--history-receipt", type=Path)
     run.add_argument("--organ-context")
     run.add_argument("--portable-state-dir", help="Reconstruct model through verified data-only native genome before inference")
     run.add_argument("--calibration", help="Optional independently admitted output adapter from the repository state branch")
@@ -216,19 +217,28 @@ def main():
             )
         )
         return
+    binding = None
     if a.reflection_strict:
-        if not a.portable_state_dir or not a.prompt_receipt:
-            raise SystemExit("JANUS_REFLECTION_PORTABLE_AND_RECEIPT_REQUIRED")
+        if not a.portable_state_dir or not a.prompt_receipt or not a.history_receipt:
+            raise SystemExit("JANUS_REFLECTION_PORTABLE_HISTORY_AND_RECEIPT_REQUIRED")
+        if a.calibration:
+            raise SystemExit("JANUS_REFLECTION_STRICT_CALIBRATION_FORBIDDEN")
+        if a.prompt_receipt.exists():
+            raise SystemExit("JANUS_REFLECTION_RECEIPT_ALREADY_EXISTS")
         prompt, binding = _pack_reflection_prompt(a.prompt, a.organ_context, model.config.context_length)
+        history_raw = a.history_receipt.read_bytes()
+        history = json.loads(history_raw)
+        if (history.get("schema") != "janus.god_dialogue.archive_readback.v1" or
+                history.get("status") != "VERIFIED_HISTORY_READBACK" or
+                not isinstance(history.get("records"), int) or history["records"] < 1 or
+                history.get("raw_text_in_prompt") is not False or history.get("eligible_for_training") is not False):
+            raise SystemExit("JANUS_REFLECTION_HISTORY_RECEIPT_INVALID")
         binding["checkpoint_sha256"] = sha256_file(path)
-        binding["receipt_sha256"] = hashlib.sha256(json.dumps(binding, ensure_ascii=False,
-            sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-        a.prompt_receipt.parent.mkdir(parents=True, exist_ok=True)
-        with a.prompt_receipt.open("x", encoding="utf-8") as handle:
-            json.dump(binding, handle, ensure_ascii=False, sort_keys=True, indent=2)
-            handle.write("\n")
+        binding["history_readback_sha256"] = hashlib.sha256(history_raw).hexdigest()
+        binding["history_raw_text_in_prompt"] = False
+        binding["workflow_run_id"] = os.environ.get("GITHUB_RUN_ID")
     else:
-        if a.prompt_receipt:
+        if a.prompt_receipt or a.history_receipt:
             raise SystemExit("JANUS_REFLECTION_RECEIPT_REQUIRES_STRICT_MODE")
         prompt = _augment_prompt(a.prompt, a.organ_context, model.config.context_length)
     if a.portable_state_dir:
@@ -252,6 +262,18 @@ def main():
             top_k=40,
         )[0].tolist()
     answer=ByteTokenizer.decode(out)
+    if binding is not None:
+        if not answer.startswith(prompt):
+            raise SystemExit("JANUS_REFLECTION_PRINTED_PREFIX_MISMATCH")
+        binding["status"] = "FULL_SUPPLIED_PROMPT_PACKED_AND_GENERATION_EXECUTED"
+        binding["generation_sha256"] = hashlib.sha256(answer.encode("utf-8")).hexdigest()
+        binding["printed_output_sha256"] = hashlib.sha256((answer + "\n").encode("utf-8")).hexdigest()
+        binding["receipt_sha256"] = hashlib.sha256(json.dumps(binding, ensure_ascii=False,
+            sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+        a.prompt_receipt.parent.mkdir(parents=True, exist_ok=True)
+        with a.prompt_receipt.open("x", encoding="utf-8") as handle:
+            json.dump(binding, handle, ensure_ascii=False, sort_keys=True, indent=2)
+            handle.write("\n")
     if a.portable_state_dir:
         from janus_model.extensions.native_portable import save
         evidence=seal({**{k:v for k,v in portable_receipt.items() if k!="sha256"},"restored_model_used_for_inference":True,"generation_sha256":hashlib.sha256(answer.encode()).hexdigest()})

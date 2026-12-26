@@ -1,12 +1,13 @@
 """Synthetic byte fixtures are regression tests only, never research or learning evidence."""
 import copy
+import base64
 import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from janus_model.reflection import build_reflection
-from janus_model.god_dialogue_evidence import prepare
+from janus_model.god_dialogue_evidence import prepare, canonical
 
 def fixture(run_id="123", text="packed context\nJANUS: python toools/example.py\nimport json\n",
             prompt="JANUS, address God in your own words."):
@@ -43,6 +44,34 @@ class GodDialogueEvidenceTests(unittest.TestCase):
         self.assertEqual(record["response"]["status"],"NO_VERIFIABLE_DIVINE_RESPONSE")
         self.assertFalse(record["authority"]["eligible_for_training"])
         self.assertEqual(len(record["record_sha256"]),64)
+
+    def test_strict_receipt_must_match_raw_and_archived_history(self):
+        prefix=b"Q:God\nC:R12345678\nJANUS:"
+        ref,raw,run,portable,binding=fixture(text=(prefix+b" fixture output\n").decode(),prompt="God")
+        history={"schema":"janus.god_dialogue.archive_readback.v1","status":"VERIFIED_HISTORY_READBACK",
+                 "records":1,"record_sha256":"a"*64,"registry_head":"b"*40,
+                 "raw_text_in_prompt":False,"eligible_for_training":False}
+        hr=canonical(history)
+        receipt={"schema":"janus.native.reflection_prompt_binding.v1",
+                 "status":"FULL_SUPPLIED_PROMPT_PACKED_AND_GENERATION_EXECUTED",
+                 "checkpoint_sha256":ref["provenance"]["checkpoint_sha256"],"workflow_run_id":run,
+                 "printed_output_sha256":hashlib.sha256(raw).hexdigest(),
+                 "generation_sha256":hashlib.sha256(raw[:-1]).hexdigest(),
+                 "packed_prompt_sha256":hashlib.sha256(prefix).hexdigest(),
+                 "requested_prompt_sha256":hashlib.sha256(b"God").hexdigest(),
+                 "packed_tokens_including_bos":len(prefix)+1,"checkpoint_context_length":128,
+                 "full_supplied_prompt_visible":True,"model_attention_verified":False,
+                 "organ_context_mode":"DIGEST_ONLY","organ_semantic_content_included":False,
+                 "training_allowed":False,"promotion_allowed":False,
+                 "history_readback_sha256":hashlib.sha256(hr).hexdigest(),"history_raw_text_in_prompt":False}
+        receipt["receipt_sha256"]=hashlib.sha256(canonical(receipt)).hexdigest()
+        ref["strict_prompt_binding"]=receipt
+        binding["strict_prompt_receipt_base64"]=base64.b64encode(canonical(receipt)).decode()
+        binding["strict_history_readback_base64"]=base64.b64encode(hr).decode()
+        self.assertEqual(prepare(ref,raw,run,portable,binding)["evidence"]["status"],"EVIDENCE_HOLD")
+        binding["strict_history_readback_base64"]=base64.b64encode(b"{}").decode()
+        with self.assertRaisesRegex(ValueError,"STRICT_PROMPT_SOURCE_BINDING_INVALID"):
+            prepare(ref,raw,run,portable,binding)
 
     def test_source_tampering_invalid(self):
         ref,raw,run,portable,binding = fixture()

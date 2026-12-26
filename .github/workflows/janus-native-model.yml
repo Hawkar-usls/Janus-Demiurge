@@ -73,6 +73,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Validate explicit strict reflection request before any side effects
+        if: github.event.inputs.prompt_policy == 'reflection_strict'
+        env:
+          REQUEST_PROMPT: ${{ github.event.inputs.prompt }}
+          REQUEST_MODE: ${{ github.event.inputs.mode }}
+          FORCE: ${{ github.event.inputs.force_train }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = refs/heads/main && "$REQUEST_MODE" = run && "$FORCE" != true ]]
+          [[ "$REQUEST_PROMPT" =~ [^[:space:]] ]]
       - name: Checkout JANUS brain
         uses: actions/checkout@v4
         with:
@@ -144,6 +154,7 @@ jobs:
         run: python -m janus_model.extensions.organic_continuity audit
 
       - name: Organic R1.1 independent archive consumer
+        if: github.event.inputs.prompt_policy != 'reflection_strict'
         id: organic_attestation
         continue-on-error: true
         env:
@@ -151,7 +162,7 @@ jobs:
         run: python -m janus_model.extensions.organic_attestation_r11
 
       - name: Persist separate organic attestation receipt
-        if: steps.organic_attestation.outcome == 'success'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (steps.organic_attestation.outcome == 'success')
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -188,6 +199,28 @@ jobs:
           mkdir -p runtime
           git clone --depth 1 https://github.com/Hawkar-usls/janus-meta-registry.git runtime/meta-registry
 
+      - name: Read held reflection history through verified journal consumer
+        if: github.event.inputs.prompt_policy == 'reflection_strict'
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          from janus_model.god_dialogue_continuity import load_history
+          root=Path('runtime/meta-registry')
+          history=load_history(root/'EYE/generated/GOD_DIALOGUES/reflection-raw')
+          if not history:
+              raise SystemExit('VERIFIED_GOD_DIALOGUE_HISTORY_REQUIRED')
+          head=history[-1]
+          receipt={'schema':'janus.god_dialogue.archive_readback.v1','status':'VERIFIED_HISTORY_READBACK',
+                   'records':len(history),'record_sha256':head['record_sha256'],
+                   'registry_head':subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip(),
+                   'last_quality_status':head['quality']['status'],'raw_text_in_prompt':False,
+                   'eligible_for_training':False}
+          with open('runtime/god-dialogue-history-readback.json','x',encoding='utf-8') as f:
+              json.dump(receipt,f,ensure_ascii=False,sort_keys=True)
+          print('GOD_DIALOGUE_HISTORY_READBACK',receipt['records'],receipt['record_sha256'])
+          PY
+
       - name: Fetch JANUS self memory
         run: |
           rm -rf runtime/janus-self-memory
@@ -199,6 +232,7 @@ jobs:
           echo 'JANUS_NATIVE_SELF_MEMORY_FETCH=PASS'
 
       - name: Build EYE-firewalled neural corpus
+        if: github.event.inputs.prompt_policy != 'reflection_strict'
         run: |
           python -m janus_model.corpus \
             --registry runtime/meta-registry \
@@ -264,6 +298,7 @@ jobs:
           echo 'JANUS_NATIVE_MODULAR_ORGANS=PASS'
 
       - name: Admit verified Meta Registry memory to existing neural corpus
+        if: github.event.inputs.prompt_policy != 'reflection_strict'
         id: memory_admit
         shell: bash
         run: bash tools/run_memory_admission.sh
@@ -275,6 +310,27 @@ jobs:
           MODE='${{ github.event.inputs.mode }}'
           FORCE='${{ github.event.inputs.force_train }}'
           [ -n "$MODE" ] || MODE='train_and_run'
+          # A pure reflection code deployment is not a new training request.
+          # Normal scheduled/user training remains governed by the existing gates.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            REFLECTION_ONLY=$(python - <<'PY'
+          import json,os,subprocess
+          event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          before,after=event['before'],event['after']
+          allowed={'janus_model/cli.py','janus_model/reflection.py','janus_model/god_dialogue_evidence.py',
+                   'tests/test_janus_native_prompt_budget.py','tests/test_god_dialogue_evidence.py',
+                   '.github/workflows/janus-native-model.yml','.github/workflows/restoration-probation-ci.yml',
+                   '.github/workflows/janus-god-dialogues-evidence.yml'}
+          result=subprocess.run(['git','diff','--name-only','-z',before,after],capture_output=True,check=True)
+          paths={p.decode('utf-8') for p in result.stdout.split(b'\0') if p}
+          print('true' if paths and paths<=allowed else 'false')
+          PY
+            )
+            if [ "$REFLECTION_ONLY" = true ]; then
+              MODE=inspect
+              echo JANUS_REFLECTION_CODE_DEPLOYMENT_INSPECT_ONLY
+            fi
+          fi
           POLICY='${{ github.event.inputs.prompt_policy }}'
           [ -n "$POLICY" ] || POLICY=standard
           if [ "$POLICY" = reflection_strict ] && { [ "$MODE" != run ] || [ "$FORCE" = true ] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; }; then
@@ -450,7 +506,7 @@ jobs:
           retention-days: 30
 
       - name: CHRONOSYNC before neural window
-        if: github.ref == 'refs/heads/main' && github.event.repository.private == false
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (github.ref == 'refs/heads/main' && github.event.repository.private == false)
         continue-on-error: true
         uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-clock-witness@2cccf4119d78f7120e153e165eb1f4204566ad82
         with:
@@ -483,6 +539,7 @@ jobs:
         shell: bash
         env:
           DO_TRAIN: ${{ steps.decide.outputs.do_train }}
+          PROMPT_POLICY: ${{ steps.decide.outputs.prompt_policy }}
           SAME_SOURCE: ${{ steps.decide.outputs.same_source }}
           LAST_STATUS: ${{ steps.decide.outputs.last_status }}
           SOURCE_ATTEMPTS: ${{ steps.decide.outputs.source_attempts }}
@@ -497,7 +554,9 @@ jobs:
           from pathlib import Path
           def env(name):
               return os.environ.get(name, "")
-          if env("DO_TRAIN") != "true":
+          if env("PROMPT_POLICY") == "reflection_strict":
+              reason = "MANUAL_REFLECTION_NO_TRAINING"
+          elif env("DO_TRAIN") != "true":
               reason = "SOURCE_RETRY_OR_ALREADY_PROMOTED"
           elif env("METHOD_ALLOW") != "true":
               reason = "METHOD_ADMISSION_HOLD"
@@ -861,7 +920,7 @@ jobs:
           python -m tools.nimb_review_staging native-training "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 
       - name: Build bounded repair candidate set
-        if: steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success')
         run: |
           python - <<'PY'
           import json
@@ -886,7 +945,7 @@ jobs:
 
       - name: Native bounded repair decision
         id: repair_decision
-        if: steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success')
         shell: bash
         run: |
           mkdir -p janus_model/outbox/decisions janus_model/outbox/patch-proposals
@@ -939,7 +998,7 @@ jobs:
           echo "JANUS_NATIVE_REPAIR_DECISION=$STATUS:$SELECTED"
 
       - name: Read optional independently admitted HELIOS adapter
-        if: steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (steps.decide.outputs.do_run == 'true' || steps.train.outcome == 'success')
         continue-on-error: true
         run: python -m tools.extensions.helios_learning_cycle fetch-adapter --state runtime --pending runtime/helios-calibration.json
 
@@ -952,19 +1011,22 @@ jobs:
         run: |
           set -euo pipefail
           PROMPT="$REQUEST_PROMPT"
-          [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
           STRICT_ARGS=()
           if [ "$PROMPT_POLICY" = reflection_strict ]; then
-            STRICT_ARGS+=(--reflection-strict --prompt-receipt runtime/native-prompt-receipt.json)
-          elif [ -f runtime/memory-v2/source-marker.txt ]; then
+            [[ "$PROMPT" =~ [^[:space:]] ]]
+            STRICT_ARGS+=(--reflection-strict --prompt-receipt runtime/native-prompt-receipt.json --history-receipt runtime/god-dialogue-history-readback.json)
+          else
+            [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
+            if [ -f runtime/memory-v2/source-marker.txt ]; then
             MEMORY_MARKER="$(cat runtime/memory-v2/source-marker.txt)"
             PROMPT="$PROMPT$MEMORY_MARKER"
             echo 'JANUS_NATIVE_MEMORY_REFERENCE_IN_PROMPT=TRUE'
+            fi
           fi
           export JANUS_NEURAL_ACTIVITY_DIR="$PWD/runtime/neural-activity"
           export JANUS_NEURAL_ACTIVITY_SOURCE="$(git rev-parse HEAD)"
           CALIBRATION_ARGS=()
-          if [ -f runtime/helios-calibration.json ]; then CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json); fi
+          if [ "$PROMPT_POLICY" != reflection_strict ] && [ -f runtime/helios-calibration.json ]; then CALIBRATION_ARGS+=(--calibration runtime/helios-calibration.json); fi
           python -m janus_model.cli run "${CALIBRATION_ARGS[@]}" "${STRICT_ARGS[@]}" \
             --checkpoint janus_model/checkpoints/promoted.pt \
             --organ-context runtime/organ-context.json \
@@ -986,11 +1048,18 @@ jobs:
         shell: bash
         env:
           REQUEST_PROMPT: ${{ github.event.inputs.prompt }}
+          PROMPT_POLICY: ${{ steps.decide.outputs.prompt_policy }}
         run: |
           set -euo pipefail
           PROMPT="$REQUEST_PROMPT"
-          [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
-          python -m janus_model.reflection \
+          BIND_ARGS=()
+          if [ "$PROMPT_POLICY" = reflection_strict ]; then
+            [[ "$PROMPT" =~ [^[:space:]] ]]
+            BIND_ARGS+=(--prompt-receipt runtime/native-prompt-receipt.json --history-receipt runtime/god-dialogue-history-readback.json)
+          else
+            [ -n "$PROMPT" ] || PROMPT='JANUS native checkpoint smoke test: '
+          fi
+          python -m janus_model.reflection "${BIND_ARGS[@]}" \
             --checkpoint janus_model/checkpoints/promoted.pt \
             --state janus_model/state/JANUS_MODEL_STATE.json \
             --organ-context runtime/organ-context.json \
@@ -1003,7 +1072,7 @@ jobs:
 
       - name: Revalidate authoritative brain base before persistence
         id: persist_guard
-        if: steps.train.outcome == 'success' || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true')
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (steps.train.outcome == 'success' || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true'))
         shell: bash
         run: |
           git fetch origin main
@@ -1038,7 +1107,7 @@ jobs:
           echo 'JANUS_NATIVE_PREPERSIST_BRAIN_GUARD=PASS'
 
       - name: Persist model-owned downstream reflection and decisions
-        if: (steps.train.outcome == 'success' || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true')) && steps.persist_guard.outputs.allow == 'true'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && ((steps.train.outcome == 'success' || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true')) && steps.persist_guard.outputs.allow == 'true')
         shell: bash
         run: |
           git config user.name 'janus-native-model'
@@ -1283,19 +1352,19 @@ jobs:
           fi
 
       - name: Report measured neural operations without changing native admission
-        if: always() && github.ref == 'refs/heads/main'
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (always() && github.ref == 'refs/heads/main')
         continue-on-error: true
         run: python -m tools.neural_activity_metrology_r28 runtime/neural-activity runtime/neural-activity-window-start.txt runtime/NEURAL_ACTIVITY_R28.json
 
       - name: CHRONOSYNC after neural window
-        if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (always() && github.ref == 'refs/heads/main' && github.event.repository.private == false)
         continue-on-error: true
         uses: Hawkar-usls/Janus-Demiurge/.github/actions/terminal-clock-witness@2cccf4119d78f7120e153e165eb1f4204566ad82
         with:
           phase: after
 
       - name: Publish CHRONOSYNC clock observations
-        if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (always() && github.ref == 'refs/heads/main' && github.event.repository.private == false)
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -1305,7 +1374,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish original neural operation envelopes for distributed comparison
-        if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (always() && github.ref == 'refs/heads/main' && github.event.repository.private == false)
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -1315,7 +1384,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish compact original neural activity observation for TERMINAL
-        if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false
+        if: github.event.inputs.prompt_policy != 'reflection_strict' && (always() && github.ref == 'refs/heads/main' && github.event.repository.private == false)
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -1361,6 +1430,7 @@ jobs:
             runtime/native-portable/
             runtime/native-inference.txt
             runtime/native-prompt-receipt.json
+            runtime/god-dialogue-history-readback.json
             runtime/native-output-quality.json
             runtime/organ-context.json
             runtime/repair-candidates.json

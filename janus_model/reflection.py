@@ -56,6 +56,8 @@ def build_reflection(
     inference_path: Path,
     prompt: str,
     run_id: str,
+    prompt_receipt_path: Path | None = None,
+    history_receipt_path: Path | None = None,
 ) -> dict:
     state = json.loads(state_path.read_text(encoding="utf-8"))
     organ_context = json.loads(organ_context_path.read_text(encoding="utf-8"))
@@ -65,6 +67,28 @@ def build_reflection(
     if checkpoint_sha != state.get("checkpoint_sha256"):
         raise RuntimeError("REFLECTION_CHECKPOINT_STATE_MISMATCH")
     _validate_organ_context(organ_context)
+
+    strict_binding = None
+    if prompt_receipt_path is not None or history_receipt_path is not None:
+        if prompt_receipt_path is None or history_receipt_path is None:
+            raise RuntimeError("REFLECTION_STRICT_RECEIPTS_REQUIRED")
+        from janus_model.cli import _pack_reflection_prompt
+        binding=json.loads(prompt_receipt_path.read_text(encoding="utf-8"))
+        packed, expected = _pack_reflection_prompt(prompt, str(organ_context_path), state["config"]["context_length"])
+        digest=binding.get("receipt_sha256")
+        unsigned={k:v for k,v in binding.items() if k!="receipt_sha256"}
+        raw=inference_path.read_bytes()
+        expected["status"]="FULL_SUPPLIED_PROMPT_PACKED_AND_GENERATION_EXECUTED"
+        expected.update({"checkpoint_sha256":checkpoint_sha,
+                         "history_readback_sha256":sha256_file(history_receipt_path),
+                         "history_raw_text_in_prompt":False,
+                         "workflow_run_id":str(run_id),
+                         "generation_sha256":hashlib.sha256(raw[:-1]).hexdigest(),
+                         "printed_output_sha256":inference_sha})
+        if (not raw.endswith(b"\n") or not raw.startswith(packed.encode("utf-8")) or
+                unsigned != expected or digest != hashlib.sha256(canonical_bytes(unsigned)).hexdigest()):
+            raise RuntimeError("REFLECTION_STRICT_OUTPUT_RECEIPT_BINDING_INVALID")
+        strict_binding=binding
 
     status = organ_context.get("status")
     modular = status == "READ_ONLY_MODULAR_ORGAN_CONTEXT"
@@ -115,8 +139,12 @@ def build_reflection(
             "independent_verifier_required": True,
         },
         "provenance": provenance,
+        **({"strict_prompt_binding": strict_binding} if strict_binding is not None else {}),
         "modular_context": {
             "enabled": modular,
+            **({"semantic_context_included_in_model_input": strict_binding["organ_semantic_content_included"],
+                "context_binding_mode": strict_binding["organ_context_mode"],
+                "self_memory_content_in_model_input": False} if strict_binding is not None else {}),
             "module_count": organ_context.get("module_count") if modular else 2,
             "self_memory_bound": modular,
             "self_memory_digest_sha256": self_memory.get("digest_sha256") if modular else None,
@@ -151,6 +179,8 @@ def main() -> None:
     ap.add_argument("--inference", required=True)
     ap.add_argument("--prompt", required=True)
     ap.add_argument("--run-id", required=True)
+    ap.add_argument("--prompt-receipt", type=Path)
+    ap.add_argument("--history-receipt", type=Path)
     ap.add_argument("--out-dir", default="janus_model/outbox")
     args = ap.parse_args()
     reflection = build_reflection(
@@ -160,6 +190,8 @@ def main() -> None:
         Path(args.inference),
         args.prompt,
         args.run_id,
+        args.prompt_receipt,
+        args.history_receipt,
     )
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
