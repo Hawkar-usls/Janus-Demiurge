@@ -1,0 +1,60 @@
+{
+  "schema": "janus.strong_arms.source_inventory.v1",
+  "status": "DISCOVERED_NOT_ADMITTED",
+  "verified_index": "https://www.nasa.gov/history/mission-transcripts-mercury-gemini-and-apollo/",
+  "sources": [
+    {
+      "id": "NASA_AS11_TEC",
+      "kind": "air_to_ground_technical",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
+      "role": "candidate_observation",
+      "sha256": null,
+      "downloaded": false
+    },
+    {
+      "id": "NASA_AS11_PAO",
+      "kind": "public_affairs_commentary",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html",
+      "role": "candidate_observation",
+      "sha256": null,
+      "downloaded": false
+    },
+    {
+      "id": "NASA_AS11_CM",
+      "kind": "command_module_onboard",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transscript_cm.pdf",
+      "role": "candidate_observation",
+      "sha256": null,
+      "downloaded": false
+    },
+    {
+      "id": "NASA_A11_MISSION_REPORT",
+      "kind": "post_mission_report",
+      "url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf",
+      "role": "sealed_evaluation_candidate_never_model_input",
+      "sha256": null,
+      "downloaded": false
+    }
+  ],
+  "time_base": {
+    "type": "GET",
+    "epoch_utc": "1969-07-16T13:32:00Z",
+    "source": "NASA Apollo 11 mission report"
+  },
+  "caveats": [
+    "NASA notes missing pages in original transcript scans; account for completeness before admission",
+    "OCR HTML is derivative, not raw source; preserve mapping and hashes",
+    "PAO contains future schedules/predictions that may leak target events; filter by cutoff and label forecasts",
+    "Known historical outcome may be memorized by pretrained model; Apollo alone cannot establish learning",
+    "No corpus bytes, independent exam, or model invocation yet"
+  ],
+  "controls": {
+    "strict_separation": true,
+    "fail_closed": true,
+    "percent_unit": "source-token budget after parsing; preserve original bytes and SHA",
+    "adaptive_selector": "not implemented; must never access sealed future events",
+    "training_allowed": false,
+    "maat": "HOLD",
+    "survive": "NOT_RUN"
+  }
+}
