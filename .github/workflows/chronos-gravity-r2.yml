@@ -2,6 +2,7 @@ name: CHRONOS Gravity R2
 on:
   pull_request:
     paths:
+      - 'tools/chronos_gravity_r3.py'
       - 'tools/chronos_gravity_r2.py'
       - '.github/workflows/chronos-gravity-r2.yml'
 permissions:
@@ -23,4 +24,11 @@ jobs:
         with:
           name: chronos-gravity-r2
           path: gravity-r2/
+          if-no-files-found: error
+      - name: R3 held-out clock comparisons and graph integrity checks
+        run: python -m tools.chronos_gravity_r3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronos-gravity-r3
+          path: gravity-r3/
           if-no-files-found: error
