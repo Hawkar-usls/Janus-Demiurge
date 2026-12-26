@@ -22,10 +22,10 @@ def split(source, budget, mode, chosen=None):
         indices=chosen
     selected=[]; used=0
     for i in indices:
-        if used+weights[i]>limit: continue
+        if used+weights[i]>limit: break
         selected.append(i);used+=weights[i]
     if not selected: raise ValueError("no whole events fit budget")
-    return {"schema":"janus.strong_arms.split.v1","status":"READ_ONLY_NOT_EXAM_PASS","mode":mode,"budget_percent":budget,"total_bytes":total,"visible_bytes":used,"visible_indices":selected,"visible_events":[source[i] for i in selected],"source_event_count":len(source),"learning":False,"maat":"HOLD"}
+    return {"schema":"janus.strong_arms.split.v1","status":"READ_ONLY_NOT_EXAM_PASS","mode":mode,"budget_percent":budget,"budget_unit":"UTF8_EVENT_TEXT_BYTES","total_bytes":total,"visible_bytes":used,"visible_indices":selected,"visible_events":[source[i] for i in selected],"source_event_count":len(source),"learning":False,"maat":"HOLD"}
 
 def main():
     p=argparse.ArgumentParser()

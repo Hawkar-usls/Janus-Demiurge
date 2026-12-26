@@ -6,34 +6,46 @@
     {
       "id": "NASA_AS11_TEC",
       "kind": "air_to_ground_technical",
-      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-tec.pdf?emrc=340ba7",
       "role": "candidate_observation",
       "sha256": null,
-      "downloaded": false
+      "downloaded": false,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
+      "expected_pdf_pages": 626,
+      "download_for_source_audit": true
     },
     {
       "id": "NASA_AS11_PAO",
       "kind": "public_affairs_commentary",
-      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html",
-      "role": "candidate_observation",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-pao.pdf?emrc=73bc32",
+      "role": "candidate_commentary_requires_forecast_filter",
       "sha256": null,
-      "downloaded": false
+      "downloaded": false,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html",
+      "expected_pdf_pages": 629,
+      "download_for_source_audit": true
     },
     {
       "id": "NASA_AS11_CM",
       "kind": "command_module_onboard",
-      "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transscript_cm.pdf",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-cm.pdf?emrc=0b1223",
       "role": "candidate_observation",
       "sha256": null,
-      "downloaded": false
+      "downloaded": false,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transscript_cm.pdf",
+      "expected_pdf_pages": 248,
+      "download_for_source_audit": true
     },
     {
       "id": "NASA_A11_MISSION_REPORT",
       "kind": "post_mission_report",
-      "url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf",
+      "url": "https://ntrs.nasa.gov/api/citations/19700008096/downloads/19700008096.pdf",
       "role": "sealed_evaluation_candidate_never_model_input",
       "sha256": null,
-      "downloaded": false
+      "downloaded": false,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf",
+      "expected_pdf_pages": null,
+      "download_for_source_audit": false
     }
   ],
   "time_base": {
@@ -51,10 +63,19 @@
   "controls": {
     "strict_separation": true,
     "fail_closed": true,
-    "percent_unit": "source-token budget after parsing; preserve original bytes and SHA",
+    "percent_unit": "UTF-8 bytes of admitted event text; total prompt tokens separately measured before inference",
     "adaptive_selector": "not implemented; must never access sealed future events",
     "training_allowed": false,
     "maat": "HOLD",
-    "survive": "NOT_RUN"
+    "survive": "NOT_RUN",
+    "sealed_report": "NTRS report reserved; not fetched or packaged by observation acquisition"
+  },
+  "historical_predecessor": {
+    "registry": "Hawkar-usls/janus-meta-registry",
+    "commit": "3e809b71085b3c41cbdc8794e5997272d4aa24c1",
+    "path": "data/Первый Шаг.json",
+    "blob_sha": "934e541e8de8b6080dd384c732a3ce84b60b449d",
+    "role": "symbolic_historical_lineage_and_prior_knowledge_risk_not_exam_or_training",
+    "note": "H38N6 synthetic examples excluded from Strong Arms empirical corpus. Registry prior exposure established; model-weight exposure unverified."
   }
 }
