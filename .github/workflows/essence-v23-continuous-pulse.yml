@@ -10,6 +10,8 @@ on:
       - 'beetle/MEMORY_CORTEX_GROWTH.json'
       - 'tools/essence_v23_continuous_pulse.py'
       - 'tools/be_my_baby.py'
+      - 'tools/chronos_queue.py'
+      - 'tools/chronos_queue_check.py'
       - 'tools/be_my_baby.culture.json'
       - 'tests/test_be_my_baby.py'
       - 'tests/test_essence_v23_continuous_pulse.py'
@@ -21,6 +23,8 @@ on:
       - 'beetle/MEMORY_CORTEX_GROWTH.json'
       - 'tools/essence_v23_continuous_pulse.py'
       - 'tools/be_my_baby.py'
+      - 'tools/chronos_queue.py'
+      - 'tools/chronos_queue_check.py'
       - 'tools/be_my_baby.culture.json'
       - 'tests/test_be_my_baby.py'
       - 'tests/test_essence_v23_continuous_pulse.py'
@@ -43,6 +47,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -54,6 +59,18 @@ jobs:
         run: |
           python -m py_compile tools/essence_v23_continuous_pulse.py
           python -m unittest -v tests.test_essence_v23_continuous_pulse tests.test_essence_v23_self_reflection tests.test_essence_v23_async_microkernel_relay tests.test_essence_v23_adaptive_order tests.test_be_my_baby
+
+      - name: Audit paired timing on real main records without dispatch
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.chronos_queue_check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'pull_request'
+        with:
+          name: chronos-r34-audit
+          path: chronos-r34.json
+          if-no-files-found: error
 
   pulse:
     needs: verify
@@ -98,6 +115,7 @@ jobs:
           queue = receipt["live_queue"]
           assert queue["mode"] == "LIVE" and queue["attempted"] == queue["selected"]
           assert queue["model_weights_updated"] is False
+          print("R34_LIVE",json.dumps(queue["chronos"]))
           print("BE_MY_BABY", queue["parent"], queue["selected"])
           reflection = receipt["self_reflection"]
           assert reflection["hold_is_global_stop"] is False
