@@ -28,6 +28,16 @@ def load_eye_exclusions(registry):
     c=obj['corpus_contract']
     return list(c.get('excluded_generated_prefixes',[])),list(c.get('excluded_generated_exact_paths',[]))
 
+# Independent denylist: a registry manifest alone must never authorize raw
+# model reflections, quality receipts, or evidence receipts for training.
+REFLECTION_CONTROL_DIRS = frozenset({
+    "reflection-raw", "reflection-quality", "reflection-evidence",
+})
+
+def is_reflection_control_path(relative_path: str) -> bool:
+    parts = relative_path.split("/")
+    return any(part in REFLECTION_CONTROL_DIRS for part in parts)
+
 def iter_source_files(registry:Path)->Iterable[Path]:
     prefixes,exact=load_eye_exclusions(registry)
     excluded_dirs={'.git','node_modules','__pycache__','.venv','venv','.mypy_cache','.pytest_cache'}
@@ -35,6 +45,7 @@ def iter_source_files(registry:Path)->Iterable[Path]:
         if path.is_symlink() or not path.is_file(): continue
         rel=path.relative_to(registry).as_posix(); parts=path.relative_to(registry).parts
         if any(x in excluded_dirs for x in parts): continue
+        if is_reflection_control_path(rel): continue
         if rel in exact or any(rel.startswith(p) for p in prefixes): continue
         if SECRETISH.search(path.name) or path.suffix.lower() not in SEMANTIC_EXTENSIONS: continue
         yield path
