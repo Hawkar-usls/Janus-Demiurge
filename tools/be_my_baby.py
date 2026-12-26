@@ -93,6 +93,14 @@ def restore(run_id):
     return None
 
 
+def timing_packet(state):
+    timing=state["timing"]
+    return dict(schema="chronos.internal.r33",authority=False,clock_sha256=sha256(timing),
+                state_sha256=sha256(state),status=timing["status"],unit="seconds",
+                observations=len(state["timeline"]),scored=timing["scored"],
+                reversal=timing["descriptor"],forecast=timing["pending"])
+
+
 def clock_learning(old, samples, cutoff):
     """Shadow only. Lag is measured in completed runs, both signals in seconds."""
     from tools.chronos_inversions import describe
@@ -279,6 +287,12 @@ def audit(pulse, manifest, run_id, expected_sha):
         require(len(rows) == len(q["rows"]) and rows.keys() <= {lane.name for lane in LANES})
         live = pulse.get("live_queue")
         if live is not None:
+            relay=pulse.get("microkernel_relay")
+            if relay and any("timing" in state for state in live["state"].values()):
+                packets=relay["packets"]
+                require([x["lane"] for x in packets]==[x.name for x in LANES])
+                for packet in packets:
+                    require(packet["chronos"]==timing_packet(live["state"][packet["lane"]]))
             require(live["policy"] == POLICY and live["state_sha256"] == sha256(live["state"]))
             actual = [x["lane"] for x in pulse["lanes"] if x["status"] in
                       {"DISPATCH_REQUESTED_NOT_WORKER_PASS", "HOLD_DISPATCH_FAILED"}]

@@ -18,7 +18,7 @@ def evaluate(item, adviser, gate, model, policy):
     with urlopen(ROOT+path, timeout=40) as response:
         raw = response.read(500000)
     require(hashlib.sha1(b"blob %d\0"%len(raw)+raw).hexdigest()==blob)
-    data,source=base.parse_final(raw,dt.datetime.fromisoformat(date),frame)
+    data,source=base.parse_final(raw,dt.datetime.fromisoformat(date),frame,ROOT+path)
     source.update(url=ROOT+path,blob=blob,date=date,frame=frame)
     rows=base.prepare(data,date,adviser,gate)
     base.rank(rows,model)

@@ -39,10 +39,10 @@ def product(man,item):
     with urllib.request.urlopen(url, timeout=35) as f:
         raw=f.read(500000)
     check(hashlib.sha1(b"blob %d\0"%len(raw)+raw).hexdigest()==item["blob"])
-    return parse_final(raw,midnight,man["frame"])
+    return parse_final(raw,midnight,man["frame"],url)
 
 
-def parse_final(raw,midnight,frame):
+def parse_final(raw,midnight,frame,url):
     lines=raw.decode("ascii").splitlines()
     check(frame in lines[0] and "FINAL ORBIT" in lines[18] and "IGST" in lines[20] and "GPS" in lines[12])
     data,t,skip={},-1,0
