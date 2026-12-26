@@ -1,0 +1,22 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JANUS · HRaiN</title><style>
+body{background:#091824;color:#dfedf4;font:16px system-ui;max-width:1050px;margin:auto;padding:3vw}h1{font-size:clamp(24px,4vw,42px);margin:.4em 0}small{color:#81dfcb;letter-spacing:.18em}canvas{width:100%;background:#07131d;border:1px solid #284553;border-radius:16px;touch-action:none;cursor:crosshair}select,input,button{accent-color:#81dfcb;margin:8px;background:#173449;color:white;padding:8px;border:0;border-radius:6px}p{color:#a9c7d8}output{display:block;padding:12px;color:#81dfcb}b{color:#ffa66e}
+</style><small>JANUS / CHRONOS R1 · HRaiN</small><h1>Карта атомных позиций</h1>
+<select id="frame"><option>1UBQ</option><option>1IEE</option></select>
+<label><input type="checkbox" id="water">Только вода</label>
+<label>Поворот<input type="range" id="angle" min="-180" max="180" value="0"></label>
+<label>Масштаб<input type="range" id="zoom" min="60" max="250" value="100"></label>
+<p><b>● Вода</b>　● Остальные позиции　·　Выберите точку для просмотра координат</p>
+<canvas width="1200" height="740" id="map"></canvas><output id="info"></output>
+<p>Локальные координаты структуры в ангстремах. Время и расстояние до центра Земли неизвестны. Поворот меняет только ракурс. У каждой структуры своя система координат.</p>
+<script>const data=/*DATA*/, el=id=>document.getElementById(id), c=el('map'),g=c.getContext('2d'), sites=Object.values(data.nodes).filter(n=>n.type==='site').map(n=>n.data);
+let dots=[],selected;
+function draw(){
+let a=sites.filter(s=>s.frame===el('frame').value),t=+el('angle').value*Math.PI/180,k=10*el('zoom').value/100;
+let m=[0,1,2].map(i=>a.reduce((v,s)=>v+s.xyz_angstrom[i],0)/a.length);
+dots=a.filter(s=>!el('water').checked||s.residue==='HOH').map(s=>{let [x,y,z]=s.xyz_angstrom.map((v,i)=>v-m[i]);return {s,x:600+k*(x*Math.cos(t)-z*Math.sin(t)),y:370-y*k,z:z*Math.cos(t)+x*Math.sin(t)}}).sort((a,b)=>a.z-b.z);
+g.clearRect(0,0,1200,740);
+for(let p of dots){g.beginPath();g.arc(p.x,p.y,p.s===selected?10:5,0,7);g.fillStyle=p.s===selected?'#fff':p.s.residue==='HOH'?'#ffa66e':'#7acddd99';g.fill()}
+el('info').textContent=selected?[selected.key,selected.element,selected.residue,selected.location,selected.xyz_angstrom.join(' / ')+' Å','Заселённость '+selected.occupancy,'τ неизвестно'].join(' · '):dots.length+' позиций'}
+document.querySelectorAll('select,input').forEach(e=>e.oninput=()=>{selected=null;draw()});
+c.onclick=e=>{let r=c.getBoundingClientRect(),d=p=>Math.hypot(p.x-(e.clientX-r.left)*1200/r.width,p.y-(e.clientY-r.top)*740/r.height);let p=dots.slice().sort((a,b)=>d(a)-d(b))[0];selected=p&&d(p)<20?p.s:null;draw()};draw()</script></html>
