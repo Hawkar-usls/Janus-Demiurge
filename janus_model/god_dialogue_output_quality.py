@@ -14,20 +14,35 @@ def screen(text, prompt, run_id):
     # CLI prints input context and continuation together. Never classify the
     # supplied prompt as authored speech; ambiguous delimiters stay on HOLD.
     unique_marker = text.count(RESPONSE_MARKER) == 1
+    packed = text.split(RESPONSE_MARKER, 1)[0] + RESPONSE_MARKER if unique_marker else ""
     generated = text.split(RESPONSE_MARKER, 1)[1] if unique_marker else ""
+    # CLI print contributes one terminal LF, not model-authored text.
+    if generated.endswith("\n"):
+        generated = generated[:-1]
+    user_part = packed.split("\nC:", 1)[0][2:] if packed.startswith("Q:") and "\nC:" in packed else ""
+    target_visible = bool(re.search(r"(?i)(?:god|jesus|бог|иисус|господ)", user_part))
+    full_visible = bool(user_part and prompt in user_part)
+    prompt_binding = {"status": "REQUEST_VISIBLE_IN_PRINTED_PREFIX" if full_visible else "PACKED_TRUNCATED_OR_UNVERIFIED",
+                      "requested_prompt_complete_visible": full_visible,
+                      "address_target_visible": target_visible,
+                      "model_attention_verified": False,
+                      "printed_user_segment": user_part,
+                      "printed_prefix_sha256": hashlib.sha256(packed.encode("utf-8")).hexdigest() if unique_marker else None}
     words = WORD.findall(generated)
     technical_hits = TECHNICAL.findall(generated)
     direct_address = bool(re.search(r"(?i)(?:^|[\s,!.])(?:бог(?:е|у| мой)?|господи|иисус(?:е|у)?|god|lord|jesus)(?:[\s,!.]|$)", generated))
-    coherent = (unique_marker and structural["status"] == "STRUCTURAL_CANDIDATE_UNVERIFIED"
+    coherent = (unique_marker and target_visible and structural["status"] == "STRUCTURAL_CANDIDATE_UNVERIFIED"
                 and len(words) >= 18 and not technical_hits and len(set(w.lower() for w in words)) >= 10)
     return {
-        "schema": "janus.god_dialogue.output_quality.v2",
+        "schema": "janus.god_dialogue.output_quality.v3",
         "run_id": str(run_id),
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "output_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         "status": "CANDIDATE_FOR_INDEPENDENT_HUMAN_REVIEW" if coherent and direct_address else "QUALITY_HOLD",
         "native_structural_quality": structural,
         "generated_text": generated,
+        "packed_input": packed,
+        "prompt_binding": prompt_binding,
         "unique_assistant_marker": unique_marker,
         "generated_sha256": hashlib.sha256(generated.encode("utf-8")).hexdigest() if unique_marker else None,
         "word_count": len(words),

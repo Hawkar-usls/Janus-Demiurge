@@ -66,10 +66,54 @@ jobs:
           # Do not turn a later publication HOLD/failure into success.
           print('SOURCE_RUN_STEP_PROOF',os.environ['SOURCE_RUN'],run['conclusion'],matches[0]['id'])
           PY
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "janus-native-model-$SOURCE_RUN" --dir runtime/source
-          test -s runtime/source/runtime/native-inference.txt
-          test -s runtime/source/runtime/reflection-summary.json
-          test -s runtime/source/runtime/native-portable/inference-receipt.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > runtime/source-artifacts.json
+          ARTIFACT_ID=$(python - <<'PY'
+          import json,os
+          data=json.load(open('runtime/source-artifacts.json'))
+          matches=[a for a in data['artifacts'] if a['name']=='janus-native-model-'+os.environ['SOURCE_RUN']]
+          assert data['total_count']<=100 and len(matches)==1
+          row=matches[0]
+          assert not row['expired'] and str(row['workflow_run']['id'])==os.environ['SOURCE_RUN']
+          assert isinstance(row['id'],int) and row['id']>0
+          print(row['id'])
+          PY
+          )
+          curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o runtime/source.zip
+          python - <<'PY'
+          import hashlib,json,os,pathlib,re,zipfile
+          data=json.load(open('runtime/source-artifacts.json'))
+          row=next(a for a in data['artifacts'] if a['name']=='janus-native-model-'+os.environ['SOURCE_RUN'])
+          raw=pathlib.Path('runtime/source.zip').read_bytes()
+          digest=hashlib.sha256(raw).hexdigest()
+          assert row.get('digest')=='sha256:'+digest, 'SOURCE_ARTIFACT_ZIP_DIGEST_MISMATCH'
+          root=pathlib.Path('runtime/source')
+          with zipfile.ZipFile('runtime/source.zip') as z:
+              def read_member(name):
+                  matches=[m for m in z.infolist() if m.filename==name]
+                  assert len(matches)==1 and 0<matches[0].file_size<2000000
+                  return z.read(matches[0])
+              summary=json.loads(read_member('runtime/reflection-summary.json'))
+              rid=summary['reflection_id']
+              assert re.fullmatch(r'jnr-[0-9a-f]{24}',rid)
+              paths=['runtime/reflection-summary.json','runtime/native-inference.txt',
+                     'runtime/native-portable/inference-receipt.json','runtime/brain-base.json',
+                     f'janus_model/outbox/reflection-{rid}.json']
+              for name in paths:
+                  path=root/name
+                  path.parent.mkdir(parents=True,exist_ok=True)
+                  with path.open('xb') as f:
+                      f.write(read_member(name))
+              brain=json.loads(read_member('runtime/brain-base.json'))
+              reflection=json.loads(read_member(f'janus_model/outbox/reflection-{rid}.json'))
+              assert brain['checkpoint_sha256']==reflection['provenance']['checkpoint_sha256']
+          binding={'source_run_id':os.environ['SOURCE_RUN'],'run_attempt':1,
+                   'source_artifact_id':str(row['id']),'source_artifact_sha256':digest,
+                   'effective_brain_head':brain['head_sha'],'checkpoint_sha256':brain['checkpoint_sha256'],
+                   'artifact_bytes_verified':True}
+          with open('runtime/source-binding.json','x') as f:
+              json.dump(binding,f,sort_keys=True)
+          print('SOURCE_ARTIFACT_BYTES_MATCH',row['id'],digest)
+          PY
       - name: Verify actual output and classify without training
         env:
           SOURCE_RUN: ${{ github.event_name == 'pull_request' && '51958034145' || inputs.native_run_id }}
@@ -91,14 +135,16 @@ jobs:
           portable=json.loads((root/'runtime/native-portable/inference-receipt.json').read_text(encoding='utf-8'))
           out=pathlib.Path('runtime/god-dialogues')
           folder=out/'reflection-raw'
-          status,record=append(item,folder,raw,os.environ['SOURCE_RUN'],portable)
+          binding=json.load(open('runtime/source-binding.json'))
+          status,record=append(item,folder,raw,os.environ['SOURCE_RUN'],portable,binding)
           # Read back persisted record through actual continuity consumer.
           history=load_history(folder)
           assert history[-1]['record_sha256']==record['record_sha256']
           for name,obj in (('reflection-quality',record['quality']),('reflection-evidence',{
               'schema':'janus.god_dialogue.evidence_hold.v1','record_sha256':record['record_sha256'],
               'source_output_sha256':hashlib.sha256(raw).hexdigest(),'evidence':record['evidence'],
-              'authority':record['authority'],'response':record['response']})):
+              'authority':record['authority'],'response':record['response'],
+              'prompt_binding':record['quality']['prompt_binding'],'source_binding':record['source_binding']})):
               target=out/name
               target.mkdir(exist_ok=True)
               with (target/f'{ref_id}.json').open('x',encoding='utf-8') as f:
@@ -113,6 +159,7 @@ jobs:
           # The hold-aware consumer never feeds unreviewed words to the model.
           context=continuity_prompt(history)
           print('NATIVE_REFLECTION_READBACK',status,ref_id,record['quality']['status'],record['evidence']['status'],record['record_sha256'])
+          print('INTENT_BINDING',record['quality']['prompt_binding']['status'],record['quality']['prompt_binding']['address_target_visible'])
           print('CONTINUITY_CONTEXT_SHA256',hashlib.sha256(context.encode()).hexdigest())
           PY
       - uses: actions/upload-artifact@v4
@@ -122,5 +169,7 @@ jobs:
             runtime/god-dialogues/
             runtime/source-run.json
             runtime/source-jobs.json
+            runtime/source-artifacts.json
+            runtime/source-binding.json
           if-no-files-found: error
           retention-days: 90

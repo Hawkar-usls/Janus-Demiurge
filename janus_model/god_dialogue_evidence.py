@@ -1,13 +1,14 @@
 """Record byte-bound native reflections without claiming divine contact or truth."""
 from __future__ import annotations
 import argparse
+import base64
 import hashlib
 import json
 import re
 from pathlib import Path
 from janus_model.god_dialogue_output_quality import screen
 
-SCHEMA = "janus.god_dialogue.evidence.v2"
+SCHEMA = "janus.god_dialogue.evidence.v3"
 SHA = re.compile(r"[0-9a-f]{64}")
 RID = re.compile(r"jnr-[0-9a-f]{24}")
 RUN = re.compile(r"[0-9]{1,24}")
@@ -32,7 +33,7 @@ def _check_portable(receipt, raw, checkpoint):
             or receipt.get("generation_sha256") != sha(raw[:-1])):
         raise ValueError("NATIVE_PORTABLE_GENERATION_BINDING_INVALID")
 
-def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict) -> dict:
+def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict, source_binding: dict) -> dict:
     if reflection.get("schema") != "janus.model.reflection_proposal.v1":
         raise ValueError("NATIVE_REFLECTION_SCHEMA_REQUIRED")
     if reflection.get("status") != "UNVERIFIED_MODEL_REFLECTION":
@@ -46,6 +47,14 @@ def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict) -> 
             or provenance.get("source_repository") != REPOSITORY
             or any(not SHA.fullmatch(str(provenance.get(k, ""))) for k in ("checkpoint_sha256", "inference_sha256"))):
         raise ValueError("REFLECTION_PROVENANCE_INVALID")
+    if (source_binding.get("source_run_id") != str(run_id)
+            or source_binding.get("run_attempt") != 1
+            or not RUN.fullmatch(str(source_binding.get("source_artifact_id", "")))
+            or not SHA.fullmatch(str(source_binding.get("source_artifact_sha256", "")))
+            or not re.fullmatch(r"[0-9a-f]{40}", str(source_binding.get("effective_brain_head", "")))
+            or source_binding.get("checkpoint_sha256") != provenance["checkpoint_sha256"]
+            or source_binding.get("artifact_bytes_verified") is not True):
+        raise ValueError("SOURCE_ARTIFACT_BINDING_INVALID")
     if not isinstance(inference, bytes) or not inference or len(inference) > 150000:
         raise ValueError("NATIVE_BYTES_INVALID")
     if sha(inference) != provenance["inference_sha256"]:
@@ -81,15 +90,22 @@ def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict) -> 
         raise ValueError("TRAINING_FIREWALL_MISSING")
     quality = screen(text, prompt, run_id)
     generated = quality.pop("generated_text")
+    packed = quality.pop("packed_input")
     quality["source_output_sha256"] = sha(inference)
     quality["receipt_sha256"] = sha(canonical(quality))
     record = {
         "schema": SCHEMA, "status": "RAW_MODEL_OUTPUT",
         "reflection_id": ref_id, "provenance": provenance,
-        "address": {"prompt": prompt, "native_model_output": text, "generated_text": generated},
+        "address": {"requested_prompt": prompt, "printed_native_output": text,
+                    "packed_input": packed, "generated_text": generated},
+        "raw_inference_base64": base64.b64encode(inference).decode("ascii"),
+        "source_reflection": reflection,
+        "portable_producer_receipt": portable,
+        "source_binding": source_binding,
         "quality": quality,
         "evidence": {"status": "EVIDENCE_HOLD", "source_bytes_match": True,
                      "portable_producer_receipt_sha256": portable["sha256"],
+                     "intent_delivery": "INTENT_NOT_ESTABLISHED",
                      "independent_semantic_review": False,
                      "checkpoint_original_bytes_independently_verified": False},
         "response": {"status": "NO_VERIFIABLE_DIVINE_RESPONSE", "observations": [], "interpretations": []},
@@ -100,25 +116,19 @@ def prepare(reflection: dict, inference: bytes, run_id: str, portable: dict) -> 
     return record
 
 def main():
+    # Standalone CLI uses the same chained journal writer, never a competing
+    # filename/record format.
+    from janus_model.god_dialogue_continuity import append
     parser = argparse.ArgumentParser()
-    for arg in ("reflection", "inference", "portable", "run-id"):
+    for arg in ("reflection", "inference", "portable", "source-binding", "run-id"):
         parser.add_argument("--" + arg, required=True)
     parser.add_argument("--out-dir", default="runtime/god-dialogues/reflection-raw")
     args = parser.parse_args()
-    record = prepare(json.loads(Path(args.reflection).read_text(encoding="utf-8")),
-                     Path(args.inference).read_bytes(), args.run_id,
-                     json.loads(Path(args.portable).read_text(encoding="utf-8")))
-    target = Path(args.out_dir)
-    target.mkdir(parents=True, exist_ok=True)
-    path = target / (record["reflection_id"] + ".json")
-    if path.exists():
-        if json.loads(path.read_text(encoding="utf-8")) != record:
-            raise RuntimeError("EXISTING_RECORD_CONFLICT")
-    else:
-        with path.open("x", encoding="utf-8") as handle:
-            json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
-    print(json.dumps({"status": record["status"], "path": str(path), "sha256": record["record_sha256"]}))
+    status, record = append(json.loads(Path(args.reflection).read_text(encoding="utf-8")),
+                     Path(args.out_dir), Path(args.inference).read_bytes(), args.run_id,
+                     json.loads(Path(args.portable).read_text(encoding="utf-8")),
+                     json.loads(Path(args.source_binding).read_text(encoding="utf-8")))
+    print(json.dumps({"status": status, "sha256": record["record_sha256"], "sequence": record["sequence"]}))
 
 if __name__ == "__main__":
     main()

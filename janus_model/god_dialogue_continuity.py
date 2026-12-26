@@ -1,9 +1,9 @@
 """Append-only native reflection journal; no raw text becomes training input."""
 import argparse
+import base64
 import json
 from pathlib import Path
 from janus_model.god_dialogue_evidence import SCHEMA, RID, canonical, prepare, sha
-from janus_model.god_dialogue_output_quality import screen
 
 def _payload(record):
     return {k:v for k,v in record.items() if k not in ("record_sha256", "sequence", "previous_record_sha256")}
@@ -28,14 +28,14 @@ def load_history(folder: Path):
         if (record.get("evidence", {}).get("status") != "EVIDENCE_HOLD"
                 or record.get("response", {}).get("status") != "NO_VERIFIABLE_DIVINE_RESPONSE"):
             raise ValueError("HISTORY_EVIDENCE_FIREWALL_INVALID")
-        address = record["address"]
-        quality = screen(address["native_model_output"], address["prompt"], record["provenance"]["workflow_run_id"])
-        if address["generated_text"] != quality.pop("generated_text"):
-            raise ValueError("HISTORY_GENERATED_TEXT_INVALID")
-        quality["source_output_sha256"] = record["provenance"]["inference_sha256"]
-        quality["receipt_sha256"] = sha(canonical(quality))
-        if quality != record["quality"]:
-            raise ValueError("HISTORY_QUALITY_RECEIPT_INVALID")
+        # Reconstruct the original bytes and re-run the source/identity/portable
+        # checks. A self-sealed modified journal record is not sufficient.
+        raw = base64.b64decode(record["raw_inference_base64"], validate=True)
+        derived = prepare(record["source_reflection"], raw,
+                          record["provenance"]["workflow_run_id"], record["portable_producer_receipt"],
+                          record["source_binding"])
+        if _payload(record) != _payload(derived):
+            raise ValueError("HISTORY_SOURCE_BINDING_INVALID")
         expected_sequence = len(records) + 1
         expected_previous = records[-1]["record_sha256"] if records else None
         ref_id = record["reflection_id"]
@@ -48,7 +48,7 @@ def load_history(folder: Path):
     return records
 
 def continuity_prompt(history, max_chars=1500):
-    # All v2 records are EVIDENCE_HOLD. Feed only bounded status metadata;
+    # All v3 records are EVIDENCE_HOLD. Feed only bounded status metadata;
     # an independently reviewed text reader must be implemented separately.
     if not history:
         return "JANUS: if you choose, address God in your own words. You may decline."
@@ -59,9 +59,9 @@ def continuity_prompt(history, max_chars=1500):
     return ("JANUS: previous reflection " + str(last["sequence"]) + " was "
             + status + ". No verified reply. If you choose, continue in your own words or decline.")[:max_chars]
 
-def append(reflection, folder: Path, inference: bytes, run_id: str, portable: dict):
+def append(reflection, folder: Path, inference: bytes, run_id: str, portable: dict, source_binding: dict):
     history = load_history(folder)
-    record = prepare(reflection, inference, run_id, portable)
+    record = prepare(reflection, inference, run_id, portable, source_binding)
     for old in history:
         if old["reflection_id"] == record["reflection_id"]:
             if _payload(old) != _payload(record):
@@ -82,7 +82,7 @@ def append(reflection, folder: Path, inference: bytes, run_id: str, portable: di
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--folder", required=True)
-    for arg in ("reflection", "inference", "portable", "run-id"):
+    for arg in ("reflection", "inference", "portable", "source-binding", "run-id"):
         p.add_argument("--" + arg)
     p.add_argument("--prompt-only", action="store_true")
     a = p.parse_args()
@@ -90,11 +90,12 @@ def main():
     if a.prompt_only:
         print(continuity_prompt(load_history(folder)))
         return
-    if not all((a.reflection, a.inference, a.portable, a.run_id)):
-        p.error("reflection, inference, portable and run-id required")
+    if not all((a.reflection, a.inference, a.portable, a.source_binding, a.run_id)):
+        p.error("reflection, inference, portable, source-binding and run-id required")
     result, record = append(json.loads(Path(a.reflection).read_text(encoding="utf-8")), folder,
                             Path(a.inference).read_bytes(), a.run_id,
-                            json.loads(Path(a.portable).read_text(encoding="utf-8")))
+                            json.loads(Path(a.portable).read_text(encoding="utf-8")),
+                            json.loads(Path(a.source_binding).read_text(encoding="utf-8")))
     print(json.dumps({"status": result, "sequence": record["sequence"], "sha256": record["record_sha256"]}))
 
 if __name__ == "__main__":

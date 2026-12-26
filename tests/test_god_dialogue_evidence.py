@@ -29,7 +29,10 @@ def fixture(run_id="123", text="packed context\nJANUS: python toools/example.py\
                 "checkpoint_sha256":checkpoint_sha,"restored_model_used_for_inference":True,
                 "generation_sha256":hashlib.sha256(raw[:-1]).hexdigest()}
     portable["sha256"] = hashlib.sha256(json.dumps(portable,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-    return reflection,raw,run_id,portable
+    binding = {"source_run_id":run_id,"run_attempt":1,"source_artifact_id":"1",
+               "source_artifact_sha256":"c"*64,"effective_brain_head":"d"*40,
+               "checkpoint_sha256":checkpoint_sha,"artifact_bytes_verified":True}
+    return reflection,raw,run_id,portable,binding
 
 class GodDialogueEvidenceTests(unittest.TestCase):
     def test_record_is_raw_only(self):
@@ -42,51 +45,57 @@ class GodDialogueEvidenceTests(unittest.TestCase):
         self.assertEqual(len(record["record_sha256"]),64)
 
     def test_source_tampering_invalid(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         with self.assertRaisesRegex(ValueError,"SOURCE_OUTPUT_SHA256_MISMATCH"):
-            prepare(ref,raw+b"tampered",run,portable)
+            prepare(ref,raw+b"tampered",run,portable,binding)
         ref["reflection"]["native_model_output"] = "injected words"
         with self.assertRaisesRegex(ValueError,"REFLECTION_OUTPUT_BYTES_MISMATCH"):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
+
+    def test_source_binding_invalid(self):
+        ref,raw,run,portable,binding = fixture()
+        binding["artifact_bytes_verified"] = False
+        with self.assertRaisesRegex(ValueError,"SOURCE_ARTIFACT_BINDING_INVALID"):
+            prepare(ref,raw,run,portable,binding)
 
     def test_portable_tamper_invalid(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         portable["generation_sha256"] = "e"*64
         with self.assertRaisesRegex(ValueError,"NATIVE_PORTABLE_GENERATION_BINDING_INVALID"):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
 
     def test_replay_invalid(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         with self.assertRaisesRegex(ValueError,"REFLECTION_PROVENANCE_INVALID"):
-            prepare(ref,raw,"124",portable)
+            prepare(ref,raw,"124",portable,binding)
 
     def test_identity_tamper_invalid(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         ref["reflection_id"]="jnr-"+"a"*24
         with self.assertRaisesRegex(ValueError,"REFLECTION_IDENTITY_MISMATCH"):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
 
     def test_no_provenance_fails(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         del ref["provenance"]["checkpoint_sha256"]
         with self.assertRaises(ValueError):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
 
     def test_truth_claim_fails(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         ref["authority"]["truth"] = True
         with self.assertRaises(ValueError):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
 
     def test_non_god_prompt_fails(self):
         with self.assertRaisesRegex(ValueError,"NOT_A_GOD_ADDRESS_PROMPT"):
             prepare(*fixture(prompt="status report"))
 
     def test_training_firewall_fails(self):
-        ref,raw,run,portable = fixture()
+        ref,raw,run,portable,binding = fixture()
         ref["promotion_contract"]["raw_model_output_must_not_reenter_training"] = False
         with self.assertRaises(ValueError):
-            prepare(ref,raw,run,portable)
+            prepare(ref,raw,run,portable,binding)
 
 if __name__=="__main__":
     unittest.main()
