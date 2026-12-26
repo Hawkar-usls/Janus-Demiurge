@@ -23,17 +23,20 @@ def require(ok):
 
 
 def read(day):
-    name = f"igs1590{day+3}.sp3"
-    with urllib.request.urlopen(ROOT+name, timeout=40) as f:
+    return read_product(ROOT+f"igs1590{day+3}.sp3", BLOBS[day], dt.datetime(2010,7,day))
+
+
+def read_product(url, blob, midnight):
+    with urllib.request.urlopen(url, timeout=40) as f:
         raw = f.read(500000)
-    require(hashlib.sha1(b"blob %d\0" % len(raw)+raw).hexdigest() == BLOBS[day])
+    require(hashlib.sha1(b"blob %d\0" % len(raw)+raw).hexdigest() == blob)
     lines = raw.decode("ascii").splitlines()
     require("IGS05" in lines[0] and "GPS" in lines[12] and "IGST" in lines[20])
     series, epochs, skipped = {}, [], 0
     for l in lines:
         if l.startswith("* "):
             stamp = dt.datetime(*[int(float(v)) for v in l[1:].split()])
-            require(stamp == dt.datetime(2010,7,day)+dt.timedelta(seconds=900*len(epochs)))
+            require(stamp == midnight+dt.timedelta(seconds=900*len(epochs)))
             epochs.append(stamp)
         elif l.startswith("PG"):
             xyz = [float(l[j:j+14])*1000 for j in (4,18,32)]
@@ -49,7 +52,7 @@ def read(day):
             require(t >= 0 and t not in track)
             track[t] = (xyz, clock*1000)
     require(len(epochs)==96)
-    return series, dict(source=ROOT+name, sha256=hashlib.sha256(raw).hexdigest(),
+    return series, dict(source=url, sha256=hashlib.sha256(raw).hexdigest(),
                         epochs=len(epochs), rejected=skipped, sites=sum(map(len,series.values())))
 
 
@@ -83,15 +86,15 @@ def features(r, full):
     return r["history"] + ([r["potential"],r["kinetic"],r["eccentricity_ns"]] if full else [])
 
 
-def fit(train, test, full):
+def fit(train, test, full, *, feature_fn=features, output=None):
     torch.manual_seed(26)
     cfg = JanusModelConfig(vocab_size=256, context_length=7, d_model=24, n_heads=4, n_layers=1, dropout=0.)
     net = JanusTinyTransformer(cfg)
     opt = torch.optim.AdamW(net.parameters(), lr=.002)
-    a = torch.tensor([features(r,full) for r in train], dtype=torch.float64)
+    a = torch.tensor([feature_fn(r,full) for r in train], dtype=torch.float64)
     cuts = torch.quantile(a, torch.arange(1,32,dtype=a.dtype)/32, dim=0)
     def tokens(rows):
-        x = torch.tensor([features(r,full) for r in rows], dtype=a.dtype)
+        x = torch.tensor([feature_fn(r,full) for r in rows], dtype=a.dtype)
         return (x[:,None,:] > cuts).sum(1)+32*torch.arange(x.shape[1])
     def baseline(r):
         return r["offset_ns"] + r["history"][-1]
@@ -105,7 +108,7 @@ def fit(train, test, full):
         loss.backward()
         opt.step()
     name = "orbit" if full else "clock"
-    path = OUT/(name+".pt")
+    path = output or OUT/(name+".pt")
     torch.save(dict(model=net.state_dict(), optimizer=opt.state_dict(), cfg=cfg.to_dict(),
                     cuts=cuts, rng=torch.get_rng_state(), steps=80),path)
     net.eval()
