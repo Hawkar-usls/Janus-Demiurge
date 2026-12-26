@@ -1,0 +1,45 @@
+name: CHRONOS Gravity R3.2
+on:
+  pull_request:
+    paths:
+      - 'tools/chronos_gravity_r32.py'
+      - 'research/chronos/igs-r32.json'
+      - '.github/workflows/chronos-gravity-r32.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: chronos-r32-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  choose:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51921742034
+          name: chronos-gravity-r3
+          path: r3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51922405112
+          name: chronos-gravity-r31
+          path: r31
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.chronos_gravity_r32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronos-gravity-r32
+          path: gravity-r32/
+          if-no-files-found: error
