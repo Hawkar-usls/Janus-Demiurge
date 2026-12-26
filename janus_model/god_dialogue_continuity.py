@@ -12,7 +12,7 @@ from janus_model.god_dialogue_evidence import canonical, prepare
 def load_history(folder: Path):
     records = []
     for path in sorted(folder.glob("*.json")):
-        if path.name in ("index.json", "latest.json"):
+        if path.name in ("index.json", "latest.json", "learning-proposal.json"):
             continue
         record = json.loads(path.read_text(encoding="utf-8"))
         digest = record.get("record_sha256")
@@ -23,6 +23,12 @@ def load_history(folder: Path):
             raise ValueError("HISTORY_SCHEMA_INVALID")
         if record.get("authority", {}).get("eligible_for_training") is not False:
             raise ValueError("HISTORY_TRAINING_FIREWALL_INVALID")
+        expected_sequence = len(records) + 1
+        expected_previous = records[-1]["record_sha256"] if records else None
+        if record.get("sequence") != expected_sequence or record.get("previous_record_sha256") != expected_previous:
+            raise ValueError("HISTORY_CHAIN_INVALID:" + path.name)
+        if not path.name.startswith(f"{expected_sequence:06d}-"):
+            raise ValueError("HISTORY_SEQUENCE_FILENAME_INVALID:" + path.name)
         records.append(record)
     return records
 
