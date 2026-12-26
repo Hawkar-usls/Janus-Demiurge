@@ -1,0 +1,26 @@
+name: CHRONOS Gravity R2
+on:
+  pull_request:
+    paths:
+      - 'tools/chronos_gravity_r2.py'
+      - '.github/workflows/chronos-gravity-r2.yml'
+permissions:
+  contents: read
+jobs:
+  orbit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.chronos_gravity_r2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronos-gravity-r2
+          path: gravity-r2/
+          if-no-files-found: error
