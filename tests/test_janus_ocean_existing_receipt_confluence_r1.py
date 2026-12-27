@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from tools.janus_ocean_existing_receipt_confluence_r1 import collect
+from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness, chronology_allowed
 
 
 class OceanConfluenceTests(unittest.TestCase):
@@ -42,6 +43,36 @@ class OceanConfluenceTests(unittest.TestCase):
             p.write_text("[]")
             with self.assertRaisesRegex(ValueError, "RECEIPT_OBJECT"):
                 collect([("survive", str(p))])
+
+    def test_adaptive_shadow_receipt_observation_only(self):
+        # Contract fixture, not an empirical model result.
+        cases = [{"mode":m,"budget_percent":p,"status":"HOLD_NOT_EXECUTED","model_invocations":0,"score":None}
+                 for m,p in [("BASELINE",0)]+[(m,p) for p in (1,2) for m in ("FORWARD","BACKWARD","ADAPTIVE")]]
+        obj = {"schema":"janus.strong_arms.adaptive_context_preflight.v1",
+               "status":"SHADOW_VERIFIED_EXPERIMENT_HOLD","checkpoint_sha256":"a"*64,
+               "checkpoint_config_verified":True,"shadow_secondary_truncation":False,
+               "exam_commitment_metadata_only":True,"source_admitted":False,"training":False,
+               "model_invocations_for_exam":0,"learning_gain":None,"survive":"NOT_RUN","maat":"HOLD",
+               "isolation":{"admission_allowed":False,"status":"HOLD_STATIC_BOUNDARY_ONLY",
+                            "private_exam_archive_read_by_this_program":False},"cases":cases}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"receipt.json"
+            p.write_text(json.dumps(obj))
+            witness=collect([("native_context_shadow",str(p))])
+            returned=consume_ocean_confluence_witness(witness,obj)
+            self.assertEqual(returned["checkpoint_sha256"],"a"*64)
+            self.assertIsNone(returned["candidate_sha256"])
+            self.assertFalse(returned["training_authorized"])
+            self.assertFalse(returned["promotion_authority"])
+            self.assertEqual(returned["status"],"OBSERVED_HOLD")
+            tampered=dict(obj,checkpoint_sha256="b"*64)
+            with self.assertRaisesRegex(ValueError,"IDENTITY_MISMATCH"):
+                consume_ocean_confluence_witness(witness,tampered)
+            p.write_text(json.dumps(dict(obj,training=True)))
+            with self.assertRaisesRegex(ValueError,"AUTHORITY_OR_IDENTITY_HOLD"):
+                collect([("native_context_shadow",str(p))])
+            self.assertFalse(chronology_allowed("data/autonomy_loop/strong_arms/context.json"))
+            self.assertTrue(chronology_allowed("data/ordinary.json"))
 
 
 if __name__ == "__main__":
