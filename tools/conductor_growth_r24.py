@@ -84,7 +84,7 @@ def import_canary(path, read=gh_read):
     raw = pathlib.Path(path).read_bytes()
     if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != CANARY_RECEIPT:
         raise ValueError("CANARY_RECEIPT_SHA_MISMATCH")
-    run = read(f"repos/{CANARY_REPO}/actions/runs/{CANARY_RUN}")
+    run = read(f"repos/{CANARY_REPO}/actions/runs/{CANARY_RUN}/attempts/1")
     if not run or not (run["id"] == CANARY_RUN and run["head_sha"] == CANARY_HEAD
                        and run["path"] == ".github/workflows/"+NODE
                        and run["event"] == "pull_request" and run["conclusion"] == "success"
