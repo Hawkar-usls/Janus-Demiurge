@@ -23,6 +23,10 @@ def assert_observation_bundle(data, inventory, raw_sha256):
             raise ValueError("unapproved observation row or extra metadata")
 
 def split(source, budget, mode, chosen=None):
+    if mode=="BASELINE" and budget==0:
+        if source or chosen is not None:
+            raise ValueError("zero-percent baseline must not receive observations or choices")
+        return {"schema":"janus.strong_arms.split.v1","status":"READ_ONLY_NOT_EXAM_PASS","mode":"BASELINE","budget_percent":0,"budget_unit":"UTF8_EVENT_TEXT_BYTES","total_bytes":None,"visible_bytes":0,"visible_indices":[],"visible_events":[],"selected_source_sha256":[],"model_invocation_allowed":False,"source_event_count":0,"learning":False,"maat":"HOLD"}
     if not 1 <= budget <= 100 or mode not in ("FORWARD","BACKWARD","ADAPTIVE"):
         raise ValueError("invalid budget/mode")
     if not source or any(not isinstance(x,dict) or not isinstance(x.get("get_seconds"),int) or not isinstance(x.get("text"),str) or not x["text"].strip() or not re.fullmatch(r"[0-9a-f]{64}",x.get("source_sha256","")) for x in source):
@@ -48,16 +52,24 @@ def split(source, budget, mode, chosen=None):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--input",required=True);p.add_argument("--output",required=True)
-    p.add_argument("--budget",type=int,required=True);p.add_argument("--mode",choices=["FORWARD","BACKWARD","ADAPTIVE"],required=True)
+    p.add_argument("--input");p.add_argument("--output",required=True)
+    p.add_argument("--budget",type=int,required=True);p.add_argument("--mode",choices=["BASELINE","FORWARD","BACKWARD","ADAPTIVE"],required=True)
     p.add_argument("--choices")
     p.add_argument("--audit-only",action="store_true",required=True)
     a=p.parse_args()
-    raw=Path(a.input).read_bytes();data=json.loads(raw)
-    inventory=json.loads((Path(__file__).resolve().parents[1]/"protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json").read_bytes())
-    assert_observation_bundle(data,inventory,digest(raw))
-    result=split(data["events"],a.budget,a.mode,json.loads(Path(a.choices).read_text()) if a.choices else None)
-    result["input_sha256"]=digest(raw)
+    if a.mode=="BASELINE":
+        if a.input or a.choices:
+            raise ValueError("baseline requires no observation/choice file")
+        result=split([],a.budget,a.mode)
+        result["input_sha256"]=None
+    else:
+        if not a.input:
+            raise ValueError("admitted observation file required")
+        raw=Path(a.input).read_bytes();data=json.loads(raw)
+        inventory=json.loads((Path(__file__).resolve().parents[1]/"protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json").read_bytes())
+        assert_observation_bundle(data,inventory,digest(raw))
+        result=split(data["events"],a.budget,a.mode,json.loads(Path(a.choices).read_text()) if a.choices else None)
+        result["input_sha256"]=digest(raw)
     result["receipt_sha256"]=digest(json.dumps(result,sort_keys=True,ensure_ascii=False).encode())
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
 if __name__=="__main__": main()
