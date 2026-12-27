@@ -21,6 +21,17 @@ class OceanConfluenceTests(unittest.TestCase):
             self.assertFalse(result["promotion_authority"])
             self.assertFalse(result["independent_exam"])
 
+    def test_independent_hold_statuses_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "independent.json"
+            p.write_text(json.dumps({"schema": "independent", "survive_status": "HOLD",
+                                     "maat_status": "HOLD", "candidate_sha256": "test"}))
+            result = collect([("native_anchor", str(p))])
+            witness = result["sources"][0]
+            self.assertEqual(witness["reported_status"], "HOLD")
+            self.assertEqual(witness["survive_status"], "HOLD")
+            self.assertEqual(witness["maat_status"], "HOLD")
+
     def test_unknown_role_rejected(self):
         with self.assertRaisesRegex(ValueError, "UNKNOWN_ROLE"):
             collect([("unknown", "/missing")])
