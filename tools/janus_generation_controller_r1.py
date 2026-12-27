@@ -9,13 +9,30 @@ def valid_receipt(obj,kind,parent,candidate):
     if not isinstance(obj,dict) or obj.get("kind")!=kind or obj.get("parent_sha256")!=parent or obj.get("candidate_sha256")!=candidate:return False
     h=obj.get("sha256")
     return isinstance(h,str) and HEX.fullmatch(h) and h==digest({k:v for k,v in obj.items() if k!="sha256"})
+def read_champion_state(root=Path(".")):
+    """Use the existing canonical Native Model verifier, not a runtime override."""
+    from daddy_keymaster.champion_release import authoritative_state
+    native, actual = authoritative_state(Path(root))
+    generation = native.get("promotion_count")
+    # A rollback preserves the promotion counter but may restore an older
+    # checkpoint. Do not infer generation identity from that ambiguous counter.
+    if (type(generation) is not int or generation < 1
+            or native.get("status") != "NATIVE_MODEL_PROMOTED"
+            or native.get("rollback_count", 0) != 0):
+        raise ValueError("CANONICAL_GENERATION_IDENTITY_UNPROVEN")
+    return {"generation": generation, "champion_sha256": actual,
+            "state_source": "janus_model/state/JANUS_MODEL_STATE.json",
+            "state_canonical_sha256": digest(native)}
+
 def decide(state,evidence):
     generation=state["generation"]
     parent=state["champion_sha256"]
-    if not isinstance(generation,int) or generation<1 or not HEX.fullmatch(parent):raise ValueError("INVALID_CHAMPION_STATE")
+    if type(generation) is not int or generation<1 or not isinstance(parent,str) or not HEX.fullmatch(parent):raise ValueError("INVALID_CHAMPION_STATE")
     out={"schema":"janus.generation.controller.r1","generation":generation,"next_generation":generation+1,
          "champion_sha256":parent,"decision":"HOLD","production_authority":False,
          "next_champion_sha256":parent,"reasons":[]}
+    for field in ("state_source","state_canonical_sha256"):
+        if field in state:out[field]=state[field]
     if not isinstance(evidence,dict) or evidence.get("parent_sha256")!=parent or evidence.get("generation")!=generation+1:
         out["reasons"].append("MISSING_PARENT_BOUND_CANDIDATE");return out
     candidate=evidence.get("candidate_sha256")
@@ -43,11 +60,8 @@ def decide(state,evidence):
     return out
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or os.getenv("GITHUB_REF")!="refs/heads/main":raise RuntimeError("MAIN_ACTIONS_ONLY")
-    state_path=ROOT/"champion.json"; evidence_path=ROOT/"candidate-evidence.json"
-    if state_path.exists():
-        state=json.loads(state_path.read_text())
-    else:
-        state={"generation":66,"champion_sha256":"2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"}
+    state=read_champion_state()
+    evidence_path=ROOT/"candidate-evidence.json"
     evidence=json.loads(evidence_path.read_text()) if evidence_path.exists() else {}
     report=decide(state,evidence)
     ROOT.mkdir(parents=True,exist_ok=True)
