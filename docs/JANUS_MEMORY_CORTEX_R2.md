@@ -120,3 +120,11 @@ The adaptive audit uses the pinned HRaiN lexical/graph selector and explicitly d
 its optional live TOPA overlay only for the replay; no live semantic selection is claimed.
 The actual source bytes and selected HRaiN context hash remain recorded. This is not
 an alteration of production HRaiN or simulated source content.
+
+The resulting Strong Arms preflight is a `native_context_shadow` receipt in the existing
+Ocean confluence and R3 return bridge. Identity is the parent checkpoint SHA and both
+raw and canonical receipt hashes, not a nonexistent trained candidate. Ocean records
+HOLD/NOT_RUN and no learning authority. Registry control receipts belong under
+`data/autonomy_loop/strong_arms/`, excluded from Native/EYE training by the existing
+EYE manifest and excluded from Ocean chronology by the bridge. Real learning enters
+only through the existing admitted task and hereditary candidate identity join.

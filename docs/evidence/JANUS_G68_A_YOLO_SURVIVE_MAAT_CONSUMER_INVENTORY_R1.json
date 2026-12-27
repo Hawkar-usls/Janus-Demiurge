@@ -1,0 +1,61 @@
+{
+  "schema": "janus.g68_a.yolo_survive_maat_consumer_inventory.r1",
+  "candidate_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+  "parent_sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba",
+  "independent_anchor_run": 52094338109,
+  "independent_anchor_receipt_sha256": "0c6b8e5171f111ad9e595b8f4ff1d299d909c8c552d3604e08e6f827ed80d244",
+  "independent_anchor": {
+    "parent_loss": 1.744527707497279,
+    "candidate_loss": 1.741656978925069,
+    "relative_regression": -0.0016455620394405814,
+    "threshold": 0.0005,
+    "result": "PASS_LOCAL_METRIC_ONLY"
+  },
+  "existing_consumers": [
+    {
+      "path": "tools/janus_g68_independent_maat_entry_r1.py",
+      "role": "EXACT_CANDIDATE_FROZEN_ANCHOR_DIAGNOSTIC",
+      "limits": "Explicit SURVIVE HOLD and five MAAT HOLD"
+    },
+    {
+      "path": "tools/conductor_survive_r6c_r1.py",
+      "role": "HISTORICAL_CONDUCTOR_SURVIVE_LOCAL_DIAGNOSTIC",
+      "limits": "Different model and cohort; same-author held split not independent MAAT; cannot directly apply to Native G68 weights"
+    },
+    {
+      "path": "tools/conductor_hereditary_successor_r1.py",
+      "role": "HISTORICAL_G1_PROTECTED_RETENTION_COMPARISON",
+      "limits": "G1-specific probes and model; not a G68 independent SURVIVE receipt"
+    },
+    {
+      "path": "tools/maat_g67_candidate_entry_r1.py",
+      "role": "G67_CANDIDATE_BOUND_ENTRY",
+      "limits": "Pinned to G67 and does not complete five exams; cannot relabel as G68"
+    },
+    {
+      "path": "tools/janus_g68_maat_evidence_inventory_r1.py",
+      "role": "G68_BRANCH_FIVE_EXAM_GAP_INVENTORY",
+      "limits": "All five exams HOLD; evidence gap inventory, not executable full exam"
+    }
+  ],
+  "required_proof_before_survive_pass": [
+    "Independent protected-skill corpus with verified pretraining time boundary and source exclusion",
+    "Exact G68-A versus G67 replay using original unchanged checkpoints and per-skill thresholds",
+    "Candidate-bound independently sealed receipt"
+  ],
+  "required_proof_before_maat_pass": [
+    "ACQUISITION independently labeled unseen examples",
+    "RETENTION protected historical skill replay",
+    "APPLICATION source-family-disjoint transfer exam",
+    "HEREDITY independent optimizer/RNG restoration plus skill preservation",
+    "AUTONOMY independently observed authorized real successor decision",
+    "Sealed examiner isolation and five candidate-bound receipts"
+  ],
+  "historical_training_trace": "HOLD_NOT_ARCHIVED",
+  "survive_status": "HOLD",
+  "maat_status": "HOLD",
+  "production_promotion": false,
+  "new_training": false,
+  "decision": "HOLD",
+  "notes": "A green anchor run is not a protected-skill replay. Existing Conductor SURVIVE probes are different-model and do not establish native G68 retention. Do not synthesize exams or recast inventory as evaluation."
+}

@@ -217,6 +217,8 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Replay genuine pinned R1 memory with two explicit source budgets
         shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -euo pipefail
           test "$(git -C _snapshot/hrain rev-parse HEAD)" = e4ae91372babf8206b2dfed07ff8f1d85d2626d4
@@ -285,8 +287,37 @@ jobs:
           PY
           git diff --exit-code -- janus_model/checkpoints janus_model/state
           for snapshot in hrain projection source public-preflight; do
-            test -z "$(git -C "_snapshot/$snapshot" status --porcelain)"
+            dirty="$(git -C "_snapshot/$snapshot" status --porcelain)"
+            if [[ -n "$dirty" ]]; then
+              printf 'PINNED_SNAPSHOT_DIRTY %s\n%s\n' "$snapshot" "$dirty"
+              exit 1
+            fi
           done
+      - name: Return actual Strong Arms HOLD through existing Ocean confluence and R3 bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v tests.test_janus_ocean_existing_receipt_confluence_r1
+          ROOT="$RUNNER_TEMP/adaptive-r2"
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --receipt native_context_shadow "$ROOT/strong-arms-preflight.json" \
+            --output "$ROOT/ocean-confluence.json"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness, chronology_allowed
+          root=Path(os.environ['RUNNER_TEMP'])/'adaptive-r2'
+          raw=(root/'strong-arms-preflight.json').read_bytes()
+          witness=json.loads((root/'ocean-confluence.json').read_bytes())
+          returned=consume_ocean_confluence_witness(witness,json.loads(raw))
+          assert returned['source_bytes_sha256']==hashlib.sha256(raw).hexdigest()
+          assert returned['status']=='OBSERVED_HOLD' and returned['candidate_sha256'] is None
+          assert returned['survive_status']=='NOT_RUN' and returned['maat_status']=='HOLD'
+          assert returned['training_authorized'] is False and returned['promotion_authority'] is False
+          assert not chronology_allowed('data/autonomy_loop/strong_arms/context.json')
+          (root/'ocean-return.json').write_text(json.dumps(returned,sort_keys=True,indent=2)+'\n')
+          print('OCEAN_NATIVE_CONTEXT_RETURN='+json.dumps(returned,sort_keys=True))
+          PY
       - name: Save metadata receipts only, never source text or evaluator material
         uses: actions/upload-artifact@v4
         with:
