@@ -7,9 +7,11 @@ on:
       - '.github/workflows/strong-arms-apollo-acquire.yml'
       - 'tools/strong_arms_acquire_r1.py'
       - 'tools/strong_arms_visual_audit_r1.py'
+      - 'tools/strong_arms_tec_reconcile_r1.py'
       - 'tools/strong_arms_split_r1.py'
       - 'tests/test_strong_arms_split_r1.py'
       - 'protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json'
+      - 'protocol/STRONG_ARMS_APOLLO_11_R1.json'
 permissions:
   contents: read
   actions: read
@@ -27,19 +29,16 @@ jobs:
           python-version: '3.11'
       - name: Test splitter and timestamp contracts
         run: python -m unittest discover -s tests -p test_strong_arms_split_r1.py -v
-      - name: Install independent raster and OCR engines
-        run: (command -v pdftoppm && command -v tesseract) || (sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng)
-      - name: Retrieve exact prior artifact (no NASA redownload)
+      - name: Retrieve exact prior visual artifact (no repeated OCR)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17940767617/zip > "$RUNNER_TEMP/strong-arms-17940767617.zip"
-          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17940264178/zip > "$RUNNER_TEMP/strong-arms-17940264178.zip"
-      - name: Verify both archives and audit pixels (no model calls)
-        run: python tools/strong_arms_visual_audit_r1.py --original "$RUNNER_TEMP/strong-arms-17940767617.zip" --replay "$RUNNER_TEMP/strong-arms-17940264178.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17942627804/zip > "$RUNNER_TEMP/strong-arms-17942627804.zip"
+      - name: Reconcile only eight damaged TEC timestamps against NASA alternate edition
+        run: python tools/strong_arms_tec_reconcile_r1.py --visual "$RUNNER_TEMP/strong-arms-17942627804.zip"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: strong-arms-visual-audit
-          path: runtime/strong-arms-visual-audit/
+          name: strong-arms-tec-reconciliation
+          path: runtime/strong-arms-tec-reconciliation/
           retention-days: 14

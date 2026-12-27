@@ -74,5 +74,39 @@ class TestVisualAuditContracts(unittest.TestCase):
             z.writestr("sealed_answer.json","not empirical data")
         with zipfile.ZipFile(buf) as z:
             with self.assertRaises(ValueError): exact_members(z,["source.pdf"])
+from tools.strong_arms_tec_reconcile_r1 import rows, reconcile, allowed
+from tools.strong_arms_split_r1 import assert_observation_bundle
+
+class TestTargetedReconciliationContracts(unittest.TestCase):
+    # Synthetic parser/guard fixtures only; never used as empirical evidence.
+    def test_unique_text_and_speaker_not_timestamp(self):
+        raw=b"<html><p>00 01 02 03 CDR</p><p>First anchor.</p><p>00 01 02 04 CC</p><p>Second anchor.</p></html>"
+        a=[{"speaker":"CDR","words":"first anchor","match":"exact"},{"speaker":"CC","words":"second anchor","match":"exact"}]
+        result=reconcile(rows(raw,"utf-8"),a)
+        self.assertEqual(result["status"],"ALTERNATE_EDITION_CORROBORATED")
+        self.assertEqual([r["seconds"] for r in result["evidence"]],[3723,3724])
+        duplicate=raw+raw
+        self.assertEqual(reconcile(rows(duplicate,"utf-8"),a)["status"],"HOLD_AMBIGUOUS_OR_MISSING_MATCH")
+    def test_printed_reverse_is_preserved(self):
+        raw=b"<p>00 01 02 04 CDR</p><p>First anchor</p><p>00 01 02 03 CC</p><p>Second anchor</p>"
+        a=[{"speaker":"CDR","words":"first anchor","match":"exact"},{"speaker":"CC","words":"second anchor","match":"exact"}]
+        self.assertEqual(reconcile(rows(raw,"utf-8"),a)["status"],"ALTERNATE_EDITION_BACKWARD_PRESERVED")
+    def test_exact_url_allowlist(self):
+        self.assertTrue(allowed("https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html"))
+        self.assertFalse(allowed("https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html"))
+        self.assertFalse(allowed("https://ntrs.nasa.gov/api/citations/19700008096/downloads/19700008096.pdf"))
+    def test_inventory_hold_even_with_self_asserted_approval(self):
+        bundle={"schema":"janus.strong_arms.admitted_observations.v1","admitted":True,"independent_provenance_verified":True,"events":EVENTS}
+        with self.assertRaises(ValueError): assert_observation_bundle(bundle,{"status":"ACQUIRED_NOT_ADMITTED"})
+        inventory={"status":"INDEPENDENTLY_ADMITTED","sources":[{"id":"NASA_AS11_TEC","role":"admitted_observation","sha256":H,"independent_approval":True}]}
+        assert_observation_bundle(bundle,inventory)
+        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,exam_answers=["secret"]),inventory)
+        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,events=[dict(EVENTS[0],future_label="secret")]),inventory)
+    def test_no_extra_metadata_in_diagnostic_projection(self):
+        r=split([dict(x,future_label="secret",sealed_answer="secret") for x in EVENTS],1,"FORWARD")
+        self.assertEqual(set(r["visible_events"][0]),{"get_seconds","text"})
+        self.assertFalse(r["model_invocation_allowed"])
+        self.assertNotIn("secret",str(r))
 if __name__=="__main__": unittest.main()
+
 
