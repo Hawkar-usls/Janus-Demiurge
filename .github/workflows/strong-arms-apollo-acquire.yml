@@ -1,0 +1,45 @@
+name: Strong Arms Apollo 11 Read-Only Acquisition
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/strong-arms-apollo-acquire.yml'
+      - 'tools/strong_arms_acquire_r1.py'
+      - 'tools/strong_arms_visual_audit_r1.py'
+      - 'tools/strong_arms_tec_reconcile_r1.py'
+      - 'tools/strong_arms_split_r1.py'
+      - 'tests/test_strong_arms_split_r1.py'
+      - 'protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json'
+      - 'protocol/STRONG_ARMS_APOLLO_11_R1.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/strong-arms-apollo-r1-20261226')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test splitter and timestamp contracts
+        run: python -m unittest discover -s tests -p test_strong_arms_split_r1.py -v
+      - name: Retrieve exact prior visual artifact (no repeated OCR)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17942627804/zip > "$RUNNER_TEMP/strong-arms-17942627804.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17962869883/zip > "$RUNNER_TEMP/strong-arms-17962869883.zip"
+      - name: Resolve only case 38 by adjacent context from pinned prior editions
+        run: python tools/strong_arms_tec_reconcile_r1.py --visual "$RUNNER_TEMP/strong-arms-17942627804.zip" --prior-reconciliation "$RUNNER_TEMP/strong-arms-17962869883.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strong-arms-tec-reconciliation
+          path: runtime/strong-arms-tec-reconciliation/
+          retention-days: 14
