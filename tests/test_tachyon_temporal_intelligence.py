@@ -113,5 +113,20 @@ class TachyonTemporalIntelligenceTests(unittest.TestCase):
             tachyon.freeze_temporal_anchor([a],as_of="2026-01-02T00:00:00Z",
                 replay_issued_at="2026-01-02T00:00:00Z",horizon_seconds=86400)
 
+class TestAnchorChoiceContracts(unittest.TestCase):
+    def test_label_bias_abstains(self):
+        from tools.tachyon_temporal_anchor_r2 import selection
+        self.assertIsNone(selection([[1.,2.,3.],[3.,1.,2.],[2.,3.,1.]])["index"])
+
+    def test_native_consistent_semantic_choice(self):
+        from tools.tachyon_temporal_anchor_r2 import selection
+        self.assertEqual(selection([[3.,1.,2.],[4.,1.,3.],[3.,1.,2.]])["index"],1)
+        self.assertIsNone(selection([[1.,1.001,3.]]*3)["index"])
+
+    def test_anchor_bridge_rejects_wrong_schema(self):
+        from tools.tachyon_experience_bridge_r1 import propose_anchor
+        with self.assertRaisesRegex(ValueError,"INVALID_ANCHOR_RECEIPT"):
+            propose_anchor({"schema":"wrong"})
+
 if __name__ == "__main__":
     unittest.main()
