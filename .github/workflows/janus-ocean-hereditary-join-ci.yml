@@ -29,6 +29,40 @@ jobs:
         run: python -m unittest -v tests.test_janus_g68_historical_zip_inventory_r1
       - name: Verify Ocean existing-receipt confluence
         run: python -m unittest -v tests.test_janus_ocean_existing_receipt_confluence_r1
+      - name: Bind real independent G68-A receipt into Ocean (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/ocean-confluence/input
+          gh run download 52094338109 --repo "$GITHUB_REPOSITORY" --name janus-g68-independent-maat-entry-52094338109 --dir runtime/ocean-confluence/input
+          echo '0c6b8e5171f111ad9e595b8f4ff1d299d909c8c552d3604e08e6f827ed80d244' > runtime/ocean-confluence/expected-receipt-id.txt
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('runtime/ocean-confluence/input/survive-maat.json')
+          obj=json.loads(p.read_bytes())
+          assert obj['sha256']==Path('runtime/ocean-confluence/expected-receipt-id.txt').read_text().strip()
+          assert obj['candidate_sha256']=='02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685'
+          assert obj['survive_status']=='HOLD' and obj['maat_status']=='HOLD'
+          PY
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --receipt native_anchor runtime/ocean-confluence/input/survive-maat.json \
+            --output runtime/ocean-confluence/ocean-receipt.json
+          python - <<'PY'
+          import json
+          r=json.load(open('runtime/ocean-confluence/ocean-receipt.json'))
+          assert r['source_count']==1 and r['sources'][0]['reported_status']=='UNKNOWN'
+          assert r['sources'][0]['candidate_sha256']=='02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685'
+          assert r['training_authorized'] is False and r['promotion_authority'] is False
+          PY
+      - name: Publish Ocean G68-A confluence witness
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-ocean-g68-a-confluence-${{ github.run_id }}
+          path: runtime/ocean-confluence/ocean-receipt.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify fail-closed behavior when historical receipts are unavailable
         run: |
           python -m tools.ocean_hereditary_receipt_join_r1 \
