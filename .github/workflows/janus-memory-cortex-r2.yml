@@ -189,7 +189,9 @@ jobs:
           ref: e4ae91372babf8206b2dfed07ff8f1d85d2626d4
           path: _snapshot/hrain
           persist-credentials: false
-          sparse-checkout: tools/hrain_conversation_context.py
+          sparse-checkout: |
+            tools/hrain_conversation_context.py
+            tools/hrain_topa_semantic_overlay.py
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v4
         with:
@@ -222,10 +224,33 @@ jobs:
           test "$(git -C _snapshot/source rev-parse HEAD)" = 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
           test "$(git -C _snapshot/public-preflight rev-parse HEAD)" = 68db034a8f336a3d93b4dfb05df13097e6998fb6
           mkdir "$RUNNER_TEMP/adaptive-r2"
-          python _snapshot/hrain/tools/hrain_conversation_context.py \
-            --projection-file _snapshot/projection/assets/hrain-registry-index.json \
-            --registry-root _snapshot/source --query ROWAN --limit 2 \
-            --output "$RUNNER_TEMP/JANUS_R2_CONTEXT.json"
+          # Pinned lexical/graph selector over genuine source bytes. Optional
+          # live TOPA overlay is deliberately disabled for this audit only.
+          python - <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          tools=Path('_snapshot/hrain/tools').resolve()
+          sys.path.insert(0,str(tools))
+          import hrain_conversation_context as h
+          assert Path(h.__file__).resolve()==tools/'hrain_conversation_context.py'
+          def overlay_disabled_for_pinned_audit(projection):
+              return None,None,"DISABLED_FOR_PINNED_AUDIT"
+          h.load_default_overlay=overlay_disabled_for_pinned_audit
+          projection,digest=h.load_projection(projection_file='_snapshot/projection/assets/hrain-registry-index.json')
+          context=h.build_context(projection,projection_sha256=digest,query='ROWAN',limit=2,
+                                  hydrate=True,registry_root='_snapshot/source')
+          assert h.verify_context(context) and context['selected_memory_count']>0
+          assert context['semantic_overlay_status']=='DISABLED_FOR_PINNED_AUDIT'
+          root=Path(os.environ['RUNNER_TEMP'])
+          (root/'JANUS_R2_CONTEXT.json').write_text(json.dumps(context,ensure_ascii=False))
+          (root/'adaptive-r2'/'selection-meta.json').write_text(json.dumps({
+              'source_commit':context['source_commit'],'projection_sha256':digest,
+              'context_hash':context['context_hash'],'selected_memory_count':context['selected_memory_count'],
+              'semantic_overlay_status':context['semantic_overlay_status'],
+              'selector_code_commit':'e4ae91372babf8206b2dfed07ff8f1d85d2626d4',
+              'model_invocation_executed':False,'source_content_is_simulated':False
+          },sort_keys=True))
+          PY
           for budget in 512 1800; do
             python -m janus_model.hrain_memory_cortex \
               --context "$RUNNER_TEMP/JANUS_R2_CONTEXT.json" \

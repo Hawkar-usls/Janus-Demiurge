@@ -115,3 +115,8 @@ Its 0/1/2% table is optimistic lower-bound planning only, no exam invocations.
 The private evaluator ACL/negative access test and source/semantic overlap are
 not established. Source admission, exact serialization, causal adaptive policy,
 SURVIVE and independent MAAT retain their existing gates.
+
+The adaptive audit uses the pinned HRaiN lexical/graph selector and explicitly disables
+its optional live TOPA overlay only for the replay; no live semantic selection is claimed.
+The actual source bytes and selected HRaiN context hash remain recorded. This is not
+an alteration of production HRaiN or simulated source content.
