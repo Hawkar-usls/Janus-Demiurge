@@ -4,6 +4,8 @@ on:
     paths:
       - 'tools/ocean_hereditary_receipt_join_r1.py'
       - 'tests/test_ocean_hereditary_receipt_join_r1.py'
+      - 'tools/janus_g68_historical_zip_inventory_r1.py'
+      - 'tests/test_janus_g68_historical_zip_inventory_r1.py'
       - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
   workflow_dispatch:
 permissions:
@@ -21,6 +23,8 @@ jobs:
           python-version: '3.11'
       - name: Run six isolated identity contract tests
         run: python -m unittest -v tests.test_ocean_hereditary_receipt_join_r1
+      - name: Run historical ZIP fail-closed tests
+        run: python -m unittest -v tests.test_janus_g68_historical_zip_inventory_r1
       - name: Verify fail-closed behavior when historical receipts are unavailable
         run: |
           python -m tools.ocean_hereditary_receipt_join_r1 \
