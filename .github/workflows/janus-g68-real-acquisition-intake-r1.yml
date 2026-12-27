@@ -88,7 +88,7 @@ jobs:
               archive.unlink()
           (root/'tachyon-byte-custody.json').write_text(json.dumps({'schema':'janus.g68.tachyon.byte_custody.r1',
               'sources':entries,'training_validation_spent_exclusion_verified':False,
-              'independent_exam':False,'promotion_authority':False},sort_keys=True,indent=2)+'\\n')
+              'independent_exam':False,'promotion_authority':False},sort_keys=True,indent=2)+chr(10))
           PY
       - name: Audit real committed source receipts against candidate cutoff
         run: python -m tools.janus_g68_real_acquisition_intake_r1
