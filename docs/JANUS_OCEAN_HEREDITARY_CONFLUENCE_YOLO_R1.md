@@ -39,3 +39,16 @@ Next implementation must modify the **nearest existing consumer**, not create a 
 - `tools/maat_g67_historical_membership_r4.py` explicitly distinguishes plan group membership from exact executed gradient inputs; training task membership, validation, spent/future exam exclusion and freeze are **not proven**.
 
 **Unclosed identity join:** exact one-step receipt bytes + plan/group/source candidate receipt + persisted candidate checkpoint SHA + independent evaluator parent/candidate pair + sealed five-exam MAAT. Until all hashes join, `OCEAN_HEREDITARY_CONFLUENCE_HOLD`. Do not infer that the G68 diagnostic evaluates the G66 one-step descendant. No additional training or main merge authorized by this investigation.
+
+## Strong Arms / Native Context R2 river
+The strict adaptive shadow preflight flows through the existing `native_context_shadow`
+role in `tools/janus_ocean_existing_receipt_confluence_r1.py` and the existing R3
+`consume_ocean_confluence_witness` consumer. The verified input is the real adaptive
+preflight metadata, raw SHA256 plus canonical JSON digest, tied to the admitted parent
+checkpoint, with seven exam arms HOLD and distinct measured shadow window. No candidate
+weights SHA is claimed, no raw evidence, answers, or label is supplied, no gradient or
+promotion authority. Source-to-trained-candidate and SURVIVE/independent MAAT joins
+remain mandatory before any transferable experience becomes hereditary learning.
+Persist the observational control receipt under `data/autonomy_loop/strong_arms/`
+(existing EYE/Native exclusion and Ocean chronology exclusion); do not ingest it as
+fresh training material. No second Ocean, no new scheduler, no parallel writer.
