@@ -89,6 +89,60 @@ class TestRealEvidenceBridge(unittest.TestCase):
             bridge.attach_verified_receipts(evidence,root,expected_parent=new_parent)
             self.assertNotIn("hereditary_state",evidence)
 
+    def test_existing_examiner_receipt_source_and_scope(self):
+        from tools.janus_generation_controller_r1 import digest
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            d=root/"independent-readback"
+            d.mkdir()
+            training=root/"training.json"
+            training.write_text("unit test only")
+            child="b"*64
+            run_id="123456"
+            run={"id":int(run_id),"workflow_id":bridge.G67_EXAM_WORKFLOW_ID,
+                 "head_branch":"main","repository":{"full_name":"Hawkar-usls/Janus-Demiurge"},
+                 "head_repository":{"full_name":"Hawkar-usls/Janus-Demiurge"},
+                 "status":"completed","conclusion":"success","event":"push","run_attempt":1}
+            (d/"source-run.json").write_text(json.dumps(run))
+            report={"source_run":bridge.G67_TRAINING_RUN,"exam_run":run_id,
+                    "parent_checkpoint_sha256":bridge.PARENT,"candidate_checkpoint_sha256":child,
+                    "producer_receipt_sha256":bridge.filehash(training),
+                    "cold_restore":"PASS","protection_capsule_verified":True,
+                    "production_authority":False,"candidate_continuity_manifest_sha256":"d"*64,
+                    "rng_restoration_verified":{"python_rng":True,"torch_rng":True,"batch_rng":True}}
+            report["sha256"]=digest(report)
+            (d/"report.json").write_text(json.dumps(report))
+            fields={"parent_sha256":bridge.PARENT,"candidate_sha256":child,
+                    "producer_run_id":bridge.G67_TRAINING_RUN,"exam_run_id":run_id,
+                    "readback_report_sha256":report["sha256"]}
+            hereditary={**fields,"kind":"hereditary_state","status":"PASS",
+                         "scope":"SEALED_CANDIDATE_CONTINUITY_STATE_RESTORE_ONLY",
+                         "continuity_manifest_sha256":"d"*64,
+                         **{k:True for k in ("weights_restored","adamw_restored","python_rng_restored",
+                                            "torch_rng_restored","batch_rng_restored","survive_maps_restored")}}
+            hereditary["sha256"]=digest(hereditary)
+            (d/"hereditary_state.json").write_text(json.dumps(hereditary))
+            survive={**fields,"kind":"survive","status":"HOLD",
+                     "protected_skill_replay_complete":False,"production_authority":False}
+            survive["sha256"]=digest(survive)
+            (d/"survive.json").write_text(json.dumps(survive))
+            def e():return {"generation":67,"parent_sha256":bridge.PARENT,"candidate_sha256":child}
+            valid=bridge.attach_g67_independent_readback(e(),training,root,expected_parent=bridge.PARENT)
+            self.assertEqual(valid["hereditary_state"],hereditary)
+            self.assertEqual(valid["survive"],survive)
+            self.assertEqual(bridge.decide({"generation":66,"champion_sha256":bridge.PARENT},valid)["decision"],"HOLD")
+            survive["status"]="PASS"
+            survive["sha256"]=digest({k:v for k,v in survive.items() if k!="sha256"})
+            (d/"survive.json").write_text(json.dumps(survive))
+            invalid=bridge.attach_g67_independent_readback(e(),training,root,expected_parent=bridge.PARENT)
+            self.assertNotIn("survive",invalid)
+            (d/"hereditary_state.json").write_text(json.dumps(hereditary)+r"\n")
+            invalid=bridge.attach_g67_independent_readback(e(),training,root,expected_parent=bridge.PARENT)
+            self.assertNotIn("hereditary_state",invalid)
+            run["workflow_id"]=1
+            (d/"source-run.json").write_text(json.dumps(run))
+            self.assertEqual(bridge.attach_g67_independent_readback(e(),training,root,expected_parent=bridge.PARENT),e())
+
     def test_independent_receipts_require_distinct_runs(self):
         from tools.janus_generation_controller_r1 import digest
         with tempfile.TemporaryDirectory() as directory:
