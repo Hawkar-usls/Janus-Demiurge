@@ -31,7 +31,8 @@ permissions:
 
 jobs:
   read-active-generation:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # One exact PR diagnostic; future executions must be explicit manual reads.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'yolo/ocean-native-readback-20261227')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
