@@ -40,7 +40,10 @@ def main():
             {'id':a['id'],'name':a['name'],'size_in_bytes':a['size_in_bytes'],'expired':a['expired']}
             for a in arts['artifacts']], 'source_bytes_sha256_verified':False,
           'training_validation_spent_exclusion_verified':False,'admission':'QUARANTINE'})
-    receipt=portable.seal({'postcutoff_primary_metadata_quarantine':primary,"schema":"janus.maat.g68.real_acquisition_intake.r1",
+    custody=json.loads((root/'tachyon-byte-custody.json').read_text())
+    if {a['artifact_id'] for a in custody['sources']}!={17990530905,17990520834,17990341545}:
+        raise RuntimeError('TACHYON_ARTIFACT_CUSTODY_MISSING')
+    receipt=portable.seal({'tachyon_primary_byte_custody':custody,'postcutoff_primary_metadata_quarantine':primary,"schema":"janus.maat.g68.real_acquisition_intake.r1",
       "source_kind":"COMMITTED_CONDUCTOR_INTAKE_RECEIPTS","observations_read":len(observations),
       "candidates":output,"independent_exam":False,"promotion_authority":False,
       "reason":"TRAIN_VALIDATION_SPENT_EXCLUSION_AND_FROZEN_UNSEEN_PANEL_NOT_PROVEN"})
