@@ -112,7 +112,7 @@ def selection_prompt(x,mapping):
         else:
             f=x["features"][method]
             items.append(f"{label} {SHORT[method]}={km(f['p90_m'])}/{km(f['check_m'])}")
-    return f"Past {x['lag']*15}m, tol 1km. P90/check km: "+", ".join(items)+". Best or stop:"
+    return f"Past {x['lag']*15}m tol 1km P90/check km: "+",".join(items)+"; best/stop:"
 
 def confidence_prompt(x,method,yes):
     f=x["features"][method]
@@ -166,6 +166,7 @@ def native(path,out):
         receipt["status"]="NATIVE_ACTUAL_LOGITS_EXECUTED_REVIEW_HOLD"
     except (ValueError,RuntimeError,ImportError,OSError,KeyError,TypeError) as ex:
         receipt["reason"]=str(ex)[:300]
+        if receipt["model_forward_calls"]:receipt["status"]="HOLD_NATIVE_PARTIAL_EXECUTION"
     r1.write(out/"native-policy.json",receipt)
     print("NATIVE_POLICY",receipt["status"],receipt["model_forward_calls"],len(receipt["rows"]))
 
@@ -288,7 +289,12 @@ def main():
     p=argparse.ArgumentParser();p.add_argument("stage",choices=("prepare","native","grade"));p.add_argument("--out",type=Path,required=True)
     p.add_argument("--input",type=Path);p.add_argument("--native",type=Path);a=p.parse_args()
     if a.stage=="prepare":
-        source,_,_=inputs();shape_input(source);r1.write(a.out/"policy-input.json",source)
+        source,_,_=inputs();shape_input(source)
+        # ASCII byte-token budget preflight across all counterbalanced prompts.
+        for i,x in enumerate(source["rows"]):
+            prompts=[selection_prompt(x,m) for m in menus(i)]+[confidence_prompt(x,m,y) for m in METHODS for y in ("A","B")]
+            r1.require(all(len(q.encode())+2<=128 for q in prompts),"PROJECTION_PROMPT_RESERVE_HOLD")
+        r1.write(a.out/"policy-input.json",source)
         print("PROJECTION",source["calibration_cases"],source["test_cases"],len(source["rows"]))
     elif a.stage=="native":native(a.input,a.out)
     else:grade(a.input,a.native,a.out)

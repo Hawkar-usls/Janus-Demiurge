@@ -105,7 +105,7 @@ jobs:
           name: causal-inversion-r2-native-policy
           path: ${{ runner.temp }}/native
       - name: Reacquire both real sources and score method selection, confidence and contiguous depth
-        run: python -m tools.chronos_causal_inversion_r2 grade --input "$RUNNER_TEMP/prepared" --native "$RUNNER_TEMP/native/native-policy.json" --out "$RUNNER_TEMP/eval"
+        run: python -m tools.chronos_causal_inversion_r2 grade --input "$RUNNER_TEMP/prepared/policy-input.json" --native "$RUNNER_TEMP/native/native-policy.json" --out "$RUNNER_TEMP/eval"
       - uses: actions/upload-artifact@v4
         with:
           name: causal-inversion-r2-policy-evaluation
