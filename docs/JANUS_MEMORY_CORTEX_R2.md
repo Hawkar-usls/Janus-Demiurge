@@ -91,3 +91,27 @@ demonstration of a useful answer. The main v1 checkpoint remains untouched.
 No files are written to HRain or Meta Registry. No TACHYON R3.9 external
 held-out measurements, private access, broad agent rights, or source code
 from retrieved JSON are used.
+
+
+## Adaptive strict shadow extension (Strong Arms)
+
+Legacy fixed 256/512 replay remains available as `--context-length`; its historical
+excerpt behavior is not an admitted experiment. The new `--adaptive` path packs
+the entire verified R1 packet (including every block and provenance frame), full
+query, BOS, formatting, and explicit output reserve. R1's original bounded
+excerpt policy is reported separately; no secondary cropping is permitted.
+
+Choose the smallest doubling tier starting at the loaded canonical
+checkpoint context, bounded by checkpoint admission at 8192 tokens. The CPU
+shadow producer limits actual forwards to 4096; overflow is HOLD, never truncation.
+The admitted maximum before formatting is always loaded context minus BOS;
+candidate capacity is separate and may not be used as admitted capacity. Added
+positional rows remain untrained; all inherited tensors, canonical checkpoint and
+state bytes and CPU RNG are checked. No optimizer continuity or reasoning claim.
+
+The adaptive CI consumes only real pinned HRain R1 source snapshots and the
+public Strong Arms #974 metadata commitment (not questions, labels or report).
+Its 0/1/2% table is optimistic lower-bound planning only, no exam invocations.
+The private evaluator ACL/negative access test and source/semantic overlap are
+not established. Source admission, exact serialization, causal adaptive policy,
+SURVIVE and independent MAAT retain their existing gates.
