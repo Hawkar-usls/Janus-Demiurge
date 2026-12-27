@@ -1,0 +1,144 @@
+name: TACHYON R1 temporal intelligence tests
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - 'tools/tachyon_temporal_anchor_r1.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - 'tools/tachyon_temporal_anchor_r1.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-temporal-intelligence-r1
+  cancel-in-progress: false
+jobs:
+  contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Run temporal contracts
+        run: |
+          python -m py_compile janus_model/extensions/tachyon_causal_memory.py tools/tachyon_temporal_anchor_r1.py
+          python -m unittest -v tests/test_tachyon_temporal_intelligence.py
+      - name: Fetch actual main run history and freeze target-free projections
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.tachyon_temporal_anchor_r1 prepare anchor-out
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1'
+        with:
+          name: temporal-anchor-source
+          path: anchor-out/source.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1'
+        with:
+          name: temporal-anchor-projection
+          path: anchor-out/projection.json
+          if-no-files-found: error
+          retention-days: 30
+  native-replay:
+    needs: contract-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+            /janus_model/checkpoints/promoted.pt
+            /janus_model/state/JANUS_MODEL_STATE.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-projection
+          path: anchor-input
+      - name: Frozen Native checkpoint read-only predictions
+        run: python -m tools.tachyon_temporal_anchor_r1 native anchor-input/projection.json native-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-anchor-native
+          path: native-out/native.json
+          if-no-files-found: error
+          retention-days: 30
+  evaluate-real-history:
+    needs: [contract-tests, native-replay]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-source
+          path: score-in/source
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-projection
+          path: score-in/projection
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-native
+          path: score-in/native
+      - name: Rebuild cutoff independently of Native inputs and score actual outcomes
+        run: python -m tools.tachyon_temporal_anchor_r1 evaluate score-in/source/source.json score-in/projection/projection.json score-in/native/native.json score-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-anchor-result
+          path: score-out/result.json
+          if-no-files-found: error
+          retention-days: 30
