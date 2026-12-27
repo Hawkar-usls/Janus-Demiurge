@@ -15,14 +15,15 @@ def filehash(path):
 ROOT=Path("runtime/generation-controller")
 PARENT="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
 PROOF_KINDS=("hereditary_state","source_isolation","survive","independent_maat")
-def attach_verified_receipts(evidence, root=ROOT):
+def attach_verified_receipts(evidence, root=ROOT, *, expected_parent=None):
     """Only forward pre-existing, parent/candidate-bound receipts; never synthesize PASS.
 
     Receipt files are inputs from separately audited producers, not assertions
     generated from the training or readback metadata by this bridge.
     """
     child=evidence.get("candidate_sha256")
-    if not child:
+    parent=evidence.get("parent_sha256")
+    if not child or not isinstance(parent,str) or (expected_parent is not None and parent!=expected_parent):
         return evidence
     from tools.janus_generation_controller_r1 import valid_receipt
     for kind in PROOF_KINDS:
@@ -33,7 +34,7 @@ def attach_verified_receipts(evidence, root=ROOT):
             receipt=json.loads(path.read_text())
         except (OSError,ValueError,UnicodeError):
             continue
-        if not valid_receipt(receipt,kind,PARENT,child):
+        if not valid_receipt(receipt,kind,parent,child):
             continue
         # Independent evaluations must identify a distinct, existing executor.
         if kind in ("survive","independent_maat"):
@@ -67,7 +68,7 @@ def bridge():
             evidence["candidate_sha256"]=child
             # No receipt is fabricated: missing generation-agnostic proof
             # fields remain absent and controller must HOLD.
-    attach_verified_receipts(evidence)
+    attach_verified_receipts(evidence, expected_parent=PARENT)
     result=decide({"generation":66,"champion_sha256":PARENT},evidence)
     result["candidate_evidence"]=evidence
     result["real_artifacts_found"]=found
