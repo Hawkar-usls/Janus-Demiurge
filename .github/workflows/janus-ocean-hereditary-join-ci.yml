@@ -7,6 +7,7 @@ on:
       - 'tools/janus_g68_historical_zip_inventory_r1.py'
       - 'tests/test_janus_g68_historical_zip_inventory_r1.py'
       - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
       - 'tests/test_janus_ocean_existing_receipt_confluence_r1.py'
       - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
   workflow_dispatch:
@@ -57,11 +58,28 @@ jobs:
           assert r['sources'][0]['survive_status']=='HOLD' and r['sources'][0]['maat_status']=='HOLD'
           assert r['training_authorized'] is False and r['promotion_authority'] is False
           PY
+      - name: Verify return to existing Ocean R3 registry bridge
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+          root=Path('runtime/ocean-confluence')
+          witness=json.loads((root/'ocean-receipt.json').read_text())
+          source=json.loads((root/'input/survive-maat.json').read_text())
+          returned=consume_ocean_confluence_witness(witness,source)
+          assert returned['status']=='OBSERVED_HOLD'
+          assert returned['registry_chronology_changed'] is False
+          assert returned['training_authorized'] is False
+          (root/'registry-bridge-return.json').write_text(json.dumps(returned,indent=2,sort_keys=True)+'\\n')
+          PY
       - name: Publish Ocean G68-A confluence witness
         uses: actions/upload-artifact@v4
         with:
           name: janus-ocean-g68-a-confluence-${{ github.run_id }}
-          path: runtime/ocean-confluence/ocean-receipt.json
+          path: |
+            runtime/ocean-confluence/ocean-receipt.json
+            runtime/ocean-confluence/registry-bridge-return.json
           if-no-files-found: error
           retention-days: 30
       - name: Verify fail-closed behavior when historical receipts are unavailable
