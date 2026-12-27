@@ -1,0 +1,46 @@
+name: JANUS Ocean Hereditary Receipt Join CI
+on:
+  pull_request:
+    paths:
+      - 'tools/ocean_hereditary_receipt_join_r1.py'
+      - 'tests/test_ocean_hereditary_receipt_join_r1.py'
+      - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only-identity-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run six isolated identity contract tests
+        run: python -m unittest -v tests.test_ocean_hereditary_receipt_join_r1
+      - name: Verify fail-closed behavior when historical receipts are unavailable
+        run: |
+          python -m tools.ocean_hereditary_receipt_join_r1 \
+            --source runtime/unavailable-source.json \
+            --candidate runtime/unavailable-candidate.json \
+            --independent runtime/unavailable-independent.json \
+            --output runtime/ocean-hereditary-join/receipt.json
+          python - <<'PY'
+          import json
+          p='runtime/ocean-hereditary-join/receipt.json'
+          r=json.load(open(p))
+          assert r['status']=='HOLD' and r['production_promotion'] is False
+          assert r['training_authorized'] is False and r['new_scheduler'] is False
+          print('FAIL_CLOSED_HOLD_CONFIRMED')
+          PY
+      - name: Publish read-only HOLD receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocean-hereditary-join-hold-${{ github.run_id }}
+          path: runtime/ocean-hereditary-join/receipt.json
+          if-no-files-found: warn
+          retention-days: 14
