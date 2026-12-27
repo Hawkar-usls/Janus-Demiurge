@@ -1,10 +1,11 @@
-name: CHRONOS Causal Inversion R2
+name: CHRONOS Causal Inversion R3 Corpus Admission Preflight
 on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'tools/chronos_causal_inversion_r1.py'
       - 'tools/chronos_causal_inversion_r2.py'
+      - 'tools/chronos_causal_inversion_r3.py'
       - '.github/workflows/chronos-causal-inversion-r1.yml'
 permissions:
   contents: read
@@ -14,35 +15,8 @@ concurrency:
 env:
   JANUS_EXPERIMENT_SHA: ${{ github.event.pull_request.head.sha }}
 jobs:
-  baseline:
+  acquire:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/chronos-causal-inversion-r1'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /tools/chronos_causal_inversion_r1.py
-            /tools/chronos_causal_inversion_r2.py
-            /janus_model/__init__.py
-            /janus_model/extensions/__init__.py
-            /janus_model/extensions/temporal_address.py
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Calibrate on separate real day and project later-only test features
-        run: python -m tools.chronos_causal_inversion_r2 prepare --out "$RUNNER_TEMP/inversion"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: causal-inversion-r2-policy-input
-          path: ${{ runner.temp }}/inversion/policy-input.json
-          if-no-files-found: error
-          retention-days: 30
-  native:
-    needs: baseline
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -54,33 +28,25 @@ jobs:
           sparse-checkout: |
             /tools/chronos_causal_inversion_r1.py
             /tools/chronos_causal_inversion_r2.py
-            /janus_model/*.py
-            /janus_model/extensions/*.py
-            /janus_model/checkpoints/promoted.pt
-            /janus_model/state/JANUS_MODEL_STATE.json
+            /tools/chronos_causal_inversion_r3.py
+            /janus_model/__init__.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/temporal_address.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/download-artifact@v4
-        with:
-          name: causal-inversion-r2-policy-input
-          path: ${{ runner.temp }}/projection
-      - name: Install existing native CPU dependency
-        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-      - name: Measure actual Native logits with counterbalanced labels
-        run: python -m tools.chronos_causal_inversion_r2 native --input "$RUNNER_TEMP/projection/policy-input.json" --out "$RUNNER_TEMP/native"
-      - name: Assert no tracked state changes
-        run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - name: Acquire official real IGS archive dates and build learning candidates
+        run: python -m tools.chronos_causal_inversion_r3 prepare --out "$RUNNER_TEMP/corpus"
       - uses: actions/upload-artifact@v4
         with:
-          name: causal-inversion-r2-native-policy
-          path: ${{ runner.temp }}/native/native-policy.json
+          name: causal-inversion-r3-corpus-candidate
+          path: ${{ runner.temp }}/corpus/corpus-candidate.json
           if-no-files-found: error
-          retention-days: 30
-  evaluate:
-    needs: [baseline, native]
+          retention-days: 90
+  verify:
+    needs: acquire
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +56,7 @@ jobs:
           sparse-checkout: |
             /tools/chronos_causal_inversion_r1.py
             /tools/chronos_causal_inversion_r2.py
+            /tools/chronos_causal_inversion_r3.py
             /janus_model/__init__.py
             /janus_model/extensions/__init__.py
             /janus_model/extensions/temporal_address.py
@@ -98,17 +65,13 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
-          name: causal-inversion-r2-policy-input
-          path: ${{ runner.temp }}/prepared
-      - uses: actions/download-artifact@v4
-        with:
-          name: causal-inversion-r2-native-policy
-          path: ${{ runner.temp }}/native
-      - name: Reacquire both real sources and score method selection, confidence and contiguous depth
-        run: python -m tools.chronos_causal_inversion_r2 grade --input "$RUNNER_TEMP/prepared/policy-input.json" --native "$RUNNER_TEMP/native/native-policy.json" --out "$RUNNER_TEMP/eval"
+          name: causal-inversion-r3-corpus-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Cold source replay, exact labels and fail-closed admission preflight
+        run: python -m tools.chronos_causal_inversion_r3 verify --input "$RUNNER_TEMP/candidate/corpus-candidate.json" --out "$RUNNER_TEMP/verify"
       - uses: actions/upload-artifact@v4
         with:
-          name: causal-inversion-r2-policy-evaluation
-          path: ${{ runner.temp }}/eval/policy-evaluation.json
+          name: causal-inversion-r3-corpus-verification
+          path: ${{ runner.temp }}/verify/corpus-verification.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
