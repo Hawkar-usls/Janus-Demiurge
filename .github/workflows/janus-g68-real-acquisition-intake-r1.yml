@@ -38,6 +38,15 @@ jobs:
           data={k:json.loads((root/v).read_text()) for k,v in {'G68-NEW':'g68-new-run.json'}.items()}
           (root/'producer-runs.json').write_text(json.dumps(data))
           PY
+      - name: Read primary post-cutoff run and artifact metadata without examiner answers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 52142787399 52144658066; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" > "runtime/g68-acquisition/run-$id.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "runtime/g68-acquisition/artifacts-$id.json"
+          done
       - name: Audit real committed source receipts against candidate cutoff
         run: python -m tools.janus_g68_real_acquisition_intake_r1
       - uses: actions/upload-artifact@v4
