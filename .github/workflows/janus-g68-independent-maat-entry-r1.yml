@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           mkdir -p runtime/g68-independent/founder runtime/g68-independent/descendant
           gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-independent/founder
-          gh run download 52130957126 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51787637938 --dir runtime/g68-independent/descendant
+          gh run download 52130957126 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-52130957126 --dir runtime/g68-independent/descendant
           echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68-independent/founder/candidate.pt' | sha256sum -c -
           echo '955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a  runtime/g68-independent/descendant/candidate.pt' | sha256sum -c -
       - name: Independent frozen anchor comparison and MAAT evidence inventory
