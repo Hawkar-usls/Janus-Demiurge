@@ -55,6 +55,32 @@ class TestRealEvidenceBridge(unittest.TestCase):
                 {"generation":66,"champion_sha256":bridge.PARENT},evidence
             )["decision"],"HOLD")
 
+    def test_new_lineage_parent_binding_and_stale_parent_rejection(self):
+        from tools.janus_generation_controller_r1 import digest
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/"receipts").mkdir()
+            new_parent="d"*64
+            candidate="e"*64
+            evidence={"generation":69,"parent_sha256":new_parent,"candidate_sha256":candidate}
+            receipt={"kind":"hereditary_state","parent_sha256":new_parent,
+                     "candidate_sha256":candidate,"status":"HOLD"}
+            receipt["sha256"]=digest(receipt)
+            (root/"receipts"/"hereditary_state.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root,expected_parent=bridge.PARENT)
+            self.assertNotIn("hereditary_state",evidence)
+            bridge.attach_verified_receipts(evidence,root,expected_parent=new_parent)
+            self.assertEqual(evidence["hereditary_state"],receipt)
+            self.assertEqual(bridge.decide(
+                {"generation":68,"champion_sha256":new_parent},evidence
+            )["decision"],"HOLD")
+            evidence.pop("hereditary_state")
+            receipt["parent_sha256"]=bridge.PARENT
+            receipt["sha256"]=digest({k:v for k,v in receipt.items() if k!="sha256"})
+            (root/"receipts"/"hereditary_state.json").write_text(json.dumps(receipt))
+            bridge.attach_verified_receipts(evidence,root,expected_parent=new_parent)
+            self.assertNotIn("hereditary_state",evidence)
+
     def test_independent_receipts_require_distinct_runs(self):
         from tools.janus_generation_controller_r1 import digest
         with tempfile.TemporaryDirectory() as directory:
