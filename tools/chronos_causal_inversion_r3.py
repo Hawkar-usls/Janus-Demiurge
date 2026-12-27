@@ -69,7 +69,7 @@ R3_AUTHORITY=dict(training_admitted=False,learning=False,authority=False,
     sealed_exam_access=False,synthetic_measurements=False)
 
 def identity():
-    return dict(r2.identity(),r3_code_sha256=r1.sha(Path(__file__).read_bytes()),
+    return dict({k:v for k,v in r2.identity().items() if k not in R3_AUTHORITY},r3_code_sha256=r1.sha(Path(__file__).read_bytes()),
                 prior_r2_evaluation_sha256=R2_EVALUATION)
 
 def fetch(source):
