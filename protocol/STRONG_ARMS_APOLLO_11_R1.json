@@ -1,0 +1,110 @@
+{
+  "schema": "janus.strong_arms.research_intake.v1",
+  "name": "Strong Arms",
+  "alias_ru": "Сильные руки",
+  "status": "RESEARCH_INTAKE",
+  "authority": "READ_ONLY_NO_TRAINING",
+  "source": {
+    "url": "https://apolloinrealtime.org/11/",
+    "mission": "Apollo 11",
+    "raw_archive_sha256": null,
+    "provenance_verified": false,
+    "license_verified": false
+  },
+  "objective": "Measure minimum real evidence required to reconstruct historical mission stages, order effects, and independently verified cross-generation learning.",
+  "protocol": {
+    "information_budgets_percent": {
+      "start": 1,
+      "step": 1,
+      "end": 100,
+      "baseline": 0
+    },
+    "arms": [
+      "FORWARD",
+      "BACKWARD",
+      "ADAPTIVE"
+    ],
+    "budget_unit": "equal source bytes/tokens with modality recorded",
+    "baseline": "frozen read-only model",
+    "training": "separate gated hereditary branch only after independent source admission",
+    "evaluation": "precommitted held-out timestamps and events, sealed answers, blinded independent MAAT",
+    "comparisons": [
+      "matched-budget",
+      "matched-compute",
+      "matched-generation",
+      "unseen-real-mission-transfer"
+    ],
+    "metrics": [
+      "stage_reconstruction_accuracy",
+      "temporal_error",
+      "causal_accuracy",
+      "decision_constraint_compliance",
+      "information_efficiency",
+      "confidence_calibration",
+      "retention",
+      "independent_transfer"
+    ],
+    "leakage_controls": [
+      "historical prior knowledge audit",
+      "source split by mission and semantic group",
+      "cutoff timestamp",
+      "no future transcripts",
+      "sealed exam inaccessible to trainer"
+    ],
+    "historical_outcome_not_equivalent_to": "validated alternative spacecraft control",
+    "experiment_isolation": {
+      "status": "HOLD",
+      "evaluator": "NASA_A11_MISSION_REPORT reserved, not downloaded into observation archive",
+      "exam_answer_access": "Separate evaluator only; no labels, report, or future event metadata in model input, logs, selection or trainer",
+      "forward": "Forecast from observed past; future outcome withheld",
+      "backward": "Retrodiction from observed later evidence; earlier target withheld; not prospective forecast",
+      "adaptive": "Selection only from permitted observations, no sealed target or future beyond forecast cutoff",
+      "budget": "Equal actual UTF-8 model-visible evidence bytes, record serialized prompt tokens and truncation; no invocation until validated",
+      "public_historical_prior": "Known outcome and prior registry exposure mean exact historic reconstruction alone is not independent learning evidence",
+      "required_before_execution": [
+        "Independently approved extraction and source admission",
+        "Separate sealed, independently prepared exam with frozen manifest/labels and leakage review",
+        "Frozen model identity and effective prompt budget verified",
+        "Adaptive policy validated without examiner access"
+      ],
+      "training_allowed": false,
+      "maat": "HOLD",
+      "survive": "NOT_RUN",
+      "evaluator_boundary": {
+        "status": "HOLD",
+        "policy": "Evaluator report and answer labels must never be downloaded into the learner checkout, model-readable artifacts or Meta Registry/HRaiN. Only content digest, frozen timestamp, independent reviewer identity/evidence and score-only receipt may cross. An independent principal must establish private storage/access proof and audit semantic overlap, including pretraining and prior registry exposure; do not rely on public Apollo answers as a novel MAAT task.",
+        "observation_cli": "No model invocation; fail closed on inventory HOLD. Only permitted TEC/CM digest-bound observation rows after explicit independent admission; PAO excluded pending forecast filtering. Exact independently approved bundle digest required, not only original PDF digest.",
+        "adaptive": "Selector cannot receive the full observation permutation as an inference input. Existing splitter permutation is diagnostic only; no model invocation until causal selection and serialized token budget are verified.",
+        "commitment_present": false,
+        "private_access_verified": false,
+        "independent_principal_verified": false
+      },
+      "zero_percent": "BASELINE, no observation archive or selector input; identical frozen questions and model identity; separate historical-prior measure; same admission gate before actual invocation; no score until evaluator runs.",
+      "pao_filter": "Conservative audit-only quarantine with per-line anchors and no event/availability timestamps; PAO stays excluded from model input pending independent semantics and timing review.",
+      "native_context": "Record actual checkpoint digest and declared tokenizer/context bound; 0/1/2% preflight is not inference. Do not silently truncate or substitute unadmitted shadow checkpoint. Require exact prompt tokens, actual admitted denominator and matched effective evidence exposure before execution."
+    }
+  },
+  "integrations": [
+    "CHRONOS",
+    "TACHYON",
+    "CORTEX",
+    "JUXTAPOSE",
+    "DESERT_ROSE",
+    "AURA",
+    "BE_MY_BABY"
+  ],
+  "gates": [
+    "YOLO",
+    "SURVIVE",
+    "INDEPENDENT_MAAT"
+  ],
+  "generation_policy": "Preserve ancestor checkpoints, optimizer/RNG, negative receipts; never promote on historical reconstruction alone.",
+  "results": {
+    "corpus_admitted": false,
+    "experiment_run": false,
+    "maat": "HOLD",
+    "survive": "NOT_RUN",
+    "learning_gain": null
+  },
+  "next_step": "Run PAO quarantine and 0/1/2% budget preflight on pinned artifacts; independent sealed exam, semantic/availability review, exact prompt capacity and adaptive validation are required before inference."
+}

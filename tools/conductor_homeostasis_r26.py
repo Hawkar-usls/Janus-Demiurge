@@ -34,7 +34,7 @@ def witness(key, path, read=gh_read):
     if len(raw) > 16384 or sha(raw) != expected:
         raise ValueError("RECEIPT_HASH_HOLD:"+key)
     row = json.loads(raw)
-    run = read(f"repos/{repo}/actions/runs/{run_id}")
+    run = read(f"repos/{repo}/actions/runs/{run_id}/attempts/1")
     if not run or not (run.get("id")==run_id and run.get("head_sha")==head
         and run.get("head_branch")=="main" and run.get("event")=="push"
         and run.get("path")==".github/workflows/conductor-repository-node.yml"

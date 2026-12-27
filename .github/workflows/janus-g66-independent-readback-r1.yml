@@ -1,0 +1,47 @@
+name: JANUS G66 Independent Research Readback
+
+on:
+  workflow_run:
+    workflows: ['JANUS G66 Native State Recovery Audit']
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  readback:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == 'Hawkar-usls/Janus-Demiurge' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download exact completed producer artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g66-exam-input
+          gh run download "$SOURCE_RUN" --name "janus-g66-arxiv-hereditary-r1-$SOURCE_RUN" --dir runtime/g66-exam-input
+      - name: Independently restore and recompute frozen losses
+        env:
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          python -m tools.native_g66_independent_readback_r1 --artifact-dir runtime/g66-exam-input --source-run "$SOURCE_RUN" --out runtime/g66-exam/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g66-independent-readback-${{ github.run_id }}
+          path: runtime/g66-exam/
+          if-no-files-found: warn
+          retention-days: 90

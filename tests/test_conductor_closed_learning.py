@@ -574,6 +574,13 @@ class DirectFreshPairTests(unittest.TestCase):
         self.assertEqual(len(choices),1)
         self.assertEqual(choices[0][1]["run_id"],f["run_id"])
         self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
+        # A full active window cannot suppress archival discovery; budget still applies.
+        from tools import conductor_live_experience_intake_r1 as intake
+        with patch.object(intake,"LIMIT",1):
+            self.assertEqual(direct_pair_options([f],[c],seen,cutoff,5),
+                             direct_pair_options([repeat,f],[c],seen,cutoff,5))
+            self.assertEqual(len(direct_pair_options([f],[c],seen,cutoff,5)),1)
+            self.assertEqual(direct_pair_options([f],[c],seen,cutoff,4),[])
         self.assertEqual(direct_pair_options([f],[{**c,"workflow":mesh}],seen,cutoff,5),[])
 
     def test_fresh_control_rotation_does_not_starve_unprobed_family(self):
@@ -700,6 +707,15 @@ class DigestionIntakeTests(unittest.TestCase):
                 {},{},None,history={},feasibility=bounds(3,0),
                 assess=lambda view,cutoff: bounds(0,0))
         self.assertEqual((len(out),holds,used,allowance,probe.call_count),(1,[],4,12,1))
+        # Transport policy only: archive exceeds the bounded active window.
+        archived={"old-1":{}, "old-2":{}}
+        with patch.object(intake,"LIMIT",1), patch.object(intake,"fresh_failure_controls",
+                return_value=([{"root":"new"}],[],4,["repo","workflow"])):
+            out,holds,used,probes,allowance=intake.adaptive_reverse_controls(
+                archived,{},None,history={},feasibility=bounds(3,0),
+                assess=lambda view,cutoff: bounds(0,0))
+            self.assertEqual((out,holds,used),([{"root":"new"}],[],4))
+            self.assertEqual(set(archived),{"old-1","old-2"})
 
     def test_acquisition_does_not_confuse_lower_loss_with_new_correct_decisions(self):
         from tools.conductor_survive_r6c_r1 import task_acquisition
@@ -752,17 +768,19 @@ class FreshDeficitPriorityTests(unittest.TestCase):
         if not queue.is_file():
             self.skipTest("real committed queue required")
         report=i.read(queue)
-        cutoff=i.event_time(report["freshness"]["cutoff"]) if report["freshness"]["cutoff"] else None
+        # The receipt may predate R7 completion. Reconstruct the current
+        # publication cutoff from full Git history and audit the entire archive
+        # (including old conflicting labels) before the active window is chosen.
+        cutoff=i.current_intake_cutoff()
         if cutoff is None:
             self.skipTest("fresh successor cutoff not established")
         source={}
+        for path in sorted((i.ROOT/"candidates").glob("*.json")):
+            obj=i.read(path)
+            i.validate_candidate(obj,path.stem)
+            source[path.stem]=obj
         for row in report["roots"]:
-            root=row["root"]
-            obj=i.read(i.ROOT/"candidates"/(root+".json"))
-            i.validate_candidate(obj,root)
-            self.assertEqual(obj["sha256"],row["receipt_sha256"])
-            if i.event_time(obj["run_metadata"]["created_at"])>cutoff:
-                source[root]=obj
+            self.assertEqual(source[row["root"]]["sha256"],row["receipt_sha256"])
         result=i.r6c_fresh_failure_feasibility(source,cutoff)
         if result is None:
             self.skipTest("R6C predecessor or unresolved plan not available")
@@ -846,3 +864,117 @@ class FreshDeficitPriorityTests(unittest.TestCase):
             rows,audit=replay({})
             self.assertFalse(rows)
             self.assertIn("FLEET_JOB",audit["holds"][0]["reason"])
+
+
+class ProspectiveFairSourceSchedulingTests(unittest.TestCase):
+    # Structural scheduling fixtures only: not training or exam evidence.
+    def test_no_first_workflow_monopoly(self):
+        from tools.conductor_live_experience_source_policy import source_round_robin
+        first = [("first", i) for i in range(15)]
+        second = [("second", i) for i in range(5)]
+        third = [("third", i) for i in range(4)]
+        got = list(source_round_robin([first, second, third]))[:12]
+        self.assertEqual(got, [(source, i) for i in range(4)
+                               for source in ("first", "second", "third")])
+
+    def test_empty_and_exhausted_sources_preserve_remaining_events(self):
+        from tools.conductor_live_experience_source_policy import source_round_robin
+        self.assertEqual(list(source_round_robin([[], [1], [2, 3, 4], []])), [1, 2, 3, 4])
+        self.assertEqual(list(source_round_robin([])), [])
+
+
+class G66CanonicalFailureInventoryTests(unittest.TestCase):
+    # Source-routing unit doubles only. No training or exam evidence.
+    def test_excludes_conflicting_historical_duplicate_and_external_features(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        def obs(root,repo,head,stamp,workflow,entries,attempt=1):
+            return {"identity":{"repository":repo,"head":head,"workflow":workflow,"attempt":attempt},
+                    "run_metadata":{"created_at":stamp},
+                    "tasks":[{"input":{"job":"job","step":feature},"observed_target":target}
+                             for feature,target in entries]}
+        repo=i.DIRECT_REPO
+        fresh="2026-12-16T00:00:00Z";old="2026-12-14T00:00:00Z"
+        workflow=".github/workflows/a.yml"
+        data={
+            "old":obs("old",repo,"a",old,workflow,[("known","failure")]),
+            "one":obs("one",repo,"b",fresh,workflow,[("known","failure"),("ambiguous","failure"),("new","failure")]),
+            "two":obs("two",repo,"b",fresh,workflow,[("new","failure"),("ambiguous","success")]),
+            "external":obs("external","Hawkar-usls/other","c",fresh,workflow,[("external","failure")]),
+            "retry":obs("retry",repo,"d",fresh,workflow,[("retry","failure")],attempt=2),
+        }
+        out=i.g66_canonical_failure_inventory(data,cutoff,
+                   encode=lambda w,j,s,c:list(s.encode()),context=128)
+        self.assertEqual(out["counts"]["failure"],{"features":1,"roots":2,"heads":1,"workflows":1})
+        self.assertEqual(out["counts"]["success"]["features"],0)
+        self.assertEqual(out["excluded"],{"external":1,"retry":1,"encoding":0,
+                                          "historical_feature":1,"conflicting_feature":1})
+        self.assertTrue(out["prioritize_failure_discovery"])
+        self.assertFalse(out["training_admitted"] or out["authority"] or out["independent_exam"])
+
+
+    def test_encoding_audit_accounts_for_class_and_age_without_admission(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        def obj(repo,stamp,entries,attempt=1):
+            return {"identity":{"repository":repo,"workflow":".github/workflows/a.yml",
+                                "head":"a"*40,"attempt":attempt},
+                    "run_metadata":{"created_at":stamp},
+                    "tasks":[{"input":{"job":"job","step":name},"observed_target":label}
+                             for name,label in entries]}
+        fresh="2026-12-16T00:00:00Z";old="2026-12-14T00:00:00Z"
+        data={
+            "fresh":obj(i.DIRECT_REPO,fresh,[("fits","success"),("rescue","failure"),
+                    ("long","failure"),("secret","failure"),("leak","success")]),
+            "old":obj(i.DIRECT_REPO,old,[("leak","failure")]),
+            "external":obj("Hawkar-usls/other",fresh,[("rescue","failure")]),
+            "retry":obj(i.DIRECT_REPO,fresh,[("rescue","failure")],attempt=2),
+        }
+        def encode(w,j,s,c):
+            if s in ("secret","leak"):return None
+            ids=[1]*(4 if s=="fits" else 20)
+            return None if c is not None and len(ids)>c else ids
+        def compact(w,j,s,c):
+            return [1]*(8 if s=="rescue" else 16)
+        audit=i.g66_encoding_exclusion_audit(data,cutoff,encode=encode,
+            compact_encode=compact,explain_rejection=lambda w,j,s:
+                {"secret":"secret_scrub","leak":"leak_pattern"}[s],context=10)
+        self.assertEqual(audit["excluded_encoding_total"],5)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["compact_rescue"],1)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["compact_over_context"],1)
+        self.assertEqual(audit["by_age"]["fresh"]["failure"]["secret_scrub"],1)
+        self.assertEqual(audit["by_age"]["historical"]["failure"]["leak_pattern"],1)
+        self.assertFalse(audit["training_admitted"] or audit["independent_exam"] or audit["authority"])
+
+    def test_control_preference_only_breaks_fair_rotation_ties(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        cutoff=i.event_time("2026-12-15T00:00:00Z")
+        repo=i.DIRECT_REPO
+        a=".github/workflows/a.yml";b=".github/workflows/b.yml"
+        seen={w:{"identity":{"repository":repo,"head":str(n)*40,"workflow":w,"attempt":1},
+                 "run_metadata":{"created_at":"2026-12-16T00:00:00Z","conclusion":"success"}}
+              for n,w in enumerate((a,b),1)}
+        pref=i.g66_control_preference({"success_workflows":[a,b],"failure_workflows":[a]})
+        self.assertEqual(pref,[b])
+        def probe(history):
+            return i.fresh_failure_controls(seen,{},cutoff,max_reads=4,history=history,
+                repository_scope=repo,preferred_workflows=pref,
+                read_api=lambda endpoint:{"workflow_runs":[]})[3]
+        self.assertEqual(probe({}),[repo,b])
+        self.assertEqual(probe({(repo,b):2}),[repo,a])
+
+    def test_scoped_reverse_probe_never_queries_external_organ(self):
+        from tools import conductor_live_experience_intake_r1 as i
+        stamp="2026-12-16T00:00:00Z"
+        seen={}
+        for repo in ("Hawkar-usls/other",i.DIRECT_REPO):
+            ident={"repository":repo,"workflow":".github/workflows/a.yml","head":"a"*40,
+                   "run":1,"attempt":1}
+            seen[i.sha(ident)]={"identity":ident,"run_metadata":{"created_at":stamp,"conclusion":"success"}}
+        calls=[]
+        out,holds,reads,probe=i.fresh_failure_controls(seen,{},i.event_time("2026-12-15T00:00:00Z"),
+            max_reads=4,history={},repository_scope=i.DIRECT_REPO,
+            read_api=lambda endpoint:(calls.append(endpoint) or {"workflow_runs":[]}))
+        self.assertEqual((out,holds,reads,probe),([],[],1,[i.DIRECT_REPO,".github/workflows/a.yml"]))
+        self.assertEqual(len(calls),1)
+        self.assertTrue(calls[0].startswith("repos/"+i.DIRECT_REPO+"/"))

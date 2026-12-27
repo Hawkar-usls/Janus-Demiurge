@@ -1,0 +1,23 @@
+name: JANUS TACHYON membrane contract R1
+on:
+  pull_request:
+    paths:
+      - 'tools/tachyon_experience_bridge_r1.py'
+      - 'tests/test_tachyon_experience_bridge_r1.py'
+      - '.github/workflows/tachyon-membrane-contract-r1.yml'
+      - '.github/workflows/tachyon-organic-forecast-r37.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Python and fail-closed boundary tests
+        run: |
+          python3 -m py_compile tools/tachyon_experience_bridge_r1.py tests/test_tachyon_experience_bridge_r1.py
+          python3 -m unittest discover -s tests -p 'test_tachyon_experience_bridge_r1.py' -v

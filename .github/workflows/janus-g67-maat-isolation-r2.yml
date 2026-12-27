@@ -1,0 +1,38 @@
+name: JANUS G67 MAAT Source Isolation R2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-maat-isolation-r2.yml'
+      - 'tools/maat_g67_source_isolation_r2.py'
+      - 'tests/test_maat_g67_source_isolation_r2.py'
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate fail-closed isolation contract
+        run: python -m unittest discover -s tests -p 'test_maat_g67_source_isolation_r2.py'
+      - name: Audit real source manifest (HOLD until present)
+        run: python -m tools.maat_g67_source_isolation_r2
+      - name: Archive receipt even on HOLD
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-maat-isolation-${{ github.run_id }}
+          path: runtime/g67-maat-isolation-r2/receipt.json
+          if-no-files-found: warn
+          retention-days: 90

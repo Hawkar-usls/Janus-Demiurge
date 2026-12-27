@@ -54,10 +54,11 @@ class MetaGoalEngine:
 
         logger.debug(f"Мета-цель: {self.current_goal}, прогресс: {self.discovery_progress:.2f}")
 
-    def modify_utility(self, base_utility: float, janus_state: Any) -> float:
+    def modify_utility(self, base_utility: float, janus_state: Any, *, rng=None) -> float:
         """Корректирует utility в соответствии с текущей целью."""
+        rng = random if rng is None else rng
         if self.current_goal == "UNDERSTAND_WORLD":
-            return base_utility + 0.2 * random.random()
+            return base_utility + 0.2 * rng.random()
         if self.current_goal == "OPTIMIZE_STRATEGY":
             return base_utility * 1.2
         if self.current_goal == "SEARCH_P_EQ_NP":

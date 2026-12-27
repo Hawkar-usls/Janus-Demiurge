@@ -1,0 +1,82 @@
+name: Strong Arms Apollo 11 Read-Only Acquisition
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Read-only audit stage'
+        type: choice
+        options: [pao_filter, tec_reconciliation]
+        default: pao_filter
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/strong-arms-apollo-acquire.yml'
+      - 'tools/strong_arms_acquire_r1.py'
+      - 'tools/strong_arms_visual_audit_r1.py'
+      - 'tools/strong_arms_tec_reconcile_r1.py'
+      - 'tools/strong_arms_split_r1.py'
+      - 'tools/strong_arms_pao_filter_r1.py'
+      - 'tests/test_strong_arms_pao_filter_r1.py'
+      - 'tests/test_strong_arms_split_r1.py'
+      - 'protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json'
+      - 'protocol/STRONG_ARMS_APOLLO_11_R1.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: (github.event_name == 'workflow_dispatch' && inputs.stage == 'tec_reconciliation') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/strong-arms-apollo-r1-20261226')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test splitter and timestamp contracts
+        run: python -m unittest discover -s tests -p test_strong_arms_split_r1.py -v
+      - name: Retrieve exact prior visual artifact (no repeated OCR)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17942627804/zip > "$RUNNER_TEMP/strong-arms-17942627804.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17962869883/zip > "$RUNNER_TEMP/strong-arms-17962869883.zip"
+      - name: Resolve only case 38 by adjacent context from pinned prior editions
+        run: python tools/strong_arms_tec_reconcile_r1.py --visual "$RUNNER_TEMP/strong-arms-17942627804.zip" --prior-reconciliation "$RUNNER_TEMP/strong-arms-17962869883.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strong-arms-tec-reconciliation
+          path: runtime/strong-arms-tec-reconciliation/
+          retention-days: 14
+  pao-filter:
+    if: (github.event_name == 'workflow_dispatch' && inputs.stage == 'pao_filter') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/strong-arms-pao-isolation-20261227')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test PAO quarantine and prior splitter contracts
+        run: python -m unittest discover -s tests -p 'test_strong_arms_*r1.py' -v
+      - name: Retrieve exact previously downloaded layout and visual audit artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17940264178/zip > "$RUNNER_TEMP/strong-arms-layout.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17942627804/zip > "$RUNNER_TEMP/strong-arms-visual.zip"
+      - name: Audit all PAO lines and seven experiment preflights without model invocation
+        run: python -m tools.strong_arms_pao_filter_r1 --layout "$RUNNER_TEMP/strong-arms-layout.zip" --visual "$RUNNER_TEMP/strong-arms-visual.zip"
+      - name: Assert no checkpoint or state modification
+        run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strong-arms-pao-filter-preflight
+          path: runtime/strong-arms-pao-filter/
+          if-no-files-found: error
+          retention-days: 14

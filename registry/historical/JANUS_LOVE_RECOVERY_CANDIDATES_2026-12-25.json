@@ -1,0 +1,178 @@
+{
+  "schema": "janus.meta_registry.historical_recovery_candidate.v1",
+  "date": "2026-12-25",
+  "source": "Read-only Yaksa E:\\Janus_Love historical inspection plus GitHub code search",
+  "authority": false,
+  "production_promotion": false,
+  "training_label": false,
+  "independent_exam": false,
+  "status": "CANDIDATE_ONLY_YOLO_PREFLIGHT_REQUIRED",
+  "findings": [
+    {
+      "id": "HISTORICAL_SURVIVE_OPTIMIZER_RESTORE_GAP",
+      "path": "Janus_Titan/All Star/core.py",
+      "definition_lines": [
+        515,
+        539
+      ],
+      "call_line": 1686,
+      "observation": "restore_model_state accepts optimizer and loads its state when supplied; SURVIVE call omits optimizer. Similar calls in other archived variants.",
+      "impact": "Historical rollback path restores model weights but not optimizer through this call.",
+      "modern_presence": "NOT_VERIFIED"
+    },
+    {
+      "id": "JGPT_BRIDGE_ADAMW_CUSTODY",
+      "paths": [
+        "jgpt_pc_bridge_v11_evolution/checkpoint_12.pt",
+        "jgpt_pc_bridge_v11_evolution/checkpoint_19.pt",
+        "jgpt_pc_bridge_v12_swarm_demiurge/checkpoint_304.pt",
+        "jgpt_pc_bridge_v12_swarm_demiurge/checkpoint_308.pt"
+      ],
+      "observation": "Each checkpoint has 77 model tensors and 77 optimizer states with step, exp_avg, exp_avg_sq. Steps 1920,3040,56221,56485. All 77 moment tensors change within each version.",
+      "limits": "No confirmed cross-version loader lineage or training RNG custody."
+    },
+    {
+      "id": "HISTORICAL_SOURCE_INGESTION_RISK",
+      "paths": [
+        "mod_scavenger(1).py",
+        "mod_beetle(1).py"
+      ],
+      "observation": "Archived ingestion code deletes source files after attempted processing, potentially without verified durable receipt.",
+      "modern_presence": "NOT_VERIFIED"
+    },
+    {
+      "id": "HISTORICAL_RESEARCH_OPERATORS",
+      "paths": [
+        "mod_synapse(1).py",
+        "argus(1).py",
+        "mod_retina(1).py"
+      ],
+      "observation": "Historical graph memory, hardware monitoring and visual ingestion designs; static source only, not proof of current absence.",
+      "limits": "Synapse has syntax error; Retina may delete image on failure."
+    },
+    {
+      "id": "HISTORICAL_EVIDENCE_CONTAMINATION",
+      "paths": [
+        "quantum_success_sim.py",
+        "mod_ghost_rider(1).py"
+      ],
+      "observation": "Synthetic/fallback success counts and deliberately distorted claims must never enter factual training or MAAT evidence."
+    }
+  ],
+  "current_repo_search": {
+    "repo": "Hawkar-usls/Janus-Demiurge",
+    "reference_commit": "5aadda989f5ca310aea224d63c8d823c39c4ae72",
+    "already_present_examples": [
+      "tools/native_hereditary_optimization_r58.py",
+      "tools/native_hereditary_evidence_r59.py",
+      "tools/survive_r6c_retention_diagnostic.py",
+      "tools/meta_registry_experience_intake_r1.py"
+    ],
+    "conclusion": "Do not reimplement existing hereditary, retention or registry mechanisms without exact current-main comparison."
+  },
+  "prioritized_actions": [
+    "P0: compare current main optimizer restoration and RNG contracts with historical gap; fix only if still present",
+    "P0: verify ingestion source retention, provenance and sealed exam isolation in current main",
+    "P1: test whether historical graph memory or monitoring offers measurable capability missing from current main",
+    "P1: import bounded operators only with source SHA, isolation, SURVIVE, independent MAAT and PR review"
+  ],
+  "release": "G66 CHAMPION; G67 HOLD; no historical model promoted",
+  "current_main_preflight": {
+    "reference": "main at GitHub read 2026-12-25",
+    "checks": [
+      {
+        "file": "tools/janus_generation_controller_r1.py",
+        "blob_sha": "90ef51fa477a00a58cc889c8d118609085db5f1e",
+        "result": "Candidate identity must be distinct valid SHA256 from parent; requires hereditary_state, source_isolation, survive, independent_maat PASS receipts; restoration requires weights, AdamW, Python/Torch/batch RNG and SURVIVE maps.",
+        "implication": "INVALID_CANDIDATE_IDENTITY cannot be repaired by substituting hashes or historical checkpoint metadata."
+      },
+      {
+        "file": "tools/native_existing_profile_custody_attestation_r2.py",
+        "blob_sha": "fbc5554ce0d4ee764b08cf5bf55ed35c0737cd23",
+        "result": "Independent readback verifies exact parent cold restore, optimizer step 24, digest, Python/Torch/sampler RNG; nevertheless candidate heredity and method admission HOLD.",
+        "implication": "Existing restoration mechanisms must be reused; historical Titan loader is not a drop-in fix."
+      },
+      {
+        "file": "tools/meta_registry_experience_intake_r1.py",
+        "blob_sha": "54f00c1b03359f1a6712d2c73623dd79a7fe3985",
+        "result": "Source-bound registry intake validates GitHub commit, completed successful run and jobs; registry claims explicitly not training labels.",
+        "implication": "Historical registry candidate cannot be admitted as fresh training observation."
+      }
+    ],
+    "next_narrow_task": "Trace actual producer of candidate_sha256 and receipt source for controller, compare current real source intake and missing independent MAAT receipts. No gate weakening.",
+    "modern_titan_gap_status": "NOT_PROVEN_IN_CURRENT_MAIN"
+  },
+  "generation_trace_r12": {
+    "verified_files": [
+      "tools/janus_generation_real_evidence_bridge_r1.py",
+      "tools/maat_g67_candidate_entry_r1.py",
+      "tools/maat_g67_source_isolation_r2.py",
+      "tools/janus_generation_controller_r1.py",
+      "tools/meta_registry_experience_intake_r1.py"
+    ],
+    "candidate_producer": "real_evidence_bridge hashes runtime/g67-maat-input/candidate.pt, only accepts hash if training-receipt, readback and maat-entry bind identical candidate and parent and receipt SHA256",
+    "source_run": "maat_g67_candidate_entry_r1.py pins historical producer run 51458053365",
+    "controller_gap": "Bridge intentionally supplies candidate identity only, not hereditary_state/source_isolation/survive/independent_maat generation-agnostic PASS receipts; controller correctly HOLDs. Missing identity arises if any required artifact absent or cross-hash mismatch; no current run artifacts inspected.",
+    "intake_gap": "meta_registry_experience_intake_r1.py is read-only research, marks historical replay only, native trainer admitted rows=0, fresh_r7_admitted=0, gradient_updates=0; cannot infer live ingestion failure from this research tool alone.",
+    "next": "Inspect actual latest controller Actions run artifacts and producer run receipts, then trace missing artifact exact field and live intake pipeline before proposing minimal code change.",
+    "no_fake_hashes": true
+  },
+  "live_actions_evidence_r13": {
+    "run": 51684215795,
+    "run_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/51684215795",
+    "artifacts": [
+      {
+        "name": "janus-generation-decision-51684215795",
+        "size_bytes": 417
+      },
+      {
+        "name": "janus-generation-real-evidence-51684215795",
+        "size_bytes": 584
+      }
+    ],
+    "job_logs": {
+      "historical_real_evidence": {
+        "candidate": true,
+        "training": true,
+        "readback": true,
+        "maat": false,
+        "reasons": [
+          "INVALID_CANDIDATE_IDENTITY"
+        ],
+        "decision": "HOLD"
+      },
+      "generation_decision": {
+        "reasons": [
+          "MISSING_PARENT_BOUND_CANDIDATE"
+        ],
+        "decision": "HOLD"
+      }
+    },
+    "confirmed_workflow_gap": "Workflow has two parallel jobs with no needs/dependency and separate ephemeral runtime folders. generation-decision invokes controller without downloading candidate-evidence.json. historical-real-evidence downloads candidate and readback but not maat-entry.json, and its bridge explicitly requires maat-entry to emit candidate_sha256. Thus two distinct fail-closed HOLD results.",
+    "related_run_checks": [
+      {
+        "run": 51682638851,
+        "name": "JANUS G67 MAAT Independent Anchor R1",
+        "jobs": [
+          "independent-anchor success",
+          "contract skipped"
+        ],
+        "artifacts": []
+      },
+      {
+        "run": 51682264168,
+        "name": "JANUS Native Model",
+        "status": "success",
+        "native_witness": "HOLD_PENDING_REVIEW; main_admitted false; training status not asserted"
+      },
+      {
+        "run": 51681626397,
+        "name": "JANUS SURVIVE R7 Fresh Admission",
+        "status": "skipped",
+        "artifacts": []
+      }
+    ],
+    "limits": "Inspected artifact inventory and actual GitHub Actions logs; ZIP bytes of controller artifacts and historical candidate were not independently downloaded or rehashed. No verified fresh admitted observation count from live R7 pipeline.",
+    "safe_fix_plan": "Before modifying workflow, locate legitimate maat-entry artifact producer and sealed receipt producers. Then wire existing producer outputs into a single downstream read-only decision job using explicit needs and SHA verification; no synthetic receipts or bypass. Tests must show HOLD for missing evidence and only real PASS receipts can allow eligibility."
+  }
+}

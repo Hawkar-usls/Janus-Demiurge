@@ -1,0 +1,42 @@
+name: Hereditary Learning Contract CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hereditary-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hereditary-contract:
+    name: hereditary-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Execute contract unit and negative tests
+        run: python -m unittest discover -s tests -p 'test_manifest_validator.py' -v
+      - name: Verify NIMB exact receipt custody and bounded log recovery
+        run: python -m unittest -v tests.test_nimb_review_admission tests.test_nimb_evidence_attestation
+      - name: Verify canonical generation state, fail-closed receipts and existing CAS preview
+        run: |
+          python -m unittest discover -s tests -p 'test_janus_generation_*_r1.py' -v
+          python -m unittest discover -s tests -p 'test_champion_release.py' -v
+          python -c 'from tools.janus_generation_controller_r1 import read_champion_state; print(read_champion_state())'
+      - name: Verify CLI rejects malformed manifest
+        run: |
+          printf '%s\n' '{"experiment":{}}' > "${RUNNER_TEMP}/invalid-hereditary-manifest.json"
+          if python -m tools.validate_manifest "${RUNNER_TEMP}/invalid-hereditary-manifest.json"; then
+            echo "::error::Invalid manifest was incorrectly accepted"
+            exit 1
+          fi
+          echo "Expected INVALID confirmed"

@@ -22,7 +22,7 @@ def write(p,v):
     with p.open("xb") as f:f.write(t.canonical(v)+b"\n")
 def scope():
     return os.environ.get("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1"
-def propose(p,parent):
+def propose(p,parent, *, replay_slot=None):
     if not scope() or not parent or p.get("phylogenesis_route",{}).get("status")!="HOLD_DESCENDANT_METHOD_EVIDENCE":return None
     if p.get("run")!=os.environ["GITHUB_RUN_ID"] or p.get("attempt")!="1" or p.get("parent")!=parent:return None
     need(hashfile(PARENT)==parent==read(STATE)["checkpoint_sha256"],"R65D_PARENT")
@@ -63,21 +63,37 @@ def propose(p,parent):
     # slot 1 has a measured rejection, use the existing R65E second-dose
     # decision, rather than making the positive-witness branch a permanent HOLD.
     if positive and (len(positive)!=1 or positive[0][0]["sha256"]!=pairs[-1]["sha256"]):return None
-    if (root/"slot-2/reservation.json").exists():return None
-    if positive and not (root/"slot-1/reservation.json").exists():
+    has1=(root/"slot-1/reservation.json").exists() and replay_slot!=1
+    has2=(root/"slot-2/reservation.json").exists() and replay_slot!=2
+    if has2:return None
+    if positive and not has1:
         witness,plan=positive[0]
         if plan["corpus"]==p["corpus"]:return None
         reason="R65F_POSITIVE_RESUMED_RESEARCH_FRESH_CORPUS"
         slot=1;steps=12
-    elif (root/"slot-1/reservation.json").exists():
+    elif has1:
         res=checked(root/"slot-1/reservation.json");out=root/"slot-1/outcome.json"
-        if not out.exists() or (root/"slot-2/reservation.json").exists():return None
+        if not out.exists() or has2:return None
         previous=checked(out)
         if positive:
             need(res.get("positive_research_witness")==positive[0][0]["sha256"]
                  and res["reason"]=="R65F_POSITIVE_RESUMED_RESEARCH_FRESH_CORPUS"
                  and res["corpus"]!=positive[0][1]["corpus"],"R65F_PRIOR_WITNESS_BIND")
-        need(previous["reservation"]==res["sha256"] and previous["parent"]==parent==res["parent"] and previous["run"]==res["run"] and previous["corpus"]==res["corpus"] and previous["gradient_updates"]==res["steps"]==12 and res["slot"]==1 and res["lr"]==LR and res["authority"] is False and previous["authority"] is False,"R65E_PRIOR_BINDING")
+        need(previous["reservation"]==res["sha256"] and previous["parent"]==parent==res["parent"] and previous.get("reservation_run",previous["run"])==res["run"] and previous["corpus"]==res["corpus"] and previous["gradient_updates"]==res["steps"]==12 and res["slot"]==1 and res["lr"]==LR and res["authority"] is False and previous["authority"] is False,"R65E_PRIOR_BINDING")
+        if res.get("schema")=="janus.native.homeostasis.r65d.reservation.v2":
+            need(previous.get("schema")=="janus.native.homeostasis.r65d.outcome.v2"
+                 and previous.get("reservation_run")==res["run"]
+                 and previous.get("claim_commit") is not None and previous.get("claim_sha256") is not None
+                 and str(previous["run"]).isdigit() and int(previous["run"])>int(res["run"]),"R65E_REVIEWED_EXECUTION")
+            from tools.nimb_r65d_continuation import claim_ref
+            from tools import nimb_review_staging as n
+            need(n.remote_head(claim_ref(res))==previous["claim_commit"],"R65E_CLAIM_READBACK")
+            n.git("fetch","--no-tags","origin",claim_ref(res))
+            need(n.out("rev-parse","FETCH_HEAD")==previous["claim_commit"] and n.remote_head(claim_ref(res))==previous["claim_commit"],"R65E_CLAIM_MOVED")
+            witness=json.loads(n.out("show","-s","--format=%B",previous["claim_commit"]))
+            need(t.verified(witness) and witness["sha256"]==previous["claim_sha256"] and witness["reservation"]==res["sha256"] and witness["run"]==previous["run"],"R65E_CLAIM_BINDING")
+        else:
+            need(previous["run"]==res["run"],"R65E_LEGACY_BINDING")
         need(str(previous["run"]).isdigit() and int(previous["run"])<int(p["run"]),"R65E_CHRONOLOGY")
         if previous["status"]!="REJECTED":return None
         rec=read(Path("janus_model/receipts")/("training-"+previous["run"]+".json"))
@@ -98,24 +114,85 @@ def propose(p,parent):
         else:return None
         slot=2
     else:slot=1;steps=12
-    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v1","run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":reason,"neutral_zone":neutral,"positive_research_witness":positive[0][0]["sha256"] if positive else None,"authority":False,"promotion_authority":False})
+    return t.seal({"schema":"janus.native.homeostasis.r65d.reservation.v2","state_sha256":hashfile(STATE),"evaluation_contract_sha256":corpus["evaluation_contract_sha256"],"corpus_bytes":{name:hashfile(Path("runtime/corpus")/name) for name in ("train.txt","holdout.txt","corpus_manifest.json")},"run":p["run"],"attempt":"1","parent":parent,"corpus":p["corpus"],"native_plan_sha256":t.digest(p),"r3a":r3["sha256"],"r65c_pairs":[v["sha256"] for v in pairs],"previous":previous["sha256"] if previous else None,"slot":slot,"steps":steps,"lr":LR,"reason":reason,"neutral_zone":neutral,"positive_research_witness":positive[0][0]["sha256"] if positive else None,"authority":False,"promotion_authority":False})
+def prepare(p,parent):
+    """Prefer a still-unconsumed reviewed reservation; do not recreate its budget."""
+    from tools import nimb_r65d_continuation as c
+    from tools import nimb_review_staging as n
+    root=ROOT/parent
+    pending=[slot for slot in (1,2) if (root/f"slot-{slot}/reservation.json").exists()
+             and not (root/f"slot-{slot}/outcome.json").exists()]
+    if not pending:return propose(p,parent),None
+    need(len(pending)==1,"R65D_PENDING_CONFLICT")
+    slot=pending[0]
+    path=root/f"slot-{slot}/reservation.json"
+    old=checked(path)
+    # Historical v1 reserves cannot be upgraded or replayed without provenance.
+    c.validate_reservation(old,old["run"],old["attempt"],str(path))
+    need(n.remote_head(c.claim_ref(old)) is None,"R65D_CLAIM_ALREADY_EXISTS")
+    fresh=propose(p,parent,replay_slot=slot)
+    need(fresh is not None,"R65D_REEVALUATED_HOLD")
+    c.equivalent(old,fresh)
+    review=c.reviewed(old)
+    need(review["main"]==n.out("rev-parse","HEAD"),"R65D_CHECKOUT_STALE")
+    return old,t.seal({"schema":"janus.native.homeostasis.r65d.continuation.v1",
+                       "reservation":old["sha256"],"reservation_run":old["run"],
+                       "run":p["run"],"attempt":p["attempt"],"plan_sha256":t.digest(p),
+                       "review":review,"authority":False})
+
 def reserve():
     a=checked(RUN/"method-admission.json");v=a["homeostasis"]
     need(scope() and t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and a["allow_training"] is True and a["forced"] is False and a["plan_sha256"]==v["native_plan_sha256"],"R65D_ADMISSION")
     path=ROOT/v["parent"]/("slot-"+str(v["slot"]))/"reservation.json"
+    from tools.nimb_r65d_continuation import validate_reservation
+    validate_reservation(v,v["run"],v["attempt"],str(path))
+    need(a.get("homeostasis_continuation") is None,"R65D_NOT_NEW")
     write(path,v)
     print(path)
+
+def bound_continuation():
+    from tools import nimb_r65d_continuation as c
+    a=checked(RUN/"method-admission.json");v=a["homeostasis"];q=a["homeostasis_continuation"]
+    p=read(RUN/"plan.json")
+    need(scope() and t.verified(v) and t.verified(q) and a["allow_training"] is True
+         and a["forced"] is False and a["promotion_authority"] is False
+         and a["run"]==q["run"]==p["run"]==os.environ["GITHUB_RUN_ID"]
+         and a["attempt"]==q["attempt"]==p["attempt"]=="1"
+         and a["parent"]==v["parent"]==p["parent"]==hashfile(PARENT)
+         and a["plan_sha256"]==q["plan_sha256"]==t.digest(p)
+         and q["reservation"]==v["sha256"] and q["reservation_run"]==v["run"]
+         and q["authority"] is False,"R65D_CONTINUATION_BINDING")
+    fresh=propose(p,v["parent"],replay_slot=v["slot"])
+    need(fresh is not None,"R65D_REEVALUATED_HOLD")
+    c.equivalent(v,fresh)
+    path=ROOT/v["parent"]/("slot-"+str(v["slot"]))
+    need(not (path/"outcome.json").exists() and checked(path/"reservation.json")==v,
+         "R65D_RESERVATION_OR_OUTCOME")
+    return v,q,p
+
+def claim():
+    from tools import nimb_r65d_continuation as c
+    v,q,p=bound_continuation()
+    review=c.reviewed(v)
+    from tools import nimb_review_staging as n
+    need(review==q["review"] and review["main"]==n.out("rev-parse","HEAD"),"R65D_REVIEW_CHANGED")
+    receipt=c.create_claim(v,p,review)
+    write(RUN/"r65d-claim.json",receipt)
+    print("R65D_REVIEWED_ONE_SHOT_CLAIM",receipt["commit"])
+
 def execution():
-    a=checked(RUN/"method-admission.json");v=a["homeostasis"]
-    need(t.verified(v) and v["run"]==os.environ["GITHUB_RUN_ID"] and v["steps"] in (6,12,24) and v["lr"]==LR and (v["steps"]!=24 or (v["slot"]==2 and v["reason"]=="R65E_NEUTRAL_ZONE_DOSE_CHALLENGE" and v.get("neutral_zone") is not None)),"R65D_EXECUTION")
-    path=ROOT/v["parent"]/("slot-"+str(v["slot"]))/"reservation.json"
-    need(checked(path)==v,"R65D_RESERVATION")
-    need(subprocess.check_output(["git","show","origin/main:"+str(path)],timeout=30)==path.read_bytes(),"R65D_REMOTE_RESERVATION")
+    from tools import nimb_r65d_continuation as c
+    v,q,p=bound_continuation()
+    claim=read(RUN/"r65d-claim.json")
+    c.verify_claim(v,p,claim,require_fresh_main=True)
     print(v["steps"],v["lr"])
 def outcome():
     a=checked(RUN/"method-admission.json");v=a.get("homeostasis")
     if not v:return
-    need(t.verified(v),"R65D_HOMEOSTASIS")
+    from tools import nimb_r65d_continuation as c
+    v,q,p=bound_continuation()
+    claim=read(RUN/"r65d-claim.json")
+    record=c.verify_claim(v,p,claim)
     path=ROOT/v["parent"]/("slot-"+str(v["slot"]))
     need(checked(path/"reservation.json")==v,"R65D_RESERVED")
     rec=read(Path("runtime/training-receipt.json"));e=read(RUN/"execution.json")
@@ -124,6 +201,6 @@ def outcome():
     delta=[rec["candidate_eval_loss"]/rec["incumbent_eval_loss"]-1,rec["candidate_anchor_eval_loss"]/rec["incumbent_anchor_eval_loss"]-1]
     need(all(math.isfinite(x) for x in delta),"R65D_FINITE")
     cr=rec["continuity"]["receipt"];need(cr["step"]==cr["target"]==v["steps"],"R65D_CONTINUITY")
-    result=t.seal({"schema":"janus.native.homeostasis.r65d.outcome.v1","run":v["run"],"parent":v["parent"],"corpus":v["corpus"],"reservation":v["sha256"],"receipt_sha256":t.digest(rec),"gradient_updates":v["steps"],"method_reason":v["reason"],"minimum_meaningful_improvement_fraction":gate["minimum_meaningful_improvement_fraction"],"meaningful_improvement":gate["meaningful_improvement"],"adaptive_nonregression":gate["adaptive_nonregression"],"anchor_nonregression":gate["anchor_nonregression"],"status":rec["status"],"relative_losses":delta,"anchor_limit":gate["nonregression_noise_fraction"],"candidate_checkpoint_sha256":rec["candidate_checkpoint_sha256"],"authority":False,"gs_delta":0})
+    result=t.seal({"schema":"janus.native.homeostasis.r65d.outcome.v2","run":p["run"],"reservation_run":v["run"],"claim_commit":claim["commit"],"claim_sha256":record["sha256"],"parent":v["parent"],"corpus":v["corpus"],"reservation":v["sha256"],"receipt_sha256":t.digest(rec),"gradient_updates":v["steps"],"method_reason":v["reason"],"minimum_meaningful_improvement_fraction":gate["minimum_meaningful_improvement_fraction"],"meaningful_improvement":gate["meaningful_improvement"],"adaptive_nonregression":gate["adaptive_nonregression"],"anchor_nonregression":gate["anchor_nonregression"],"status":rec["status"],"relative_losses":delta,"anchor_limit":gate["nonregression_noise_fraction"],"candidate_checkpoint_sha256":rec["candidate_checkpoint_sha256"],"authority":False,"gs_delta":0})
     write(path/"outcome.json",result);print(path/"outcome.json")
-if __name__=="__main__":{"reserve":reserve,"execution":execution,"outcome":outcome}[sys.argv[1]]()
+if __name__=="__main__":{"reserve":reserve,"claim":claim,"execution":execution,"outcome":outcome}[sys.argv[1]]()

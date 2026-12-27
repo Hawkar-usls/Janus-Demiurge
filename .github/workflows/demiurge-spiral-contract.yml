@@ -13,6 +13,8 @@ on:
       - 'janus_core/convergence_engine.py'
       - 'janus_genesis/demiurge.py'
       - 'tools/demiurge_scout_swarm.py'
+      - 'tools/anti_stub_scoped_recovery_cli.py'
+      - 'tests/test_restored_authority_membrane.py'
       - 'restored/**'
       - 'protocol/DEMIURGE_SPIRAL_EVOLUTION-v1.json'
       - 'protocol/SWARM_GENOME_LEDGER-v1.json'
@@ -33,6 +35,8 @@ on:
       - 'janus_core/convergence_engine.py'
       - 'janus_genesis/demiurge.py'
       - 'tools/demiurge_scout_swarm.py'
+      - 'tools/anti_stub_scoped_recovery_cli.py'
+      - 'tests/test_restored_authority_membrane.py'
       - 'restored/**'
       - 'protocol/DEMIURGE_SPIRAL_EVOLUTION-v1.json'
       - 'protocol/SWARM_GENOME_LEDGER-v1.json'
@@ -67,6 +71,7 @@ jobs:
             janus_core/convergence_engine.py \
             janus_genesis/demiurge.py \
             tools/demiurge_scout_swarm.py
+          python -m py_compile tools/anti_stub_scoped_recovery_cli.py
           python -m compileall -q restored
       - name: Run spiral and genome regression suite
         run: python -m unittest discover -s tests -p 'test_*spiral*.py' && python -m unittest discover -s tests -p 'test_swarm_genome_ledger.py'

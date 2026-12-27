@@ -2,6 +2,7 @@
 import base64,hashlib,json,os,re,subprocess
 from pathlib import Path
 from datetime import datetime, timezone
+from functools import lru_cache
 from tools.beacon_external_receiver import seal,check,sha
 from tools.conductor_organism_observation import gh_read
 
@@ -12,6 +13,7 @@ HEAD=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 HEX=re.compile(r"[0-9a-f]{64}")
 # Bounded capacity extension; historical receipts stay immutable. API budgets unchanged.
 # Bounded active admission window, not a lifetime archive capacity.
+# Discovery is bounded by its existing read budgets, never by archive size.
 LIMIT=768
 READ_LIMIT=8
 SUCCESS_READ_LIMIT=12
@@ -182,7 +184,7 @@ def archive_rows(seen,ledger,read_api=gh_read,max_reads=ARCHIVE_READ_LIMIT):
         try:
             ident=identity(source);root=sha(ident)
             if root in seen:continue
-            if len(seen)+len(out)>=LIMIT or reads+3>max_reads:break
+            if reads+3>max_reads:break
             need(pairs.get((ident["repository"],ident["workflow"]))=={"success","failure"},"ARCHIVE_MATCHED_CONTROL_REQUIRED")
             need(source.get("source_conclusion")=="failure","ARCHIVE_FAILURE_HINT")
             repo,run,attempt=ident["repository"],ident["run"],ident["attempt"]
@@ -268,9 +270,8 @@ def pagume_rows(seen,ledger,cutoff,prior_probes=(),read_api=gh_read,max_reads=AR
                 f,c,control=pagume_pair(source,cutoff)
                 root=sha(f);cr=sha(c)
                 if root in seen and cr in seen:continue
-                missing=int(root not in seen)+int(cr not in seen)
                 cost=3*int(root not in seen)+2*int(cr not in seen)
-                if len(seen)+missing>LIMIT or reads+cost>max_reads:continue
+                if reads+cost>max_reads:continue
                 key=(f["repository"],f["workflow"])
                 choices.append((root in prior_probes,families.get(key)=={"success","failure"},
                                 source["created_at"],f["run"],root,cr,source,control))
@@ -396,7 +397,7 @@ def fleet_failures(seen, ledger, cutoff, snapshot, previous, *, max_reads, read_
 
     out = []
     for repo in order[start:] + order[:start]:
-        if audit["reads"] + 4 > max_reads or len(seen) + len(out) >= LIMIT:
+        if audit["reads"] + 4 > max_reads:
             break
         audit["last"] = repo
         audit["probes"].append(repo)
@@ -435,7 +436,7 @@ def fleet_failures(seen, ledger, cutoff, snapshot, previous, *, max_reads, read_
                      "policy":"PAGUME_FLEET_FRESH_FAILURE_R1"}
             obj = capture(row, ledger, read_api=get, archive_provenance=proof)
             validate_candidate(obj, sha(identity(row)))
-            # Leave capacity for useful evidence. Never modify a prior receipt.
+            # Spend reads on useful evidence. Never modify a prior receipt.
             viable = r6c_fresh_failure_feasibility({obj["root"]:obj}, cutoff)
             if viable is None or not viable["families"]:
                 audit["holds"].append({"run":run,"reason":"NO_FRESH_R6C_FEATURE"})
@@ -466,9 +467,8 @@ def direct_pair_options(failures,successes,seen,cutoff,max_reads):
                 # A known control verifies family comparability but is not
                 # counted as a new group. Avoid another duplicate source head.
                 if cr not in seen and (c["repository"],c["head"]) in known_heads:continue
-                missing=1+int(cr not in seen)
                 cost=3+2*int(cr not in seen)
-                if len(seen)+missing>LIMIT or cost>max_reads:continue
+                if cost>max_reads:continue
                 family=(f["repository"],f["workflow"])
                 priority=(families.get(family)=={"success","failure"},cr in seen,
                           failure["created_at"],failure["run_id"],control["created_at"],control["run_id"])
@@ -619,6 +619,11 @@ def current_intake_cutoff():
          git("rev-parse","HEAD:"+comparison.as_posix()),"R6C_INTAKE_FROZEN")
     later=event_time(git("show","-s","--format=%cI",ids[0]))
     need(later>=newest,"R6C_PUBLICATION_ORDER")
+    r7_result=ROOT.parent/"SURVIVE_FRESH_PAIRED_R7"/g2["sha256"]/plan["sha256"]/"comparison"/"result.json"
+    if r7_result.is_file():
+        basis=r8_discovery_basis()
+        need(basis is not None and basis["cutoff"]>=later,"R8_INTAKE_PUBLICATION_ORDER")
+        return basis["cutoff"]
     return later
 
 def success_probe_priority(item,old_roots,cutoff,last_probed):
@@ -641,11 +646,14 @@ def success_probe_priority(item,old_roots,cutoff,last_probed):
             not bool(failures),compatible(failures,successes),len(rs),len(successes),key)
 
 
-def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=()):
+def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api=gh_read, skip_probes=(), repository_scope=None, preferred_workflows=(), canonical_wide=False):
     """Reverse control discovery: fresh known success -> actual failure.
     
-    One exact-family probe per cycle, sharing the existing success-control
-    read allowance. Never induce failures, alter labels or admit training.
+    One listing per probe, sharing the existing success-control read allowance.
+    The P0 canonical pass can inspect the entire repository rather than a single
+    workflow; every captured failure still requires its exact fresh control,
+    distinct head, first attempt and independent run/job re-reads.
+    Never induce failures, alter labels or admit training.
     """
     out, holds, reads, probe = [], [], 0, None
     if cutoff is None or max_reads < 4:
@@ -654,6 +662,8 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     heads = set()
     for obj in seen.values():
         i = obj["identity"]
+        if repository_scope is not None and i["repository"] != repository_scope:
+            continue
         if event_time(obj["run_metadata"]["created_at"]) <= cutoff:
             continue
         heads.add((i["repository"], i["head"]))
@@ -665,11 +675,18 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
     choices = [(key, fam) for key, fam in families.items() if fam["success"] and key not in skipped]
     if not choices:
         return out, holds, reads, probe
-    key, fam = min(choices, key=lambda v: (
-        history.get(v[0], 0), bool(v[1]["failure"]),
-        -len({o["identity"]["head"] for o in v[1]["success"]}), v[0]))
+    # Keep the ordinary fair rotation; the P0 wide pass can choose a
+    # productive family from the same single listing request.
+    preferred = set(preferred_workflows)
+    def priority(entry):
+        key, fam = entry
+        return (history.get(key, 0), key[1] not in preferred, bool(fam["failure"]),
+                -len({o["identity"]["head"] for o in fam["success"]}), key)
+    need(not canonical_wide or repository_scope == DIRECT_REPO, "G66_WIDE_CANONICAL_SCOPE")
+    key, fam = min(choices, key=priority)
     repo, workflow = key
     probe = list(key)
+    candidates = dict(choices) if canonical_wide else {key: fam}
     def get(endpoint):
         nonlocal reads
         need(reads < max_reads, "FRESH_FAILURE_READ_BUDGET")
@@ -677,31 +694,39 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
         return read_api(endpoint)
     try:
         filename = workflow.rsplit("/", 1)[-1]
-        listing = get(f"repos/{repo}/actions/workflows/{filename}/runs?branch=main&status=failure&per_page=30")
+        limit = 100 if canonical_wide else 30
+        endpoint = (f"repos/{repo}/actions/runs" if canonical_wide else
+                    f"repos/{repo}/actions/workflows/{filename}/runs")
+        listing = get(f"{endpoint}?branch=main&status=failure&per_page={limit}")
         need(isinstance(listing, dict) and isinstance(listing.get("workflow_runs"), list)
-             and len(listing["workflow_runs"]) <= 30, "FRESH_FAILURE_LIST")
+             and len(listing["workflow_runs"]) <= limit, "FRESH_FAILURE_LIST")
         options = []
         for m in listing["workflow_runs"]:
-            if (m.get("path") != workflow or m.get("head_branch") != "main"
+            family_key = (repo, m.get("path"))
+            if (family_key not in candidates or m.get("head_branch") != "main"
                 or m.get("status") != "completed" or m.get("conclusion") != "failure"
                 or m.get("run_attempt") != 1 or (m.get("repository") or {}).get("full_name") != repo
                 or (m.get("head_repository") or {}).get("full_name") != repo
                 or event_time(m["created_at"]) <= cutoff):
                 continue
             row = {"repository": repo, "run_id": m["id"], "run_attempt": 1,
-                   "head": m["head_sha"], "workflow": workflow,
+                   "head": m["head_sha"], "workflow": family_key[1],
                    "created_at": m["created_at"], "source_conclusion": "failure"}
             ident = identity(row)
             root = sha(ident)
             if root in seen or (repo, ident["head"]) in heads:
                 continue
-            controls = [o for o in fam["success"] if o["identity"]["head"] != ident["head"]]
+            family = candidates[family_key]
+            controls = [o for o in family["success"] if o["identity"]["head"] != ident["head"]]
             if controls:
                 control = min(controls, key=lambda o: (o["run_metadata"]["created_at"], o["root"]))
-                options.append((event_time(row["created_at"]), row["run_id"], root, row, control))
+                options.append((priority((family_key, family)),
+                                event_time(row["created_at"]), row["run_id"], root, row, control))
         if not options:
             return out, holds, reads, probe
-        _, run, root, row, control = min(options, key=lambda v: v[:3])
+        _, _, run, root, row, control = min(options, key=lambda v: v[:4])
+        workflow = row["workflow"]
+        probe = [repo, workflow]
         jobs = get(f"repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=50")
         need(isinstance(jobs, dict) and isinstance(jobs.get("jobs"), list)
              and jobs.get("total_count") == len(jobs["jobs"]) and 0 < len(jobs["jobs"]) <= 50,
@@ -721,7 +746,8 @@ def fresh_failure_controls(seen, ledger, cutoff, *, max_reads, history, read_api
                       "discovery_reference": f"https://github.com/{repo}/actions/runs/{run}",
                       "first_jobs_observation_sha256": sha(jobs), "rubicon_selected": False,
                       "control_root": control["root"], "control_receipt": control["sha256"],
-                      "policy": "FRESH_REVERSE_CONTROL_R1"}
+                      "policy": "FRESH_REVERSE_CONTROL_R1",
+                      "listing_scope": "CANONICAL_REPOSITORY" if canonical_wide else "EXACT_WORKFLOW"}
         obj = capture(row, ledger, read_api=get, archive_provenance=provenance)
         validate_candidate(obj, root)
         out.append(obj)
@@ -769,6 +795,102 @@ def r6c_balance_bound(groups):
     return bound
 
 
+@lru_cache(maxsize=1)
+def r8_discovery_basis():
+    """Read the same immutable R7 ancestry/cutoff/aliases as the actual R8 gate.
+
+    This process only reads committed inputs. The cache is per invocation of
+    intake and cannot turn a working-tree candidate into an admitted example.
+    """
+    need(subprocess.check_output(["git","rev-parse","--is-shallow-repository"],
+                                 timeout=15,text=True).strip()=="false","R8_FULL_HISTORY_REQUIRED")
+    from tools import conductor_survive_r8_admit as r8
+    from tools import conductor_hereditary_civilization_r1 as g1
+    from tools import conductor_hereditary_successor_r1 as g2
+    from tools import conductor_closed_learning as lane
+    parent=lane.published(g1.ROOT/"result.json")
+    frozen=lane.published(g2.ROOT/"result.json")
+    src=r8.source_context(parent,frozen)
+    if src is None:
+        return None
+    history, _, _, historical, cutoff, _, dest, t=src
+    _, q, *_=history
+    old=lane.published(t.ROOT/"plan.json")
+    t.check(old)
+    aliases=r8.historical_compact_aliases(historical,t)
+    return {"cutoff":cutoff,"context":q["inherited_context"],
+            "old_roots":{r["root"] for r in historical}|{r["root"] for r in old["groups"]},
+            "old_heads":{(r["identity"]["repository"],r["identity"]["head"]) for r in historical},
+            "old_features":{r["feature_sha256"] for r in historical}|aliases,
+            "plan_exists":(dest/"plan.json").is_file(),"intake":t}
+
+
+def r8_routing_inventory(seen, basis, *, encode, inventory, digest=sha):
+    """Necessary-condition routing witness; never builds a fit/held cohort.
+
+    Match the R8 active window, compact representation, canonical first-attempt
+    scope, historical aliases and conflict quarantine. New in-memory receipts
+    contribute conservatively to routing ONLY; R8 still reads committed data.
+    """
+    context=basis["context"];cutoff=basis["cutoff"]
+    canonical,conflicts=inventory(list(seen.values()),context)
+    active=sorted(seen,key=lambda k:(event_time(seen[k]["run_metadata"]["created_at"]),k),
+                  reverse=True)[:LIMIT]
+    groups={};excluded={"old_source":0,"leak_or_scrub":0,"over_context":0,"old_feature":0,
+                        "conflicting_feature":0,"noncanonical_or_retry":0,"before_cutoff":0}
+    for root in active:
+        obj=canonical.get(root)
+        if obj is None:
+            excluded["noncanonical_or_retry"]+=1;continue
+        i=obj["identity"];label=obj["run_metadata"]["conclusion"]
+        if i["repository"]!=DIRECT_REPO or type(i["attempt"]) is not int or i["attempt"]!=1:
+            excluded["noncanonical_or_retry"]+=1;continue
+        if event_time(obj["run_metadata"]["created_at"])<=cutoff:
+            excluded["before_cutoff"]+=1;continue
+        if root in basis["old_roots"] or (i["repository"],i["head"]) in basis["old_heads"]:
+            excluded["old_source"]+=1;continue
+        need(label in ("failure","success"),"R8_ROUTING_LABEL")
+        key=(i["repository"],i["workflow"])
+        for task in obj["tasks"]:
+            if task["observed_target"]!=label:continue
+            raw=task["input"]
+            ids=encode(i["workflow"],raw["job"],raw["step"])
+            if ids is None:
+                excluded["leak_or_scrub"]+=1;continue
+            if len(ids)>context:
+                excluded["over_context"]+=1;continue
+            feature=digest(ids)
+            if feature in basis["old_features"]:
+                excluded["old_feature"]+=1;continue
+            if feature in conflicts:
+                excluded["conflicting_feature"]+=1;continue
+            entry=groups.setdefault(key,{k:{"roots":set(),"heads":set(),"features":set()}
+                                         for k in ("success","failure")})[label]
+            entry["roots"].add(root);entry["heads"].add((i["repository"],i["head"]))
+            entry["features"].add(feature)
+    families={k:{f:len(s) for f,s in v["failure"].items()} for k,v in groups.items()
+              if v["failure"]["roots"]}
+    success_only=sorted(k[1] for k,v in groups.items()
+                        if v["success"]["roots"] and not v["failure"]["roots"])
+    return {"families":families,"balance_bound":r6c_balance_bound(groups),"excluded":excluded,
+            "encoding":"WORKFLOW_JOB_STEP_LOSSLESS_COMPACT_R2","context":context,
+            "cutoff":cutoff.isoformat(),"target_phase":"R8","canonical_only":True,
+            "preferred_failure_workflows":success_only,
+            "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
+
+
+def r8_fresh_failure_feasibility(seen, cutoff):
+    from tools import conductor_hereditary_civilization_r1 as g1
+    basis=r8_discovery_basis()
+    need(basis is not None and cutoff==basis["cutoff"],"R8_ROUTING_CUTOFF")
+    if basis["plan_exists"]:return None
+    t=basis["intake"]
+    return r8_routing_inventory(seen,basis,
+        encode=lambda w,j,s:g1.encode_feature(w,j,s,t,g1.COMPACT_ENCODING)[0],
+        inventory=lambda objects,context:g1.canonical_feature_inventory(objects,context,t,g1.COMPACT_ENCODING),
+        digest=g1.lane.digest)
+
+
 def r6c_fresh_failure_feasibility(seen, cutoff):
     """Use *the trainer's original encoder* to target missing real controls.
 
@@ -798,7 +920,10 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
              and comparison["authority"] is False and comparison["production_promotion"] is False,
              "FRESH_R7_PREDECESSOR")
         r7=ROOT.parent/"SURVIVE_FRESH_PAIRED_R7"/g2["sha256"]/previous["sha256"]
-        if (r7/"plan.json").is_file():return None
+        if (r7/"plan.json").is_file():
+            if (r7/"comparison"/"result.json").is_file():
+                return r8_fresh_failure_feasibility(seen,cutoff)
+            return None
         spent=[*previous["fit"],*previous["validation"],*previous["held"]]
         phase="R7"
     from tools import conductor_hereditary_civilization_r1 as g1
@@ -856,6 +981,200 @@ def r6c_fresh_failure_feasibility(seen, cutoff):
             "scope":"EXACT_SOURCE_ENCODER_ONLY__NOT_COHORT_ADMISSION"}
 
 
+def g66_canonical_failure_inventory(seen, cutoff, *, encode, context):
+    """Routing inventory, not a training cohort or an independent MAAT panel.
+
+    Use exactly the existing native task encoding at G66's fixed context.
+    Conflicting feature labels are quarantined in the inventory (both labels);
+    repeated roots, heads and features are not counted as new abilities.
+    The immutable archive is never rewritten or relabeled.
+    """
+    if cutoff is None:
+        return None
+    by_feature={}
+    excluded={"external":0,"retry":0,"encoding":0,"historical_feature":0,"conflicting_feature":0}
+    for root,obj in seen.items():
+        ident=obj["identity"]
+        if ident["repository"]!=DIRECT_REPO:
+            excluded["external"]+=1
+            continue
+        if ident["attempt"]!=1:
+            excluded["retry"]+=1
+            continue
+        fresh=event_time(obj["run_metadata"]["created_at"])>cutoff
+        for task in obj["tasks"]:
+            label=task["observed_target"]
+            need(label in ("success","failure"),"G66_INVENTORY_LABEL")
+            q=task["input"]
+            ids=encode(ident["workflow"],q["job"],q["step"],context)
+            if ids is None:
+                excluded["encoding"]+=1
+                continue
+            key=sha(ids)
+            entry=by_feature.setdefault(key,{"labels":set(),"old":False,"fresh":[]})
+            entry["labels"].add(label)
+            if not fresh:
+                entry["old"]=True
+            else:
+                entry["fresh"].append((root,ident["head"],ident["workflow"]))
+    clean={c:{"features":set(),"roots":set(),"heads":set(),"workflows":set()} for c in ("success","failure")}
+    for key,entry in by_feature.items():
+        if len(entry["labels"])!=1:
+            excluded["conflicting_feature"]+=1
+            continue
+        if entry["old"]:
+            excluded["historical_feature"]+=1
+            continue
+        label=next(iter(entry["labels"]))
+        if not entry["fresh"]:continue
+        v=clean[label];v["features"].add(key)
+        for root,head,workflow in entry["fresh"]:
+            v["roots"].add(root);v["heads"].add(head);v["workflows"].add(workflow)
+    counts={label:{field:len(values) for field,values in group.items()}
+            for label,group in clean.items()}
+    failure=counts["failure"]
+    # Discovery-only target, not a relaxation or addition to the G67 exam.
+    need_more=(failure["features"]<6 or failure["heads"]<3 or failure["workflows"]<2)
+    return {"scope":"G66_CANONICAL_ROUTING_ONLY__NOT_TRAINING_ADMISSION",
+            "cutoff_utc":cutoff.isoformat(),"context":context,"counts":counts,
+            "excluded":excluded,"distinct_encoded_features":len(by_feature),
+            "prioritize_failure_discovery":need_more,
+            "failure_workflows":sorted(clean["failure"]["workflows"]),
+            "success_workflows":sorted(clean["success"]["workflows"]),
+            "authority":False,"training_admitted":False,"independent_exam":False}
+
+
+def g66_encoding_exclusion_audit(seen, cutoff, *, encode, compact_encode, explain_rejection, context):
+    """Exact original-encoder exclusion accounting, compact representation shadow.
+    Rows are not independent novel features. Never persist rejected text/secrets.
+    """
+    def bucket():
+        return {"rows":0,"canonical_fit":0,"over_context":0,
+                "invalid_parts":0,"leak_pattern":0,"secret_scrub":0,
+                "compact_rescue":0,"compact_over_context":0,"compact_unavailable":0}
+    by_age={age:{label:bucket() for label in ("success","failure")}
+            for age in ("fresh","historical")}
+    fresh_workflows={}
+    for obj in seen.values():
+        ident=obj["identity"]
+        if ident["repository"]!=DIRECT_REPO or ident["attempt"]!=1:
+            continue
+        age="fresh" if event_time(obj["run_metadata"]["created_at"])>cutoff else "historical"
+        for task in obj["tasks"]:
+            label=task["observed_target"]
+            need(label in ("success","failure"),"G66_AUDIT_LABEL")
+            q=task["input"]
+            args=(ident["workflow"],q["job"],q["step"])
+            targets=[by_age[age][label]]
+            if age=="fresh":
+                family=fresh_workflows.setdefault(ident["workflow"],
+                         {c:bucket() for c in ("success","failure")})
+                targets.append(family[label])
+            def count(key):
+                for row in targets:
+                    row[key]+=1
+            count("rows")
+            original=encode(*args,None)
+            fixed=encode(*args,context)
+            if original is None:
+                need(fixed is None,"G66_AUDIT_ENCODER_MISMATCH")
+                reason=explain_rejection(*args)
+                need(reason in ("invalid_parts","leak_pattern","secret_scrub"),
+                     "G66_AUDIT_UNKNOWN_ENCODING_REJECTION")
+                count(reason)
+                continue
+            if len(original)<=context:
+                need(fixed==original,"G66_AUDIT_ENCODER_MISMATCH")
+                count("canonical_fit")
+                continue
+            need(fixed is None,"G66_AUDIT_ENCODER_MISMATCH")
+            count("over_context")
+            compact=compact_encode(*args,context)
+            if compact is None:
+                count("compact_unavailable")
+            elif len(compact)<=context:
+                count("compact_rescue")
+            else:
+                count("compact_over_context")
+    rejected=0
+    for group in by_age.values():
+        for row in group.values():
+            excluded=sum(row[k] for k in ("over_context","invalid_parts","leak_pattern","secret_scrub"))
+            need(row["rows"]==row["canonical_fit"]+excluded,"G66_AUDIT_ROW_ACCOUNTING")
+            need(row["over_context"]==sum(row[k] for k in
+                 ("compact_rescue","compact_over_context","compact_unavailable")),
+                 "G66_AUDIT_COMPACT_ACCOUNTING")
+            rejected+=excluded
+    return {"scope":"EXACT_CANONICAL_EXCLUSION_ACCOUNTING__COMPACT_RESEARCH_ONLY",
+            "context":context,"excluded_encoding_total":rejected,
+            "by_age":by_age,"fresh_workflows":fresh_workflows,
+            "authority":False,"training_admitted":False,"independent_exam":False}
+
+
+def g66_control_preference(report):
+    """Uncovered canonical control families, without changing admission."""
+    return sorted(set(report.get("success_workflows",()))-set(report.get("failure_workflows",())))
+
+
+def g66_active_failure_inventory(seen, cutoff):
+    """Bind the routing target without suppressing the other intake lanes."""
+    if cutoff is None:return None
+    try:
+        from janus_model.extensions import generation67_proof as g67
+        from tools import conductor_live_experience_train_r1 as t
+        plan=g67.load_protocol()
+        baseline=plan["baseline"]
+        state=json.loads(Path(baseline["model_state_path"]).read_bytes())
+        if (state.get("promotion_count")!=baseline["generation"]
+            or state.get("checkpoint_sha256")!=baseline["checkpoint_sha256"]
+            or state.get("config")!=baseline["configuration"]):
+            return None
+        checkpoint=Path(baseline["checkpoint_path"])
+        need(t.filehash(checkpoint)==baseline["checkpoint_sha256"],"G66_INVENTORY_PARENT_SHA")
+        report=g66_canonical_failure_inventory(seen,cutoff,encode=t.feature,
+                                               context=baseline["configuration"]["context_length"])
+        report["parent_checkpoint_sha256"]=baseline["checkpoint_sha256"]
+        report["protocol_git_blob"]=g67.PROTOCOL_BLOB
+        # Additive diagnostics: neither the canonical encoder nor MAAT changes.
+        try:
+            from tools import conductor_hereditary_civilization_r1 as g1
+            def explain(workflow,job,step):
+                parts=[workflow.rsplit("/",1)[-1],job,step]
+                if any(not isinstance(x,str) or not x for x in parts):
+                    return "invalid_parts"
+                if any(t.corpus.scrub(x)!=x for x in parts):
+                    return "secret_scrub"
+                if any(t.LEAK.search(x) for x in parts):
+                    return "leak_pattern"
+                return None
+            def compact(workflow,job,step,context):
+                ids,_=g1.encode_feature(workflow,job,step,t,g1.COMPACT_ENCODING)
+                return ids
+            audit=g66_encoding_exclusion_audit(seen,cutoff,encode=t.feature,
+                compact_encode=compact,explain_rejection=explain,context=report["context"])
+            need(audit["excluded_encoding_total"]==report["excluded"]["encoding"],
+                 "G66_AUDIT_CANONICAL_ACCOUNTING")
+            def compact_bounded(workflow,job,step,context):
+                ids=compact(workflow,job,step,context)
+                return ids if ids is not None and len(ids)<=context else None
+            audit["compact_shadow_inventory"]=g66_canonical_failure_inventory(
+                seen,cutoff,encode=compact_bounded,context=report["context"])
+            audit["compact_shadow_inventory"]["scope"]="LOSSLESS_COMPACT_SHADOW__NOT_CANONICAL_ADMISSION"
+            audit["compact_encoding"]=g1.COMPACT_ENCODING
+            report["encoding_exclusion_audit"]=audit
+        except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError) as exc:
+            # Optional diagnostics fail closed without blocking canonical intake.
+            report["encoding_exclusion_audit"]={"scope":"G66_ENCODING_AUDIT_HOLD",
+                "reason":type(exc).__name__,"training_admitted":False,
+                "authority":False,"independent_exam":False}
+        return report
+    except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError) as exc:
+        return {"scope":"G66_ROUTING_HOLD_UNVERIFIED_INPUT",
+                "reason":type(exc).__name__+":"+str(exc)[:100],
+                "prioritize_failure_discovery":False,"authority":False,
+                "training_admitted":False,"independent_exam":False}
+
+
 def reverse_probe_allowance(feasibility, budget):
     """Redistribute, never enlarge, the shared success/control read budget.
 
@@ -884,7 +1203,7 @@ def reverse_probe_allowance(feasibility, budget):
 
 def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
                               budget=SUCCESS_READ_LIMIT, read_api=gh_read,
-                              assess=None):
+                              assess=None, initial_skip_probes=()):
     """Rotate across distinct real workflow families using actual read cost.
 
     The working view only deduplicates candidates within this intake.
@@ -898,10 +1217,15 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
     outputs, holds, probes = [], [], []
     reads = 0
     current = feasibility
+    canonical_r8=bool(feasibility and feasibility.get("target_phase")=="R8")
     while allowance - reads >= 4:
         out, blocked, used, probe = fresh_failure_controls(
             working, ledger, cutoff, max_reads=min(4, allowance - reads),
-            history=history, read_api=read_api, skip_probes={tuple(x) for x in probes})
+            history=history, read_api=read_api,
+            skip_probes={tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes},
+            repository_scope=DIRECT_REPO if canonical_r8 else None,
+            canonical_wide=canonical_r8,
+            preferred_workflows=current.get("preferred_failure_workflows",()) if canonical_r8 and current else ())
         need(type(used) is int and 0 <= used <= 4 and reads + used <= allowance,
              "REVERSE_SWEEP_READ_BUDGET")
         reads += used
@@ -909,11 +1233,12 @@ def adaptive_reverse_controls(seen, ledger, cutoff, *, history, feasibility,
         if probe is None:
             need(not out and used == 0, "REVERSE_SWEEP_NO_PROBE")
             break
-        need(tuple(probe) not in {tuple(x) for x in probes}, "REVERSE_SWEEP_DUPLICATE_PROBE")
+        need(tuple(probe) not in {tuple(x) for x in probes}|{tuple(x) for x in initial_skip_probes},
+             "REVERSE_SWEEP_DUPLICATE_PROBE")
         probes.append(probe)
         for obj in out:
             root = obj["root"]
-            need(root not in working and len(working) < LIMIT, "REVERSE_SWEEP_DUPLICATE_OR_CAPACITY")
+            need(root not in working, "REVERSE_SWEEP_DUPLICATE")
             working[root] = obj
             outputs.append(obj)
         # Reassess only when intake actually changed. As soon as the
@@ -1041,9 +1366,34 @@ def main():
     # Reuse the precise existing encoder and source gates before assigning
     # the shared control budget. Failed control deficit, not queue size,
     # determines the reverse search aperture.
-    reverse_before=r6c_fresh_failure_feasibility(seen,cutoff)
+    # P0: reserve at most one complete canonical reverse capture inside the
+    # old shared 12-read allowance. Remaining actual budget still serves R6C/R7.
+    # No new workflow, synthetic failure, task admission, or budget expansion.
+    g66_before=g66_active_failure_inventory(seen,cutoff)
+    p0_reverse=[];p0_holds=[];p0_reads=0;p0_probe=None
+    if g66_before is not None and g66_before["prioritize_failure_discovery"]:
+        p0_reverse,p0_holds,p0_reads,p0_probe=fresh_failure_controls(
+            seen,ledger,cutoff,max_reads=4,history=reverse_history,
+            repository_scope=DIRECT_REPO,preferred_workflows=g66_control_preference(g66_before),
+            canonical_wide=True)
+    need(0<=p0_reads<=4,"G66_REVERSE_READ_BUDGET")
+    p0_probes=[p0_probe] if p0_probe is not None else []
+    working=dict(seen)
+    for obj in p0_reverse:
+        need(obj["root"] not in working and obj["identity"]["repository"]==DIRECT_REPO,
+             "G66_REVERSE_CANONICAL_ROOT")
+        working[obj["root"]]=obj
+    reverse_before=r6c_fresh_failure_feasibility(working,cutoff)
     reverse,reverse_holds,reverse_reads,reverse_probes,reverse_allowance=adaptive_reverse_controls(
-        seen,ledger,cutoff,history=reverse_history,feasibility=reverse_before)
+        working,ledger,cutoff,history=reverse_history,feasibility=reverse_before,
+        budget=SUCCESS_READ_LIMIT-p0_reads,initial_skip_probes=p0_probes)
+    reverse=p0_reverse+reverse
+    reverse_holds=p0_holds+reverse_holds
+    reverse_reads+=p0_reads
+    reverse_probes=p0_probes+reverse_probes
+    reverse_allowance+=p0_reads
+    need(reverse_reads<=SUCCESS_READ_LIMIT and reverse_allowance<=SUCCESS_READ_LIMIT,
+         "G66_SHARED_REVERSE_READ_BUDGET")
     success_reads+=reverse_reads
     holds.extend(reverse_holds)
     reverse_new=[]
@@ -1085,6 +1435,8 @@ def main():
                 failure_heads={v["identity"]["head"] for v in fam["failure"]}
             used_heads={v["identity"]["head"] for v in fam["success"]}
             options=[v for v in success_rows(row) if sha(identity(v)) not in seen
+                     and (not (feasibility and feasibility.get("target_phase")=="R8")
+                          or (v["repository"]==DIRECT_REPO and v["run_attempt"]==1))
                      and v["head"] not in used_heads
                      and any(h!=v["head"] for h in failure_heads)]
             if fresh_only:
@@ -1156,7 +1508,11 @@ def main():
         feasibility=r6c_fresh_failure_feasibility(seen,cutoff)
         feasibility_report={**feasibility,"families":[{"key":list(k),**v}
                             for k,v in sorted(feasibility["families"].items())]}
-    report=seal({"fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
+    g66_after=g66_active_failure_inventory(seen,cutoff)
+    report=seal({"g66_canonical_failure_inventory":{"before":g66_before,"after":g66_after,
+                 "canonical_reverse_reads":p0_reads,"canonical_reverse_probe":p0_probe,
+                 "canonical_new_roots":[obj["root"] for obj in p0_reverse]},
+                 "fleet_discovery":fleet_audit,"failure_read_budget_used":reads,
                  "fresh_control_only":fresh_only,"fresh_control_misses":fresh_control_misses,
                  "historical_control_deferred_families":deferred_families,
                  "fresh_failure_feasibility":feasibility_report,"calendar_projection":calendar_projection,"context_coverage":context_coverage,"freshness":freshness,"schema":"janus.live_experience.intake.r1","run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"rubicon_receipt":ledger["sha256"],"source_pool_groups":len(rows),"roots":refs,"new_roots":new,"holds":holds,"network_read_budget_used":reads+success_reads+archive_reads+pagume_reads+direct_reads,"archive_read_budget_used":archive_reads+pagume_reads+direct_reads,"direct_fresh_read_budget_used":direct_reads,"direct_fresh_new_roots":direct_new,"direct_fresh_snapshot":direct_snapshot,"direct_fresh_last_probe":direct_snapshot or prior.get("direct_fresh_last_probe"),"fresh_source_turn":turn,"fresh_source_next":next_turn,"pagume_read_budget_used":pagume_reads,"pagume_new_roots":pagume_new,"pagume_probes":pagume_probes,"pagume_snapshot":pagume_snapshot,"archive_new_roots":archive_new,"success_read_budget_used":success_reads,"reverse_control_read_budget_used":reverse_reads,"reverse_control_new_roots":reverse_new,"reverse_control_probe":reverse_probe,"reverse_control_probes":reverse_probes,"reverse_control_budget_allocated":reverse_allowance,"reverse_control_balance_before":reverse_before["balance_bound"] if reverse_before is not None else None,"reverse_control_history":[{"key":list(k),"epoch":v} for k,v in sorted(reverse_history.items())],"success_new_roots":success_new,"control_probes":control_probes,"control_probe_cutoff":cutoff_text,"control_probe_epoch":probe_epoch,"control_probe_history":[{"key":list(k),"epoch":v} for k,v in sorted(last_probed.items())],"control_policy":"EXACT_WORKFLOW_DISTINCT_HEAD_TEMPORAL_CONTROL_R8_ADAPTIVE_REVERSE_APERTURE","success_groups":sum(v["run_metadata"]["conclusion"]=="success" for v in seen.values()),"failure_groups":sum(v["run_metadata"]["conclusion"]=="failure" for v in seen.values()),"candidate_groups":len(refs),"candidate_capacity":LIMIT,"capacity_remaining":max(0,LIMIT-len(refs)),"archived_candidate_groups":len(seen),"admission_window":"NEWEST_VERIFIED_RUNS__ARCHIVE_IMMUTABLE","candidate_tasks":sum(x["tasks"] for x in refs),"status":"TASK_CANDIDATES_READY__INDEPENDENT_ADMISSION_HOLD" if refs else "HOLD_NO_VERIFIED_CANDIDATES","training_admitted":False,"independent_exam":False,"gradient_updates_new":0,"complete_cycles_credited":0,"authority":False,"gs_delta":0})

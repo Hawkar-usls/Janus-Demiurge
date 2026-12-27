@@ -132,6 +132,7 @@ def build_status(plan, state, actual_checkpoint, receipt=None, receipt_sha256=No
               "reason": "NO_INDEPENDENT_CANDIDATE_BOUND_MAAT_ADAPTER" if baseline_bound
                   else "FROZEN_BASELINE_NOT_ACTIVE_OR_STATE_MISMATCH",
               "local_measurements": local,
+              "prospective_panel_planner": "AVAILABLE_SELECTION_ONLY__REQUIRES_VERIFIED_SOURCES_AND_INDEPENDENT_EXECUTION",
               "independent_exam": False, "development_proven": False,
               "production_authority": False, "gs_delta": 0}
     report["sha256"] = sha(report)

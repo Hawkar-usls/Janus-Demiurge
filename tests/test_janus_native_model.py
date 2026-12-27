@@ -1084,6 +1084,65 @@ class JanusNativeModelTests(unittest.TestCase):
         self.assertEqual(rejected["reason"], "BOOTSTRAP_ANCHOR_GATE_REJECTED")
 
 
+class NativeTrainingPathIsolationTests(unittest.TestCase):
+    """File custody policy only; no corpus construction or model training."""
+    def test_isolated_paths_and_exact_resume(self):
+        from types import SimpleNamespace
+        from janus_model.train_registry import validate_training_paths
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            runtime=root/"runtime"
+            runtime.mkdir()
+            args=dict(out=runtime/"candidate.pt", receipt=runtime/"receipt.json",
+                      continuity_dir=runtime/"continuity", resume_seal=None,
+                      train=runtime/"train.txt", holdout=runtime/"holdout.txt",
+                      corpus_manifest=runtime/"corpus.json", anchor=root/"anchor.txt",
+                      incumbent=root/"janus_model/checkpoints/promoted.pt")
+            def call(**kw):
+                return validate_training_paths(SimpleNamespace(**{**args,**kw}),root=root)
+            call()
+            for changes,reason in (
+                ({"out":args["incumbent"]},"OUTPUT_NOT_ISOLATED"),
+                ({"receipt":root/"janus_model/state/JANUS_MODEL_STATE.json"},"OUTPUT_NOT_ISOLATED"),
+                ({"out":args["train"]},"OUTPUT_ALIASES_INPUT"),
+                ({"out":args["receipt"]},"OUTPUT_PATH_OVERLAP"),
+                ({"out":args["continuity_dir"]/"candidate.pt"},"OUTPUT_PATH_OVERLAP"),
+                ({"continuity_dir":runtime/"archive","g66_inheritance_dir":runtime/"archive"},"OUTPUT_ALIASES_INPUT"),
+            ):
+                with self.assertRaisesRegex(ValueError,reason):
+                    call(**changes)
+            args["out"].write_bytes(b"preserve")
+            with self.assertRaisesRegex(ValueError,"OUTPUT_ALREADY_EXISTS"):
+                call()
+            self.assertEqual(args["out"].read_bytes(),b"preserve")
+            args["out"].unlink()
+            (runtime/"alias").symlink_to(root,target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,"OUTPUT_NOT_ISOLATED"):
+                call(out=runtime/"alias"/"candidate.pt")
+            args["continuity_dir"].mkdir()
+            latest=args["continuity_dir"]/"latest.json"
+            receipt=args["continuity_dir"]/"latest-receipt.json"
+            latest.write_text("{}");receipt.write_text("{}")
+            with self.assertRaisesRegex(ValueError,"CONTINUITY_DIRECTORY_NOT_EMPTY"):
+                call()
+            call(resume_seal="test-seal-not-a-training-admission")
+            latest.unlink();latest.symlink_to(receipt)
+            with self.assertRaisesRegex(ValueError,"RESUME_STATE_ALIAS_OR_MISSING"):
+                call(resume_seal="test-seal-not-a-training-admission")
+
+    def test_exclusive_checkpoint_never_truncates_existing_bytes(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"existing.pt"
+            path.write_bytes(b"preserve")
+            model=Mock()
+            with patch("janus_model.train_registry.torch.save") as save:
+                with self.assertRaises(FileExistsError):
+                    save_checkpoint(path,model,{},exclusive=True)
+                save.assert_not_called()
+            self.assertEqual(path.read_bytes(),b"preserve")
+
+
 class Generation67ProofTests(unittest.TestCase):
     def test_exact_preregistered_protocol_matches_existing_contracts(self):
         from janus_model.extensions import generation67_proof as g
@@ -1154,6 +1213,293 @@ class Generation67ProofTests(unittest.TestCase):
             target.write_bytes(g.PROTOCOL.read_bytes() + b" ")
             with self.assertRaisesRegex(ValueError, "G67_PROTOCOL_BLOB_DRIFT"):
                 g.load_protocol(root)
+
+
+class ArxivDirectLearningTests(unittest.TestCase):
+    # Metadata transport contract doubles only; never real training evidence.
+    def test_primary_query_pack_and_holdout_overlap(self):
+        from janus_model.extensions import arxiv_learning_memory as a
+        from janus_model.extensions import research_spine as rs
+        row={"id":"http://arxiv.org/abs/2501.12345v1","title":"Test metadata title",
+             "authors":["Test Author"],"categories":["cs.LG"],"published":"2025-01-01T00:00:00Z",
+             "updated":"2025-01-02T00:00:00Z","summary":"Test metadata abstract."}
+        q={"query":rs.PRIMARY_LEARNING_QUERY,"status":"PASS","source":rs.ARXIV_ENDPOINT,
+           "paper_count":1,"papers":[row],"response_sha256":"a"*64,"observed_at":"2025-02-01T00:00:00Z",
+           "paper_set_sha256":rs.sha256_bytes(rs.canonical_bytes([row]))}
+        obj={"schema":rs.SCHEMA,"claim_ceiling":{"arxiv_presence_is_truth":False},
+             "research_spine":{"arxiv":{"endpoint":rs.ARXIV_ENDPOINT,
+                 "authority":{"paper_claims_are_automatically_true":False},"queries":[q]}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"spine.json"
+            def write():
+                obj.pop("context_sha256",None)
+                obj["context_sha256"]=rs.sha256_bytes(rs.canonical_bytes(obj))
+                path.write_text(json.dumps(obj))
+            write()
+            out,r=a.load(path,holdout_text="",anchor_text="",sanitize=lambda x:x)
+            self.assertEqual(r["status"],"READY_PRIMARY_METADATA_TRAIN_ONLY")
+            self.assertIn("https://arxiv.org/abs/2501.12345v1",out)
+            self.assertFalse(r["operational_label_authority"] or r["independent_exam"] or r["production_authority"])
+            for protected in ("2501.12345v2","Test metadata title","Test metadata abstract."):
+                self.assertEqual(a.load(path,holdout_text=protected,anchor_text="",sanitize=lambda x:x)[0],"")
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="2501.12345",sanitize=lambda x:x)[0],"")
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="",other_training_text="2501.12345",sanitize=lambda x:x)[0],"")
+            q["paper_set_sha256"]="b"*64
+            write()
+            self.assertEqual(a.load(path,holdout_text="",anchor_text="",sanitize=lambda x:x)[1]["status"],
+                             "HOLD_ARXIV_QUERY_INTEGRITY")
+
+
+    def test_native_primary_fetch_does_not_depend_on_research_organs(self):
+        from datetime import datetime, timezone
+        from janus_model.extensions import arxiv_learning_memory as a
+        from janus_model.extensions import research_spine as rs
+        calls=[]
+        def direct(query,**kwargs):
+            calls.append((query,kwargs))
+            return {"query":query,"source":rs.ARXIV_ENDPOINT,"status":"PASS",
+                    "paper_count":0,"papers":[],"paper_set_sha256":rs.sha256_bytes(rs.canonical_bytes([])),
+                    "response_sha256":"a"*64,"observed_at":"2026-12-21T01:00:00Z"}
+        with tempfile.TemporaryDirectory() as tmp:
+            prior=Path(tmp)/"unavailable-topa.json"
+            out=Path(tmp)/"direct.json"
+            stamp=datetime(2026,12,21,2,tzinfo=timezone.utc)
+            mode=a.prepare_primary_snapshot(prior,out,allow_direct=True,fetch=direct,now=stamp)
+            self.assertEqual(mode,"NATIVE_DIRECT_ARXIV_FETCH")
+            self.assertEqual(len(calls),1)
+            self.assertEqual(json.loads(out.read_text())["research_spine"]["arxiv"]["queries"][0]["query"],
+                             rs.PRIMARY_LEARNING_QUERY)
+            cached=Path(tmp)/"cached.json"
+            self.assertEqual(a.prepare_primary_snapshot(out,cached,allow_direct=True,fetch=direct,now=stamp),
+                             "REUSE_FRESH_DIRECT_ARXIV_CAPTURE")
+            self.assertEqual(len(calls),1)
+            self.assertEqual(a.prepare_primary_snapshot(prior,cached,allow_direct=False,fetch=direct,now=stamp),
+                             "HOLD_NO_FRESH_CACHE_AND_OUTSIDE_NATIVE_SCOPE")
+            self.assertEqual(len(calls),1)
+
+
+class ArxivReservedSamplingTests(unittest.TestCase):
+    # Sampling-contract fixtures only: no model or gradient updates.
+    def test_exact_pack_reserved_row_and_resume_schedule(self):
+        from janus_model.train_registry import (
+            ARXIV_SAMPLING_POLICY, arxiv_sampling_streams, native_training_batch, batch_from,
+        )
+        records = [b"A"*80, b"B"*80]
+        pack = b"".join(records)
+        prefix = "проверка".encode("utf-8") + b"C"*128
+        supplement = b"OTHER_ADMITTED_MEMORY"
+        report = {
+            "sampling_policy": ARXIV_SAMPLING_POLICY,
+            "status": "READY_PRIMARY_METADATA_TRAIN_ONLY", "training_only": True,
+            "adaptive_holdout_inclusion": False, "frozen_anchor_inclusion": False,
+            "operational_label_authority": False, "independent_exam": False,
+            "production_authority": False, "paper_count": 2, "training_bytes": len(pack),
+            "training_pack_offset_bytes": len(prefix),
+            "training_pack_sha256": hashlib.sha256(pack).hexdigest(),
+            "papers": [
+                {"id": f"https://arxiv.org/abs/2501.1234{i}v1",
+                 "training_record_bytes": len(record),
+                 "training_record_sha256": hashlib.sha256(record).hexdigest()}
+                for i, record in enumerate(records)
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"train.txt"
+            path.write_bytes(prefix+pack+supplement)
+            self.assertEqual(arxiv_sampling_streams({}, path), [])
+            streams = arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
+            general = torch.full((128,), ord("C"), dtype=torch.long)
+            g = torch.Generator().manual_seed(7)
+            x0, y0 = native_training_batch(general, 3, 12, g, 0, streams)
+            self.assertEqual(tuple(x0.shape), (3, 12))
+            self.assertTrue(torch.all(x0[:2] == ord("C")))
+            self.assertTrue(torch.all(y0[-1] == ord("A")))
+            resume = torch.Generator()
+            resume.set_state(g.get_state())
+            x1, y1 = native_training_batch(general, 3, 12, g, 1, streams)
+            xr, yr = native_training_batch(general, 3, 12, resume, 1, streams)
+            self.assertTrue(torch.equal(x1, xr) and torch.equal(y1, yr))
+            self.assertTrue(torch.all(y1[-1] == ord("B")))
+            old = torch.Generator().manual_seed(42)
+            new = torch.Generator().manual_seed(42)
+            legacy = batch_from(general, 3, 12, old)
+            normal = native_training_batch(general, 3, 12, new, 0, [])
+            self.assertTrue(all(torch.equal(a, b) for a, b in zip(legacy, normal)))
+            path.write_bytes(prefix+pack[:-1]+b"X"+supplement)
+            with self.assertRaisesRegex(RuntimeError, "ARXIV_SAMPLING_PACK_MISMATCH"):
+                arxiv_sampling_streams({"arxiv_primary_learning": report}, path)
+
+
+class G67PanelPlannerTests(unittest.TestCase):
+    # Structural source-record fixtures only. No model inference, labels
+    # claimed as real observations, or training/exam credit.
+    def test_panels_are_balanced_temporal_group_and_family_disjoint(self):
+        from janus_model.extensions import generation67_proof as g
+        from janus_model.extensions import g67_prospective_panels as m
+        plan=g.load_protocol()
+        repo=plan["baseline"]["repository"]
+        def row(i,workflow,label,day=2,feature=None,head=None):
+            ident={"repository":repo,"workflow":f".github/workflows/{workflow}.yml","run":i,
+                   "attempt":1,"head":head or f"{i:040x}"}
+            return {**ident,"root":g.sha(ident),"task":g.sha(["task",i]),
+                    "feature_sha256":feature or g.sha(["feature",i]),"target":label,
+                    "created_at":f"2026-12-{day:02d}T00:00:00Z","source_receipt_sha256":g.sha(["receipt",i])}
+        training=[row(1,"train","success",day=1)]
+        validation=[row(2,"validation","failure",day=1)]
+        spent=[row(3,"spent","success",day=1)]
+        observations=[row(4,"old","failure",day=1),
+                      row(5,"a","failure",feature=training[0]["feature_sha256"]),
+                      row(6,"a","success",head=spent[0]["head"])]
+        observations.extend(row(i,"a" if i<13 else "b","failure" if i%2 else "success") for i in range(10,16))
+        observations.extend(row(i,"c" if i<23 else "d","failure" if i%2 else "success") for i in range(20,26))
+        kwargs=dict(contract=plan,candidate_sha256="f"*64,candidate_published_at="2026-12-01T12:00:00Z",
+                    observations=observations,training=training,validation=validation,spent=spent)
+        result=m.plan(**kwargs)
+        self.assertEqual(result["status"],"PANELS_SELECTED_UNSCORED__INDEPENDENT_EXECUTION_REQUIRED")
+        a=result["acquisition"]["rows"];b=result["application"]["rows"]
+        for panel in (a,b):
+            self.assertEqual(len(panel),6)
+            self.assertEqual(sum(r["target"]=="failure" for r in panel),3)
+            self.assertGreaterEqual(len({r["workflow"] for r in panel}),2)
+        self.assertFalse({r["workflow"] for r in a}&{r["workflow"] for r in b})
+        self.assertFalse({v for r in a for v in m.keys(r)}&{v for r in b for v in m.keys(r)})
+        self.assertFalse(result["independent_exam"] or result["production_authority"] or result["training_admitted"])
+        self.assertEqual(result,m.plan(**{**kwargs,"observations":list(reversed(observations))}))
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_SOURCE_SHAPE"):
+            m.plan(**{**kwargs,"observations":[{**observations[0],"candidate_score":1}]})
+        hold=m.plan(**{**kwargs,"observations":observations[:3]})
+        self.assertEqual(hold["status"],"HOLD_PROSPECTIVE_PANELS")
+        self.assertFalse(hold["acquisition"]["rows"])
+
+    def test_conflicting_receipt_provenance_and_validation_overlap_refused(self):
+        from janus_model.extensions import generation67_proof as g
+        from janus_model.extensions import g67_prospective_panels as m
+        contract=g.load_protocol()
+        repo=contract["baseline"]["repository"]
+        def row(i,day=2):
+            ident={"repository":repo,"workflow":".github/workflows/test.yml","run":i,
+                   "attempt":1,"head":f"{i:040x}"}
+            return {**ident,"root":g.sha(ident),"task":g.sha(["task",i]),
+                    "feature_sha256":g.sha(["feature",i]),"target":"failure",
+                    "created_at":f"2026-12-{day:02d}T00:00:00Z",
+                    "source_receipt_sha256":g.sha(["receipt",i])}
+        fit=row(1,1);val=row(2,1);fresh=row(3)
+        kwargs=dict(contract=contract,candidate_sha256="f"*64,
+                    candidate_published_at="2026-12-01T12:00:00Z",
+                    observations=[fresh],training=[fit],validation=[val],spent=[])
+        task2={**fresh,"task":g.sha(["task",4]),"feature_sha256":g.sha(["feature",4])}
+        # Legitimate multiple tasks in one immutable source receipt.
+        self.assertEqual(m.plan(**{**kwargs,"observations":[fresh,task2]})["status"],
+                         "HOLD_PROSPECTIVE_PANELS")
+        for changed in ({**task2,"created_at":"2026-12-03T00:00:00Z"},
+                        {**task2,"source_receipt_sha256":g.sha("other receipt")}):
+            with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_ROOT_RECEIPT"):
+                m.plan(**{**kwargs,"observations":[fresh,changed]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_RECEIPT_REUSED_FOR_OTHER_ROOT"):
+            m.plan(**{**kwargs,"observations":[fresh,{**row(5),"source_receipt_sha256":fresh["source_receipt_sha256"]}]})
+        alternate={**fresh,"head":"a"*40,"task":g.sha("different task")}
+        alternate["root"]=g.sha({k:alternate[k] for k in ("repository","workflow","run","attempt","head")})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_RUN_IDENTITY"):
+            m.plan(**{**kwargs,"observations":[fresh,alternate]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_CONFLICTING_TASK_RECORD"):
+            m.plan(**{**kwargs,"observations":[{**fit,"target":"success"}]})
+        with self.assertRaisesRegex(ValueError,"G67_PANEL_TRAIN_VALIDATION_OVERLAP"):
+            m.plan(**{**kwargs,"validation":[{**val,"feature_sha256":fit["feature_sha256"]}]})
+
+
+class LiveNativeSourceIsolationTests(unittest.TestCase):
+    def test_canonical_first_attempt_and_conflicting_features_fail_closed(self):
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        def obj(root,repository,attempt,entries):
+            return {"root":root,"identity":{"repository":repository,"attempt":attempt,
+                    "workflow":".github/workflows/a.yml"},
+                    "tasks":[{"input":{"job":"job","step":f},"observed_target":y} for f,y in entries]}
+        own=[obj("a",repo,1,[("ambiguous","success"),("good","success")]),
+             obj("b",repo,1,[("ambiguous","failure"),("bad","failure")])]
+        external=obj("c","Hawkar-usls/other",1,[("good","failure")])
+        retry=obj("d",repo,2,[("bad","success")])
+        selected=m.scoped_live_objects(own+[external,retry])
+        self.assertEqual(selected,own)
+        cached,conflicts=m.source_feature_inventory(selected,128)
+        def key(step):
+            return m.sha(m.feature(".github/workflows/a.yml","job",step,128))
+        self.assertEqual(conflicts,{key("ambiguous")})
+        self.assertEqual(cached["a"],{(key("good"),"success")})
+        self.assertEqual(cached["b"],{(key("bad"),"failure")})
+        with self.assertRaisesRegex(ValueError,"LIVE_SOURCE_IDENTITY"):
+            m.scoped_live_objects([obj("x",repo,True,[])])
+        with self.assertRaisesRegex(ValueError,"LIVE_DUPLICATE_SOURCE_ROOT"):
+            m.scoped_live_objects([own[0],own[0]])
+
+
+    def test_selected_cohort_has_distinct_heads_and_no_ambiguous_rows(self):
+        """Exercise the actual cohort selector; fixtures never enter training."""
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        objects={}
+        def add(name, family, head, label, ambiguous=False):
+            root=name
+            entries=[(name+" alpha",label),(name+" beta",label)]
+            if ambiguous:
+                entries.append(("shared check",label))
+            objects[root]={"root":root,"sha256":m.sha(root),
+                "identity":{"repository":repo,"workflow":f".github/workflows/{family}.yml",
+                            "attempt":1,"head":f"{head:040x}"},
+                "run_metadata":{"conclusion":label,"created_at":"2026-12-20T00:00:00Z"},
+                "tasks":[{"input":{"job":"check","step":step},"observed_target":target}
+                         for step,target in entries]}
+        for family,offset in (("a",0),("b",4)):
+            add(family+"a",family,offset+1,"success",ambiguous=True)
+            add(family+"b",family,offset+2,"failure",ambiguous=True)
+            add(family+"c",family,offset+3,"success")
+            add(family+"d",family,offset+4,"failure")
+        # Another workflow observed the same head: it must not inflate independence.
+        add("extra","b",1,"success")
+        queue={"sha256":"queue","roots":[{"root":root,"receipt_sha256":obj["sha256"]}
+                                         for root,obj in objects.items()]}
+        def published(path):
+            return queue if path.name=="latest.json" else objects[path.stem]
+        with patch.object(m.lane,"live_training_feedback",return_value={"candidate_groups":len(objects)}), \
+             patch.object(m.lane,"published",side_effect=published), \
+             patch.object(m.intake,"validate_candidate"), patch.object(m,"check"), \
+             patch.object(m,"version",return_value="a"*40):
+            result=m.cohort(128)
+        self.assertIsNotNone(result)
+        _,groups,rows,_=result
+        self.assertEqual(len(groups),8)
+        self.assertEqual(len({g["identity"]["head"] for g in groups}),len(groups))
+        self.assertEqual(len({m.sha(r["feature"]) for r in rows}),len(rows))
+        self.assertFalse(any(r["step"]=="shared check" for r in rows))
+
+
+class R8CanonicalCohortTests(unittest.TestCase):
+    def test_r8_inventory_quarantines_both_labels_before_selection(self):
+        from tools import conductor_hereditary_civilization_r1 as g
+        from tools import conductor_live_experience_train_r1 as m
+        repo=m.intake.DIRECT_REPO
+        def obj(root, repository, attempt, entries):
+            return {"root":root,"identity":{"repository":repository,"attempt":attempt,
+                    "workflow":".github/workflows/a.yml"},
+                    "tasks":[{"input":{"job":"check","step":f},"observed_target":y}
+                             for f,y in entries]}
+        own=[obj("a",repo,1,[("shared","success"),("good","success")]),
+             obj("b",repo,1,[("shared","failure"),("bad","failure")])]
+        other=obj("c","Hawkar-usls/other",1,[("good","failure")])
+        retry=obj("d",repo,2,[("bad","success")])
+        for encoding in (g.VERBOSE_ENCODING,g.COMPACT_ENCODING):
+            selected,conflicts=g.canonical_feature_inventory(own+[other,retry],128,m,encoding)
+            self.assertEqual(set(selected),{"a","b"})
+            ids,_=g.encode_feature(".github/workflows/a.yml","check","shared",m,encoding)
+            self.assertEqual(conflicts,{g.lane.digest(ids)})
+
+    def test_r8_fresh_planner_passes_canonical_scope_without_relaxing_hold(self):
+        from tools import survive_fresh_paired_r7 as r7
+        from tools import conductor_live_experience_train_r1 as m
+        with patch.object(r7.g1,"source_rows",return_value=None) as select:
+            self.assertIsNone(r7.plan_fresh(128,m,[],None,r7.g1.COMPACT_ENCODING,
+                                            canonical_only=True))
+        self.assertIs(select.call_args.kwargs["canonical_only"],True)
 
 
 if __name__ == "__main__":

@@ -153,6 +153,69 @@ def classify(doc):
         "reason": "SOURCE_RUN_REQUIRES_INDEPENDENT_REVERIFICATION" if evidence else "NO_VERIFIABLE_RUN_REFERENCE",
     }
 
+CULTURE_HEAD = "7450f1b1069b91c1c33349b3d594c0db8e881fbb"
+CULTURE_PATH = "data/JANUS-CULTURAL-EXPERIENCE-SUPREME-2026-12-26-v1.0.json"
+CULTURE_SHA256 = "64d275861c0f152a368e2a36d2dc9da69fdb29a224db893b8a97a32114499f36"
+CAPSTONE_SHA256 = "df965c14161a34bd82694466a980df171a70d705e889fcf285539f1c637c9d1f"
+
+
+def cultural_intake():
+    """Read pinned annotations separately from Actions outcomes and exam data."""
+    doc, digest = read_blob(CULTURE_PATH, CULTURE_HEAD)
+    if digest != CULTURE_SHA256 or doc["schema"] != "janus.culture.annotations.v1":
+        raise ValueError("CULTURE_INTEGRITY_HOLD")
+    if doc["status"] != "HOLD" or any(doc[k] is not False for k in
+            ("training_label", "independent_exam", "native_learning_allowed", "authority")):
+        raise ValueError("CULTURE_AUTHORITY_HOLD")
+    link = doc["relation"]
+    cap, cap_digest = read_blob(link["registry_path"], doc["source_commit"])
+    context = cap["open_source_context_summary"]["supreme"]
+    if ("interpolation" not in context or "I Will Survive" not in context
+            or cap_digest != CAPSTONE_SHA256):
+        raise ValueError("CULTURE_LINEAGE_HOLD")
+    records = doc["records"]
+    groups = [r["record_id"] for r in records]
+    if len(set(groups)) != 3 or [len(r["mechanics"]) for r in records] != [8, 8, 7]:
+        raise ValueError("CULTURE_COVERAGE_HOLD")
+    for r in records:
+        for m in r["mechanics"]:
+            if not m["evidence_lines"] or not all(
+                    type(i) is int and 1 <= i <= r["line_count"] for i in m["evidence_lines"]):
+                raise ValueError("CULTURE_REFERENCE_HOLD")
+    return {"registry_commit": CULTURE_HEAD, "path": CULTURE_PATH, "sha256": digest,
+            "capstone_commit": doc["source_commit"], "capstone_sha256": cap_digest,
+            "records": records, "relation": link, "excluded_from_exam": groups + [link["work"]],
+            "status": "HOLD_ANNOTATIONS_ONLY", "native_trainer_admitted_rows": 0,
+            "gradient_updates": 0, "independent_exam": False, "authority": False}
+
+
+def cultural_probe():
+    """Run the existing no-gradient cinema reader on real annotations only."""
+    audit = cultural_intake()
+    from tools.key_cinema_r14 import native
+    from janus_model.checkpoint_admission import PROMOTED, preflight
+    before = preflight(PROMOTED)
+    records = audit["records"]
+    probes = []
+    for index in range(8):
+        batch = [(r["record_id"], r["mechanics"][index]) for r in records
+                 if index < len(r["mechanics"])]
+        checkpoint, context, outputs = native([m["interpretation"]["en"] for _, m in batch])
+        if checkpoint != before or len(outputs) != len(batch):
+            raise ValueError("CULTURE_CHECKPOINT_OR_OUTPUT_HOLD")
+        for (record, item), result in zip(batch, outputs):
+            probes.append({"record_id": record, "mechanic": item["id"], "context": context,
+                           "language": "en", **result})
+    if preflight(PROMOTED) != before or len(probes) != 23:
+        raise ValueError("CULTURE_PROBE_HOLD")
+    audit.update(checkpoint_sha256=before, probes=probes, semantic_transfer="UNTESTED",
+                 run_id=os.environ["GITHUB_RUN_ID"], head=os.environ["GITHUB_SHA"])
+    os.makedirs("runtime", exist_ok=True)
+    with open("runtime/cultural-probe.json", "w", encoding="utf-8") as out:
+        json.dump(audit, out, ensure_ascii=False, sort_keys=True)
+    print("CULTURAL_PROBE", len(probes), [p["format_gate"] for p in probes])
+
+
 def main():
     assert os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
     assert os.getenv("GITHUB_REF") == "refs/heads/main"
@@ -223,6 +286,7 @@ def main():
             "status": "PROVENANCE_ONLY_NOT_TRAINING"},
         "schema": "janus.meta_registry.experience_intake.audit.r1",
         "registry_commit": head,
+        "cultural_intake": cultural_intake(),
         "registry_repository": REPO,
         "records": entries,
         "scanned": len(entries),

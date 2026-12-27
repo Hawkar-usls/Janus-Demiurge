@@ -183,7 +183,7 @@ def immunity_signal(row: dict[str, Any]) -> dict[str, Any]:
         return {"immunity_status": "HOLD_UNVERIFIED_RECEIPT"}
 
 
-def bounded_signal(path: str) -> dict[str, Any]:
+def bounded_signal(path: str, *, provenance: tuple[str, int, str] | None = None) -> dict[str, Any]:
     raw: bytes | None = None
     # The existing Conductor must consume this run's actual engineering result, not yesterday's committed signal.
     if path in ("demiurge/conductor/state/RUBICON_LIVE_REGISTRY_R13A.json","demiurge/conductor/state/RUBICON_ORGANIC_FAILURE_R13C.json"):
@@ -194,6 +194,9 @@ def bounded_signal(path: str) -> dict[str, Any]:
                 candidate=local.read_bytes()
                 row=json.loads(candidate);check(row)
                 if row.get("schema")==("janus.rubicon.organic_failure.r13c.v1" if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else "janus.rubicon.live_registry.r13a.v1") and row.get("run_id")==os.environ["GITHUB_RUN_ID"] and row.get("production_authority") is False and row.get("provider_calls")==0:
+                    if provenance:
+                        from tools.conductor_decision_provenance import signal_read
+                        signal_read(cycle_id=provenance[0], decision_step=provenance[1], source_commit=provenance[2], signal_path=path, raw=candidate)
                     return {"path":path,"sha256":hashlib.sha256(candidate).hexdigest(),"summary":{k:row[k] for k in ("status","record_count","gap_count","reconstructed_links","selected_count","new_failure_count","observed_repositories","training_eligible_count") if k in row} | (immunity_signal(row) if path.endswith("RUBICON_ORGANIC_FAILURE_R13C.json") else {}),"source":"CURRENT_CYCLE_VERIFIED_LOCAL"}
             except (OSError,ValueError,TypeError,KeyError):
                 pass
@@ -206,6 +209,9 @@ def bounded_signal(path: str) -> dict[str, Any]:
             raw = local.read_bytes()
     if raw is None:
         return {"path": path, "state": "MISSING"}
+    if provenance:
+        from tools.conductor_decision_provenance import signal_read
+        signal_read(cycle_id=provenance[0], decision_step=provenance[1], source_commit=provenance[2], signal_path=path, raw=raw)
     try:
         obj = json.loads(raw.decode("utf-8"))
     except Exception:
@@ -224,9 +230,9 @@ def bounded_signal(path: str) -> dict[str, Any]:
     }
 
 
-def refresh_signals(policy: dict[str, Any]) -> list[dict[str, Any]]:
+def refresh_signals(policy: dict[str, Any], *, provenance: tuple[str, int, str] | None = None) -> list[dict[str, Any]]:
     subprocess.run(["git", "fetch", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return [bounded_signal(str(path)) for path in policy.get("state_inputs") or []]
+    return [bounded_signal(str(path), provenance=provenance) for path in policy.get("state_inputs") or []]
 
 
 def decision_prompt(
@@ -714,7 +720,7 @@ def run_cycle(
         module_event("MODULE_PLANNED", cycle_id, name, "START", priority=rank)
 
     for step in range(max_steps):
-        signals = refresh_signals(policy)
+        signals = refresh_signals(policy, provenance=(cycle_id, step + 1, source_sha))
         if predecessor is not None:
             signals.insert(0, {"path": "CONDUCTOR_VERIFIED_PREDECESSOR",
                             "sha256": predecessor["receipt_sha256"],
@@ -753,6 +759,9 @@ def run_cycle(
             ],
             "chosen": {"kind": chosen["kind"], "workflow": chosen.get("workflow"), "phase": chosen["phase"]},
         }
+        from tools.conductor_decision_provenance import decision_committed
+        decision_committed(cycle_id=cycle_id, decision_step=step + 1,
+                           source_commit=source_sha, decision=decision)
         decisions.append(decision)
         if chosen["kind"] == "COMPLETE":
             terminal_reason = "JANUS_SELECTED_COMPLETE"

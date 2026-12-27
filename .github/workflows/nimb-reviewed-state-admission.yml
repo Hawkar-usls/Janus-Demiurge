@@ -1,0 +1,143 @@
+name: NIMB reviewed state admission
+on:
+  workflow_run:
+    workflows:
+      - "JANUS Demiurge Conductor v1"
+      - "JANUS SURVIVE R7 Fresh Admission"
+      - "JANUS SURVIVE R8 New Experience Generation"
+      - "JANUS SURVIVE R6C Microkernel Mesh"
+      - "JANUS Verified Outcome Learning"
+      - "JANUS Native Model"
+      - "Hereditary Learning Contract CI"
+    types: [completed]
+    branches: [main, 'janus/nimb-review/**']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only scope verification or recover exact source proposals'
+        type: choice
+        options: [propose, verify]
+        default: propose
+      source_run_id:
+        description: 'Exact completed main Actions run (propose mode)'
+        required: false
+        type: string
+      pr_number:
+        description: 'Exact open NIMB PR (verify mode; no wake or promotion)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  propose:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'propose') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name != 'Hereditary Learning Contract CI' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.run_attempt == 1))
+    concurrency:
+      group: janus-nimb-propose-${{ github.event.workflow_run.id || inputs.source_run_id }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Open ordinary evidence PR from exact source receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+        run: python -m tools.nimb_review_admission propose "$SOURCE_RUN"
+
+  premerge:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'verify') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'Hereditary Learning Contract CI' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'janus/nimb-review/')))
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Never check out or execute proposal code or consume its artifacts.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate exact source receipt and allowed paths after contract CI
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
+          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python -m tools.nimb_review_admission ci-verify "$CI_RUN" --ci-attempt "$CI_ATTEMPT"
+      - name: Manually recover exact open proposal scope verification
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: python -m tools.nimb_review_admission verify "$PR_NUMBER"
+
+  resume:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Hereditary Learning Contract CI' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.run_attempt == 1
+    concurrency:
+      group: janus-nimb-reviewed-resume
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Trusted main only. The exact push commit must be a reviewed NIMB
+      # merge; no approval, merge or write access to contents.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read back independently reviewed merge and wake existing guarded workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
+          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python -m tools.nimb_review_admission ci-resume "$CI_RUN" --ci-attempt "$CI_ATTEMPT"

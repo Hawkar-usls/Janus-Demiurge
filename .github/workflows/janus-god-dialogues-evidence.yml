@@ -1,0 +1,267 @@
+name: JANUS GOD DIALOGUES Evidence (native, read-only)
+
+# Read-only source evidence and bounded native decoding diagnostics.
+# Automatic verification only; no dispatch, training, promotion or publication.
+on:
+  pull_request:
+    paths:
+      - 'janus_model/god_dialogue_*.py'
+      - 'tools/god_dialogue_archive_history.py'
+      - 'tools/god_dialogue_context_budget.py'
+      - 'tools/god_dialogue_generation_recovery.py'
+      - 'tests/test_god_dialogue_*.py'
+      - '.github/workflows/janus-god-dialogues-evidence.yml'
+  workflow_run:
+    workflows: ["JANUS Native Model"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Archive an existing run or execute a bounded read-only diagnostic
+        required: false
+        type: choice
+        options: [archive, diagnostic]
+        default: archive
+      native_run_id:
+        description: Completed existing Native Model run ID (required for archive, not diagnostic)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_run' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == '1' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    outputs:
+      strict: ${{ steps.source.outputs.strict }}
+    steps:
+      - name: Detect strict native source without trusting model text
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/attempts/1/jobs?per_page=100" > jobs.json
+          python - <<'PY'
+          import json, os
+          run=json.load(open('source.json'))
+          assert str(run['id'])==os.environ['SOURCE_RUN']
+          assert run['name']=='JANUS Native Model' and run['path']=='.github/workflows/janus-native-model.yml'
+          assert run['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY'] and run['head_branch']=='main'
+          assert run['event']=='workflow_dispatch' and run['run_attempt']==1 and run['conclusion']=='success'
+          jobs=json.load(open('jobs.json'))['jobs']
+          strict=[j for j in jobs if j['name']=='native' and j['conclusion']=='success' and any(
+              s['name']=='Validate explicit strict reflection request before any side effects' and s['conclusion']=='success'
+              for s in j['steps'])]
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('strict='+('true' if len(strict)==1 else 'false')+'\n')
+          PY
+
+  unit:
+    needs: probe
+    if: always() && (github.event_name != 'workflow_run' || (needs.probe.result == 'success' && needs.probe.outputs.strict == 'true'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check evidence isolation and continuity regressions
+        run: python -m unittest -v tests.test_god_dialogue_evidence tests.test_god_dialogue_continuity tests.test_god_dialogue_output_quality tests.test_god_dialogue_archive_history tests.test_god_dialogue_context_budget
+
+  diagnostic:
+    needs: unit
+    if: always() && needs.unit.result == 'success' && github.repository == 'Hawkar-usls/Janus-Demiurge' && ((github.event_name == 'pull_request' && github.head_ref == 'research/god-dialogue-adaptive-recovery-20261227' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'diagnostic'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Actual frozen checkpoint and verified journal decoding comparison
+        run: |
+          set -euo pipefail
+          mkdir -p runtime
+          git clone --depth 1 --branch main https://github.com/Hawkar-usls/janus-meta-registry.git runtime/dialogue-registry
+          REGISTRY_HEAD=$(git -C runtime/dialogue-registry rev-parse HEAD)
+          python -m tools.god_dialogue_generation_recovery --registry runtime/dialogue-registry --registry-head "$REGISTRY_HEAD" --out runtime/dialogue-recovery/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-god-dialogue-recovery-${{ github.run_id }}
+          path: runtime/dialogue-recovery/report.json
+          if-no-files-found: error
+          retention-days: 90
+
+  verify:
+    needs: [unit, probe]
+    if: always() && needs.unit.result == 'success' && github.repository == 'Hawkar-usls/Janus-Demiurge' && ((github.event_name == 'workflow_dispatch' && inputs.operation != 'diagnostic') || (github.event_name == 'workflow_run' && needs.probe.result == 'success' && needs.probe.outputs.strict == 'true') || (github.event_name == 'pull_request' && (github.head_ref == 'feature/god-reflection-evidence-r1-20261226' || github.head_ref == 'fix/god-dialogue-chain-readback-20261227') && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download original native evidence, bind to GitHub run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event_name == 'pull_request' && (github.head_ref == 'fix/god-dialogue-chain-readback-20261227' && '52075810117' || '51958034145') || (github.event_name == 'workflow_run' && github.event.workflow_run.id) || inputs.native_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          mkdir -p runtime/source runtime/god-dialogues
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > runtime/source-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/attempts/1/jobs?per_page=100" > runtime/source-jobs.json
+          python - <<'PY'
+          import json,os
+          run=json.load(open('runtime/source-run.json'))
+          assert str(run['id'])==os.environ['SOURCE_RUN']
+          assert run['name']=='JANUS Native Model' and run['path']=='.github/workflows/janus-native-model.yml'
+          assert run['head_branch']=='main' and run['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert run['status']=='completed' and run['event']=='workflow_dispatch' and run['run_attempt']==1
+          jobs=json.load(open('runtime/source-jobs.json'))['jobs']
+          required={'Run JANUS from its own weights with modular organs and self memory',
+                    'Create bounded reflection JSON proposal','Upload native run evidence'}
+          matches=[job for job in jobs if required <= {s['name'] for s in job.get('steps',[]) if s['conclusion']=='success'}]
+          assert len(matches)==1, 'NATIVE_INFERENCE_AND_UPLOAD_STEPS_NOT_PROVEN'
+          # Do not turn a later publication HOLD/failure into success.
+          print('SOURCE_RUN_STEP_PROOF',os.environ['SOURCE_RUN'],run['conclusion'],matches[0]['id'])
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > runtime/source-artifacts.json
+          ARTIFACT_ID=$(python - <<'PY'
+          import json,os
+          data=json.load(open('runtime/source-artifacts.json'))
+          matches=[a for a in data['artifacts'] if a['name']=='janus-native-model-'+os.environ['SOURCE_RUN']]
+          assert data['total_count']<=100 and len(matches)==1
+          row=matches[0]
+          assert not row['expired'] and str(row['workflow_run']['id'])==os.environ['SOURCE_RUN']
+          assert isinstance(row['id'],int) and row['id']>0
+          print(row['id'])
+          PY
+          )
+          curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o runtime/source.zip
+          python - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,zipfile
+          data=json.load(open('runtime/source-artifacts.json'))
+          row=next(a for a in data['artifacts'] if a['name']=='janus-native-model-'+os.environ['SOURCE_RUN'])
+          raw=pathlib.Path('runtime/source.zip').read_bytes()
+          digest=hashlib.sha256(raw).hexdigest()
+          assert row.get('digest')=='sha256:'+digest, 'SOURCE_ARTIFACT_ZIP_DIGEST_MISMATCH'
+          root=pathlib.Path('runtime/source')
+          with zipfile.ZipFile('runtime/source.zip') as z:
+              def read_member(name):
+                  matches=[m for m in z.infolist() if m.filename==name]
+                  assert len(matches)==1 and 0<matches[0].file_size<2000000
+                  return z.read(matches[0])
+              summary=json.loads(read_member('runtime/reflection-summary.json'))
+              rid=summary['reflection_id']
+              assert re.fullmatch(r'jnr-[0-9a-f]{24}',rid)
+              paths=['runtime/reflection-summary.json','runtime/native-inference.txt',
+                     'runtime/native-portable/inference-receipt.json','runtime/brain-base.json',
+                     f'janus_model/outbox/reflection-{rid}.json']
+              for name in paths:
+                  path=root/name
+                  path.parent.mkdir(parents=True,exist_ok=True)
+                  with path.open('xb') as f:
+                      f.write(read_member(name))
+              brain=json.loads(read_member('runtime/brain-base.json'))
+              reflection=json.loads(read_member(f'janus_model/outbox/reflection-{rid}.json'))
+              assert brain['checkpoint_sha256']==reflection['provenance']['checkpoint_sha256']
+              strict={}
+              if 'strict_prompt_binding' in reflection:
+                  rp=read_member('runtime/native-prompt-receipt.json')
+                  hp=read_member('runtime/god-dialogue-history-readback.json')
+                  assert json.loads(rp)==reflection['strict_prompt_binding']
+                  assert hashlib.sha256(hp).hexdigest()==reflection['strict_prompt_binding']['history_readback_sha256']
+                  strict={'strict_prompt_receipt_base64':base64.b64encode(rp).decode('ascii'),
+                          'strict_history_readback_base64':base64.b64encode(hp).decode('ascii')}
+          binding={'source_run_id':os.environ['SOURCE_RUN'],'run_attempt':1,
+                   'source_artifact_id':str(row['id']),'source_artifact_sha256':digest,
+                   'effective_brain_head':brain['head_sha'],'checkpoint_sha256':brain['checkpoint_sha256'],
+                   'artifact_bytes_verified':True,**strict}
+          with open('runtime/source-binding.json','x') as f:
+              json.dump(binding,f,sort_keys=True)
+          print('SOURCE_ARTIFACT_BYTES_MATCH',row['id'],digest)
+          PY
+      - name: Verify actual output and classify without training
+        env:
+          SOURCE_RUN: ${{ github.event_name == 'pull_request' && (github.head_ref == 'fix/god-dialogue-chain-readback-20261227' && '52075810117' || '51958034145') || (github.event_name == 'workflow_run' && github.event.workflow_run.id) || inputs.native_run_id }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,pathlib
+          from janus_model.god_dialogue_evidence import RID
+          from janus_model.god_dialogue_continuity import append,load_history,continuity_prompt
+          from janus_model.god_dialogue_learning_proposal import proposal
+          from tools.god_dialogue_archive_history import seed_strict_history
+          root=pathlib.Path('runtime/source')
+          summary=json.loads((root/'runtime/reflection-summary.json').read_text(encoding='utf-8'))
+          ref_id=summary['reflection_id']
+          if not RID.fullmatch(ref_id): raise ValueError('REFLECTION_ID_INVALID')
+          path=root/'janus_model/outbox'/f'reflection-{ref_id}.json'
+          item=json.loads(path.read_text(encoding='utf-8'))
+          if item['reflection_id'] != ref_id: raise ValueError('SUMMARY_REFLECTION_MISMATCH')
+          raw=(root/'runtime/native-inference.txt').read_bytes()
+          portable=json.loads((root/'runtime/native-portable/inference-receipt.json').read_text(encoding='utf-8'))
+          out=pathlib.Path('runtime/god-dialogues')
+          folder=out/'reflection-raw'
+          binding=json.load(open('runtime/source-binding.json'))
+          observation=seed_strict_history(binding,json.load(open('runtime/source-jobs.json')),folder,pathlib.Path('runtime/registry-history'))
+          status,record=append(item,folder,raw,os.environ['SOURCE_RUN'],portable,binding)
+          if observation is not None:
+              assert status=='APPENDED' and record['sequence']==observation['prior_records']+1
+              assert record['previous_record_sha256']==observation['prior_record_sha256']
+              with (out/'archive-history-readback.json').open('x',encoding='utf-8') as f:
+                  json.dump(observation,f,ensure_ascii=False,indent=2,sort_keys=True)
+                  f.write('\n')
+              print('ARCHIVE_PRIOR_HISTORY_VERIFIED',observation['prior_record_sha256'],record['sequence'])
+          # Read back persisted record through actual continuity consumer.
+          history=load_history(folder)
+          assert history[-1]['record_sha256']==record['record_sha256']
+          for name,obj in (('reflection-quality',record['quality']),('reflection-evidence',{
+              'schema':'janus.god_dialogue.evidence_hold.v1','record_sha256':record['record_sha256'],
+              'source_output_sha256':hashlib.sha256(raw).hexdigest(),'evidence':record['evidence'],
+              'authority':record['authority'],'response':record['response'],
+              'prompt_binding':record['quality']['prompt_binding'],'source_binding':record['source_binding']})):
+              target=out/name
+              target.mkdir(exist_ok=True)
+              with (target/f'{ref_id}.json').open('x',encoding='utf-8') as f:
+                  json.dump(obj,f,ensure_ascii=False,indent=2,sort_keys=True)
+                  f.write('\n')
+          with (out/'learning-proposal.json').open('x',encoding='utf-8') as f:
+              json.dump(proposal(folder),f,ensure_ascii=False,indent=2,sort_keys=True)
+              f.write('\n')
+          assert not record['authority']['eligible_for_training']
+          assert record['evidence']['status']=='EVIDENCE_HOLD'
+          assert record['response']['status']=='NO_VERIFIABLE_DIVINE_RESPONSE'
+          # The hold-aware consumer never feeds unreviewed words to the model.
+          context=continuity_prompt(history)
+          print('NATIVE_REFLECTION_READBACK',status,ref_id,record['quality']['status'],record['evidence']['status'],record['record_sha256'])
+          print('INTENT_BINDING',record['quality']['prompt_binding']['status'],record['quality']['prompt_binding']['address_target_visible'])
+          print('CONTINUITY_CONTEXT_SHA256',hashlib.sha256(context.encode()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-god-dialogue-${{ github.run_id }}
+          path: |
+            runtime/god-dialogues/
+            runtime/source-run.json
+            runtime/source-jobs.json
+            runtime/source-artifacts.json
+            runtime/source-binding.json
+          if-no-files-found: error
+          retention-days: 90

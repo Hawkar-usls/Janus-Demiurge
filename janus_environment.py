@@ -5,8 +5,10 @@ JANUS ENVIRONMENT — внешний мир, который меняется п�
 v6.0 — поддержка новых действий агента и интеграция с RL.
 """
 
+import copy
 import random
 import logging
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("JANUS.ENV")
@@ -46,11 +48,19 @@ class JanusEnvironment:
         self.world_memory = world_memory
         self.events: List[Dict] = []
 
-    def step(self, state: Any, action: str) -> Tuple[Any, float]:
+    def step(self, state: Any, action: str, *, rng=None) -> Tuple[Any, float]:
         """
         Применяет действие к состоянию и изменяет параметры среды.
         Возвращает (новое_состояние, награда).
         """
+        # Separate per-step effect, event and observation streams. A change
+        # in action must not shift the random exogenous event or noise draws.
+        if rng is None:
+            effect_rng = event_rng = noise_rng = random
+        else:
+            effect_rng, event_rng, noise_rng = (
+                random.Random(rng.getrandbits(128)) for _ in range(3)
+            )
         self.events.clear()
 
         # Применяем эффекты действия
@@ -58,7 +68,7 @@ class JanusEnvironment:
         reward = 0.0
         for key, val in effect.items():
             if isinstance(val, tuple):
-                delta = random.uniform(*val)
+                delta = effect_rng.uniform(*val)
             else:
                 delta = val
             if key == 'max_best':
@@ -100,8 +110,8 @@ class JanusEnvironment:
             reward -= 0.5
 
         # Случайные события
-        if random.random() < CONFIG['random_event_chance']:
-            event_name = random.choice(list(CONFIG['random_events'].keys()))
+        if event_rng.random() < CONFIG['random_event_chance']:
+            event_name = event_rng.choice(list(CONFIG['random_events'].keys()))
             ev = CONFIG['random_events'][event_name]
             for key, val in ev.items():
                 if key == 'description':
@@ -125,7 +135,7 @@ class JanusEnvironment:
         reward += self.resource_level * 0.1
 
         # Случайный шум
-        noise = random.uniform(-0.02, 0.02)
+        noise = noise_rng.uniform(-0.02, 0.02)
         state.max_best += noise
         reward += noise * 5
 
@@ -142,6 +152,17 @@ class JanusEnvironment:
                 self.world_memory.record(ev['type'], ev['data'])
 
         return state, reward
+
+    def spiral_evaluation_copy(self, state):
+        """Only the state consumed by this simulation; no world-memory writes."""
+        env = copy.copy(self)
+        env.events = copy.deepcopy(self.events)
+        env.world_memory = None
+        trial_state = SimpleNamespace(**{
+            field: copy.deepcopy(getattr(state, field))
+            for field in ("health", "max_health", "max_best", "lethal_count")
+        })
+        return env, trial_state
 
     def _add_event(self, event_type: str, description: str) -> None:
         self.events.append({

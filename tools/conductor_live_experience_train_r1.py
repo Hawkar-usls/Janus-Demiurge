@@ -135,6 +135,36 @@ def own_streams(work,*,ref="HEAD"):
     for i,raw in enumerate(data):
         p=work/f"own-{i}.txt";p.write_bytes(raw);streams.append(n.tokens(p));p.unlink()
     return streams,records
+def scoped_live_objects(objects):
+    """Only reverified first-attempt receipts from canonical JANUS."""
+    selected=[]
+    for obj in objects:
+        ident=obj.get("identity") if isinstance(obj,dict) else None
+        need(isinstance(ident,dict) and isinstance(ident.get("repository"),str)
+             and bool(ident["repository"]) and type(ident.get("attempt")) is int
+             and ident["attempt"]>0,"LIVE_SOURCE_IDENTITY")
+        if ident["repository"]==intake.DIRECT_REPO and ident["attempt"]==1:
+            selected.append(obj)
+    need(len({v["root"] for v in selected})==len(selected),"LIVE_DUPLICATE_SOURCE_ROOT")
+    return selected
+
+def source_feature_inventory(objects, cap):
+    """Quarantine both labels of contradictory features before group selection."""
+    cached={};labels=defaultdict(set)
+    for obj in objects:
+        values=set()
+        for task in obj["tasks"]:
+            q=task["input"];label=task["observed_target"]
+            need(label in LABEL,"LIVE_SOURCE_LABEL")
+            ids=feature(obj["identity"]["workflow"],q["job"],q["step"],cap)
+            if ids is None:continue
+            key=sha(ids)
+            values.add((key,label));labels[key].add(label)
+        cached[obj["root"]]=values
+    conflicts={key for key,ys in labels.items() if len(ys)>1}
+    return {root:{(key,y) for key,y in values if key not in conflicts}
+            for root,values in cached.items()},conflicts
+
 def cohort(parent_context):
     # Reuse existing full source/task validation. Read only published roots.
     feedback=lane.live_training_feedback()
@@ -146,6 +176,11 @@ def cohort(parent_context):
         intake.validate_candidate(obj,ref["root"])
         need(obj["sha256"]==ref["receipt_sha256"],"ROOT_RECEIPT")
         objects.append(obj)
+    before_scope=len(objects)
+    objects=scoped_live_objects(objects)
+    print("LIVE_CANONICAL_SCOPE",json.dumps({"verified":before_scope,
+          "canonical_first_attempt":len(objects),"excluded":before_scope-len(objects)},sort_keys=True),flush=True)
+    if len(objects)<MIN_GROUPS:return None
     # Keep whole run groups; one source version/run head per group, balanced
     # selection across run outcomes and comparable workflows.
     by=defaultdict(lambda:defaultdict(list))
@@ -159,16 +194,10 @@ def cohort(parent_context):
     candidates=[];used=set();covered=set()
     from math import isqrt
     planning_cap=min(isqrt(ELASTIC_ATTENTION_PAIRS),ELASTIC_CHECKPOINT_LIMIT)
-    def features(obj):
-        out=set()
-        for task in obj["tasks"]:
-            q=task["input"]
-            ids=feature(obj["identity"]["workflow"],q["job"],q["step"],planning_cap)
-            if ids is not None:out.add((sha(ids),task["observed_target"]))
-        return out
-    cached={obj["root"]:features(obj) for obj in objects}
+    cached,conflicts=source_feature_inventory(objects,planning_cap)
+    print("LIVE_CONFLICT_QUARANTINE",len(conflicts),flush=True)
     def head_key(obj):
-        i=obj["identity"];return i["repository"],i["workflow"],i["head"]
+        i=obj["identity"];return i["repository"],i["head"]
     def rank(obj):
         novel=cached[obj["root"]]-covered
         return (sum(c=="failure" for _,c in novel),len(novel),obj["run_metadata"]["created_at"],obj["root"])
@@ -178,13 +207,16 @@ def cohort(parent_context):
     eligible=[]
     for k in matched:
         pairs=[(a,b) for a in by[k]["success"] for b in by[k]["failure"]
-               if head_key(a)!=head_key(b) and cached[a["root"]]
+               if head_key(a)!=head_key(b)
+               and any(c=="success" for _,c in cached[a["root"]])
                and any(c=="failure" for _,c in cached[b["root"]])]
         if pairs:eligible.append((k,pairs))
     eligible.sort(key=lambda entry:max(rank(b) for a,b in entry[1]),reverse=True)
     eligible=eligible[:min(6,MAX_GROUPS//2)]
     for k,pairs in eligible:
-        a,b=max(pairs,key=lambda pair:(rank(pair[1]),rank(pair[0])))
+        fresh=[(a,b) for a,b in pairs if head_key(a) not in used and head_key(b) not in used]
+        if not fresh:continue
+        a,b=max(fresh,key=lambda pair:(rank(pair[1]),rank(pair[0])))
         add(a);add(b)
     pool=[obj for k,_ in eligible for c in LABEL for obj in by[k][c]]
     while len(candidates)<MAX_GROUPS:
@@ -198,7 +230,8 @@ def cohort(parent_context):
         for task in obj["tasks"]:
             q=task["input"]
             ids=feature(obj["identity"]["workflow"],q["job"],q["step"])
-            if ids is not None:lengths.append(len(ids))
+            if ids is not None and len(ids)<=planning_cap and sha(ids) not in conflicts:
+                lengths.append(len(ids))
     decision=plan_context(parent_context,lengths,attention_pairs=ELASTIC_ATTENTION_PAIRS,
                           checkpoint_limit=ELASTIC_CHECKPOINT_LIMIT)
     context=decision["chosen"]
@@ -210,8 +243,8 @@ def cohort(parent_context):
             q=task["input"];ids=feature(i["workflow"],q["job"],q["step"],context)
             target=task["observed_target"]
             if ids is None:continue
-            key=sha([ids,target])
-            if key in seen:continue
+            key=sha(ids)
+            if key in conflicts or key in seen:continue
             seen.add(key)
             rows.append({"root":obj["root"],"feature":ids,"target":target,
                          "workflow":i["workflow"],"job":q["job"],"step":q["step"]})

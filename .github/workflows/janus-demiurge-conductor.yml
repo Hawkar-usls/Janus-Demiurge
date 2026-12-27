@@ -89,6 +89,8 @@ on:
       - 'tools/conductor_hereditary_civilization_r1.py'
       - 'tools/conductor_hereditary_successor_r1.py'
       - 'tools/conductor_live_experience_exam_r1.py'
+      - 'tools/conductor_live_experience_source_policy.py'
+      - 'protocol/LIVE_EXPERIENCE_PROSPECTIVE_FAIR_R2.json'
       - 'tools/conductor_live_experience_transfer_r1.py'
       - 'tools/conductor_live_experience_transfer_r11.py'
       - 'protocol/ARCUS_CROSS_ORGAN_TRANSFER_R1_1.json'
@@ -164,6 +166,8 @@ on:
       - 'tools/conductor_hereditary_civilization_r1.py'
       - 'tools/conductor_hereditary_successor_r1.py'
       - 'tools/conductor_live_experience_exam_r1.py'
+      - 'tools/conductor_live_experience_source_policy.py'
+      - 'protocol/LIVE_EXPERIENCE_PROSPECTIVE_FAIR_R2.json'
       - 'tools/conductor_live_experience_transfer_r1.py'
       - 'tools/conductor_live_experience_transfer_r11.py'
       - 'protocol/ARCUS_CROSS_ORGAN_TRANSFER_R1_1.json'
@@ -188,12 +192,94 @@ permissions:
 
 jobs:
 
+  g66-encoding-exclusion-audit:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect relevant repair
+        id: changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git diff --name-only HEAD^1 HEAD -- tools/conductor_live_experience_intake_r1.py tests/test_conductor_closed_learning.py)" ]]; then
+            echo "audit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "audit=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.audit == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.changed.outputs.audit == 'true'
+        with:
+          save-cache: 'false'
+      - name: Reconcile actual immutable G66 archive (no training or dispatch)
+        if: steps.changed.outputs.audit == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_conductor_closed_learning.py -v
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from tools import conductor_live_experience_intake_r1 as i
+          from janus_model.extensions import generation67_proof as g67
+          plan=g67.load_protocol()
+          baseline=plan["baseline"]
+          state=json.loads(Path(baseline["model_state_path"]).read_bytes())
+          if state["promotion_count"] != baseline["generation"]:
+              print("G66_ENCODING_AUDIT_NOT_ACTIVE_GENERATION")
+              raise SystemExit(0)
+          latest=i.read(i.ROOT/"latest.json")
+          cutoff=i.event_time(latest["freshness"]["cutoff"])
+          seen={}
+          for path in sorted((i.ROOT/"candidates").glob("*.json")):
+              obj=i.read(path)
+              i.validate_candidate(obj,path.stem)
+              seen[path.stem]=obj
+          report=i.g66_active_failure_inventory(seen,cutoff)
+          assert report["scope"]=="G66_CANONICAL_ROUTING_ONLY__NOT_TRAINING_ADMISSION", report
+          audit=report["encoding_exclusion_audit"]
+          assert audit["scope"]=="EXACT_CANONICAL_EXCLUSION_ACCOUNTING__COMPACT_RESEARCH_ONLY", audit
+          assert audit["excluded_encoding_total"]==report["excluded"]["encoding"]
+          assert not any(report[k] or audit[k] for k in ("authority","training_admitted","independent_exam"))
+          shadow=audit["compact_shadow_inventory"]
+          assert not any(shadow[k] for k in ("authority","training_admitted","independent_exam"))
+          out={"archive_groups":len(seen),"source_intake":latest["sha256"],
+               "source_run":latest["run"],"source_commit":os.environ["GITHUB_SHA"],
+               "gradient_updates_new":0,"canonical":report}
+          path=Path(os.environ["RUNNER_TEMP"])/"g66-encoding-exclusions.json"
+          path.write_text(json.dumps(out,sort_keys=True,ensure_ascii=False)+"\n")
+          print("G66_ENCODING_AUDIT",json.dumps({"archive_groups":len(seen),
+                "excluded_encoding":audit["excluded_encoding_total"],"by_age":audit["by_age"],
+                "canonical_counts":report["counts"],"compact_shadow_counts":shadow["counts"]},sort_keys=True))
+          PY
+          git diff --exit-code -- janus_model/checkpoints/promoted.pt janus_model/state/JANUS_MODEL_STATE.json janus_model/contracts
+      - uses: actions/upload-artifact@v4
+        if: steps.changed.outputs.audit == 'true'
+        with:
+          name: g66-encoding-exclusion-audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/g66-encoding-exclusions.json
+          if-no-files-found: warn
+          retention-days: 90
+
   dormammu-shadow-feedback:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Run 50916117974 reached the 20-minute job deadline after successful
+    # immutable-history reconstruction (~11m) and while broker tests were running (~8m).
+    # Preserve all real-history checks and measure duration; bound CI wall time only.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -269,7 +355,7 @@ jobs:
               env.write("JANUS_EGO_TEST_SOURCE="+str(source)+"\nJANUS_EGO_TEST_JOURNAL="+str(path)+"\nJANUS_EGO_TEST_PREVIOUS="+str(previous_path)+"\n")
           PY
       - name: Run required real-history broker tests
-        run: python -m pytest -q -rs tests/test_conductor_ego_dormammu.py tests/test_key_copilot_admission_r12a.py
+        run: python -m pytest -q -rs --durations=10 tests/test_conductor_ego_dormammu.py tests/test_key_copilot_admission_r12a.py
       - uses: actions/upload-artifact@v4
         with:
           name: dormammu-shadow-feedback-${{ github.run_id }}-${{ github.run_attempt }}
@@ -496,43 +582,19 @@ jobs:
             runtime/KEY_R36B7_CROSSOVER.json
           if-no-files-found: error
           retention-days: 30
-      - name: Import exact verified CINEMA historical node receipt
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/Janus_Cinema
-          github-token: ${{ github.token }}
-          run-id: 48362346223
-          name: conductor-node-r23-48362346223-1
-          path: runtime/conductor-cinema-import
-      - name: Bind growth proposals to actual membership and verify imported receipt
+      # Archived state.json bytes match the producer's independently verified historical
+      # SHA256 pins. No expiring artifact dependency; consumers still check exact bytes
+      # and the original GitHub run attempt, and never treat these as fresh observations.
+      - name: Bind growth proposals to actual membership and verify archived receipt
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-cinema-import/state.json runtime/CONDUCTOR_GROWTH_R24.json
-      - name: Import CINEMA main-node generation
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/Janus_Cinema
-          github-token: ${{ github.token }}
-          run-id: 48363327113
-          name: conductor-node-r23-48363327113-1
-          path: runtime/conductor-mesh/cinema
-      - name: Import LAPIS main-node generation
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/janus-lapis
-          github-token: ${{ github.token }}
-          run-id: 48364027854
-          name: conductor-node-r23-48364027854-1
-          path: runtime/conductor-mesh/lapis
-      - name: Reconcile mesh generations and resource observation
+        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json tests/evidence/conductor_node_r23/48362346223-1.json runtime/CONDUCTOR_GROWTH_R24.json
+      - name: Reconcile mesh generations and verify archived original receipts
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m tools.conductor_homeostasis_r26 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-mesh/cinema/state.json runtime/conductor-mesh/lapis/state.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json
+        run: python -m tools.conductor_homeostasis_r26 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json tests/evidence/conductor_node_r23/48363327113-1.json tests/evidence/conductor_node_r23/48364027854-1.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json
       - name: Measure independent organic synchronization axes (read-only)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -737,6 +799,7 @@ jobs:
         run: |
           python -m py_compile tools/demiurge_conductor.py tools/demiurge_full_launcher.py
           python -m pytest -q tests/test_demiurge_conductor.py
+          python -m pytest -q tests/test_conductor_decision_provenance.py
           python - <<'PY'
           import json
           from pathlib import Path
@@ -855,6 +918,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           CYCLE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          JANUS_DECISION_PROVENANCE_JSONL: runtime/chronos-agape-decision-events.jsonl
           CONDUCTOR_PARENT_CYCLE: ${{ inputs.parent_cycle }}
           CONDUCTOR_PARENT_RECEIPT: ${{ inputs.parent_receipt }}
           CONDUCTOR_PARENT_RUN: ${{ inputs.parent_run }}
@@ -1449,21 +1513,43 @@ jobs:
               out.write("admitted="+str(allowed).lower()+"\n")
           PY
 
-      - name: Persist global conductor state and cycle receipt
+      - name: Prepare conductor state proposal (not main admission)
+        id: conductor_state_proposal
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           git config user.name 'janus-demiurge-conductor'
           git config user.email 'janus-demiurge-conductor@users.noreply.github.com'
-          git add -f demiurge/conductor/runs demiurge/conductor/state 2>/dev/null || true
+          git add -f demiurge/conductor/runs demiurge/conductor/state
           if git diff --cached --quiet; then
             echo 'JANUS_CONDUCTOR_NO_NEW_STATE=TRUE'
+            echo 'proposal_ready=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          BASE="${{ steps.source.outputs.sha }}"
+          test "$(git rev-parse HEAD)" = "$BASE"
           git commit -m "JANUS Conductor: remember cycle ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          echo 'proposal_ready=true' >> "$GITHUB_OUTPUT"
+
+      - name: NIMB independent state admission (HOLD blocks conductor)
+        if: always() && steps.conductor_state_proposal.outcome == 'success' && steps.conductor_state_proposal.outputs.proposal_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${{ steps.source.outputs.sha }}"
+          # NIMB exit 3 is a real HOLD, never swallowed or mapped to PASS.
+          # Exact remote tree readback and admission authority remain unchanged.
+          python -m tools.nimb_review_staging conductor "$BASE" "$(git rev-parse HEAD)"
+
+      - name: Upload independent CHRONOS AGAPE decision events
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-agape-decision-events-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/chronos-agape-decision-events.jsonl
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Upload conductor cycle receipt
         if: always()
@@ -1638,9 +1724,9 @@ jobs:
             if [ -d "$path" ]; then git add -f "$path"; fi
           done
           if git diff --cached --quiet; then exit 0; fi
+          BASE=$(git rev-parse HEAD)
           git commit -m "JANUS KEY: preserve SURVIVE runtime retry ${GITHUB_RUN_ID}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          python -m tools.nimb_review_staging survive-retry "$BASE" "$(git rev-parse HEAD)"
 
   # One owner-requested integration exam, plus explicit bounded manual opt-in.
   # No second scheduler and no automatic retraining on unchanged history.
@@ -1921,6 +2007,7 @@ jobs:
         run: |
           set -euo pipefail
           ROOT=janus_model/state/population-yo-r1
+          BASE=$(git rev-parse HEAD)
           PARENT=$(git rev-parse HEAD:janus_model/state/population-r7/head.json)
           python -m tools.conductor_yo_r1 verify
           test "$(du -sb "$ROOT" | cut -f1)" -lt 67108864
@@ -1934,19 +2021,6 @@ jobs:
             timeout 90s git -c http.version=HTTP/1.1 fetch origin main
           fi
           test "$PARENT" = "$(git rev-parse origin/main:janus_model/state/population-r7/head.json)"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          # Read-only transport retry; no retry of writes or dispatches.
-          if ! timeout 90s git fetch origin main; then
-            sleep 2
-            timeout 90s git -c http.version=HTTP/1.1 fetch origin main
-          fi
-          python - <<'PY'
-          import json,subprocess
-          from pathlib import Path
-          root=Path("janus_model/state/population-yo-r1")
-          parent=json.loads(Path("janus_model/state/population-r7/head.json").read_text())["sha256"]
-          for f in (root/parent).iterdir():
-              assert subprocess.check_output(["git","show","origin/main:"+str(f)])==f.read_bytes()
-          print("YO_MAIN_READBACK=PASS")
-          PY
+          # The reviewed proposal preserves original parent and exact tree.
+          # No authoritative YO readback before independent review.
+          python -m tools.nimb_review_staging yo-custody "$BASE" "$(git rev-parse HEAD)"

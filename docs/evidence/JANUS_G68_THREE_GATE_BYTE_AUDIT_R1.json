@@ -1,0 +1,33 @@
+{
+  "schema": "janus.g68.remaining_three_gates.byte_audit.r1",
+  "scope": "READ_ONLY_HISTORICAL_BYTES",
+  "run": 51787637938,
+  "artifact_id": 17849890056,
+  "founder_run": 51458053365,
+  "checks": {
+    "g67_checkpoint_sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba",
+    "g68_checkpoint_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+    "g68_corpus_manifest_file_sha256": "0cf251098093cca3919ebda538d5cf46c5c6042e0c41972c37ef983169ffee8c",
+    "g68_training_corpus_claim_sha256": "83b7f802d0bc110c975747a2fe987a5408e490bcde6788effb0ed56e1c99a224",
+    "g68_corpus_source_digest": "e448531dda35834fa5cc6af0a337dd5489d0fdc2f072c55257bb060175668855",
+    "training_corpus_bytes_in_artifact": false,
+    "training_batch_trace_in_artifact": false,
+    "independent_survive_receipt_in_artifact": false,
+    "independent_five_exam_maat_receipt_in_artifact": false,
+    "training_receipt_exam_status": "HOLD"
+  },
+  "gate_decisions": {
+    "source_row_to_exact_gradient": "HOLD_MISSING_TRAIN_BYTES_AND_BATCH_TRACE",
+    "independent_survive_exact_candidate": "HOLD_NO_INDEPENDENT_SURVIVE_RECEIPT",
+    "five_independent_maat_exact_candidate": "HOLD_NO_FIVE_EXAM_RECEIPT"
+  },
+  "notes": [
+    "The historical G68 artifact contains only candidate.pt, generation-receipt.json, corpus/corpus_manifest.json. Its train.txt is not included, so the receipt's training_corpus_sha256 cannot be independently rehashed from this artifact.",
+    "The current tools/janus_g68_founder_descent_r1.py records descent_trace internally but the historical G68 artifact does not publish a trace or continuity state. Do not assume current source revision equals historical executed revision.",
+    "Source digest and corpus manifest hash are not proof of an exact training row used by a specific gradient update.",
+    "Independent MAAT must remain sealed from training; no new exam tasks or training are authorized by this audit."
+  ],
+  "status": "HOLD",
+  "production_promotion": false,
+  "training_authorized": false
+}

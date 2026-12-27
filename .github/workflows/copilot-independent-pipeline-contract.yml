@@ -1,0 +1,27 @@
+name: Copilot Independent Pipeline Contract
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'tools/demiurge_conductor.py'
+      - 'tools/conductor_survive_r8_admit.py'
+      - 'tools/maat_g67_anchor_r1.py'
+      - 'janus_model/train_registry.py'
+      - 'tests/test_copilot_independent_pipeline_contract.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copilot-independent-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate static independence and promotion barriers without model calls
+        run: python -m unittest -v tests.test_copilot_independent_pipeline_contract

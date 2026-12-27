@@ -278,7 +278,8 @@ def score_prospective_prediction(plan, *, outcome, finalized_at, target_event=No
             raise ValueError("TACHYON_POSITIVE_OUTCOME_NEEDS_EVENT")
         parsed = validate_temporal_event(target_event)
         if not (issued < parsed["occurred"] and start <= parsed["occurred"] <= end
-                and parsed["observed"] > issued and parsed["recorded"] > issued):
+                and issued < parsed["observed"] <= finalized
+                and issued < parsed["recorded"] <= finalized):
             raise ValueError("TACHYON_TARGET_NOT_PROSPECTIVE")
         target_id = parsed["event_id"]
     elif target_event is not None:
@@ -298,5 +299,35 @@ def score_prospective_prediction(plan, *, outcome, finalized_at, target_event=No
         "scope": "SINGLE_CASE_SCORE_NOT_VALIDATED_PREDICTIVE_CAPABILITY",
         "training_admission": False,
         "promotion_authority": False,
+        "authority_delta": 0,
+    })
+
+
+# Logical anchor: historical replay is issued NOW, never misrepresented as a
+# prediction committed at the historical cutoff. The view with withheld IDs
+# remains evaluator/audit-only; only the selected historical rows are inputs.
+ANCHOR_SCHEMA = "janus.tachyon.temporal_anchor.replay.r1.v1"
+
+def freeze_temporal_anchor(events, *, as_of, replay_issued_at, horizon_seconds):
+    cutoff = _utc(as_of, "as_of")
+    issued = _utc(replay_issued_at, "replay_issued_at")
+    if (type(horizon_seconds) is not int or not 0 < horizon_seconds <= 7*86400
+            or cutoff.timestamp()+horizon_seconds >= issued.timestamp()):
+        raise ValueError("TACHYON_HISTORICAL_ANCHOR_ORDER")
+    view = build_as_of_view(events, as_of)
+    selected = set(view["event_ids"])
+    # No withheld IDs, counts or their digests leave the historical projection.
+    known = [row for row in events if row["event_id"] in selected]
+    known.sort(key=lambda row: (_utc(row["recorded_at"], "recorded_at"), row["event_id"]))
+    return t.seal({
+        "schema": ANCHOR_SCHEMA,
+        "as_of": view["as_of"],
+        "replay_issued_at": issued.isoformat().replace("+00:00", "Z"),
+        "horizon_seconds": horizon_seconds,
+        "known_events_sha256": t.digest(known),
+        "known_event_count": len(known),
+        "known_event_ids": [row["event_id"] for row in known],
+        "scope": "RETROSPECTIVE_KNOWLEDGE_CUTOFF_NOT_PROSPECTIVE_PRECOMMIT",
+        "training_admission": False, "promotion_authority": False,
         "authority_delta": 0,
     })

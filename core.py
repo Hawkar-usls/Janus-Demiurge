@@ -643,7 +643,7 @@ async def run_demiurge_loop():
 
     env_world = JanusEnvironment()
 
-    auto_evo = AutoEvolution()
+    auto_evo = AutoEvolution(ledger_path=os.path.join(RAW_LOGS_DIR, "auto_evolution_spiral_v2.jsonl"))
     meta_goal = MetaGoalEngine()
     belief_system = BeliefSystem()
     cult_engine = CultEngine()
@@ -1947,9 +1947,11 @@ async def run_demiurge_loop():
             if cycle % 50 == 0:
                 new_core, improved = auto_evo.evolve(core_rl, rpg_state, env_world)
                 if improved:
-                    core_rl = new_core
-                    logger.info("🧬 ЯНУС ЭВОЛЮЦИОНИРОВАЛ: новые гиперпараметры")
-                    janus_db.insert_genesis_event("EVOLUTION", "Янус улучшил свои параметры обучения")
+                    # This legacy rollout does not train: only epsilon is
+                    # observable. Keep the live core and all integrator links.
+                    core_rl.epsilon = new_core.epsilon
+                    logger.info("🧬 LOCAL RL: paired simulation admitted epsilon")
+                    janus_db.insert_genesis_event("EVOLUTION", "Local RL epsilon admitted by paired simulation; no native generation claim")
 
             save_homeostatic_state(cycle, last_score, last_mi, best_score, failed_configs,
                                     pred_score, velocity, acceleration, metrics.get('purity_score', 0.0))

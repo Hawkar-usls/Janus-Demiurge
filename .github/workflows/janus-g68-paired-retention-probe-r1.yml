@@ -1,0 +1,40 @@
+name: JANUS G68 Paired Retention Probe R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired-retention:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download immutable real candidate weights
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-branches/G67 runtime/g68-branches/G68-A runtime/g68-branches/G68-B
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-branches/G67
+          gh run download 51787637938 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51787637938 --dir runtime/g68-branches/G68-A
+          gh run download 51790346513 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-51790346513 --dir runtime/g68-branches/G68-B
+      - name: Independently score all candidates on identical frozen anchor seeds
+        run: python -m tools.janus_g68_paired_retention_probe_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-paired-retention-${{ github.run_id }}
+          path: runtime/g68-branches/paired-anchor-retention-probe.json
+          if-no-files-found: warn
+          retention-days: 90

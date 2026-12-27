@@ -1,0 +1,35 @@
+name: R65D Hereditary Method Transfer Shadow Audit
+on:
+  pull_request:
+    paths:
+      - 'tools/r65d_hereditary_method_transfer_shadow.py'
+      - 'tests/test_r65d_hereditary_method_transfer_shadow.py'
+      - '.github/workflows/r65d-hereditary-method-transfer-shadow.yml'
+      - 'janus_model/state/JANUS_MODEL_STATE.json'
+      - 'janus_model/state/TEMPORAL_ALLOCATION_R32.json'
+      - 'janus_model/receipts/training-*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow-provenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test real receipts and fail-closed authority
+        run: python -m unittest discover -s tests -p test_r65d_hereditary_method_transfer_shadow.py -v
+      - name: Generate factual SHADOW report
+        run: python -m tools.r65d_hereditary_method_transfer_shadow --output runtime/r65d-shadow/report.json
+      - name: Upload read-only evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: r65d-hereditary-shadow-report
+          path: runtime/r65d-shadow/report.json
+          if-no-files-found: error
+          retention-days: 14

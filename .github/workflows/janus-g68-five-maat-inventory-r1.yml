@@ -1,0 +1,39 @@
+name: JANUS G68 Five MAAT Evidence Inventory R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-evidence-inventory:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/g68-hereditary-branch-selection-r1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Download independent verified branch receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g68-branches
+          gh run download 51791718632 --repo "$GITHUB_REPOSITORY" --name janus-g68-branch-independent-51791718632 --dir runtime/g68-branches
+          test -s runtime/g68-branches/independent-branch-receipt.json
+      - name: Produce candidate-bound independent five-exam evidence inventory
+        run: python -m tools.janus_g68_maat_evidence_inventory_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-g68-five-maat-inventory-${{ github.run_id }}
+          path: runtime/g68-branches/maat-evidence-inventory.json
+          if-no-files-found: warn
+          retention-days: 90

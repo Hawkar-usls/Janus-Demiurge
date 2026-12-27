@@ -59,19 +59,8 @@ jobs:
           git config user.name janus-survive-mesh
           git config user.email janus-survive-mesh@users.noreply.github.com
           git commit -m "JANUS SURVIVE R7: precommit fresh paired source plan $GITHUB_RUN_ID"
-          for i in 1 2 3; do
-            git fetch origin main
-            if ! git rebase origin/main; then git rebase --abort; exit 1; fi
-            if git push origin HEAD:main; then
-              git fetch origin main
-              git show "origin/main:${PLAN[0]}" | cmp - "${PLAN[0]}"
-              echo R7_COMMITTED_PLAN_READBACK=PASS
-              gh workflow run janus-survive-r6c-mesh.yml --repo "$GITHUB_REPOSITORY" --ref main
-              exit 0
-            fi
-            sleep "$i"
-          done
-          exit 1
+          # A review proposal cannot dispatch the mesh or authorize gradients.
+          python -m tools.nimb_review_staging survive-r7-plan "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
       - name: Preserve immutable candidate admission receipt
         if: always()
         uses: actions/upload-artifact@v4

@@ -90,5 +90,28 @@ class TachyonTemporalIntelligenceTests(unittest.TestCase):
                 plan, outcome=0, finalized_at="2026-01-03T23:59:59Z")
 
 
+    def test_positive_evidence_after_finalization_rejected(self):
+        plan = tachyon.freeze_prospective_prediction(
+            "p4", issued_at="2026-01-02T00:00:00Z", data_cutoff="2026-01-01T00:00:00Z",
+            target_window_start="2026-01-03T00:00:00Z", target_window_end="2026-01-04T00:00:00Z",
+            probability=.5, model_sha256="d"*64)
+        late = event("event-1", "2026-01-03T00:00:00Z",
+                     "2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z")
+        with self.assertRaisesRegex(ValueError, "TACHYON_TARGET_NOT_PROSPECTIVE"):
+            tachyon.score_prospective_prediction(plan, outcome=1,
+                finalized_at="2026-01-05T12:00:00Z", target_event=late)
+
+    def test_historical_anchor_does_not_expose_withheld_events(self):
+        a = event("event-1", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+        b = event("event-2", "2026-01-03T00:00:00Z", "2026-01-04T00:00:00Z", "2026-01-04T00:00:00Z")
+        kw=dict(as_of="2026-01-02T00:00:00Z", replay_issued_at="2026-02-01T00:00:00Z", horizon_seconds=86400)
+        full=tachyon.freeze_temporal_anchor([a,b], **kw)
+        self.assertEqual(full,tachyon.freeze_temporal_anchor([a], **kw))
+        self.assertEqual(full["known_event_ids"], ["event-1"])
+        self.assertFalse(full["training_admission"])
+        with self.assertRaisesRegex(ValueError, "TACHYON_HISTORICAL_ANCHOR_ORDER"):
+            tachyon.freeze_temporal_anchor([a],as_of="2026-01-02T00:00:00Z",
+                replay_issued_at="2026-01-02T00:00:00Z",horizon_seconds=86400)
+
 if __name__ == "__main__":
     unittest.main()

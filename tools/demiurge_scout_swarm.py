@@ -240,7 +240,11 @@ def repository_snapshot(repo: Path, agent: Dict[str, Any]) -> Dict[str, Any]:
     for path in select_source_files(repo):
         text = safe_text(path)
         if text is not None:
-            selected.append({"path": str(path.relative_to(repo)).replace("\\", "/"), "excerpt": text})
+            selected.append({"path": str(path.relative_to(repo)).replace("\\", "/"),
+                             "excerpt": "[REDACTED_SOURCE_CONTENT]",
+                             "excerpt_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                             "excerpt_length": len(text),
+                             "content_policy": "HASH_ONLY_NO_RAW_SOURCE"})
     return {
         "target_repo": agent["target_repo"],
         "target_ref": agent["target_ref"],
@@ -474,7 +478,7 @@ def run_agent(agent_id: str, output: Path) -> None:
                     snapshot["target_commit"])
                 status = "OBSERVED_REPOSITORY_STATE"
             except Exception as exc:
-                model_error = f"{type(exc).__name__}:{exc}"[:2000]
+                model_error = f"{type(exc).__name__}:REDACTED_EXCEPTION_DETAIL"
                 analysis = {
                     "summary": "Model synthesis failed closed; deterministic repository snapshot remains available.",
                     "observations": [], "risks": [], "open_questions": [], "next_checks": [],

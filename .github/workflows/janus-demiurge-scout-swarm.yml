@@ -95,11 +95,35 @@ jobs:
           python tools/scout_model_preflight.py \
             --log model-preflight.out --return-code "$RC" \
             --output model-preflight-result.json
+          python tools/demiurge_live_preflight_shadow.py \
+            --log model-preflight.out --return-code "$RC" \
+            --controller-result model-preflight-result.json \
+            --output model-preflight-shadow.json
           STATUS=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["model_status"])')
           REASON=$(python -c 'import json; print(json.load(open("model-preflight-result.json"))["failure_reason"])')
           echo "model_status=$STATUS" >> "$GITHUB_OUTPUT"
           echo "failure_reason=$REASON" >> "$GITHUB_OUTPUT"
+          # Copilot is an optional worker, never the Scout control plane.
+          # A quota hold is an expected REST state, not a workflow failure.
+          if [ "$STATUS" = "QUOTA_EXHAUSTED" ]; then
+            echo "JANUS_COPILOT=RESTING_QUOTA; SCOUT=snapshot_only; RETRY=next_scheduled_canary" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$STATUS" = "AVAILABLE" ]; then
+            echo "JANUS_COPILOT=AVAILABLE; SCOUT=single_model_canary" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "JANUS_COPILOT=RESTING_UNAVAILABLE; SCOUT=snapshot_only; REASON=$REASON" >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit 0
+
+      - name: Preserve read-only shadow evidence from actual model preflight
+        if: ${{ always() && steps.probe.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: scout-preflight-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            model-preflight-result.json
+            model-preflight-shadow.json
+          if-no-files-found: error
+          retention-days: 30
 
   plan:
     runs-on: ubuntu-latest
@@ -195,6 +219,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - name: Checkout Demiurge response repository
         uses: actions/checkout@v4
@@ -221,6 +246,8 @@ jobs:
           python tools/scout_observation_health.py \
             --run-id '${{ github.run_id }}'
       - name: Persist Demiurge spiral lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           git config user.name "janus-demiurge-scout-swarm"
@@ -231,6 +258,8 @@ jobs:
             exit 0
           fi
           git commit -m "Scout spiral: persist 17-agent reconnaissance turn ${{ github.run_id }}"
-          git pull --rebase origin main
-          git push origin HEAD:main
-          echo "JANUS_DEMIURGE_SPIRAL_PERSIST=PASS"
+          BRANCH="janus/scout-spiral/${{ github.run_id }}-${{ github.run_attempt }}"
+          git switch -c "$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "Scout spiral: reviewed observation persistence (run ${{ github.run_id }})" --body "Automated evidence-only proposal from workflow run ${{ github.run_id }}. Independent review and hereditary-contract CI required. No training or promotion authority." 
+          echo "JANUS_SCOUT_SPIRAL_PROPOSAL=PASS"

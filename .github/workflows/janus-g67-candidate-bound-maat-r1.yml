@@ -1,0 +1,49 @@
+name: JANUS G67 Candidate-Bound MAAT Entry R1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-candidate-bound-maat-r1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  maat-entry:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Retrieve frozen candidate and independent readback evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-maat-input runtime/g67-maat
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g67-maat-input
+          gh run download 51458993964 --repo "$GITHUB_REPOSITORY" --name janus-g67-independent-readback-51458993964 --dir runtime/g67-maat
+          test -s runtime/g67-maat/report.json
+          mv runtime/g67-maat/report.json runtime/g67-maat/readback.json
+      - name: Verify provenance and record five MAAT exam gates without promotion
+        run: |
+          python -m tools.maat_g67_candidate_entry_r1
+      - name: Preserve MAAT candidate-bound evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-g67-maat-entry-${{ github.run_id }}
+          path: runtime/g67-maat/maat-entry.json
+          if-no-files-found: warn
+          retention-days: 90

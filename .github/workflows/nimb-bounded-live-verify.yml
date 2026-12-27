@@ -1,0 +1,30 @@
+name: NIMB Bounded Raw Intake Verification R1
+on:
+  workflow_run:
+    workflows: ["NIMB Bounded Raw Intake R1"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  verify:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reobserve exact original attempts from trusted main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          python -m tools.nimb_bounded_live_intake verify "$PRODUCER"

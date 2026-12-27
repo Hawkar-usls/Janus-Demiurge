@@ -1,0 +1,32 @@
+name: JANUS G67 Historical Two-Arm Gradient Witness R1
+on:
+  pull_request:
+    paths:
+      - 'tools/maat_g67_historical_two_arm_trace_r1.py'
+      - '.github/workflows/janus-g67-historical-two-arm-trace-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  witness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify original historical source bytes and two-arm traces
+        run: python -m tools.maat_g67_historical_two_arm_trace_r1
+      - name: Publish immutable read-only evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g67-historical-two-arm-witness-${{ github.run_id }}
+          path: runtime/g67-gradient-trace-historical-r1/receipt.json
+          if-no-files-found: warn
+          retention-days: 90

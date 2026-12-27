@@ -1,0 +1,31 @@
+name: MAGIC KEY Scout JSON shadow
+on:
+  pull_request:
+    paths:
+      - 'tools/magic_key_scout_shadow.py'
+      - 'tests/test_magic_key_scout_shadow.py'
+      - '.github/workflows/magic-key-scout-shadow.yml'
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exercise real Scout preflight parser in read-only shadow
+        run: |
+          python -m unittest -v tests/test_magic_key_scout_shadow.py
+          python tools/magic_key_scout_shadow.py > scout-shadow-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: magic-key-scout-shadow
+          path: scout-shadow-report.json
+          if-no-files-found: error
+          retention-days: 14

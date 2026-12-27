@@ -252,8 +252,10 @@ jobs:
           echo 'JANUS_RESEARCH_SPINE_FRESH_BASE=PASS'
 
       - name: Persist research context and native wake token
+        id: publish
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p janus_model/state janus_model/extensions
           cp runtime/JANUS_RESEARCH_SPINE.json janus_model/state/JANUS_RESEARCH_SPINE.json
           cp runtime/JANUS_ORG_SURFACE.json janus_model/state/JANUS_ORG_SURFACE.json
@@ -320,14 +322,15 @@ jobs:
             janus_model/state/JANUS_SEMANTIC_SYNTHESIS_CONTEXT.json \
             janus_model/extensions/RESEARCH_SPINE_WAKE.json
           if git diff --cached --quiet; then
+            echo 'unchanged=true' >> "$GITHUB_OUTPUT"
             echo 'JANUS_RESEARCH_SPINE_NO_CHANGE'
           else
             git commit -m "JANUS research spine: remember org Wikipedia semantic arXiv and organ context"
-            git push origin HEAD:main
-            echo 'JANUS_RESEARCH_SPINE_PERSIST=PASS'
+            python -m tools.nimb_review_staging research-spine "${{ steps.source.outputs.head }}" "$(git rev-parse HEAD)"
           fi
 
       - name: Wake native brain on persisted research context
+        if: success() && steps.publish.outputs.unchanged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

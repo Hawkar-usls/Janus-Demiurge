@@ -1,0 +1,28 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HRaiN · Ход часов</title>
+<style>
+*{box-sizing:border-box}body{background:#08141f;color:#f0f4f6;font:16px/1.5 system-ui;max-width:1000px;margin:auto;padding:4vw}h1{font-size:clamp(28px,5vw,58px);line-height:1.05;margin:20px 0}small,a{color:#68dfc6}p{color:#adbdca}section{background:#102636;border:1px solid #284458;border-radius:18px;padding:22px;margin:20px 0}button{background:none;color:#d4e4ed;border:1px solid #3c5d70;border-radius:10px;font:inherit;padding:9px;cursor:pointer}button.active{color:#08141f;background:#75e5cc}nav{display:flex;flex-wrap:wrap;gap:7px}strong{font-size:clamp(24px,4vw,42px);display:block;color:#75e5cc}svg{width:100%;overflow:visible}text{fill:#b9cdd8;font-size:16px}#back{float:right}td,th{padding:7px;text-align:left}table{width:100%;font-variant-numeric:tabular-nums}h2{margin:4px 0}footer{font-size:14px;color:#a6c2cf}
+</style>
+<small>HRaiN　 /　 CHRONOS　 /　 R1</small><h1>Гравитация и ход часов</h1>
+<p>Выберите сравнение. Каждая пара имеет собственную точку отсчёта. Переключение направления меняет знак разности в первом приближении.</p>
+<nav id="menu"></nav><section><button id="back">⇄ Развернуть</button><small id="year"></small><h2 id="name"></h2><p id="axis"></p><strong id="rate"></strong><div id="sigma"></div><p id="phi"></p><a id="paper">Открыть источник ↗</a></section>
+<h2>Сдвиг частоты</h2><p>Модуль Δν/ν · логарифмическая шкала　 <span style="color:#75e5cc">● Часы</span>　<span style="color:#ffc26d">│ Расчёт ОТО</span></p>
+<svg viewBox="0 0 660 260" id="plot"></svg>
+<section><h2>Проверка на Tokyo Skytree</h2><p>Относительная ошибка прогноза сдвига. JANUS и ТАХИОН обучались на четырёх остальных сравнениях и корректируют расчёт ОТО.</p><table id="scores"></table></section>
+<footer>На графике градиенты лабораторий приведены на 1 мм и 1 см соответственно. Значения за сутки — перевод единиц при постоянном темпе. Годы относятся к публикациям. Абсолютные даты показаний и траектории атомов неизвестны. Геодезические и модельные погрешности не включены в ± часов.</footer>
+<script>
+const data=/*DATA*/,rows=Object.values(data.nodes).filter(n=>n.type==='clock_comparison').map(n=>n.data),el=id=>document.getElementById(id);
+let index=4,rev=false;const fmt=x=>x.toExponential(5).replace('e',' × 10^');
+function draw(){let r=rows[index],v=rev?r.reverse:r.forward;
+el('menu').replaceChildren(...rows.map((x,i)=>{let b=document.createElement('button');b.textContent=x.name;b.className=i===index?'active':'';b.onclick=()=>{index=i;rev=false;draw()};return b}));
+el('name').textContent=rev?r.name.replace('RIKEN → UT','UT → RIKEN'):r.name;el('year').textContent='Публикация · '+r.publication;
+el('axis').textContent=rev?r.axis.replace(/[↑↓]/,a=>a==='↑'?'↓':'↑'):r.axis;
+el('rate').textContent=(v.rate>0?'+':'')+fmt(v.offset_s_per_reference_day)+' с/сут';
+el('sigma').textContent='± '+fmt(v.uncertainty_s_per_day)+' с/сут · вторые часы '+(v.rate>0?'быстрее':'медленнее');
+el('phi').textContent='ΔΦ ≈ '+v.delta_phi.toPrecision(6)+' м²/с² · Δν/ν = '+fmt(v.rate);
+el('paper').href=r.source;
+let x=n=>174+64*(Math.log10(Math.abs(n))+20),s='';
+for(let j=-20;j<=-13;j++)s+='<path stroke="#284458" d="M'+x(10**j)+' 12v207"/><text x="'+(x(10**j)-16)+'" y="244">1e'+j+'</text>';
+rows.forEach((a,i)=>{let y=32+i*42;s+='<text x="5" y="'+(y+5)+'">'+a.name+'</text><path stroke="#648197" d="M174 '+y+'H'+x(a.observed)+'"/><circle fill="#75e5cc" cx="'+x(a.observed)+'" cy="'+y+'" r="'+(i===index?10:6)+'"/><path stroke="#ffc26d" stroke-width="3" d="M'+x(a.gr)+' '+(y-12)+'v24"/>'});el('plot').innerHTML=s}
+el('back').onclick=()=>{rev=!rev;draw()};draw();
+for(let [k,v] of Object.entries(data.absolute_relative_error)){let row=el('scores').insertRow();row.insertCell().textContent=({gr:'ОТО',janus:'JANUS',tachyon:'ТАХИОН'})[k];row.insertCell().textContent=(100*v).toPrecision(5)+' %'}
+</script></html>
