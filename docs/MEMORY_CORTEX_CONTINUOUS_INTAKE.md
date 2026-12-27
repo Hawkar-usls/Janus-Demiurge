@@ -75,6 +75,26 @@ Source changes wake Pulse, which applies the same cooldown/running-worker gates
 instead of duplicating a collector directly on every code push. Collection is
 GitHub-hosted, not dependent on a chat or an owner's computer.
 
+## Exact source custody retrieval (YOLO)
+
+A query consisting only of a full SHA-256 resolves a persisted content-addressed
+record directly, including a record awaiting threshold publication. The sealed
+state and active manifest are checked, and the selected object's bytes are
+independently replayed. The citation explicitly reports ACTIVE or PENDING
+membership; unknown digests return NO_MATCH. Ordinary text search still uses
+only the active FTS generation. No state, threshold, scheduler, neural weights,
+training admission, or promotion changes are made by a lookup.
+
+Observed reason (2026-12-27): the real Strong Arms Ocean control receipt from
+run 52112294457 exists in Meta Registry
+`data/autonomy_loop/strong_arms/STRONG_ARMS_NATIVE_CONTEXT_R2_OCEAN_R1-52112294457.json`
+and the existing Cortex CAS with identical Git blob
+`bbc6326adfbffe070ef6a6e43596481778d574d3` and SHA-256
+`7b2993e0214e33b9e16850bd9c99c353fcae3d716a841cc777e7913d25e9f66d`.
+The digest was absent from active generation 52 at inspection; the exact
+lookup closes that availability gap without treating the receipt as a learning
+label. A pointer is not evidence of Native Model inference or skill acquisition.
+
 ## Validation
 
 `python -m unittest discover -s tests -p 'test_memory_cortex_growth.py' -v`

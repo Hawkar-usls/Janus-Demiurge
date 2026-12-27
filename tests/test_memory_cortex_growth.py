@@ -180,6 +180,41 @@ class GrowthTests(unittest.TestCase):
         self.assertEqual(g.query(self.root, "zzzznonexistent")["status"], "NO_MATCH")
         self.assertFalse(result["model_inference_executed"])
 
+    def test_exact_custody_lookup_pending_active_and_missing_without_rebuild(self):
+        self.put("data/one.json", '{"schema":"new-one","value":11}')
+        self.commit()
+        self.assertEqual(self.scan()["pending_documents"], 1)
+        raw = (self.source / "data/one.json").read_bytes()
+        key = g.digest(raw)
+        before = (self.root / "STATE.json").read_bytes()
+        with patch.object(g, "build_active_index", side_effect=AssertionError("index rebuilt")):
+            result = g.query(self.root, key)
+            self.assertEqual(result["status"], "VERIFIED_SOURCE_POINTERS_ONLY")
+            self.assertEqual(result["query_mode"], "EXACT_CONTENT_SHA256")
+            self.assertEqual(result["generation"], 0)
+            self.assertEqual(result["citations"][0]["membership"], "PENDING")
+            self.assertEqual(result["citations"][0]["sha256"], key)
+            self.assertEqual(result["citations"][0]["origin"]["path"], "data/one.json")
+            self.assertFalse(result["training_authorized"])
+            self.assertFalse(result["promotion_authority"])
+            self.assertFalse(result["model_inference_executed"])
+            self.assertEqual(g.query(self.root, "0" * 64)["status"], "NO_MATCH")
+        self.assertEqual((self.root / "STATE.json").read_bytes(), before)
+        self.put("data/two.json", '{"schema":"new-two","value":22}')
+        self.commit()
+        self.assertEqual(self.scan()["generation"], 1)
+        with patch.object(g, "build_active_index", side_effect=AssertionError("index rebuilt")):
+            self.assertEqual(g.query(self.root, key)["citations"][0]["membership"], "ACTIVE")
+
+    def test_exact_custody_lookup_refuses_corrupt_pending_bytes(self):
+        self.put("data/one.json", '{"schema":"new-one","value":11}')
+        self.commit()
+        self.scan()
+        key = g.digest((self.source / "data/one.json").read_bytes())
+        g.object_path(self.root, key).write_bytes(b"tampered")
+        with self.assertRaises(g.Hold):
+            g.query(self.root, key)
+
     def test_uninitialized_query_is_explicit(self):
         self.assertEqual(g.query(self.home / "empty", "memory")["status"], "UNINITIALIZED")
 
