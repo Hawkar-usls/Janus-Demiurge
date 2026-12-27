@@ -24,7 +24,9 @@ def collect(inputs):
         records.append({"role": role, "path": str(p),
                         "bytes_sha256": hashlib.sha256(raw).hexdigest(),
                         "source_schema": obj.get("schema"),
-                        "reported_status": obj.get("status", obj.get("decision", "UNKNOWN")),
+                        "reported_status": obj.get("status", obj.get("decision", obj.get("maat_status", "UNKNOWN"))),
+                        "survive_status": obj.get("survive_status"),
+                        "maat_status": obj.get("maat_status"),
                         "candidate_sha256": obj.get("candidate_sha256")})
     return {"schema": "janus.ocean.existing_receipt_confluence.r1",
             "status": "OBSERVATION_ONLY", "sources": records,
