@@ -1,7 +1,8 @@
 import hashlib
+import json
 import unittest
 from tools.strong_arms_split_r1 import split
-from tools.strong_arms_acquire_r1 import parse_line, layout_line
+from tools.strong_arms_acquire_r1 import parse_line, layout_line, validate_inventory, OBSERVATION_URLS, RESERVED_ID, RESERVED_URL
 
 H=hashlib.sha256(b"source").hexdigest()
 EVENTS=[{"get_seconds":i,"text":"event-%02d"%i,"source_sha256":H} for i in range(100)]
@@ -83,7 +84,7 @@ class TestTargetedReconciliationContracts(unittest.TestCase):
         raw=b"<html><p>00 01 02 03 CDR</p><p>First anchor.</p><p>00 01 02 04 CC</p><p>Second anchor.</p></html>"
         a=[{"speaker":"CDR","words":"first anchor","match":"exact"},{"speaker":"CC","words":"second anchor","match":"exact"}]
         result=reconcile(rows(raw,"utf-8"),a)
-        self.assertEqual(result["status"],"ALTERNATE_EDITION_CORROBORATED")
+        self.assertEqual(result["status"],"ALTERNATE_EDITION_MATCHED_IN_ORDER")
         self.assertEqual([r["seconds"] for r in result["evidence"]],[3723,3724])
         duplicate=raw+raw
         self.assertEqual(reconcile(rows(duplicate,"utf-8"),a)["status"],"HOLD_AMBIGUOUS_OR_MISSING_MATCH")
@@ -97,11 +98,25 @@ class TestTargetedReconciliationContracts(unittest.TestCase):
         self.assertFalse(allowed("https://ntrs.nasa.gov/api/citations/19700008096/downloads/19700008096.pdf"))
     def test_inventory_hold_even_with_self_asserted_approval(self):
         bundle={"schema":"janus.strong_arms.admitted_observations.v1","admitted":True,"independent_provenance_verified":True,"events":EVENTS}
-        with self.assertRaises(ValueError): assert_observation_bundle(bundle,{"status":"ACQUIRED_NOT_ADMITTED"})
-        inventory={"status":"INDEPENDENTLY_ADMITTED","sources":[{"id":"NASA_AS11_TEC","role":"admitted_observation","sha256":H,"independent_approval":True}]}
-        assert_observation_bundle(bundle,inventory)
-        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,exam_answers=["secret"]),inventory)
-        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,events=[dict(EVENTS[0],future_label="secret")]),inventory)
+        with self.assertRaises(ValueError): assert_observation_bundle(bundle,{"status":"ACQUIRED_NOT_ADMITTED"},H)
+        inventory={"status":"INDEPENDENTLY_ADMITTED","controls":{"approved_observation_bundle_sha256":H},"sources":[{"id":"NASA_AS11_TEC","role":"admitted_observation","sha256":H,"independent_approval":True}]}
+        assert_observation_bundle(bundle,inventory,H)
+        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,exam_answers=["secret"]),inventory,H)
+        with self.assertRaises(ValueError): assert_observation_bundle(dict(bundle,events=[dict(EVENTS[0],future_label="secret")]),inventory,H)
+        with self.assertRaises(ValueError): assert_observation_bundle(bundle,inventory,"0"*64)
+    def test_adjacent_context_disambiguates_repeated_words(self):
+        raw=b"<p>00 00 00 01 CDR Okay</p><p>00 00 00 02 LMP prior context</p><p>00 00 00 03 CDR Okay</p><p>00 00 00 04 LMP target utterance</p><p>00 00 00 05 CDR following context</p>"
+        anchor=lambda sp,words: {"speaker":sp,"words":words,"match":"exact"}
+        a=[anchor("CDR","okay"),anchor("LMP","target utterance")]
+        self.assertEqual(reconcile(rows(raw,"utf-8"),a)["status"],"HOLD_AMBIGUOUS_OR_MISSING_MATCH")
+        result=reconcile(rows(raw,"utf-8"),a,{"max_gap":1,"preceding":anchor("LMP","prior context"),"following":anchor("CDR","following context")})
+        self.assertEqual([e["seconds"] for e in result["evidence"]],[3,4])
+    def test_reserved_evaluator_denied_by_acquisition_inventory(self):
+        obs=[{"id":sid,"url":url,"download_for_source_audit":True,"role":"candidate_observation"} for sid,url in OBSERVATION_URLS.items()]
+        evaluator={"id":RESERVED_ID,"url":RESERVED_URL,"download_for_source_audit":False,"role":"sealed_evaluation_candidate"}
+        data={"sources":obs+[evaluator],"replay":{"pdfs":[{"id":sid} for sid in OBSERVATION_URLS]}}
+        validate_inventory(data)
+        with self.assertRaises(ValueError): validate_inventory(dict(data,sources=obs+[dict(evaluator,download_for_source_audit=True)]))
     def test_no_extra_metadata_in_diagnostic_projection(self):
         r=split([dict(x,future_label="secret",sealed_answer="secret") for x in EVENTS],1,"FORWARD")
         self.assertEqual(set(r["visible_events"][0]),{"get_seconds","text"})

@@ -74,7 +74,8 @@
     "sealed_report": "NTRS report reserved; not fetched or packaged by observation acquisition",
     "observation_cli": "HOLD until actual independently approved corpus and source inventory approval; diagnostic projection only, no inference",
     "evaluator_access": "private external evaluator, never in model checkout, HRaiN or registry; publish commitment/hash and score-only receipt, not answers",
-    "exam_admission": "HOLD until actual sealed labels, access isolation and pre-exposure audit are independently attested"
+    "exam_admission": "HOLD until actual sealed labels, access isolation and pre-exposure audit are independently attested",
+    "approved_observation_bundle_sha256": null
   },
   "historical_predecessor": {
     "registry": "Hawkar-usls/janus-meta-registry",
@@ -177,7 +178,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           13985,
           14007
         ]
@@ -212,7 +213,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           123369,
           123391
         ]
@@ -247,7 +248,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           304921,
           304941
         ]
@@ -282,7 +283,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           356797,
           356807
         ]
@@ -317,7 +318,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           375963,
           357969
         ]
@@ -352,7 +353,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           392824,
           392825
         ]
@@ -387,7 +388,7 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           393729,
           393748
         ]
@@ -422,10 +423,25 @@
             "match": "contains"
           }
         ],
-        "prior_visual_proposal": [
+        "prior_unaccepted_visual_reading": [
           395866,
           395870
-        ]
+        ],
+        "adjacent_context": {
+          "max_gap": 1,
+          "preceding": {
+            "speaker": "LMP",
+            "words": "you re backing into the cable",
+            "match": "exact"
+          },
+          "following": {
+            "speaker": "CDR",
+            "words": "i don t want to go into the sun",
+            "match": "contains"
+          },
+          "raster_page": 388,
+          "reason": "Both raster OCR modes show the unique lexical sequence immediately around original p388 lines 39 and 41; three Okay matches without context. No time-based matching."
+        }
       }
     ],
     "prior_registry_receipt": {
@@ -433,6 +449,18 @@
       "path": "data/STRONG_ARMS_APOLLO_11_VISUAL_ADJUDICATION_R1-52026507225.json",
       "blob_sha": "34e21b8c034ca8a2b4d33bc253ab74eee81f2a60"
     },
-    "independence_claim": false
+    "independence_claim": false,
+    "prior_reconciliation_artifact": {
+      "id": 17962869883,
+      "run_id": 52078056098,
+      "sha256": "4d396aa9adc3ff8701c7380f77869c6652e9a0fce85731bfc538dd2255e72ac6",
+      "bytes": 293395,
+      "receipt_sha256": "5cfdae94be34fda5eefc482dc6aa13bff0a62cf5769260ef3922a6b41d5c3b2f",
+      "reconciliation_sha256": "6b6ec5e4469088cfaee3d92a5a64b4458e9356530fb7880371dbd8092d1521b1",
+      "html_sha256": "daf141a2c9030b0ca1e8748962af7a4cbfe227ed324f5c5ca085f063db271b3a",
+      "html_bytes": 1273321
+    },
+    "prior_visual_reading_provenance": "Direct visual adjudication in separately verified registry blob; not the automated raster evidence in visual artifact. Preserve both separately. Prior readings were unaccepted.",
+    "retention_policy": "Artifacts pinned by SHA256 are temporary Actions evidence (14 days); do not silently substitute after expiry. Durable registry receipts retain hashes and lineage, not full archive bytes. Recovery requires re-verification or new audited acquisition."
   }
 }

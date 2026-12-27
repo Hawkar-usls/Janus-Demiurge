@@ -3,11 +3,14 @@ import argparse, hashlib, json, re
 from pathlib import Path
 
 def digest(b): return hashlib.sha256(b).hexdigest()
-def assert_observation_bundle(data, inventory):
+def assert_observation_bundle(data, inventory, raw_sha256):
     # This CLI is diagnostic only. Approval requires an external reviewed source
     # inventory, not self-asserted booleans on an arbitrary payload.
     if inventory.get("status") != "INDEPENDENTLY_ADMITTED":
         raise ValueError("source inventory HOLD")
+    approved=inventory.get("controls",{}).get("approved_observation_bundle_sha256")
+    if not isinstance(approved,str) or not re.fullmatch(r"[0-9a-f]{64}",approved) or raw_sha256!=approved:
+        raise ValueError("exact independently approved observation bundle hash required")
     if set(data) != {"schema","admitted","independent_provenance_verified","events"} or data.get("schema") != "janus.strong_arms.admitted_observations.v1":
         raise ValueError("unapproved observation envelope")
     if data.get("admitted") is not True or data.get("independent_provenance_verified") is not True:
@@ -52,7 +55,7 @@ def main():
     a=p.parse_args()
     raw=Path(a.input).read_bytes();data=json.loads(raw)
     inventory=json.loads((Path(__file__).resolve().parents[1]/"protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json").read_bytes())
-    assert_observation_bundle(data,inventory)
+    assert_observation_bundle(data,inventory,digest(raw))
     result=split(data["events"],a.budget,a.mode,json.loads(Path(a.choices).read_text()) if a.choices else None)
     result["input_sha256"]=digest(raw)
     result["receipt_sha256"]=digest(json.dumps(result,sort_keys=True,ensure_ascii=False).encode())

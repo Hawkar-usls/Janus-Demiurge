@@ -34,8 +34,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17942627804/zip > "$RUNNER_TEMP/strong-arms-17942627804.zip"
-      - name: Reconcile only eight damaged TEC timestamps against NASA alternate edition
-        run: python tools/strong_arms_tec_reconcile_r1.py --visual "$RUNNER_TEMP/strong-arms-17942627804.zip"
+          gh api repos/Hawkar-usls/Janus-Demiurge/actions/artifacts/17962869883/zip > "$RUNNER_TEMP/strong-arms-17962869883.zip"
+      - name: Resolve only case 38 by adjacent context from pinned prior editions
+        run: python tools/strong_arms_tec_reconcile_r1.py --visual "$RUNNER_TEMP/strong-arms-17942627804.zip" --prior-reconciliation "$RUNNER_TEMP/strong-arms-17962869883.zip"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

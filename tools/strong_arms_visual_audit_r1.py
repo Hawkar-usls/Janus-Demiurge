@@ -5,6 +5,7 @@ import concurrent.futures
 import datetime
 import difflib
 import json
+import io
 import os
 import re
 import subprocess
@@ -43,7 +44,7 @@ def require(ok, message):
 def pinned(path, pin):
     raw = Path(path).read_bytes()
     require(len(raw) == pin["bytes"] and sha(raw) == pin["sha256"], "PINNED_ZIP_MISMATCH")
-    return zipfile.ZipFile(path)
+    return zipfile.ZipFile(io.BytesIO(raw))
 
 def exact_members(z, names):
     require(sorted(z.namelist()) == sorted(names), "UNEXPECTED_ARCHIVE_MEMBER")

@@ -4,12 +4,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 MAX_BYTES=150_000_000
+OBSERVATION_URLS={"NASA_AS11_TEC":"https://www.nasa.gov/wp-content/uploads/2026/01/as11-tec.pdf?emrc=340ba7","NASA_AS11_PAO":"https://www.nasa.gov/wp-content/uploads/2026/01/as11-pao.pdf?emrc=73bc32","NASA_AS11_CM":"https://www.nasa.gov/wp-content/uploads/2026/01/as11-cm.pdf?emrc=0b1223"}
+RESERVED_ID='NASA_A11_MISSION_REPORT'
+RESERVED_URL='https://ntrs.nasa.gov/api/citations/19700008096/downloads/19700008096.pdf'
 DAY_TIME=re.compile(r"^\s*(\d{2})\s+(\d{2})\s+(\d{2})\s+(\d{2})\s+(\S.*)$")
 HOUR_TIME=re.compile(r"^\s*(\d{1,3}):(\d{2}):(\d{2})\s+(\S.*)$")
 def sha(b): return hashlib.sha256(b).hexdigest()
 def allowed(url):
-    u=urlsplit(url)
-    return u.scheme=="https" and u.netloc=="www.nasa.gov"
+    return url in OBSERVATION_URLS.values()
 class NASAOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not allowed(newurl): raise ValueError("redirect outside NASA")
@@ -102,19 +104,33 @@ def layout_candidates(pages,sid,digest,engine):
 def comparison_key(row):
     return (row["page"],row["get_seconds"]," ".join(row["text"].split()).casefold())
 
+def validate_inventory(config):
+    rows=config["sources"]
+    if len(rows)!=4 or {r["id"] for r in rows}!=set(OBSERVATION_URLS)|{RESERVED_ID}:
+        raise ValueError("SOURCE_ID_ALLOWLIST")
+    for r in rows:
+        if r["id"]==RESERVED_ID:
+            if r["url"]!=RESERVED_URL or r.get("download_for_source_audit") is not False or not r["role"].startswith("sealed"):
+                raise ValueError("EVALUATOR_MUST_BE_EXCLUDED")
+        elif r["url"]!=OBSERVATION_URLS[r["id"]] or r.get("download_for_source_audit") is not True or not r["role"].startswith("candidate_"):
+            raise ValueError("OBSERVATION_URL_ROLE_MISMATCH")
+    pins=config["replay"]["pdfs"]
+    if len(pins)!=3 or {p["id"] for p in pins}!=set(OBSERVATION_URLS):
+        raise ValueError("REPLAY_SOURCE_ID_ALLOWLIST")
+
 def replay_archive(args,root,inventory_raw):
     from pypdf import PdfReader
     plan=json.loads(inventory_raw)["replay"]
-    archive=Path(args.replay_zip)
-    if archive.stat().st_size!=plan["artifact_bytes"] or sha(archive.read_bytes())!=plan["artifact_sha256"]:
+    archive=Path(args.replay_zip).read_bytes()
+    if len(archive)!=plan["artifact_bytes"] or sha(archive)!=plan["artifact_sha256"]:
         raise ValueError("PINNED_ARTIFACT_HASH_MISMATCH")
     receipts=[]
-    with zipfile.ZipFile(archive) as z, tempfile.TemporaryDirectory() as td:
+    with zipfile.ZipFile(io.BytesIO(archive)) as z, tempfile.TemporaryDirectory() as td:
         infos=z.infolist()
-        expected={p["id"]+".pdf" for p in plan["pdfs"]}
-        actual=[i.filename for i in infos if i.filename.endswith(".pdf")]
-        if len(actual)!=len(expected) or set(actual)!=expected:
-            raise ValueError("ARCHIVE_PDF_MEMBERS_MISMATCH")
+        expected={"receipt.json"}|{sid+suffix for sid in OBSERVATION_URLS for suffix in (".pdf",".events.json")}
+        actual=[i.filename for i in infos]
+        if len(actual)!=len(expected) or set(actual)!=expected or sum(i.file_size for i in infos)>=200_000_000:
+            raise ValueError("ARCHIVE_MEMBER_ALLOWLIST_MISMATCH")
         # Check each uncompressed member before parsing any observations.
         for pin in plan["pdfs"]:
             info=z.getinfo(pin["id"]+".pdf")
@@ -171,7 +187,10 @@ def main():
     p.add_argument("--replay-zip")
     args=p.parse_args()
     root=Path(args.out);root.mkdir(parents=True,exist_ok=False)
+    if Path(args.inventory).resolve()!=(Path(__file__).resolve().parents[1]/"protocol/STRONG_ARMS_APOLLO_11_SOURCES_R1.json"):
+        raise ValueError("CANONICAL_INVENTORY_REQUIRED")
     inventory_raw=Path(args.inventory).read_bytes()
+    validate_inventory(json.loads(inventory_raw))
     if args.replay_zip:
         replay_archive(args,root,inventory_raw)
         return
