@@ -166,12 +166,12 @@ def method_prompt(row,cal,tol,mapping):
     for label,method in mapping.items():
         if method=="abstain":items.append(label+" stop")
         else:items.append(f"{label} {r2.SHORT[method]}={r2.km(f[method]['p90_m'])}/{r2.km(row['later_only_check_m'][method])}")
-    return f"Past {row['lag']*15}m tol {tol/1000:g}km P90/check km: "+",".join(items)+"; cheap safe/stop:"
+    return f"-{row['lag']*15}m tol={tol/1000:g}km P90/check km:"+",".join(items)+"; cheap safe/stop:"
 
 def confidence_prompt(row,cal,tol,method,yes):
     f=cal[f"{row['budget']}:{row['lag']}"][method]
     no="B" if yes=="A" else "A"
-    return f"Past {row['lag']*15}m {r2.SHORT[method]} tol {tol/1000:g}km P90 {r2.km(f['p90_m'])} check {r2.km(row['later_only_check_m'][method])}km cal {round(f['hit_rate'][str(tol)]*100)}%. Safe? {yes} yes {no} no:"
+    return f"-{row['lag']*15}m {r2.SHORT[method]} tol={tol/1000:g}km P90 {r2.km(f['p90_m'])} check {r2.km(row['later_only_check_m'][method])}km cal {round(f['hit_rate'][str(tol)]*100)}%. Safe? {yes} yes {no} no:"
 
 def label_packet(row,cal):
     # Same measured state may have several requested tolerances and label permutations;
@@ -227,11 +227,63 @@ def build():
         provenance="Public official IGS combined final orbit products; new days selected before fetching; reserved dates not fetched. Grouped by whole source day. Public, not blind MAAT, pretraining exposure unknown.",
         rows=rows,earlier_target_coordinates_exported=False)
 
+def format_gate(candidate_path, verification_path, out):
+    # Reuse the actual published, separately replayed source corpus; no fetch or
+    # recalculation of trajectories. Check every measured row/label and prompt.
+    c=r1.read(candidate_path); v=r1.read(verification_path)
+    expected_candidate="2fe286908ebad8915106e52dbdf73e165578606c1a5e945eaf0633a7a7aedf15"
+    expected_verification="3089f2008fc823213979ead2f67ce5e5616285683b1a85a96fa7050d5bcf0915"
+    r1.require(r1.sha(candidate_path.read_bytes())=="1273b72e052718e5ba6fcb724225f5d511328841652b91fcbb0feaeef7f39f7c"
+        and r1.sha(verification_path.read_bytes())=="a1c50dc9afdca4ce2934a165877b0663b85b40319c8b80e29383872498e4b9ac"
+        and c["sha256"]==expected_candidate and v["sha256"]==expected_verification
+        and v["source_candidate_sha256"]==c["sha256"] and v["status"]=="EXACT_SOURCE_AND_LABEL_REPLAY_PASS_INDEPENDENT_ADMISSION_HOLD"
+        and v["technical_replay"] is True and v["independent_admission"] is False,"ORIGINAL_RECEIPT_JOIN")
+    r1.require(all(c[k]==v[k]==val for k,val in R3_AUTHORITY.items()),"ORIGINAL_AUTHORITY")
+    r1.require(c["checkout_sha"]==v["checkout_sha"]=="6c90664cb99169c7c53f87bcf03813316d45557e" and c["run_id"]==v["run_id"]=="52188772079"
+        and c["schema"]==SCHEMA and v["schema"]==SCHEMA+".verification","ORIGINAL_EXECUTION")
+    r1.require(c["physical_rows"]==v["physical_rows"]==len(c["rows"])==864
+        and c["derived_method_tasks"]==v["derived_method_tasks"]==len(c["rows"])*len(TOLERANCES_M)
+        and c["reserved_public_evaluation"]==RESERVED and c["tolerances_m"]==list(TOLERANCES_M)
+        and c["earlier_target_coordinates_exported"] is False,"ORIGINAL_SCOPE")
+    r1.require([s["date"] for s in c["sources"]]==[CAL["date"],*[d["date"] for d in TRAIN]]
+        and [s["sha256"] for s in c["sources"]]==[s["sha256"] for s in v["sources"]],"SOURCE_IDENTITY")
+    counts=Counter();strict=Counter();max_tokens=0;seen=set()
+    for r in c["rows"]:
+        r1.require(set(r)=={"case_id","budget","lag","anchor_epoch","earliest_visible_epoch","latest_visible_epoch","target_epoch","later_only_check_m","measured_error_m","labels"}
+            and r["target_epoch"]==r["anchor_epoch"]-r["lag"]<r["earliest_visible_epoch"]==r["anchor_epoch"]
+            and r["latest_visible_epoch"]==r["anchor_epoch"]+5 and r["budget"] in r2.BUDGETS and r["lag"] in r2.HORIZONS
+            and r["case_id"].split(":")[0] in [d["date"] for d in TRAIN],"ANCHOR_LEAKAGE")
+        key=(r["case_id"],r["budget"],r["lag"])
+        r1.require(key not in seen,"DUPLICATE_ROW");seen.add(key)
+        r1.require(set(r["measured_error_m"])==set(METHODS) and set(r["later_only_check_m"])==set(METHODS)
+            and all(math.isfinite(x) and x>=0 for x in [*r["measured_error_m"].values(),*r["later_only_check_m"].values()]),"MEASUREMENT_FEATURE")
+        labels,n=label_packet(r,c["calibration"])
+        r1.require(labels==r["labels"],"LABEL_DRIFT")
+        max_tokens=max(max_tokens,n)
+        for tol,label in labels.items():
+            counts[label["method"]]+=1
+            if tol=="1000":strict[label["method"]]+=1
+    r1.require(dict(counts)==c["method_class_counts"]==v["method_class_counts"] and dict(strict)==c["strict_1km_class_counts"]==v["strict_1km_class_counts"],"CLASS_DRIFT")
+    blockers=[b for b in v["blockers"] if b!="NATIVE_CONTEXT_BUDGET_HOLD"]
+    if max_tokens>128:blockers.append("NATIVE_CONTEXT_BUDGET_HOLD")
+    gate=dict(schema=SCHEMA+".format_gate",**identity(),**R3_AUTHORITY,
+        status="FORMAT_COMPATIBLE_SOURCE_REPLAYED_INDEPENDENT_ADMISSION_HOLD" if max_tokens<=128 else "FORMAT_BUDGET_HOLD",
+        source_candidate_sha256=c["sha256"],source_verification_sha256=v["sha256"],
+        source_candidate_json_sha256=r1.sha(candidate_path.read_bytes()),source_verification_json_sha256=r1.sha(verification_path.read_bytes()),
+        original_run=c["run_id"],original_head=c["checkout_sha"],technical_replay=True,independent_admission=False,
+        physical_rows=len(c["rows"]),derived_method_tasks=c["derived_method_tasks"],method_class_counts=dict(counts),
+        strict_1km_class_counts=dict(strict),old_max_prompt_tokens=c["max_prompt_tokens_with_bos_and_one_answer"],
+        max_prompt_tokens_with_bos_and_one_answer=max_tokens,blockers=blockers,earlier_target_coordinates_exported=False,
+        data_reacquired=False,labels_unchanged=True,model_invocations=0)
+    r1.write(out/"format-gate.json",gate)
+    print("R3_FORMAT_SUMMARY",json.dumps(gate,sort_keys=True))
+
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("stage",choices=("prepare","verify"))
+    p.add_argument("stage",choices=("prepare","verify","format"))
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--input",type=Path)
+    p.add_argument("--verification",type=Path)
     a=p.parse_args()
     if a.stage=="prepare":
         try:
@@ -241,6 +293,8 @@ def main():
                 status="SOURCE_ACQUISITION_HOLD",reason=str(e)[:800],planned_sources=[CAL,*TRAIN],reserved_public_evaluation=RESERVED)
         r1.write(a.out/"corpus-candidate.json",d)
         print("R3_CORPUS_SUMMARY",json.dumps({k:v for k,v in d.items() if k not in ("rows","calibration","sources")},sort_keys=True))
+    elif a.stage=="format":
+        format_gate(a.input,a.verification,a.out)
     else:
         prior=r1.read(a.input)
         r1.require(all(prior.get(k)==v for k,v in R3_AUTHORITY.items()),"AUTHORITY_MISMATCH")

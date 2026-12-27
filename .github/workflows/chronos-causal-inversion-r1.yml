@@ -1,4 +1,4 @@
-name: CHRONOS Causal Inversion R3 Corpus Admission Preflight
+name: CHRONOS Causal Inversion R3 Ocean Admission Gate
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -6,19 +6,22 @@ on:
       - 'tools/chronos_causal_inversion_r1.py'
       - 'tools/chronos_causal_inversion_r2.py'
       - 'tools/chronos_causal_inversion_r3.py'
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
       - '.github/workflows/chronos-causal-inversion-r1.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: chronos-causal-inversion-r1-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 env:
   JANUS_EXPERIMENT_SHA: ${{ github.event.pull_request.head.sha }}
 jobs:
-  acquire:
+  format-ocean:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/chronos-causal-inversion-r1'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,34 +32,8 @@ jobs:
             /tools/chronos_causal_inversion_r1.py
             /tools/chronos_causal_inversion_r2.py
             /tools/chronos_causal_inversion_r3.py
-            /janus_model/__init__.py
-            /janus_model/extensions/__init__.py
-            /janus_model/extensions/temporal_address.py
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Acquire official real IGS archive dates and build learning candidates
-        run: python -m tools.chronos_causal_inversion_r3 prepare --out "$RUNNER_TEMP/corpus"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: causal-inversion-r3-corpus-candidate
-          path: ${{ runner.temp }}/corpus/corpus-candidate.json
-          if-no-files-found: error
-          retention-days: 90
-  verify:
-    needs: acquire
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /tools/chronos_causal_inversion_r1.py
-            /tools/chronos_causal_inversion_r2.py
-            /tools/chronos_causal_inversion_r3.py
+            /tools/janus_ocean_existing_receipt_confluence_r1.py
+            /experiments/ocean_transformer/ocean_r3_registry_bridge.py
             /janus_model/__init__.py
             /janus_model/extensions/__init__.py
             /janus_model/extensions/temporal_address.py
@@ -65,13 +42,54 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 52188772079
           name: causal-inversion-r3-corpus-candidate
           path: ${{ runner.temp }}/candidate
-      - name: Cold source replay, exact labels and fail-closed admission preflight
-        run: python -m tools.chronos_causal_inversion_r3 verify --input "$RUNNER_TEMP/candidate/corpus-candidate.json" --out "$RUNNER_TEMP/verify"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52188772079
+          name: causal-inversion-r3-corpus-verification
+          path: ${{ runner.temp }}/verification
+      - name: Reuse exact acquired and replayed corpus, check all label variants fit native context
+        run: python -m tools.chronos_causal_inversion_r3 format --input "$RUNNER_TEMP/candidate/corpus-candidate.json" --verification "$RUNNER_TEMP/verification/corpus-verification.json" --out "$RUNNER_TEMP/gate"
+      - name: Existing Ocean confluence and R3 return, metadata only; test fail-closed using actual receipt
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import seal,verified
+          from tools.janus_ocean_existing_receipt_confluence_r1 import collect,physical_policy_shadow_metadata
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness,chronology_allowed
+          root=Path(os.environ["RUNNER_TEMP"])/"gate"
+          p=root/"format-gate.json"; obj=json.loads(p.read_bytes())
+          assert verified(obj)
+          if obj["status"]!="FORMAT_COMPATIBLE_SOURCE_REPLAYED_INDEPENDENT_ADMISSION_HOLD":
+              out=seal({"schema":"janus.chronos.r3.ocean_shadow.hold","status":"FORMAT_BUDGET_HOLD","source_sha256":obj["sha256"],"training_authorized":False,"promotion_authority":False})
+              (root/"ocean-return.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\n")
+          else:
+              witness=collect([("physical_policy_shadow",str(p))])
+              returned=consume_ocean_confluence_witness(witness,obj)
+              assert returned["status"]=="OBSERVED_HOLD" and returned["candidate_sha256"] is None
+              assert returned["source_bytes_sha256"]==hashlib.sha256(p.read_bytes()).hexdigest()
+              assert returned["corpus_candidate_sha256"]==obj["source_candidate_sha256"]
+              assert returned["corpus_replay_sha256"]==obj["source_verification_sha256"]
+              assert returned["training_authorized"] is False and returned["promotion_authority"] is False
+              assert returned["registry_chronology_changed"] is False and not chronology_allowed("data/autonomy_loop/strong_arms/CHRONOS_CAUSAL_INVERSION_R3/manifest.json")
+              rejected=[]
+              for key,value in (("training_admitted",True),("independent_admission",True),("gradient_updates",1),("sealed_exam_access",True),("reserved_evaluation_fetched",True),("max_prompt_tokens_with_bos_and_one_answer",129),("rows",[]),("promotion_authority",True)):
+                  altered=seal(dict({k:v for k,v in obj.items() if k!="sha256"},**{key:value}))
+                  try:physical_policy_shadow_metadata(altered)
+                  except ValueError:rejected.append(key)
+                  else:raise AssertionError("FAIL_OPEN "+key)
+              (root/"ocean-confluence.json").write_text(json.dumps(seal(witness),sort_keys=True,indent=2)+"\n")
+              (root/"ocean-return.json").write_text(json.dumps(seal(dict(returned,negative_contract_checks_rejected=rejected)),sort_keys=True,indent=2)+"\n")
+              print("R3_OCEAN_OBSERVED_HOLD",returned["physical_rows"],returned["derived_method_tasks"],len(rejected))
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: causal-inversion-r3-corpus-verification
-          path: ${{ runner.temp }}/verify/corpus-verification.json
+          name: causal-inversion-r3-ocean-gate
+          path: ${{ runner.temp }}/gate/*.json
           if-no-files-found: error
           retention-days: 90
