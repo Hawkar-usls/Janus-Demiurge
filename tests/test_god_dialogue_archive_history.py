@@ -88,7 +88,9 @@ class ArchiveHistoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ARCHIVE_STRICT_EXECUTION_NOT_PROVEN"):
                 strict_history_receipt({}, jobs())
             steps[STRICT_GUARD] = "skipped"
-            self.assertIsNone(strict_history_receipt({}, jobs()))
+            self.assertIsNone(strict_history_receipt({"source_run_id":"51958034145"}, jobs()))
+            with self.assertRaisesRegex(ValueError, "ARCHIVE_LEGACY_SOURCE_NOT_ALLOWED"):
+                strict_history_receipt({"source_run_id":"52043144114"}, jobs())
 
 if __name__ == "__main__":
     unittest.main()

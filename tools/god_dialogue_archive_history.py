@@ -44,7 +44,10 @@ def strict_history_receipt(binding, jobs):
     present = "strict_history_readback_base64" in binding or "strict_prompt_receipt_base64" in binding
     guards = [s.get("conclusion") for s in job["steps"] if s["name"] == STRICT_GUARD]
     if guards in ([], ["skipped"]) and not present:
-        return None  # Existing historical canary only, never pretend continuation.
+        # Only the already archived historical root can be replayed in this lane.
+        if binding.get("source_run_id") != "51958034145":
+            raise ValueError("ARCHIVE_LEGACY_SOURCE_NOT_ALLOWED")
+        return None  # Historical canary only, never pretend continuation.
     steps = {}
     for step in job["steps"]:
         name = step["name"]
@@ -52,7 +55,8 @@ def strict_history_receipt(binding, jobs):
             raise ValueError("ARCHIVE_DUPLICATE_JOB_STEP")
         steps[name] = step.get("conclusion")
     guard = steps.get(STRICT_GUARD)
-    if (guard != "success" or not present or job.get("conclusion") != "success"
+    if (guard != "success" or not all(k in binding for k in ("strict_history_readback_base64", "strict_prompt_receipt_base64"))
+            or job.get("conclusion") != "success"
             or any(steps.get(n) != "success" for n in STRICT_SUCCEEDED)
             or any(steps.get(n) != "skipped" for n in STRICT_SKIPPED)):
         raise ValueError("ARCHIVE_STRICT_EXECUTION_NOT_PROVEN")
