@@ -653,6 +653,25 @@ def query(root: Path, text: str, limit=5):
     state = load_state(root)
     if state["generation"] < 0:
         return {"schema": SCHEMA, "status": "UNINITIALIZED", "citations": []}
+    # An exact content address is a custody lookup, not a relevance search.
+    # A durable pending record can be cited immediately without publishing a
+    # generation, rebuilding FTS, or granting training/inference authority.
+    key = text.strip().lower()
+    if re.fullmatch(r"[a-f0-9]{64}", key):
+        record = state["records"].get(key)
+        citations = []
+        if record is not None:
+            read_object(root, key, record["size"])
+            membership = "ACTIVE" if key in state["active"] else "PENDING"
+            citations.append({"sha256": key, "verified_bytes": record["size"],
+                              "origin": record["origin"], "membership": membership,
+                              "content_is_untrusted_data": True})
+        return sealed({"schema": SCHEMA,
+                       "status": "VERIFIED_SOURCE_POINTERS_ONLY" if citations else "NO_MATCH",
+                       "query_mode": "EXACT_CONTENT_SHA256",
+                       "generation": state["generation"], "citations": citations,
+                       "model_inference_executed": False, "scientific_authority_granted": False,
+                       "training_authorized": False, "promotion_authority": False})
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "index.sqlite"
         metrics = build_active_index(root, state, state["active"], db)
