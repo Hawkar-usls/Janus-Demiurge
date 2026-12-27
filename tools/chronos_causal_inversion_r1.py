@@ -187,7 +187,8 @@ def baseline(cases, targets):
             if r["scores"]["two_body"]["mean_distance_m"]>DEPTH_THRESHOLD_M:break
             depth=r["horizon_s"]
         depths[str(budget)]=depth
-    return rows,depths
+    prediction_sha256=seal({"predictions":[[key,budget,lag,p,fine,rounded] for (key,budget,lag),(p,fine,rounded) in preds.items()]})["sha256"]
+    return rows,depths,prediction_sha256
 
 def projection(cases):
     # Precommitted six probes: two satellites per source, same anchor and horizon.
@@ -197,7 +198,7 @@ def projection(cases):
     return [{"id":k,"later_km":[[round(x/1000) for x in v] for v in by_id[k]["later_m"][:2]]} for k in keys]
 
 def context():
-    return dict(github_sha=os.environ.get("GITHUB_SHA"),run_id=os.environ.get("GITHUB_RUN_ID"),
+    return dict(github_sha=os.environ.get("GITHUB_SHA"),checkout_sha=os.environ.get("JANUS_EXPERIMENT_SHA"),run_id=os.environ.get("GITHUB_RUN_ID"),
                 code_sha256=sha(Path(__file__).read_bytes()),learning=False,maat="HOLD",survive="NOT_RUN",
                 promotion_authority=False,independent_review="HOLD")
 
@@ -206,12 +207,12 @@ def prepare(out):
     inputs=projection(cases)
     write(out/"native-input.json",dict(schema="janus.chronos.causal_inversion.native_input.r1",
         cases=inputs,position_unit="integer_km",frame="ECEF",sample_times_s=[0,900],target_time_s=-900))
-    rows,depths=baseline(cases,targets)
+    rows,depths,prediction_sha256=baseline(cases,targets)
     write(out/"baseline.json",dict(schema="janus.chronos.causal_inversion.baseline.r1",**context(),
          status="RETROSPECTIVE_REAL_ORBIT_BASELINE_MEASURED",sources=sources,n_cases=len(cases),
          excluded=excluded,models="constant ECEF position, inertial linear, central gravity RK4",
          constants=dict(mu_m3_s2=MU, earth_rotation_rad_s=OMEGA, max_integration_step_s=30),
-         scores=rows, descriptive_mean_error_threshold_m=DEPTH_THRESHOLD_M, sampled_depth_s=depths,
+         scores=rows, predictions_sha256=prediction_sha256, descriptive_mean_error_threshold_m=DEPTH_THRESHOLD_M, sampled_depth_s=depths,
          limitations="Approximate inertial frame; no polar motion, precession, oblateness, third bodies, radiation pressure or maneuvers. Public prior exposure possible. No measurement uncertainty model; step refinement and rounding are sensitivity checks, not confidence intervals. Not independent MAAT."))
     print("BASELINE_SUMMARY",json.dumps({"n":len(cases),"depths":depths,
         "rows":[[r["budget_positions"],r["horizon_s"],r["scores"]["two_body"]["mean_distance_m"]] for r in rows]}))
