@@ -28,7 +28,19 @@ def main():
           "source_roots":sorted({r["root"] for r in future}),
           "source_exclusion_verified":False,"frozen_panel":False,
           "acquisition_exam":"HOLD"}
-    receipt=portable.seal({"schema":"janus.maat.g68.real_acquisition_intake.r1",
+    # Primary GitHub run/artifact metadata are observations, never exam labels or source bytes.
+    primary=[]
+    for run_id in (52142787399,52144658066):
+        meta=json.loads((root/f'run-{run_id}.json').read_text())
+        arts=json.loads((root/f'artifacts-{run_id}.json').read_text())
+        if meta['id']!=run_id or meta['head_repository']['full_name']!='Hawkar-usls/Janus-Demiurge' or meta['run_attempt']!=1:
+            raise RuntimeError('PRIMARY_SOURCE_IDENTITY_MISMATCH')
+        primary.append({'run':run_id,'head_sha':meta['head_sha'],'created_at':meta['created_at'],
+          'conclusion':meta['conclusion'],'artifact_metadata':[
+            {'id':a['id'],'name':a['name'],'size_in_bytes':a['size_in_bytes'],'expired':a['expired']}
+            for a in arts['artifacts']], 'source_bytes_sha256_verified':False,
+          'training_validation_spent_exclusion_verified':False,'admission':'QUARANTINE'})
+    receipt=portable.seal({'postcutoff_primary_metadata_quarantine':primary,"schema":"janus.maat.g68.real_acquisition_intake.r1",
       "source_kind":"COMMITTED_CONDUCTOR_INTAKE_RECEIPTS","observations_read":len(observations),
       "candidates":output,"independent_exam":False,"promotion_authority":False,
       "reason":"TRAIN_VALIDATION_SPENT_EXCLUSION_AND_FROZEN_UNSEEN_PANEL_NOT_PROVEN"})
