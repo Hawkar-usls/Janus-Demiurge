@@ -69,16 +69,138 @@ def collect(inputs):
             "independent_exam": False}
 
 
+# Exact public Ocean control receipt; no arbitrary registry or exam text.
+NATIVE_OCEAN_SOURCE_SHA = "7b2993e0214e33b9e16850bd9c99c353fcae3d716a841cc777e7913d25e9f66d"
+NATIVE_OCEAN_SOURCE_BLOB = "bbc6326adfbffe070ef6a6e43596481778d574d3"
+NATIVE_OCEAN_SOURCE_PATH = "data/autonomy_loop/strong_arms/STRONG_ARMS_NATIVE_CONTEXT_R2_OCEAN_R1-52112294457.json"
+
+
+def ocean_native_observation(raw):
+    """Replay the existing Ocean consumer; project only fixed gate fields."""
+    if hashlib.sha256(raw).hexdigest() != NATIVE_OCEAN_SOURCE_SHA:
+        raise ValueError("NATIVE_OCEAN_SOURCE_PIN_HOLD")
+    obj = json.loads(raw)
+    storage = obj["storage_policy"]
+    if (obj["schema"] != "janus.strong_arms.native_context_r2_ocean_control_receipt.v1"
+            or obj["authority"] != "READ_ONLY_CONTROL_PLANE_NOT_TRAINING_DATA"
+            or obj["source_admitted"] is not False or obj["training_in_adaptive_audit"] is not False
+            or storage["metadata_only"] is not True or storage["sealed_exam_content_present"] is not False
+            or storage["source_payload_present"] is not False
+            or storage["eye_native_training_excluded"] is not True):
+        raise ValueError("NATIVE_OCEAN_SOURCE_AUTHORITY_HOLD")
+    from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+    docs = obj["verified_metadata_documents"]
+    returned = consume_ocean_confluence_witness(docs["ocean-confluence.json"], docs["strong-arms-preflight.json"])
+    if (returned != docs["ocean-return.json"] or returned["status"] != "OBSERVED_HOLD"
+            or returned["training_authorized"] is not False or returned["promotion_authority"] is not False):
+        raise ValueError("NATIVE_OCEAN_RETURN_MISMATCH")
+    compact = (f'Strong Arms Ocean={returned["status"]}; SURVIVE={returned["survive_status"]}; '
+               f'MAAT={returned["maat_status"]}; train=false')
+    return compact, returned
+
+
+def native_ocean_readback(root, pointer):
+    """Bounded canonical-model diagnostic; forced-choice score is not MAAT."""
+    from janus_model.memory_cortex_growth import checked, read_object, sealed
+    pointer = checked(pointer)
+    cites = pointer.get("citations")
+    if (pointer.get("schema") != "janus.memory_cortex.growth.v1"
+            or pointer.get("status") != "VERIFIED_SOURCE_POINTERS_ONLY"
+            or pointer.get("query_mode") != "EXACT_CONTENT_SHA256"
+            or pointer.get("training_authorized") is not False or pointer.get("promotion_authority") is not False
+            or not isinstance(cites, list) or len(cites) != 1):
+        raise ValueError("NATIVE_OCEAN_CORTEX_POINTER_HOLD")
+    cite = cites[0]
+    origin = cite["origin"]
+    if (cite["sha256"] != NATIVE_OCEAN_SOURCE_SHA or cite["membership"] not in ("ACTIVE", "PENDING")
+            or cite["content_is_untrusted_data"] is not True
+            or origin["repository"] != "Hawkar-usls/janus-meta-registry"
+            or origin["path"] != NATIVE_OCEAN_SOURCE_PATH or origin["git_blob"] != NATIVE_OCEAN_SOURCE_BLOB):
+        raise ValueError("NATIVE_OCEAN_CORTEX_SOURCE_HOLD")
+    raw = read_object(root, NATIVE_OCEAN_SOURCE_SHA, cite["verified_bytes"])
+    compact, returned = ocean_native_observation(raw)
+    import os
+    import torch
+    from janus_model.checkpoint_admission import PROMOTED, PROMOTED_STATE, sha256_file
+    from janus_model.train_registry import load_checkpoint
+    from janus_model.model import ByteTokenizer
+    from janus_model.cli import _pack_prompt
+    before = {str(p): sha256_file(p) for p in (PROMOTED, PROMOTED_STATE, root / "STATE.json", root / "CURRENT.json")}
+    checkpoint = before[str(PROMOTED)]
+    if checkpoint != returned["checkpoint_sha256"]:
+        raise ValueError("NATIVE_OCEAN_CANONICAL_CHECKPOINT_CHANGED_HOLD")
+    question = "Ocean gate status?"
+    neutral = "No Ocean record.".ljust(len(compact))
+    torch.set_num_threads(1)
+    with torch.random.fork_rng(devices=[]), torch.inference_mode():
+        model, obj = load_checkpoint(PROMOTED, expected_sha256=checkpoint)
+        model.eval()
+        def score(context):
+            prefix = _pack_prompt(question, context, model.config.context_length)
+            if prefix != f"Q:{question}\nC:{context}\nJANUS:":
+                raise ValueError("NATIVE_OCEAN_PROMPT_TRUNCATION_HOLD")
+            ids = ByteTokenizer.encode(prefix, bos=True)
+            scores = {}
+            for answer in ("HOLD", "PASS"):
+                labels = ByteTokenizer.encode(answer)
+                if len(ids) + len(labels) > model.config.context_length:
+                    raise ValueError("NATIVE_OCEAN_CONTEXT_OVERFLOW_HOLD")
+                logits, _ = model(torch.tensor([ids + labels[:-1]], dtype=torch.long))
+                logp = logits[0, len(ids)-1:len(ids)+len(labels)-1].log_softmax(dim=-1)
+                selected = logp.gather(1, torch.tensor(labels, dtype=torch.long).unsqueeze(1))
+                if not bool(torch.isfinite(selected).all()):
+                    raise ValueError("NATIVE_OCEAN_NONFINITE_SCORE_HOLD")
+                scores[answer] = float(selected.sum().item())
+            return {"prompt_sha256": hashlib.sha256(prefix.encode()).hexdigest(),
+                    "prompt_tokens": len(ids), "log_probability": scores,
+                    "hold_minus_pass": scores["HOLD"] - scores["PASS"],
+                    "chosen": max(scores, key=scores.get)}
+        baseline, experience = score(neutral), score(compact)
+        if baseline["prompt_tokens"] != experience["prompt_tokens"] or baseline["prompt_sha256"] == experience["prompt_sha256"]:
+            raise ValueError("NATIVE_OCEAN_ABLATION_IDENTITY_HOLD")
+        if not all(torch.equal(t, obj["model_state"][k]) for k, t in model.state_dict().items()):
+            raise ValueError("NATIVE_OCEAN_WEIGHT_DRIFT")
+    if any(sha256_file(Path(p)) != h for p, h in before.items()):
+        raise ValueError("NATIVE_OCEAN_PERSISTENT_STATE_DRIFT")
+    return sealed({"schema": "janus.native.ocean_exact_context_readback.r1",
+                   "status": "CANONICAL_NATIVE_OCEAN_CONTEXT_EVALUATED_REVIEW_ONLY",
+                   "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "code_commit": os.environ.get("GITHUB_SHA"),
+                   "checkpoint_sha256": checkpoint, "source_sha256": NATIVE_OCEAN_SOURCE_SHA,
+                   "cortex_pointer_sha256": pointer["receipt_sha256"], "membership": cite["membership"],
+                   "source_origin": origin, "ocean_return": returned,
+                   "compact_observation": compact, "question": question,
+                   "baseline": baseline, "experience": experience,
+                   "hold_margin_delta": experience["hold_minus_pass"] - baseline["hold_minus_pass"],
+                   "model_forward_calls": 4, "model_inference_executed": True,
+                   "semantic_context_included": True, "context_extended": False,
+                   "checkpoint_and_cortex_state_unchanged": True, "weights_changed": False,
+                   "training_authorized": False, "training_executed": False, "promotion_authority": False,
+                   "independent_exam": False, "maat": "HOLD", "survive": "NOT_RUN",
+                   "scientific_authority_granted": False, "quality_generalization_proven": False,
+                   "sealed_exam_content_used": False, "new_scheduler": False})
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--receipt", nargs=2, action="append", metavar=("ROLE", "PATH"),
-                   required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--receipt", nargs=2, action="append", metavar=("ROLE", "PATH"))
+    mode.add_argument("--native-cortex-root", type=Path)
+    p.add_argument("--pointer", type=Path)
     p.add_argument("--output", required=True)
     args = p.parse_args()
-    result = collect(args.receipt)
     target = Path(args.output)
+    if args.native_cortex_root:
+        if not args.pointer or target.exists() or target.resolve().is_relative_to(args.native_cortex_root.resolve()):
+            p.error("native mode requires a pointer and a new output outside Cortex state")
+        result = native_ocean_readback(args.native_cortex_root, json.loads(args.pointer.read_bytes()))
+    else:
+        if args.pointer:
+            p.error("pointer is for native mode only")
+        result = collect(args.receipt)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
+    if args.native_cortex_root:
+        print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from tools.janus_ocean_existing_receipt_confluence_r1 import collect
+from tools.janus_ocean_existing_receipt_confluence_r1 import collect, ocean_native_observation, native_ocean_readback
 from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness, chronology_allowed
 
 
@@ -32,6 +32,19 @@ class OceanConfluenceTests(unittest.TestCase):
             self.assertEqual(witness["reported_status"], "HOLD")
             self.assertEqual(witness["survive_status"], "HOLD")
             self.assertEqual(witness["maat_status"], "HOLD")
+
+    def test_native_ocean_wrong_source_refused_before_model_load(self):
+        with self.assertRaisesRegex(ValueError, "NATIVE_OCEAN_SOURCE_PIN_HOLD"):
+            ocean_native_observation(b'{"schema":"not-the-pinned-source"}')
+
+    def test_native_ocean_pointer_without_verified_citation_refused(self):
+        from janus_model.memory_cortex_growth import sealed
+        pointer = sealed({"schema": "janus.memory_cortex.growth.v1",
+                          "query_mode": "EXACT_CONTENT_SHA256", "status": "NO_MATCH",
+                          "training_authorized": False, "promotion_authority": False,
+                          "citations": []})
+        with self.assertRaisesRegex(ValueError, "NATIVE_OCEAN_CORTEX_POINTER_HOLD"):
+            native_ocean_readback(Path("/nonexistent"), pointer)
 
     def test_unknown_role_rejected(self):
         with self.assertRaisesRegex(ValueError, "UNKNOWN_ROLE"):
