@@ -6,6 +6,8 @@ on:
       - 'tests/test_ocean_hereditary_receipt_join_r1.py'
       - 'tools/janus_g68_historical_zip_inventory_r1.py'
       - 'tests/test_janus_g68_historical_zip_inventory_r1.py'
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'tests/test_janus_ocean_existing_receipt_confluence_r1.py'
       - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
   workflow_dispatch:
 permissions:
@@ -25,6 +27,8 @@ jobs:
         run: python -m unittest -v tests.test_ocean_hereditary_receipt_join_r1
       - name: Run historical ZIP fail-closed tests
         run: python -m unittest -v tests.test_janus_g68_historical_zip_inventory_r1
+      - name: Verify Ocean existing-receipt confluence
+        run: python -m unittest -v tests.test_janus_ocean_existing_receipt_confluence_r1
       - name: Verify fail-closed behavior when historical receipts are unavailable
         run: |
           python -m tools.ocean_hereditary_receipt_join_r1 \
