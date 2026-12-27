@@ -3,6 +3,8 @@ Three isolated stages; only projected later position samples go to the model.
 Retrospective public benchmark, NOT independent MAAT or physical time reversal.
 """
 import argparse
+import base64
+import time
 import datetime as dt
 import hashlib
 import json
@@ -10,7 +12,7 @@ import math
 import os
 from pathlib import Path
 from statistics import mean, median
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from janus_model.extensions.temporal_address import seal, verified
 
@@ -97,9 +99,30 @@ def predict(visible, lag, method, max_step=30):
 
 def download(item):
     name, blob, date, frame=item
-    with urlopen(ROOT+name,timeout=30) as response:
-        raw=response.read(500001)
-    require(len(raw)<500001 and hashlib.sha1(b"blob %d\0"%len(raw)+raw).hexdigest()==blob,"SOURCE_BLOB_MISMATCH")
+    # Same immutable Git blob through two transports; bounded transient retry.
+    raw=None
+    failures=[]
+    for endpoint in (ROOT+name, "https://api.github.com/repos/GanAHE/GNSSAMS/git/blobs/"+blob):
+        for attempt in range(2):
+            try:
+                req=Request(endpoint,headers={"User-Agent":"JANUS-CHRONOS-1458","Accept":"application/vnd.github+json" if "api.github.com" in endpoint else "*/*"})
+                with urlopen(req,timeout=25) as response:
+                    body=response.read(900001)
+                require(len(body)<900001,"SOURCE_RESPONSE_LIMIT")
+                if "api.github.com" in endpoint:
+                    doc=json.loads(body)
+                    require(doc["sha"]==blob and doc["encoding"]=="base64","BLOB_API_IDENTITY")
+                    raw=base64.b64decode("".join(doc["content"].split()),validate=True)
+                else:
+                    raw=body
+                require(len(raw)<500001 and hashlib.sha1(b"blob %d\0"%len(raw)+raw).hexdigest()==blob,"SOURCE_BLOB_MISMATCH")
+                break
+            except OSError as exc:
+                raw=None
+                failures.append(str(exc)[:160])
+                if attempt==0:time.sleep(2)
+        if raw is not None:break
+    require(raw is not None,"SOURCE_TRANSPORT_HOLD: "+"; ".join(failures))
     lines=raw.decode("ascii").splitlines()
     require(lines[0].startswith("#cP") and "ORBIT "+frame in lines[0] and lines[0].endswith("IGS"),"SP3_HEADER")
     require(float(lines[1].split()[3])==STEP,"SP3_INTERVAL")
