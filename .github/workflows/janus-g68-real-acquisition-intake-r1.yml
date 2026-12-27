@@ -1,6 +1,10 @@
 name: JANUS G68 Real Acquisition Source Intake R1
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g68-real-acquisition-intake-r1.yml'
 permissions:
   contents: read
   actions: read
@@ -12,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: research/g68-hereditary-branch-selection-r1
+          persist-credentials: false
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -27,13 +31,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p runtime/g68-acquisition
-          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51787637938 > runtime/g68-acquisition/g68-a-run.json
-          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51790346513 > runtime/g68-acquisition/g68-b-run.json
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/52130957126 > runtime/g68-acquisition/g68-new-run.json
           python - <<'PY'
           import json
           from pathlib import Path
           root=Path('runtime/g68-acquisition')
-          data={k:json.loads((root/v).read_text()) for k,v in {'G68-A':'g68-a-run.json','G68-B':'g68-b-run.json'}.items()}
+          data={k:json.loads((root/v).read_text()) for k,v in {'G68-NEW':'g68-new-run.json'}.items()}
           (root/'producer-runs.json').write_text(json.dumps(data))
           PY
       - name: Audit real committed source receipts against candidate cutoff
