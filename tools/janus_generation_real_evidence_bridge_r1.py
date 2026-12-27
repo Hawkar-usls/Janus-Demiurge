@@ -47,6 +47,85 @@ def attach_verified_receipts(evidence, root=ROOT, *, expected_parent):
         evidence[kind]=receipt
     return evidence
 
+G67_EXAM_WORKFLOW_ID=466124161
+G67_TRAINING_RUN="51458053365"
+
+def attach_g67_independent_readback(evidence, training, root=ROOT, *, expected_parent):
+    """Consume existing authenticated Actions readback receipts; never regrade MAAT.
+
+    The workflow downloads from the canonical examiner, not the trainer or
+    user-supplied exam paths. Source metadata, report and every receipt must
+    bind the same immutable producer, exam, parent and checkpoint.
+    """
+    from tools.janus_generation_controller_r1 import valid_receipt,HEX
+    parent=evidence.get("parent_sha256")
+    child=evidence.get("candidate_sha256")
+    if expected_parent!=PARENT or parent!=expected_parent or not child:
+        return evidence
+    directory=root/"independent-readback"
+    try:
+        run=json.loads((directory/"source-run.json").read_bytes())
+        report_raw=(directory/"report.json").read_bytes()
+        report=json.loads(report_raw)
+        run_id=str(run["id"])
+        if not (run_id.isdecimal() and run_id!=G67_TRAINING_RUN
+                and run.get("workflow_id")==G67_EXAM_WORKFLOW_ID
+                and run.get("head_branch")=="main"
+                and run.get("repository",{}).get("full_name")=="Hawkar-usls/Janus-Demiurge"
+                and run.get("head_repository",{}).get("full_name")=="Hawkar-usls/Janus-Demiurge"
+                and run.get("status")=="completed" and run.get("conclusion")=="success"
+                and run.get("event") in ("push","workflow_dispatch")
+                and run.get("run_attempt")==1
+                and report.get("sha256")==digest({k:v for k,v in report.items() if k!="sha256"})
+                and report.get("source_run")==G67_TRAINING_RUN
+                and report.get("exam_run")==run_id
+                and report.get("parent_checkpoint_sha256")==parent
+                and report.get("candidate_checkpoint_sha256")==child
+                and report.get("producer_receipt_sha256")==filehash(training)
+                and report.get("cold_restore")=="PASS"
+                and report.get("protection_capsule_verified") is True
+                and report.get("production_authority") is False):
+            return evidence
+        accepted={}
+        for kind in ("hereditary_state","survive"):
+            try:
+                proof_raw=(directory/(kind+".json")).read_bytes()
+                proof=json.loads(proof_raw)
+            except (OSError,ValueError,UnicodeError):
+                continue
+            if not (valid_receipt(proof,kind,parent,child)
+                    and proof.get("producer_run_id")==G67_TRAINING_RUN
+                    and proof.get("exam_run_id")==run_id
+                    and proof.get("readback_report_sha256")==report["sha256"]):
+                continue
+            if kind=="hereditary_state":
+                rng=report.get("rng_restoration_verified",{})
+                if not isinstance(rng,dict) or not (
+                    proof.get("continuity_manifest_sha256")==report.get("candidate_continuity_manifest_sha256")
+                    and isinstance(proof.get("continuity_manifest_sha256"),str)
+                    and HEX.fullmatch(proof["continuity_manifest_sha256"])
+                    and all(proof.get(k+"_restored") is (rng.get(k) is True)
+                            for k in ("python_rng","torch_rng","batch_rng"))
+                    and proof.get("status") in ("PASS","HOLD")
+                    and proof.get("scope")=="SEALED_CANDIDATE_CONTINUITY_STATE_RESTORE_ONLY"):
+                    continue
+            elif not (proof.get("status") in ("FAIL","HOLD")
+                      and proof.get("protected_skill_replay_complete") is False
+                      and proof.get("production_authority") is False):
+                # This examiner is only a frozen-loss diagnostic, never full SURVIVE.
+                continue
+            evidence[kind]=proof
+            accepted[kind]=hashlib.sha256(proof_raw).hexdigest()
+        if accepted:
+            evidence["independent_readback_source"]={
+                "run_id":run_id,"workflow_id":G67_EXAM_WORKFLOW_ID,
+                "report_sha256":report["sha256"],
+                "report_file_sha256":hashlib.sha256(report_raw).hexdigest(),
+                "receipt_file_sha256":accepted}
+    except (OSError,ValueError,UnicodeError,TypeError,KeyError,AttributeError):
+        pass
+    return evidence
+
 def bridge(state):
     training=Path("runtime/g67-maat-input/training-receipt.json")
     candidate=Path("runtime/g67-maat-input/candidate.pt")
@@ -72,6 +151,7 @@ def bridge(state):
             # No receipt is fabricated: missing generation-agnostic proof
             # fields remain absent and controller must HOLD.
     attach_verified_receipts(evidence, expected_parent=state["champion_sha256"])
+    attach_g67_independent_readback(evidence,training,expected_parent=state["champion_sha256"])
     result=decide(state,evidence)
     result["candidate_evidence"]=evidence
     result["real_artifacts_found"]=found

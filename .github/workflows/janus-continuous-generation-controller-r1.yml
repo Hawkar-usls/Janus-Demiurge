@@ -72,6 +72,23 @@ jobs:
           test -s runtime/g67-maat-input/training-receipt.json
           test -s runtime/g67-maat/report.json
           mv runtime/g67-maat/report.json runtime/g67-maat/readback.json
+      - name: Receive latest successful independent G67 readback from existing examiner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D=runtime/generation-controller/independent-readback
+          mkdir -p "$D"
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/466124161/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [[ ! "$RUN" =~ ^[0-9]+$ ]]; then
+            echo "INDEPENDENT_G67_RECEIPT_NOT_AVAILABLE"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$D/source-run.json"
+          if ! gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "janus-g67-independent-readback-$RUN" --dir "$D"; then
+            echo "INDEPENDENT_G67_RECEIPT_DOWNLOAD_HOLD"
+            rm -f "$D/source-run.json"
+          fi
       - name: Test bridge fail-closed evidence handling
         run: python -m unittest discover -s tests -p 'test_janus_generation_real_evidence_bridge_r1.py'
       - name: Generate existing candidate-bound MAAT entry (HOLD until exams pass)

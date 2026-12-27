@@ -76,7 +76,7 @@ jobs:
           if not all(proof[k] for k in ("weights_restored","adamw_restored","python_rng_restored","torch_rng_restored","batch_rng_restored","survive_maps_restored")):
               proof["status"]="HOLD"
           proof["sha256"]=digest(proof)
-          (root/"hereditary_state.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\\n")
+          (root/"hereditary_state.json").write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
           print("G67_HEREDITARY_RECEIPT="+json.dumps(proof,sort_keys=True))
           PY
       - name: Seal candidate-bound retention comparison without claiming protected replay
@@ -111,9 +111,13 @@ jobs:
             "production_authority":False
           }
           receipt["sha256"]=digest(receipt)
-          (root/"survive.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\\n")
+          (root/"survive.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
           print("G67_RETENTION_DIAGNOSTIC="+json.dumps(receipt,sort_keys=True))
           PY
+      - name: Verify published receipts are strictly valid JSON
+        run: |
+          python -m json.tool runtime/g67-exam/hereditary_state.json >/dev/null
+          python -m json.tool runtime/g67-exam/survive.json >/dev/null
       - name: Archive independent evidence without promoting G67
         if: always()
         uses: actions/upload-artifact@v4
