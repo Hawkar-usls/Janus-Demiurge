@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/janus-memory-cortex-query.yml'
+  pull_request:
+    paths:
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - '.github/workflows/janus-memory-cortex-query.yml'
   workflow_call:
     inputs:
       query:
@@ -17,12 +21,17 @@ on:
         type: string
         required: false
         default: memory
+      native_ocean_readback:
+        description: 'Read-only canonical model diagnostic on the pinned Ocean control receipt'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   read-active-generation:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -40,11 +49,31 @@ jobs:
           persist-credentials: false
       - name: Replay active source hashes and search verified FTS
         env:
-          CORTEX_QUERY: ${{ inputs.query || 'memory' }}
+          CORTEX_QUERY: ${{ (github.event_name == 'pull_request' || inputs.native_ocean_readback == true) && '7b2993e0214e33b9e16850bd9c99c353fcae3d716a841cc777e7913d25e9f66d' || inputs.query || 'memory' }}
         run: |
           python -m janus_model.memory_cortex_growth query \
             --state _cortex_state/data/memory-cortex --query "$CORTEX_QUERY" \
             --report "$RUNNER_TEMP/MEMORY_CORTEX_QUERY.json"
+      - name: Install CPU PyTorch for explicit Ocean Native readback
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.native_ocean_readback == true)
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Replay the Ocean control receipt into the canonical Native checkpoint
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.native_ocean_readback == true)
+        run: |
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --native-cortex-root _cortex_state/data/memory-cortex \
+            --pointer "$RUNNER_TEMP/MEMORY_CORTEX_QUERY.json" \
+            --output "$RUNNER_TEMP/NATIVE_OCEAN_READBACK.json"
+          test -z "$(git -C _cortex_state status --porcelain --untracked-files=no)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Publish actual canonical Native diagnostic receipt
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.native_ocean_readback == true)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-ocean-readback-${{ github.run_id }}
+          path: ${{ runner.temp }}/NATIVE_OCEAN_READBACK.json
+          retention-days: 30
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: memory-cortex-active-query-${{ github.run_id }}
