@@ -9,7 +9,7 @@ from janus_model import train_registry as native, eval_contract
 from janus_model.extensions import native_continuity as continuity, native_portable as portable
 
 G67="f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba"
-G68="02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685"
+G68="955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a"
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge":
         raise RuntimeError("INDEPENDENT_GITHUB_ACTIONS_REQUIRED")
@@ -31,7 +31,7 @@ def main():
     violation=regression>threshold
     result=portable.seal({"schema":"janus.g68.independent_survive_maat_entry.r1",
       "generation":68,"parent_generation":67,"parent_sha256":G67,"candidate_sha256":G68,
-      "producer_run":"51787637938","independent_run":os.environ["GITHUB_RUN_ID"],
+      "producer_run":"52130957126","independent_run":os.environ["GITHUB_RUN_ID"],
       "anchor_sha256":native.sha256_file(anchor),"evaluation_contract_sha256":contract["contract_sha256"],
       "anchor_parent_loss":a,"anchor_candidate_loss":b,"relative_regression":regression,
       "relative_regression_limit":threshold,
