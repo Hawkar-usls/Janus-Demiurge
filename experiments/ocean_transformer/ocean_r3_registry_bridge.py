@@ -29,6 +29,38 @@ COMBINED_SCHEMA="janus.ocean.r3.research_comparison.v1"
 MAX_FILES=1000
 LEGACY_SOURCE={"JANUS-PUBLIC-SOURCES-5277ff2d788de4b43f27.json"}
 
+
+def consume_ocean_confluence_witness(witness, source_receipt):
+    """Read-only Ocean R3 feedback: preserve candidate identity and independent gates.
+
+    The registry chronology remains unchanged. This is a return receipt for an
+    existing consumer, never a training sample or an MAAT admission.
+    """
+    require(witness.get("schema")=="janus.ocean.existing_receipt_confluence.r1",
+            "OCEAN_WITNESS_SCHEMA")
+    require(witness.get("training_authorized") is False and
+            witness.get("promotion_authority") is False,
+            "OCEAN_WITNESS_AUTHORITY")
+    require(isinstance(source_receipt,dict),"OCEAN_SOURCE_OBJECT")
+    sources=witness.get("sources")
+    require(isinstance(sources,list) and len(sources)==1,"OCEAN_SOURCE_COUNT")
+    entry=sources[0]
+    require(entry.get("role")=="native_anchor","OCEAN_SOURCE_ROLE")
+    require(entry.get("candidate_sha256")==source_receipt.get("candidate_sha256"),
+            "OCEAN_CANDIDATE_MISMATCH")
+    require(entry.get("survive_status")==source_receipt.get("survive_status") and
+            entry.get("maat_status")==source_receipt.get("maat_status"),
+            "OCEAN_GATE_STATUS_MISMATCH")
+    require(source_receipt.get("survive_status")=="HOLD" and
+            source_receipt.get("maat_status")=="HOLD",
+            "OCEAN_UNSUPPORTED_GATE_STATE")
+    return {"schema":"janus.ocean.r3.confluence_return_witness.r1",
+            "consumer":"experiments/ocean_transformer/ocean_r3_registry_bridge.py",
+            "candidate_sha256":entry["candidate_sha256"],
+            "survive_status":"HOLD","maat_status":"HOLD",
+            "registry_chronology_changed":False,"training_authorized":False,
+            "promotion_authority":False,"status":"OBSERVED_HOLD"}
+
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
