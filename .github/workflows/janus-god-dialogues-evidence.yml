@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'janus_model/god_dialogue_*.py'
+      - 'tools/god_dialogue_archive_history.py'
       - 'tests/test_god_dialogue_*.py'
       - '.github/workflows/janus-god-dialogues-evidence.yml'
   workflow_dispatch:
@@ -30,11 +31,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check evidence isolation and continuity regressions
-        run: python -m unittest -v tests.test_god_dialogue_evidence tests.test_god_dialogue_continuity tests.test_god_dialogue_output_quality
+        run: python -m unittest -v tests.test_god_dialogue_evidence tests.test_god_dialogue_continuity tests.test_god_dialogue_output_quality tests.test_god_dialogue_archive_history
 
   verify:
     needs: unit
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.head_ref == 'feature/god-reflection-evidence-r1-20261226' && github.event.pull_request.head.repo.full_name == github.repository))
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.head_ref == 'feature/god-reflection-evidence-r1-20261226' || github.head_ref == 'fix/god-dialogue-chain-readback-20261227') && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,7 +45,7 @@ jobs:
       - name: Download original native evidence, bind to GitHub run
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ github.event_name == 'pull_request' && '51958034145' || inputs.native_run_id }}
+          SOURCE_RUN: ${{ github.event_name == 'pull_request' && (github.head_ref == 'fix/god-dialogue-chain-readback-20261227' && '52075810117' || '51958034145') || inputs.native_run_id }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
@@ -124,7 +125,7 @@ jobs:
           PY
       - name: Verify actual output and classify without training
         env:
-          SOURCE_RUN: ${{ github.event_name == 'pull_request' && '51958034145' || inputs.native_run_id }}
+          SOURCE_RUN: ${{ github.event_name == 'pull_request' && (github.head_ref == 'fix/god-dialogue-chain-readback-20261227' && '52075810117' || '51958034145') || inputs.native_run_id }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -132,6 +133,7 @@ jobs:
           from janus_model.god_dialogue_evidence import RID
           from janus_model.god_dialogue_continuity import append,load_history,continuity_prompt
           from janus_model.god_dialogue_learning_proposal import proposal
+          from tools.god_dialogue_archive_history import seed_strict_history
           root=pathlib.Path('runtime/source')
           summary=json.loads((root/'runtime/reflection-summary.json').read_text(encoding='utf-8'))
           ref_id=summary['reflection_id']
@@ -144,7 +146,15 @@ jobs:
           out=pathlib.Path('runtime/god-dialogues')
           folder=out/'reflection-raw'
           binding=json.load(open('runtime/source-binding.json'))
+          observation=seed_strict_history(binding,json.load(open('runtime/source-jobs.json')),folder,pathlib.Path('runtime/registry-history'))
           status,record=append(item,folder,raw,os.environ['SOURCE_RUN'],portable,binding)
+          if observation is not None:
+              assert status=='APPENDED' and record['sequence']==observation['prior_records']+1
+              assert record['previous_record_sha256']==observation['prior_record_sha256']
+              with (out/'archive-history-readback.json').open('x',encoding='utf-8') as f:
+                  json.dump(observation,f,ensure_ascii=False,indent=2,sort_keys=True)
+                  f.write('\n')
+              print('ARCHIVE_PRIOR_HISTORY_VERIFIED',observation['prior_record_sha256'],record['sequence'])
           # Read back persisted record through actual continuity consumer.
           history=load_history(folder)
           assert history[-1]['record_sha256']==record['record_sha256']
