@@ -71,7 +71,7 @@ jobs:
           assert returned['status']=='OBSERVED_HOLD'
           assert returned['registry_chronology_changed'] is False
           assert returned['training_authorized'] is False
-          (root/'registry-bridge-return.json').write_text(json.dumps(returned,indent=2,sort_keys=True)+'\\n')
+          (root/'registry-bridge-return.json').write_text(json.dumps(returned,indent=2,sort_keys=True)+'\n')
           PY
       - name: Publish Ocean G68-A confluence witness
         uses: actions/upload-artifact@v4
