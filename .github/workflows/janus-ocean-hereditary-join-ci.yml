@@ -52,8 +52,9 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('runtime/ocean-confluence/ocean-receipt.json'))
-          assert r['source_count']==1 and r['sources'][0]['reported_status']=='UNKNOWN'
+          assert r['source_count']==1 and r['sources'][0]['reported_status']=='HOLD'
           assert r['sources'][0]['candidate_sha256']=='02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685'
+          assert r['sources'][0]['survive_status']=='HOLD' and r['sources'][0]['maat_status']=='HOLD'
           assert r['training_authorized'] is False and r['promotion_authority'] is False
           PY
       - name: Publish Ocean G68-A confluence witness
