@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/janus-g68-independent-maat-entry-r1.yml'
       - 'tools/janus_g68_independent_maat_entry_r1.py'
+      - 'tools/janus_g68_founder_descent_r1.py'
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   independent-evaluation:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/g68-cold-restore-r5' || github.event.pull_request.head.ref == 'research/g68-survive-custody-r6')))
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/g68-cold-restore-r5' || github.event.pull_request.head.ref == 'research/g68-survive-custody-r6' || github.event.pull_request.head.ref == 'research/g68-trainer-survive-r7')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,6 +51,8 @@ jobs:
         run: python -m tools.janus_g68_independent_maat_entry_r1 --cold-restore
       - name: Recover and verify original ancestral SURVIVE sidecar without training
         run: python -m tools.janus_g68_independent_maat_entry_r1 --recover-survive-custody
+      - name: Verify native trainer protection binding with real G68 and maps; no gradients
+        run: python -m tools.janus_g68_independent_maat_entry_r1 --train-protection-binding
       - name: Independent frozen anchor comparison and MAAT evidence inventory
         if: github.event_name != 'pull_request'
         run: python -m tools.janus_g68_independent_maat_entry_r1
@@ -61,6 +64,7 @@ jobs:
             runtime/g68-independent/survive-maat.json
             runtime/g68-independent/cold-restore.json
             runtime/g68-independent/survive-custody.json
+            runtime/g68-independent/trainer-protection-binding.json
             runtime/g68-independent/recovered-protection/
           if-no-files-found: warn
           retention-days: 90

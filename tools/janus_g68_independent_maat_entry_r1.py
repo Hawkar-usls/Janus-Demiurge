@@ -243,8 +243,74 @@ def recover_survive_custody():
         json.dump(result,f,sort_keys=True,indent=2);f.write("\n")
     print("G68_ANCESTRAL_SURVIVE_CUSTODY",json.dumps(result,sort_keys=True),flush=True)
 
+def verify_trainer_protection_binding():
+    """Read-only binding of real G68 and recovered ancestral maps to trainer."""
+    import inspect
+    import random
+    import torch
+    from tools.janus_g68_founder_descent_r1 import bind_survive_transform,SURVIVE_RULE
+    if (os.getenv("GITHUB_ACTIONS")!="true" or
+        os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge"):
+        raise RuntimeError("ACTIONS_ONLY")
+    continuity.configure()
+    root=Path("runtime/g68-independent")
+    p=root/"descendant/candidate.pt"
+    if native.sha256_file(p)!=G68:
+        raise ValueError("G68_IDENTITY")
+    custody=json.loads((root/"survive-custody.json").read_bytes())
+    cold=json.loads((root/"cold-restore.json").read_bytes())
+    if (not portable.verify(custody) or not portable.verify(cold) or
+        custody["candidate_sha256"]!=G68 or custody["cold_restore_sha256"]!=cold["sha256"] or
+        custody["independent_run"]!=os.environ["GITHUB_RUN_ID"] or
+        custody["training_authorized"] is not False or custody["source_admission"]!="HOLD"):
+        raise ValueError("G68_CUSTODY_BINDING")
+    model,_=native.load_checkpoint(p,expected_sha256=G68)
+    before={k:v.detach().clone() for k,v in model.state_dict().items()}
+    if any(v.grad is not None for v in model.parameters()):
+        raise ValueError("UNEXPECTED_GRADIENT")
+    python_rng,torch_rng=random.getstate(),torch.get_rng_state()
+    transform,info=bind_survive_transform(model,root/"recovered-protection")
+    if random.getstate()!=python_rng or not torch.equal(torch.get_rng_state(),torch_rng):
+        raise ValueError("PROTECTION_BINDING_RNG_DRIFT")
+    if (info["rule"]!=SURVIVE_RULE or
+        info["capsule_sha256"]!=custody["capsule"]["capsule_sha256"] or
+        info["protection_file_sha256"]!=custody["file_sha256"] or
+        info["parameter_tensors"]!=custody["capsule"]["parameter_tensors"] or
+        "gradient_transform" not in inspect.signature(native.maat_guarded_step).parameters):
+        raise ValueError("PROTECTION_CONSUMER_BINDING")
+    # No synthetic gradients: refuse the actual cold model with absent grads.
+    try:
+        transform(model)
+    except ValueError as exc:
+        if str(exc)!="SURVIVE_COMPLETE_FINITE_GRADIENT_REQUIRED":
+            raise
+    else:
+        raise ValueError("ABSENT_GRADIENT_NOT_REJECTED")
+    if (transform.applied_calls!=0 or any(v.grad is not None for v in model.parameters()) or
+        any(not torch.equal(v,before[k]) for k,v in model.state_dict().items()) or
+        native.sha256_file(p)!=G68):
+        raise ValueError("READ_ONLY_BINDING_CHANGED_STATE")
+    result=portable.seal({
+        "schema":"janus.g68.native_trainer_protection_binding.r1",
+        "status":"VERIFIED_REAL_MAP_TRANSFORM_BINDING_HOLD_TRAINING",
+        "candidate_sha256":G68,"parent_sha256":G67,
+        "independent_run":os.environ["GITHUB_RUN_ID"],
+        "custody_sha256":custody["sha256"],"protection":info,
+        "consumer":"tools/janus_g68_founder_descent_r1.py -> janus_model.train_registry.maat_guarded_step",
+        "trainer_implementation_sha256":native.sha256_file(Path("tools/janus_g68_founder_descent_r1.py")),
+        "numerical_guard_implementation_sha256":native.sha256_file(Path("janus_model/train_registry.py")),
+        "absent_gradient_rejected":True,"checkpoint_changed":False,"rng_unchanged":True,"gradient_updates":0,
+        "training_authorized":False,"source_admission":"HOLD","survive_status":"HOLD",
+        "maat_status":"HOLD","promotion_authority":False,
+        "scope":"Real G68 parameter/map binding and absent-gradient refusal, not gradient execution, historical G68 protection, or independent source admission."})
+    with (root/"trainer-protection-binding.json").open("x",encoding="utf-8") as f:
+        json.dump(result,f,sort_keys=True,indent=2);f.write("\n")
+    print("NATIVE_TRAINER_SURVIVE_BINDING",json.dumps(result,sort_keys=True),flush=True)
+
+
 if __name__=="__main__":
     import sys
     if sys.argv[1:]==["--cold-restore"]:cold_restore()
     elif sys.argv[1:]==["--recover-survive-custody"]:recover_survive_custody()
+    elif sys.argv[1:]==["--train-protection-binding"]:verify_trainer_protection_binding()
     else:main()
