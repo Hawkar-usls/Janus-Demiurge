@@ -18,6 +18,7 @@ PREFIX = "janus/nimb-review/"
 BRANCH = re.compile(r"janus/nimb-review/([a-zA-Z0-9_-]+)/([1-9][0-9]{0,19})-([1-9][0-9]{0,19})\Z")
 SOURCE = {
     "conductor": "janus-demiurge-conductor.yml",
+    "research-spine": "janus-research-spine.yml",
     "survive-r7-plan": "janus-survive-r7-admission.yml",
     "survive-r8-plan": "janus-survive-r8-admission.yml",
     "survive-comparison": "janus-survive-r6c-mesh.yml",
@@ -364,6 +365,8 @@ def merged_readback(row, merged, main, changed):
 def route(lane):
     # Plan pushes already wake Mesh. Conductor pushes wake admissions;
     # native R65G/R65C receipts await the existing scheduled Native gate.
+    # Research Spine's reviewed wake extension already triggers Native on main
+    # (or the ordinary hourly gate if unchanged). Never dispatch it twice.
     if lane.startswith("survive-worker-"):
         return "janus-survive-r6c-mesh.yml"
     if lane in ("survive-comparison", "outcome-learning", "native-reservation"):

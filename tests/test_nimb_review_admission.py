@@ -47,6 +47,31 @@ class Custody(unittest.TestCase):
         a.freshness(self.row, self.base, changes)
         a.merged_readback(self.row, self.head, self.head, changes)
 
+    def test_research_spine_exact_scope_is_data_only(self):
+        git("reset", "--hard", self.base)
+        paths = set(a.n.SCOPES["research-spine"])
+        for item in sorted(paths):
+            p = Path(item)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{}")
+        git("add", ".")
+        git("commit", "-m", "research context")
+        head = git("rev-parse", "HEAD")
+        row = {**self.row, "ref": "refs/heads/janus/nimb-review/research-spine/123-1",
+               "proposal_sha": head, "tree_sha": git("rev-parse", "HEAD^{tree}")}
+        self.assertEqual(a.validate(row, head), paths)
+        a.freshness(row, self.base, paths)
+        a.merged_readback(row, head, head, paths)
+        git("reset", "--soft", self.base)
+        weight = Path("janus_model/checkpoints/promoted.pt")
+        weight.parent.mkdir(parents=True, exist_ok=True)
+        weight.write_text("not a checkpoint")
+        git("add", str(weight))
+        git("commit", "-m", "foreign path")
+        with self.assertRaisesRegex(RuntimeError, "SCOPE_HOLD"):
+            a.validate({**row, "proposal_sha": git("rev-parse", "HEAD"),
+                        "tree_sha": git("rev-parse", "HEAD^{tree}")}, git("rev-parse", "HEAD"))
+
     def test_extra_path_rejected(self):
         git("reset", "--hard", self.base)
         Path(self.state).write_text('{"version":1}')
@@ -115,6 +140,35 @@ class Admission(unittest.TestCase):
         self.assertIsNone(a.route("native-training"))
         self.assertEqual(a.route("native-reservation"), "janus-native-model.yml")
         self.assertEqual(a.identity("janus/nimb-review/native-reservation/123-1"), ("native-reservation","123","1"))
+
+    def test_research_spine_exact_producer_and_existing_wake_only(self):
+        lane = "research-spine"
+        ref = "janus/nimb-review/research-spine/123-1"
+        source = ".github/workflows/janus-research-spine.yml"
+        self.assertEqual(a.identity(ref), (lane, "123", "1"))
+        self.assertEqual(a.SOURCE[lane], "janus-research-spine.yml")
+        self.assertIsNone(a.route(lane))
+        line = ("a"*40 + "\trefs/heads/" + ref + "\n").encode("ascii")
+        with patch.object(a.n, "git", return_value=subprocess.CompletedProcess([], 0, line)):
+            self.assertEqual(a.staged_refs("123", "1", source), {ref: "a"*40})
+            with self.assertRaisesRegex(RuntimeError, "STAGED_REF_WORKFLOW"):
+                a.staged_refs("123", "1", ".github/workflows/janus-native-model.yml")
+        row = {"lane": lane, "ref": "refs/heads/" + ref,
+               "status": "HOLD_PENDING_REVIEW", "run": "123", "attempt": "1",
+               "main_admitted": False, "promotion_authority": False,
+               "source_sha": "b"*40, "proposal_sha": "a"*40, "tree_sha": "c"*40}
+        jobs = [{"id": 45, "conclusion": "failure"}]
+        with patch.object(a, "source_run", return_value={"path": source}), \
+             patch.object(a, "staged_refs", return_value={ref: "a"*40}), \
+             patch.object(a, "pages", return_value=jobs), \
+             patch.object(a, "job_log", return_value="NIMB_REVIEW_RECEIPT " + json.dumps(row)):
+            self.assertEqual(a.receipts("123", "1", "b"*40, staged_only=True), {ref: row})
+        with patch.object(a, "source_run", return_value={"path": source}), \
+             patch.object(a, "staged_refs", return_value={ref: "a"*40}), \
+             patch.object(a, "pages", return_value=jobs), \
+             patch.object(a, "job_log", return_value="NIMB_REVIEW_RECEIPT " + json.dumps({**row, "promotion_authority": True})):
+            with self.assertRaisesRegex(RuntimeError, "RECEIPT"):
+                a.receipts("123", "1", "b"*40, staged_only=True)
 
     def test_log_receipt_is_exact_marker(self):
         row = {"lane": "outcome-learning"}
