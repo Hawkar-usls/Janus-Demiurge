@@ -1,0 +1,105 @@
+name: JANUS PRISM R1 real writer-heldout diagnostic
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'tools/janus_prism_r1.py'
+      - '.github/workflows/janus-prism-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: prism-r1-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+env:
+  JANUS_EXPERIMENT_SHA: ${{ github.event.pull_request.head.sha }}
+jobs:
+  acquire:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/janus-prism-r1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Acquire actual UCI records; export only heldout coordinates
+        run: python -m tools.janus_prism_r1 prepare --out "$RUNNER_TEMP/prism-input"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r1-input
+          path: ${{ runner.temp }}/prism-input/input.json
+          if-no-files-found: error
+          retention-days: 90
+  predict:
+    needs: acquire
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r1-input
+          path: ${{ runner.temp }}/prism-input
+      - name: Seal all arms before scoring; existing graph query and integrity
+        run: python -m tools.janus_prism_r1 predict --input "$RUNNER_TEMP/prism-input/input.json" --out "$RUNNER_TEMP/prism-pred"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r1-predictions
+          path: ${{ runner.temp }}/prism-pred/predictions.json
+          if-no-files-found: error
+          retention-days: 90
+  grade:
+    needs: predict
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r1-predictions
+          path: ${{ runner.temp }}/prism-pred
+      - name: Separately reacquire the official test labels and grade frozen sets
+        run: python -m tools.janus_prism_r1 grade --input "$RUNNER_TEMP/prism-pred/predictions.json" --out "$RUNNER_TEMP/prism-result"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r1-result
+          path: ${{ runner.temp }}/prism-result/result.json
+          if-no-files-found: error
+          retention-days: 90
