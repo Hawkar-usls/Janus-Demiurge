@@ -4,6 +4,7 @@ on:
     paths:
       - 'janus_model/extensions/temporal_omnipresence.py'
       - 'tests/test_temporal_omnipresence.py'
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
       - '.github/workflows/janus-temporal-omnipresence.yml'
   workflow_run:
     workflows: ['JANUS Native Model']
@@ -82,6 +83,13 @@ jobs:
           for h in d['states']:assert locate(d,h)['restore_authority'] is False
           print('TEMPORAL_ADDRESS_READBACK='+str(len(d['states'])))
           PY
+      - name: CHRONOS TACHYON NIMB four-time views and existing Ocean receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m janus_model.extensions.temporal_omnipresence four-views --index result/index.json --archive live-ledger/research/living_timeline --out result/four-views.json
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 --receipt temporal_four_views_shadow result/four-views.json --output result/four-views-ocean.json
       - uses: actions/upload-artifact@v4
         with:
           name: temporal-omnipresence-index
