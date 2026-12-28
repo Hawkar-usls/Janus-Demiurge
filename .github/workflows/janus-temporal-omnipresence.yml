@@ -45,6 +45,56 @@ jobs:
             echo NONE > result/source-commit
             mkdir -p live-ledger/research/living_timeline
           fi
+      - name: CHRONOS TACHYON NIMB four-time views and existing Ocean receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SOURCE=$(cat result/source-commit)
+          # The historical R1.1 artifact gate below remains mandatory. This
+          # observation uses ONLY the current live archive, even if that gate
+          # later fails. Reuse the exact prior index if available in PR CI.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$SOURCE" != NONE ] &&
+             git fetch --no-tags origin refs/heads/janus/temporal-omnipresence-v1 &&
+             git show "FETCH_HEAD:research/temporal_omnipresence/snapshots/$SOURCE.json" > result/live-index.json; then
+            echo FOUR_VIEWS_INDEX=EXACT_PERSISTED_SOURCE
+          else
+            rm -f result/live-index.json
+            python -m janus_model.extensions.temporal_omnipresence build --archive live-ledger/research/living_timeline --source-commit "$SOURCE" --out result/live-index.json
+          fi
+          python -m janus_model.extensions.temporal_omnipresence four-views --index result/live-index.json --archive live-ledger/research/living_timeline --out result/four-views.json
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 --receipt temporal_four_views_shadow result/four-views.json --output result/four-views-ocean.json
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import seal
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+          raw=Path("result/four-views.json").read_bytes()
+          obj=json.loads(raw)
+          witness=json.loads(Path("result/four-views-ocean.json").read_bytes())
+          assert witness["sources"][0]["bytes_sha256"]==hashlib.sha256(raw).hexdigest()
+          result=consume_ocean_confluence_witness(witness,obj)
+          assert result["status"]=="OBSERVED_HOLD" and result["training_authorized"] is False and result["native_gradient_intake"] is False
+          # Negative authority control on the real receipt, not a new evidence row.
+          altered=seal({**{k:v for k,v in obj.items() if k!="sha256"},"training_admitted":True})
+          try:
+              consume_ocean_confluence_witness(witness,altered)
+          except ValueError:
+              pass
+          else:
+              raise ValueError("TEMPORAL_FOUR_VIEWS_AUTHORITY_BYPASS")
+          Path("result/four-views-return.json").write_text(json.dumps(seal(result),sort_keys=True)+"\n")
+          print("TEMPORAL_FOUR_VIEWS_OCEAN_RETURN="+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-four-views-observation
+          path: |
+            result/source-commit
+            result/four-views.json
+            result/four-views-ocean.json
+            result/four-views-return.json
+          if-no-files-found: error
       - name: Retrieve prior independently verified R1.1 exam for shadow comparison
         if: github.event_name == 'pull_request'
         uses: actions/download-artifact@v4
@@ -75,7 +125,12 @@ jobs:
       - name: Build and read address index
         run: |
           set -euo pipefail
-          python -m janus_model.extensions.temporal_omnipresence build --archive live-ledger/research/living_timeline --exam exam --source-commit "$(cat result/source-commit)" --out result/index.json
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python -m janus_model.extensions.temporal_omnipresence build --archive live-ledger/research/living_timeline --exam exam --source-commit "$(cat result/source-commit)" --out result/index.json
+          else
+            cp result/live-index.json result/index.json
+          fi
+          rm result/live-index.json
           python - <<'PY'
           import json
           from pathlib import Path
@@ -83,35 +138,6 @@ jobs:
           d=json.loads(Path('result/index.json').read_bytes())
           for h in d['states']:assert locate(d,h)['restore_authority'] is False
           print('TEMPORAL_ADDRESS_READBACK='+str(len(d['states'])))
-          PY
-      - name: CHRONOS TACHYON NIMB four-time views and existing Ocean receipt
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python -m janus_model.extensions.temporal_omnipresence four-views --index result/index.json --archive live-ledger/research/living_timeline --out result/four-views.json
-          python -m tools.janus_ocean_existing_receipt_confluence_r1 --receipt temporal_four_views_shadow result/four-views.json --output result/four-views-ocean.json
-          python - <<'PY'
-          import hashlib,json
-          from pathlib import Path
-          from janus_model.extensions.temporal_address import seal
-          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
-          raw=Path("result/four-views.json").read_bytes()
-          obj=json.loads(raw)
-          witness=json.loads(Path("result/four-views-ocean.json").read_bytes())
-          assert witness["sources"][0]["bytes_sha256"]==hashlib.sha256(raw).hexdigest()
-          result=consume_ocean_confluence_witness(witness,obj)
-          assert result["status"]=="OBSERVED_HOLD" and result["training_authorized"] is False and result["native_gradient_intake"] is False
-          # Negative authority control on the real receipt, not a new evidence row.
-          altered=seal({**{k:v for k,v in obj.items() if k!="sha256"},"training_admitted":True})
-          try:
-              consume_ocean_confluence_witness(witness,altered)
-          except ValueError:
-              pass
-          else:
-              raise ValueError("TEMPORAL_FOUR_VIEWS_AUTHORITY_BYPASS")
-          Path("result/four-views-return.json").write_text(json.dumps(seal(result),sort_keys=True)+"\n")
-          print("TEMPORAL_FOUR_VIEWS_OCEAN_RETURN="+json.dumps(result,sort_keys=True))
           PY
       - uses: actions/upload-artifact@v4
         with:
