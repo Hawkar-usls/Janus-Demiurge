@@ -1,0 +1,53 @@
+name: JANUS Native creation timeline context audit
+on:
+  push:
+    branches: ['research/native-creation-timelines-20261229']
+    paths: ['.github/workflows/native-creation-timeline-audit.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Frozen checkpoint paired byte loss
+        run: |
+          python - <<'PY'
+          import json, os, hashlib, statistics, torch
+          from pathlib import Path
+          from janus_model.train_registry import load_checkpoint
+          from janus_model.model import ByteTokenizer
+          # Public GitHub created_at snapshot and Meta Registry 4ce769f7. No private metadata.
+          lines = {"repositories":["2025-11-04T20:02:23Z Hrain","2025-11-25T02:13:51Z aura-oracle-tg","2025-11-27T22:09:04Z Simptomat","2025-11-28T17:28:44Z iNaiHR","2025-11-29T21:06:20Z BFain","2025-12-01T13:45:24Z -Terminal-for-Janus","2025-12-06T11:27:29Z Janus-Cosmos","2025-12-06T12:19:33Z SLOT","2025-12-07T23:49:37Z SSlot","2025-12-11T15:16:55Z DIVINE_REALM","2025-12-17T16:40:29Z Janus","2025-12-25T22:34:12Z Janus_Genesis","2026-01-17T05:08:43Z RadioPlayerV3 fork","2026-01-19T23:15:53Z player fork","2026-01-26T14:06:27Z janus-meta-registry","2026-01-26T19:02:02Z clawdbot fork","2026-02-25T20:50:06Z M5Unit-ENV fork","2026-02-25T20:58:32Z AI-Cardputer-adv-A-Portable-AI-Assistant fork","2026-02-25T22:30:48Z arduino-ide fork","2026-02-25T22:51:50Z Cardputer-Game-Station-Emulators fork","2026-02-26T04:52:06Z Arduino-AI-Chat-Library fork","2026-03-02T04:51:16Z emoji fork","2026-03-22T14:25:44Z Janus-Demiurge","2026-03-27T22:51:45Z xiaozhi-esp32 fork","2026-04-17T02:15:57Z ATOM-ELITE-1989---M5stack-ATOMS3R-2026-","2026-04-20T03:40:13Z vcmi fork","2026-04-25T18:43:00Z ATOM-RPG","2026-04-30T22:36:20Z janus-first-followers-club-","2026-05-15T13:22:13Z janus-distributed-ai-swarm","2026-06-07T17:09:52Z janus-io-public","2026-06-14T19:07:20Z tranception fork","2026-06-20T20:04:38Z janus-lapis","2026-06-21T18:29:06Z ESP32-TWAI-CAN fork","2026-08-01T16:53:43Z Janus-Fundamentum","2026-08-07T07:45:07Z AIFC","2026-08-09T01:17:57Z Hawkar-usls","2026-08-09T01:54:52Z Fast-CAT-SHAiTan","2026-08-09T05:15:55Z SCOBY-D0","2026-08-14T19:09:00Z lineara.xyz fork","2026-08-14T19:09:16Z Linear-A-decipherment-programme fork","2026-08-15T08:58:04Z Demi_Head","2026-08-19T10:40:56Z The-Voice-of-Janus","2026-08-19T12:17:20Z Echo-Pyramid","2026-08-24T06:16:00Z TOPA","2026-08-26T16:16:54Z Janus-HELIOS","2026-08-31T05:24:43Z JANUS-MACHINE-MARKET","2026-08-31T20:15:26Z HotdRemake_ArcadePlugin fork","2026-11-09T21:46:26Z neuromorphic-vision-sensor fork","2026-11-22T09:05:02Z Janus-Portal","2026-11-30T08:51:17Z oolite fork","2026-12-03T21:39:15Z eidolon fork","2026-12-04T10:24:49Z Janus-Casino","2026-12-06T19:31:12Z Janus_Cinema","2026-12-06T19:52:50Z janus-gateway fork","2026-12-07T10:01:55Z stellar-map fork","2026-12-09T20:13:36Z Janus-AGAPE","2026-12-13T14:34:45Z Janus-The-Magic-Key"],"roots":["2025-11-04T20:08:48Z Hrain","2025-11-25T02:19:54Z aura-oracle-tg","2025-12-06T11:29:07Z Janus-Cosmos","2025-12-17T16:40:29Z Janus","2026-01-26T14:06:28Z janus-meta-registry"],"essence":["2026-11-12T22:25:45Z Hrain kernel.py","2026-11-12T22:27:43Z Janus-Cosmos kernel.py","2026-11-12T22:35:24Z iNaiHR kernel.py","2026-11-13T13:39:34Z Janus-Cosmos collective_seed.py","2026-11-13T13:47:02Z Hrain collective_seed.py","2026-11-13T13:47:06Z iNaiHR collective_seed.py","2026-11-13T18:22:10Z Janus-Cosmos heritage_v08.py","2026-11-13T18:23:04Z Hrain heritage_v08.py","2026-11-13T18:23:08Z iNaiHR heritage_v08.py"]}
+          state=json.loads(Path('janus_model/state/JANUS_MODEL_STATE.json').read_text())
+          lines['native_state_order']=[str(x['run_id'])+' '+str(x['status']) for x in state['history']]
+          ck=Path('janus_model/checkpoints/promoted.pt')
+          sha=state['checkpoint_sha256']
+          assert sha=='2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084'
+          model,_=load_checkpoint(ck,expected_sha256=sha)
+          model.eval()
+          torch.set_num_threads(1)
+          @torch.inference_mode()
+          def score(prefix,event):
+              a=ByteTokenizer.encode(prefix,bos=True)
+              b=ByteTokenizer.encode(event)
+              ids=torch.tensor([a+b])
+              assert ids.size(1)-1<=model.config.context_length
+              logits,_=model(ids[:,:-1])
+              return torch.nn.functional.cross_entropy(logits[0,len(a)-1:],ids[0,len(a):]).item()
+          result=dict(run=os.environ['GITHUB_RUN_ID'],commit=os.environ['GITHUB_SHA'],checkpoint=sha,training=False,unit='mean event nats per byte',lines={})
+          for key,events in lines.items():
+              pairs=[[score('',b),score(a+'\n',b)] for a,b in zip(events,events[1:])]
+              result['lines'][key]=dict(events=events,pairs=pairs,alone=statistics.mean(x for x,y in pairs),previous=statistics.mean(y for x,y in pairs),wins=sum(y<x for x,y in pairs))
+          assert hashlib.sha256(ck.read_bytes()).hexdigest()==sha
+          Path('timeline.json').write_text(json.dumps(result,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-creation-timeline
+          path: timeline.json
+          if-no-files-found: error
