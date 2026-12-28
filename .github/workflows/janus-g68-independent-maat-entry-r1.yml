@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   independent-evaluation:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/g68-cold-restore-r5'))
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/g68-cold-restore-r5' || github.event.pull_request.head.ref == 'research/g68-survive-custody-r6')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,13 +39,17 @@ jobs:
           # Pin the actual producer artifact metadata before using the existing download path.
           test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17715578222 --jq '.digest')" = 'sha256:948273a00fa30b73a635af7867765967b873ae658441e738da6bf03adf80b7b1'
           test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17985380377 --jq '.digest')" = 'sha256:a18a55138a31bbe5738861d30b83c4c38489033cbc063f7349403ade49fed92c'
-          mkdir -p runtime/g68-independent/founder runtime/g68-independent/descendant
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17425907272 --jq '.digest')" = 'sha256:aca457abefa5e4c32ed04665684576c514f4f95467d632b4276076823c134200'
+          mkdir -p runtime/g68-independent/founder runtime/g68-independent/descendant runtime/g68-independent/ancestor
+          gh run download 50774519602 --repo "$GITHUB_REPOSITORY" --name janus-g66-native-state-recovery-50774519602 --dir runtime/g68-independent/ancestor
           gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-independent/founder
           gh run download 52130957126 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-52130957126 --dir runtime/g68-independent/descendant
           echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68-independent/founder/candidate.pt' | sha256sum -c -
           echo '955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a  runtime/g68-independent/descendant/candidate.pt' | sha256sum -c -
       - name: Independently cold-restore existing G68 state without any gradient step
         run: python -m tools.janus_g68_independent_maat_entry_r1 --cold-restore
+      - name: Recover and verify original ancestral SURVIVE sidecar without training
+        run: python -m tools.janus_g68_independent_maat_entry_r1 --recover-survive-custody
       - name: Independent frozen anchor comparison and MAAT evidence inventory
         if: github.event_name != 'pull_request'
         run: python -m tools.janus_g68_independent_maat_entry_r1
@@ -56,5 +60,7 @@ jobs:
           path: |
             runtime/g68-independent/survive-maat.json
             runtime/g68-independent/cold-restore.json
+            runtime/g68-independent/survive-custody.json
+            runtime/g68-independent/recovered-protection/
           if-no-files-found: warn
           retention-days: 90
