@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROLES = ("river_confluence", "ocean_registry_bridge", "generation_controller",
-         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow")
+         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow", "physical_policy_shadow")
 LIMIT = 2_000_000
 
 
@@ -85,6 +85,41 @@ def semantic_comparator_metadata(obj):
             "training_admitted":False,"shadow_observation":True}
 
 
+def physical_policy_shadow_metadata(obj):
+    """Accept only sealed corpus-format metadata, never physical learning labels."""
+    from janus_model.extensions.temporal_address import verified
+    flags = {"training_admitted":False,"learning":False,"authority":False,
+             "promotion_authority":False,"independent_admission":False,
+             "reserved_evaluation_fetched":False,"sealed_exam_access":False,
+             "synthetic_measurements":False,"earlier_target_coordinates_exported":False,
+             "data_reacquired":False,"labels_unchanged":True,"technical_replay":True}
+    hashes = ("source_candidate_sha256","source_verification_sha256",
+              "source_candidate_json_sha256","source_verification_json_sha256")
+    if (not isinstance(obj,dict) or not verified(obj)
+            or obj.get("schema")!="janus.chronos.causal_inversion.learning_candidate.r3.format_gate"
+            or obj.get("status")!="FORMAT_COMPATIBLE_SOURCE_REPLAYED_INDEPENDENT_ADMISSION_HOLD"
+            or any(obj.get(k) is not val for k,val in flags.items())
+            or obj.get("gradient_updates")!=0 or obj.get("model_invocations")!=0
+            or obj.get("maat")!="HOLD" or obj.get("survive")!="NOT_RUN" or obj.get("independent_review")!="HOLD"
+            or any(not isinstance(obj.get(k),str) or len(obj[k])!=64
+                   or any(ch not in "0123456789abcdef" for ch in obj[k]) for k in hashes)
+            or type(obj.get("max_prompt_tokens_with_bos_and_one_answer")) is not int
+            or not 0<obj["max_prompt_tokens_with_bos_and_one_answer"]<=128
+            or type(obj.get("physical_rows")) is not int or obj["physical_rows"]<=0
+            or type(obj.get("derived_method_tasks")) is not int or obj["derived_method_tasks"]<obj["physical_rows"]
+            or not isinstance(obj.get("blockers"),list)
+            or "INDEPENDENT_ADMISSION_REQUIRED" not in obj["blockers"]
+            or "PHYSICAL_TASK_NATIVE_CONSUMER_NOT_VERIFIED" not in obj["blockers"]
+            or any(k in obj for k in ("rows","labels","targets","calibration","candidate_sha256","checkpoint_sha256"))):
+        raise ValueError("PHYSICAL_POLICY_SHADOW_AUTHORITY_OR_IDENTITY_HOLD")
+    return {"source_content_sha256":obj["sha256"],
+            "corpus_candidate_sha256":obj["source_candidate_sha256"],
+            "corpus_replay_sha256":obj["source_verification_sha256"],
+            "physical_rows":obj["physical_rows"],"derived_method_tasks":obj["derived_method_tasks"],
+            "maat_status":"HOLD","survive_status":"NOT_RUN","candidate_sha256":None,
+            "training_admitted":False,"shadow_observation":True}
+
+
 def collect(inputs):
     records = []
     for role, path in inputs:
@@ -108,6 +143,8 @@ def collect(inputs):
             record.update(context_shadow_metadata(obj))
         if role == "semantic_comparator_shadow":
             record.update(semantic_comparator_metadata(obj))
+        if role == "physical_policy_shadow":
+            record.update(physical_policy_shadow_metadata(obj))
         records.append(record)
     return {"schema": "janus.ocean.existing_receipt_confluence.r1",
             "status": "OBSERVATION_ONLY", "sources": records,

@@ -82,6 +82,25 @@ def consume_ocean_confluence_witness(witness, source_receipt):
                 "registry_chronology_changed":False,"native_gradient_intake":False,
                 "training_authorized":False,"promotion_authority":False,"new_scheduler":False,
                 "status":"OBSERVED_HOLD"}
+    if entry.get("role")=="physical_policy_shadow":
+        from tools.janus_ocean_existing_receipt_confluence_r1 import physical_policy_shadow_metadata
+        bound=physical_policy_shadow_metadata(source_receipt)
+        require(all(entry.get(k)==v for k,v in bound.items()),"OCEAN_PHYSICAL_POLICY_IDENTITY_MISMATCH")
+        require(entry.get("source_schema")==source_receipt["schema"] and entry.get("reported_status")==source_receipt["status"],
+                "OCEAN_PHYSICAL_POLICY_STATUS_MISMATCH")
+        require(isinstance(entry.get("bytes_sha256"),str) and SHA64.fullmatch(entry["bytes_sha256"]),
+                "OCEAN_PHYSICAL_POLICY_BYTE_DIGEST_MISSING")
+        require(witness.get("new_scheduler") is False and witness.get("independent_exam") is False,
+                "OCEAN_PHYSICAL_POLICY_AUTHORITY")
+        return {"schema":"janus.ocean.r3.confluence_return_witness.r1",
+                "consumer":"experiments/ocean_transformer/ocean_r3_registry_bridge.py",
+                "source_role":"physical_policy_shadow","source_bytes_sha256":entry["bytes_sha256"],
+                "source_content_sha256":bound["source_content_sha256"],
+                "corpus_candidate_sha256":bound["corpus_candidate_sha256"],"corpus_replay_sha256":bound["corpus_replay_sha256"],
+                "physical_rows":bound["physical_rows"],"derived_method_tasks":bound["derived_method_tasks"],
+                "candidate_sha256":None,"survive_status":"NOT_RUN","maat_status":"HOLD",
+                "registry_chronology_changed":False,"training_authorized":False,"promotion_authority":False,
+                "new_scheduler":False,"status":"OBSERVED_HOLD"}
     require(entry.get("role")=="native_anchor","OCEAN_SOURCE_ROLE")
     require(entry.get("candidate_sha256")==source_receipt.get("candidate_sha256"),
             "OCEAN_CANDIDATE_MISMATCH")
