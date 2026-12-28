@@ -1,0 +1,49 @@
+{
+  "schema": "janus.g68.historical_training_reconstruction_boundary.r1",
+  "status": "HOLD",
+  "candidate_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+  "producer_run": 51787637938,
+  "producer_artifact_id": 17849890056,
+  "independent_branch_run": 51791718632,
+  "independent_branch_artifact_id": 17850248411,
+  "verified_repository_evidence": {
+    "producer_workflow": ".github/workflows/janus-g67-founder-g68-r1.yml",
+    "corpus_builder": "janus_model/corpus.py",
+    "trainer": "tools/janus_g68_founder_descent_r1.py",
+    "independent_entry": ".github/workflows/janus-g68-independent-maat-entry-r1.yml",
+    "independent_five_exam_inventory": ".github/workflows/janus-g68-five-maat-inventory-r1.yml",
+    "producer_archive_files": [
+      "candidate.pt",
+      "generation-receipt.json",
+      "corpus/corpus_manifest.json"
+    ],
+    "producer_archive_missing": [
+      "corpus/train.txt",
+      "corpus/holdout.txt",
+      "batch_digest_trace",
+      "continuity/latest.json",
+      "continuity/latest-receipt.json"
+    ],
+    "training_source_commit": "RECORDED_IN_HISTORICAL_CORPUS_MANIFEST",
+    "training_source_commit_is_sufficient_for_byte_reconstruction": false,
+    "reason": "The corpus builder additionally selects adaptive registry material, keymaster contributors, optional frontier memory, and direct arXiv primary material; exact historical source snapshots and selection decisions must match."
+  },
+  "reconstruction_decision": "NOT_YET_PROVEN_POSSIBLE_OR_IMPOSSIBLE",
+  "required_next_checks": [
+    "Locate original train.txt in other historical Actions artifacts or immutable source snapshots, then compare raw SHA256 with G68 generation receipt.",
+    "Locate original per-step batch digests from preserved continuity/trace artifacts; absence cannot be replaced by replay-generated digests.",
+    "Run existing G68 independent frozen-anchor diagnostic on main without gradient updates; archive candidate-bound receipt.",
+    "Perform separate protected-skill SURVIVE and sealed five-exam MAAT with independent test material; never reuse training rows as exams."
+  ],
+  "safety": {
+    "no_training": true,
+    "no_promotion": true,
+    "no_new_scheduler": true,
+    "no_exam_answer_access": true
+  },
+  "ci": {
+    "run": 52092302217,
+    "conclusion": "success",
+    "meaning": "Read-only identity and ZIP negative tests only; not model examination"
+  }
+}

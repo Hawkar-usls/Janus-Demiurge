@@ -1,0 +1,474 @@
+{
+  "schema": "janus.strong_arms.source_inventory.v1",
+  "status": "ACQUIRED_NOT_ADMITTED",
+  "verified_index": "https://www.nasa.gov/history/mission-transcripts-mercury-gemini-and-apollo/",
+  "sources": [
+    {
+      "id": "NASA_AS11_TEC",
+      "kind": "air_to_ground_technical",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-tec.pdf?emrc=340ba7",
+      "role": "candidate_observation",
+      "sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870",
+      "downloaded": true,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
+      "expected_pdf_pages": 626,
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 626
+    },
+    {
+      "id": "NASA_AS11_PAO",
+      "kind": "public_affairs_commentary",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-pao.pdf?emrc=73bc32",
+      "role": "candidate_commentary_requires_forecast_filter",
+      "sha256": "1900730fa2f08b5a66502e1ba258b2e1f3f7636af660284ada212589fc91d986",
+      "downloaded": true,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_pao.html",
+      "expected_pdf_pages": 629,
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 633
+    },
+    {
+      "id": "NASA_AS11_CM",
+      "kind": "command_module_onboard",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/as11-cm.pdf?emrc=0b1223",
+      "role": "candidate_observation",
+      "sha256": "0a47d5a4c82b561ee518ea887741947b1d0e9cff5150c6edb05c0c9b14994133",
+      "downloaded": true,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transscript_cm.pdf",
+      "expected_pdf_pages": 248,
+      "download_for_source_audit": true,
+      "observed_pdf_pages": 248
+    },
+    {
+      "id": "NASA_A11_MISSION_REPORT",
+      "kind": "post_mission_report",
+      "url": "https://ntrs.nasa.gov/api/citations/19700008096/downloads/19700008096.pdf",
+      "role": "sealed_evaluation_candidate_never_model_input",
+      "sha256": null,
+      "downloaded": false,
+      "previous_url": "https://www.nasa.gov/wp-content/uploads/static/apollo50th/pdf/A11_MissionReport.pdf",
+      "expected_pdf_pages": null,
+      "download_for_source_audit": false
+    }
+  ],
+  "time_base": {
+    "type": "GET",
+    "epoch_utc": "1969-07-16T13:32:00Z",
+    "source": "NASA Apollo 11 mission report"
+  },
+  "caveats": [
+    "NASA notes missing pages in original transcript scans; account for completeness before admission",
+    "OCR HTML is derivative, not raw source; preserve mapping and hashes",
+    "PAO contains future schedules/predictions that may leak target events; filter by cutoff and label forecasts",
+    "Known historical outcome may be memorized by pretrained model; Apollo alone cannot establish learning",
+    "Acquired bytes remain unadmitted; dual PDF engines share the underlying OCR layer, not independent image transcription. PAO timing semantics and page count require review."
+  ],
+  "controls": {
+    "strict_separation": true,
+    "fail_closed": true,
+    "percent_unit": "UTF-8 bytes of admitted event text; total prompt tokens separately measured before inference",
+    "adaptive_selector": "not implemented; must never access sealed future events",
+    "training_allowed": false,
+    "maat": "HOLD",
+    "survive": "NOT_RUN",
+    "sealed_report": "NTRS report reserved; not fetched or packaged by observation acquisition",
+    "observation_cli": "HOLD until actual independently approved corpus and source inventory approval; diagnostic projection only, no inference",
+    "evaluator_access": "private external evaluator, never in model checkout, HRaiN or registry; publish commitment/hash and score-only receipt, not answers",
+    "exam_admission": "HOLD until actual sealed labels, access isolation and pre-exposure audit are independently attested",
+    "approved_observation_bundle_sha256": null
+  },
+  "historical_predecessor": {
+    "registry": "Hawkar-usls/janus-meta-registry",
+    "commit": "3e809b71085b3c41cbdc8794e5997272d4aa24c1",
+    "path": "data/Первый Шаг.json",
+    "blob_sha": "934e541e8de8b6080dd384c732a3ce84b60b449d",
+    "role": "symbolic_historical_lineage_and_prior_knowledge_risk_not_exam_or_training",
+    "note": "H38N6 synthetic examples excluded from Strong Arms empirical corpus. Registry prior exposure established; model-weight exposure unverified."
+  },
+  "replay": {
+    "artifact_id": 17940767617,
+    "artifact_sha256": "1a0e558c3e4ebe9abaaf738a1e098f0e7a0619a23c34d2f37c7900367a0bfd9f",
+    "artifact_bytes": 39147423,
+    "source_run_id": 52021587902,
+    "source_head_sha": "e3dddd5f9bb1190ea3e73b5331defbd4d6283c6f",
+    "registry_receipt_ref": "525045c5cea19340cae305b3b5b6fe716fe4a8dc",
+    "pdfs": [
+      {
+        "id": "NASA_AS11_TEC",
+        "sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870",
+        "bytes": 16388404,
+        "pages": 626,
+        "previous_candidates": 40
+      },
+      {
+        "id": "NASA_AS11_PAO",
+        "sha256": "1900730fa2f08b5a66502e1ba258b2e1f3f7636af660284ada212589fc91d986",
+        "bytes": 19015632,
+        "pages": 633,
+        "previous_candidates": 0
+      },
+      {
+        "id": "NASA_AS11_CM",
+        "sha256": "0a47d5a4c82b561ee518ea887741947b1d0e9cff5150c6edb05c0c9b14994133",
+        "bytes": 5738568,
+        "pages": 248,
+        "previous_candidates": 6
+      }
+    ]
+  },
+  "visual_audit": {
+    "layout_artifact": {
+      "id": 17940264178,
+      "run_id": 52023170433,
+      "sha256": "e4467423da42d2f7ddbcc6fa8c9fddd0770f9a3c27e97a31958c6d6841d32133",
+      "bytes": 2811718
+    },
+    "authority": "AUDIT_ONLY_NO_MODEL_CALLS",
+    "exam_isolation": {
+      "reserved_source_id": "NASA_A11_MISSION_REPORT",
+      "input_policy": "Exact observation ZIP member allowlist; evaluator excluded; no model-visible corpus until review.",
+      "sealed_labels_present": false,
+      "independence_verified": false,
+      "maat": "HOLD",
+      "survive": "NOT_RUN"
+    }
+  },
+  "targeted_reconciliation": {
+    "schema": "janus.strong_arms.tec_edition_reconciliation_plan.v1",
+    "authority": "AUDIT_ONLY",
+    "source_id": "NASA_AS11_TEC_HTML_ALTERNATE",
+    "url": "https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11transcript_tec.html",
+    "role": "same_mission_derivative_transcript_not_independent_exam",
+    "visual_artifact": {
+      "id": 17942627804,
+      "run_id": 52026507225,
+      "sha256": "7ac4c19a5c548d8be29f5042bde78c82910fcbc0dc699923d4c1072c9b8872a3",
+      "bytes": 32881004,
+      "inversions_sha256": "45a499cc5ef9cb1cc124d3676e267d5befa54270b9f7507f44eff3e673b88467",
+      "receipt_sha256": "a4f70d6ce916e17426b3989b5d4c1828b71e9008081f71b252ada7e689b213b2"
+    },
+    "case_anchors": [
+      {
+        "case_id": 3,
+        "original": [
+          {
+            "page": 24,
+            "line": 49,
+            "expected_original_get_seconds": 14015,
+            "raw_line": "00 03 53 35    CDR   Andj Houston, you,[might be int'erasted _ha% Sub                          _\"",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 24,
+            "line": 56,
+            "expected_original_get_seconds": 14007,
+            "raw_line": "00 03 53 27    CC    Roger,     We copy.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CDR",
+            "words": "might be interested that out my left hand window",
+            "match": "contains"
+          },
+          {
+            "speaker": "CC",
+            "words": "roger we copy",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          13985,
+          14007
+        ]
+      },
+      {
+        "case_id": 10,
+        "original": [
+          {
+            "page": 114,
+            "line": 47,
+            "expected_original_get_seconds": 123399,
+            "raw_line": "01 10 16 39    CMP    _   0kav_    _:A_d't_n [_lrec_$!y beh_d       hi's'h,'a_\"are our   ..,,_",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 114,
+            "line": 58,
+            "expected_original_get_seconds": 123391,
+            "raw_line": "O1 10 16 31    CMP        We have/the .old high gain angles          telling     u_",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CMP",
+            "words": "directly behind his head are our optical instruments",
+            "match": "contains"
+          },
+          {
+            "speaker": "CMP",
+            "words": "we have the old high gain angles",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          123369,
+          123391
+        ]
+      },
+      {
+        "case_id": 19,
+        "original": [
+          {
+            "page": 259,
+            "line": 35,
+            "expected_original_get_seconds": 304951,
+            "raw_line": "03 12 42 31    _     Roger.  We're thinking about taking the monocular",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 259,
+            "line": 43,
+            "expected_original_get_seconds": 304941,
+            "raw_line": "03 12 42 21    _     Okay.  You want to run that by with whoever                 might",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "LMP",
+            "words": "thinking about taking the monocular",
+            "match": "contains"
+          },
+          {
+            "speaker": "LMP",
+            "words": "you want to run that by with whoever",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          304921,
+          304941
+        ]
+      },
+      {
+        "case_id": 21,
+        "original": [
+          {
+            "page": 294,
+            "line": 41,
+            "expected_original_get_seconds": 356817,
+            "raw_line": "04     03        06     57    CC        Columbia,             Houston.              We have got a load                     for       you.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 294,
+            "line": 48,
+            "expected_original_get_seconds": 356807,
+            "raw_line": "04     03        06     47    CCI       Roger.   Thank                   you,       Mike.        And break.              Eagle,           we've",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CC",
+            "words": "columbia houston we have got a load for you",
+            "match": "contains"
+          },
+          {
+            "speaker": "CC",
+            "words": "roger thank you mike and break eagle",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          356797,
+          356807
+        ]
+      },
+      {
+        "case_id": 28,
+        "original": [
+          {
+            "page": 336,
+            "line": 32,
+            "expected_original_get_seconds": 375963,
+            "raw_line": "    04 08 26 03        CC       Roger.    Stand    by.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 336,
+            "line": 34,
+            "expected_original_get_seconds": 357969,
+            "raw_line": "    04 03 26 09        CC       Tranquility,      Houston.   They are both coming up",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CC",
+            "words": "roger stand by",
+            "match": "exact"
+          },
+          {
+            "speaker": "CC",
+            "words": "tranquility houston they are both coming up in voltage",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          375963,
+          357969
+        ]
+      },
+      {
+        "case_id": 33,
+        "original": [
+          {
+            "page": 373,
+            "line": 30,
+            "expected_original_get_seconds": 392854,
+            "raw_line": "        04 13 07 34          CD_            Go ahead,    Houston.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 373,
+            "line": 33,
+            "expected_original_get_seconds": 392825,
+            "raw_line": "        04 13 07 05          CC             Roger.  We're showing a relatively static pressure",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CDR",
+            "words": "go ahead houston",
+            "match": "exact"
+          },
+          {
+            "speaker": "CC",
+            "words": "we re showing a relatively static pressure",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          392824,
+          392825
+        ]
+      },
+      {
+        "case_id": 35,
+        "original": [
+          {
+            "page": 378,
+            "line": 41,
+            "expected_original_get_seconds": 393759,
+            "raw_line": "04 13 22 39      LMP     You got a good picture,             huh?",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 378,
+            "line": 49,
+            "expected_original_get_seconds": 393748,
+            "raw_line": "04 13 22 28      LMP     Okay.  Will you verify the position                   - _he opening",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "LMP",
+            "words": "you got a good picture huh",
+            "match": "contains"
+          },
+          {
+            "speaker": "LMP",
+            "words": "will you verify the position the opening",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          393729,
+          393748
+        ]
+      },
+      {
+        "case_id": 38,
+        "original": [
+          {
+            "page": 388,
+            "line": 39,
+            "expected_original_get_seconds": 395866,
+            "raw_line": "04 13 57 46          CDR            Okay.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          },
+          {
+            "page": 388,
+            "line": 41,
+            "expected_original_get_seconds": 395850,
+            "raw_line": "04 13 57 30          LMP            Turn around    to your       right, would    be better.",
+            "source_sha256": "d519ee18dfa0c318f39d36a6b6c492f1de286134988e23b594d63f3a18703870"
+          }
+        ],
+        "alternate_match": [
+          {
+            "speaker": "CDR",
+            "words": "okay",
+            "match": "exact"
+          },
+          {
+            "speaker": "LMP",
+            "words": "turn around to your right would be better",
+            "match": "contains"
+          }
+        ],
+        "prior_unaccepted_visual_reading": [
+          395866,
+          395870
+        ],
+        "adjacent_context": {
+          "max_gap": 1,
+          "preceding": {
+            "speaker": "LMP",
+            "words": "you re backing into the cable",
+            "match": "exact"
+          },
+          "following": {
+            "speaker": "CDR",
+            "words": "i don t want to go into the sun",
+            "match": "contains"
+          },
+          "raster_page": 388,
+          "reason": "Both raster OCR modes show the unique lexical sequence immediately around original p388 lines 39 and 41; three Okay matches without context. No time-based matching."
+        }
+      }
+    ],
+    "prior_registry_receipt": {
+      "commit": "3dba29b09a3002b15de78a6562ecf66474634315",
+      "path": "data/STRONG_ARMS_APOLLO_11_VISUAL_ADJUDICATION_R1-52026507225.json",
+      "blob_sha": "34e21b8c034ca8a2b4d33bc253ab74eee81f2a60"
+    },
+    "independence_claim": false,
+    "prior_reconciliation_artifact": {
+      "id": 17962869883,
+      "run_id": 52078056098,
+      "sha256": "4d396aa9adc3ff8701c7380f77869c6652e9a0fce85731bfc538dd2255e72ac6",
+      "bytes": 293395,
+      "receipt_sha256": "5cfdae94be34fda5eefc482dc6aa13bff0a62cf5769260ef3922a6b41d5c3b2f",
+      "reconciliation_sha256": "6b6ec5e4469088cfaee3d92a5a64b4458e9356530fb7880371dbd8092d1521b1",
+      "html_sha256": "daf141a2c9030b0ca1e8748962af7a4cbfe227ed324f5c5ca085f063db271b3a",
+      "html_bytes": 1273321
+    },
+    "prior_visual_reading_provenance": "Direct visual adjudication in separately verified registry blob; not the automated raster evidence in visual artifact. Preserve both separately. Prior readings were unaccepted.",
+    "retention_policy": "Artifacts pinned by SHA256 are temporary Actions evidence (14 days); do not silently substitute after expiry. Durable registry receipts retain hashes and lineage, not full archive bytes. Recovery requires re-verification or new audited acquisition."
+  },
+  "pao_filter": {
+    "authority": "AUDIT_ONLY_NO_MODEL_CALLS",
+    "status": "QUARANTINE_REVIEW_PENDING",
+    "layout_receipt_sha256": "b37cfeb13d907ee30bc81cf4127693ae2dc44c16a26cc31c1c999812d9c7931b",
+    "pao_pages_sha256": "ed1f5c599dc6bd3f13397ee603410cbf615692fc9fc2fb01b8bcedfdb9280b80",
+    "pao_headers_sha256": "5bd9a6939980558d9248401fd0e4e7ae1922ec662e6f3cc2c053b42fd813ca31",
+    "policy": "Every nonblank source line is accounted for by anchored disposition; no utterance is admitted or assigned availability time by lexical matching. Unknown, forecast, mixed, replay, tape headers, missing clock, and ambiguous records held. Current report markers are audit candidates only. Exact prior archive and member digest checks; no sealed evaluator report."
+  }
+}

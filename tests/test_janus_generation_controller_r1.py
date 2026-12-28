@@ -1,5 +1,7 @@
 import unittest
-from tools.janus_generation_controller_r1 import decide,digest,EXAMS
+import hashlib,json,tempfile
+from pathlib import Path
+from tools.janus_generation_controller_r1 import decide,digest,EXAMS,read_champion_state
 P="a"*64
 C="b"*64
 def signed(kind,**fields):
@@ -34,4 +36,43 @@ class TestGenerationController(unittest.TestCase):
         self.assertEqual(r["decision"],"ELIGIBLE_FOR_SEPARATE_ATOMIC_PROMOTION")
         self.assertFalse(r["production_authority"])
         self.assertEqual(r["next_champion_sha256"],P)
+    def test_previous_eligible_receipt_is_stale_after_parent_advance(self):
+        r=decide({"generation":67,"champion_sha256":C},evidence())
+        self.assertEqual(r["decision"],"HOLD")
+        self.assertEqual(r["next_champion_sha256"],C)
+
+class TestCanonicalState(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.ck=self.root/"janus_model/checkpoints/promoted.pt"
+        self.st=self.root/"janus_model/state/JANUS_MODEL_STATE.json"
+        self.ck.parent.mkdir(parents=True)
+        self.st.parent.mkdir(parents=True)
+        self.ck.write_bytes(b"unit-test checkpoint bytes, not a model")
+        self.sha=hashlib.sha256(self.ck.read_bytes()).hexdigest()
+        self.native={"schema":"janus.model.state.v1","status":"NATIVE_MODEL_PROMOTED",
+                     "promotion_count":68,"checkpoint_sha256":self.sha}
+        self.st.write_text(json.dumps(self.native))
+    def test_verified_canonical_state_ignores_runtime_override(self):
+        override=self.root/"runtime/generation-controller/champion.json"
+        override.parent.mkdir(parents=True)
+        override.write_text(json.dumps({"generation":999,"champion_sha256":C}))
+        s=read_champion_state(self.root)
+        self.assertEqual((s["generation"],s["champion_sha256"]),(68,self.sha))
+        self.assertEqual(s["state_canonical_sha256"],digest(self.native))
+    def test_checkpoint_mismatch_fails_closed(self):
+        self.ck.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError,"CHAMPION_INCUMBENT_STATE_MISMATCH"):
+            read_champion_state(self.root)
+    def test_missing_state_does_not_fall_back(self):
+        self.st.unlink()
+        with self.assertRaises(OSError):
+            read_champion_state(self.root)
+    def test_rollback_identity_is_not_inferred(self):
+        self.native["rollback_count"]=1
+        self.st.write_text(json.dumps(self.native))
+        with self.assertRaisesRegex(ValueError,"CANONICAL_GENERATION_IDENTITY_UNPROVEN"):
+            read_champion_state(self.root)
 if __name__=="__main__":unittest.main()

@@ -1,0 +1,107 @@
+name: JANUS Ocean Hereditary Receipt Join CI
+on:
+  pull_request:
+    paths:
+      - 'tools/ocean_hereditary_receipt_join_r1.py'
+      - 'tests/test_ocean_hereditary_receipt_join_r1.py'
+      - 'tools/janus_g68_historical_zip_inventory_r1.py'
+      - 'tests/test_janus_g68_historical_zip_inventory_r1.py'
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
+      - 'tests/test_janus_ocean_existing_receipt_confluence_r1.py'
+      - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only-identity-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run six isolated identity contract tests
+        run: python -m unittest -v tests.test_ocean_hereditary_receipt_join_r1
+      - name: Run historical ZIP fail-closed tests
+        run: python -m unittest -v tests.test_janus_g68_historical_zip_inventory_r1
+      - name: Verify Ocean existing-receipt confluence
+        run: python -m unittest -v tests.test_janus_ocean_existing_receipt_confluence_r1
+      - name: Bind real independent G68-A receipt into Ocean (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/ocean-confluence/input
+          gh run download 52094338109 --repo "$GITHUB_REPOSITORY" --name janus-g68-independent-maat-entry-52094338109 --dir runtime/ocean-confluence/input
+          echo '0c6b8e5171f111ad9e595b8f4ff1d299d909c8c552d3604e08e6f827ed80d244' > runtime/ocean-confluence/expected-receipt-id.txt
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('runtime/ocean-confluence/input/survive-maat.json')
+          obj=json.loads(p.read_bytes())
+          assert obj['sha256']==Path('runtime/ocean-confluence/expected-receipt-id.txt').read_text().strip()
+          assert obj['candidate_sha256']=='02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685'
+          assert obj['survive_status']=='HOLD' and obj['maat_status']=='HOLD'
+          PY
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --receipt native_anchor runtime/ocean-confluence/input/survive-maat.json \
+            --output runtime/ocean-confluence/ocean-receipt.json
+          python - <<'PY'
+          import json
+          r=json.load(open('runtime/ocean-confluence/ocean-receipt.json'))
+          assert r['source_count']==1 and r['sources'][0]['reported_status']=='HOLD'
+          assert r['sources'][0]['candidate_sha256']=='02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685'
+          assert r['sources'][0]['survive_status']=='HOLD' and r['sources'][0]['maat_status']=='HOLD'
+          assert r['training_authorized'] is False and r['promotion_authority'] is False
+          PY
+      - name: Verify return to existing Ocean R3 registry bridge
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+          root=Path('runtime/ocean-confluence')
+          witness=json.loads((root/'ocean-receipt.json').read_text())
+          source=json.loads((root/'input/survive-maat.json').read_text())
+          returned=consume_ocean_confluence_witness(witness,source)
+          assert returned['status']=='OBSERVED_HOLD'
+          assert returned['registry_chronology_changed'] is False
+          assert returned['training_authorized'] is False
+          (root/'registry-bridge-return.json').write_text(json.dumps(returned,indent=2,sort_keys=True)+'\n')
+          PY
+      - name: Publish Ocean G68-A confluence witness
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-ocean-g68-a-confluence-${{ github.run_id }}
+          path: |
+            runtime/ocean-confluence/ocean-receipt.json
+            runtime/ocean-confluence/registry-bridge-return.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify fail-closed behavior when historical receipts are unavailable
+        run: |
+          python -m tools.ocean_hereditary_receipt_join_r1 \
+            --source runtime/unavailable-source.json \
+            --candidate runtime/unavailable-candidate.json \
+            --independent runtime/unavailable-independent.json \
+            --output runtime/ocean-hereditary-join/receipt.json
+          python - <<'PY'
+          import json
+          p='runtime/ocean-hereditary-join/receipt.json'
+          r=json.load(open(p))
+          assert r['status']=='HOLD' and r['production_promotion'] is False
+          assert r['training_authorized'] is False and r['new_scheduler'] is False
+          print('FAIL_CLOSED_HOLD_CONFIRMED')
+          PY
+      - name: Publish read-only HOLD receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocean-hereditary-join-hold-${{ github.run_id }}
+          path: runtime/ocean-hereditary-join/receipt.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,278 @@
+name: TACHYON R1 temporal intelligence tests
+on:
+  pull_request:
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - 'tools/tachyon_temporal_anchor_r1.py'
+      - 'tools/tachyon_temporal_anchor_r2.py'
+      - 'tools/tachyon_semantic_corpus_preflight_r3.py'
+      - 'protocol/JANUS_REPRESENTATION_INVARIANCE_SEMANTIC_COMMUNICATION_R1.json'
+      - 'tools/tachyon_experience_bridge_r1.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'janus_model/extensions/tachyon_causal_memory.py'
+      - 'tests/test_tachyon_temporal_intelligence.py'
+      - 'tools/tachyon_temporal_anchor_r1.py'
+      - 'tools/tachyon_temporal_anchor_r2.py'
+      - 'tools/tachyon_semantic_corpus_preflight_r3.py'
+      - 'protocol/JANUS_REPRESENTATION_INVARIANCE_SEMANTIC_COMMUNICATION_R1.json'
+      - 'tools/tachyon_experience_bridge_r1.py'
+      - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tachyon-temporal-intelligence-r1
+  cancel-in-progress: false
+jobs:
+  contract-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Run temporal contracts
+        run: |
+          python -m py_compile janus_model/extensions/tachyon_causal_memory.py tools/tachyon_temporal_anchor_r1.py tools/tachyon_temporal_anchor_r2.py tools/tachyon_experience_bridge_r1.py tools/tachyon_semantic_corpus_preflight_r3.py
+          python -m unittest -v tests/test_tachyon_temporal_intelligence.py
+      - name: Fetch actual main run history and freeze target-free projections
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+        run: python -m "$ANCHOR_MODULE" prepare anchor-out
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        with:
+          name: temporal-anchor-source
+          path: anchor-out/source.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        with:
+          name: temporal-anchor-projection
+          path: anchor-out/projection.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Acquire real source-bound semantic comparator corpus (review only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.tachyon_semantic_corpus_preflight_r3 prepare semantic-out
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        with:
+          name: semantic-source
+          path: semantic-out/source.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        with:
+          name: semantic-candidate
+          path: semantic-out/candidate.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        with:
+          name: semantic-diagnostic-projection
+          path: semantic-out/diagnostic-projection.json
+          if-no-files-found: error
+          retention-days: 30
+  native-replay:
+    needs: contract-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+            /janus_model/checkpoints/promoted.pt
+            /janus_model/state/JANUS_MODEL_STATE.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-projection
+          path: anchor-input
+      - name: Frozen Native checkpoint read-only predictions
+        env:
+          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+        run: python -m "$ANCHOR_MODULE" native anchor-input/projection.json native-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-anchor-native
+          path: native-out/native.json
+          if-no-files-found: error
+          retention-days: 30
+  evaluate-real-history:
+    needs: [contract-tests, native-replay]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+            /tests/__init__.py
+            /tests/test_tachyon_temporal_intelligence.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-source
+          path: score-in/source
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-projection
+          path: score-in/projection
+      - uses: actions/download-artifact@v4
+        with:
+          name: temporal-anchor-native
+          path: score-in/native
+      - name: Rebuild cutoff independently of Native inputs and score actual outcomes
+        env:
+          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+        run: python -m "$ANCHOR_MODULE" evaluate score-in/source/source.json score-in/projection/projection.json score-in/native/native.json score-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temporal-anchor-result
+          path: score-out/result.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2'
+        with:
+          name: temporal-anchor-experience
+          path: score-out/experience-proposal.json
+          if-no-files-found: error
+          retention-days: 30
+  semantic-lineage-diagnostic:
+    needs: contract-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-diagnostic-projection
+          path: semantic-in
+
+      - name: Restore exact original G67 and existing G68 artifacts (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir lineage/founder
+          gh run download 52130957126 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-52130957126 --dir lineage/descendant
+          echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  lineage/founder/candidate.pt' | sha256sum -c -
+          echo '955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a  lineage/descendant/candidate.pt' | sha256sum -c -
+      - name: Frozen chronological lineage diagnosis, no gradients
+        run: python -m tools.tachyon_semantic_corpus_preflight_r3 native semantic-in/diagnostic-projection.json semantic-native lineage/founder/candidate.pt lineage/descendant/candidate.pt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-native-witness
+          path: semantic-native/native.json
+          if-no-files-found: error
+          retention-days: 30
+
+  semantic-corpus-review:
+    needs: [contract-tests, semantic-lineage-diagnostic]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.py
+            /janus_model/*.py
+            /janus_model/extensions/*.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned CPU Torch
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-source
+          path: review-in/source
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-candidate
+          path: review-in/candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-diagnostic-projection
+          path: review-in/projection
+      - uses: actions/download-artifact@v4
+        with:
+          name: semantic-native-witness
+          path: review-in/native
+
+      - name: Reconstruct exact corpus and compare sequential lineage diagnoses
+        run: python -m tools.tachyon_semantic_corpus_preflight_r3 evaluate review-in/source/source.json review-in/candidate/candidate.json review-in/projection/diagnostic-projection.json review-in/native/native.json review-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-result
+          path: review-out/result.json
+          if-no-files-found: error
+          retention-days: 30

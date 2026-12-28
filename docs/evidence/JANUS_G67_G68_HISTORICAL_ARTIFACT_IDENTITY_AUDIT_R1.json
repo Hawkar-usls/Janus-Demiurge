@@ -1,0 +1,45 @@
+{
+  "schema": "janus.ocean.g67_g68_artifact_identity_audit.r1",
+  "checked_date_utc": "2026-12-27",
+  "scope": "READ_ONLY_HISTORICAL_ARTIFACT_BYTES",
+  "source_artifacts": [
+    {
+      "run_id": 51458053365,
+      "artifact_id": 17715578222,
+      "checkpoint_path": "candidate.pt",
+      "checkpoint_file_sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba",
+      "receipt_path": "training-receipt.json",
+      "receipt_candidate_checkpoint_sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba"
+    },
+    {
+      "run_id": 51787637938,
+      "artifact_id": 17849890056,
+      "checkpoint_path": "candidate.pt",
+      "checkpoint_file_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+      "receipt_path": "generation-receipt.json",
+      "receipt_candidate_sha256": "02fac827d51efabaa5849ed14e37ab67ba982cf3ff8af1588feb70e6d0f5b685",
+      "receipt_founder_sha256": "f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba",
+      "receipt_source_run": "51458053365",
+      "receipt_optimizer_step_before": 36,
+      "receipt_optimizer_step_after": 48,
+      "receipt_new_gradient_updates": 12,
+      "receipt_exam_status": "HOLD",
+      "receipt_production_authority": false
+    }
+  ],
+  "checks": {
+    "g67_checkpoint_bytes_match_g67_receipt": "PASS",
+    "g68_checkpoint_bytes_match_g68_receipt": "PASS",
+    "g68_founder_sha_matches_g67_checkpoint_bytes": "PASS",
+    "g68_source_run_matches_g67_run": "PASS",
+    "g68_optimizer_step_count_arithmetic": "PASS",
+    "independent_survive_for_exact_g68": "UNVERIFIED",
+    "independent_five_exam_maat_for_exact_g68": "HOLD",
+    "exact_training_observation_to_g68_gradient": "UNVERIFIED"
+  },
+  "decision": "HOLD",
+  "training_authorized": false,
+  "production_promotion": false,
+  "new_scheduler": false,
+  "notes": "Direct ZIP byte hashes checked for both historical GitHub Actions artifacts. These demonstrate checkpoint lineage identity only, not source-row admission, exam isolation or MAAT success. Never use this receipt to authorize promotion."
+}

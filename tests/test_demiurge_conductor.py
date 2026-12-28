@@ -845,3 +845,30 @@ def test_startup_slot_does_not_treat_disappeared_run_as_completed(monkeypatch):
     monkeypatch.setattr(c.time,"sleep",lambda n: None)
     r=c.await_startup_slot("Hawkar-usls/Janus-Demiurge","janus-research-spine.yml","a"*40,STARTUP_POLICY)
     assert r["status"]=="ACTIVE_SLOT_TERMINAL_UNVERIFIED_HOLD"
+
+
+def test_archived_node_receipts_keep_original_hash_and_attempt_checks(tmp_path):
+    from tools.conductor_growth_r24 import import_canary, CANARY_REPO, CANARY_RUN, CANARY_HEAD
+    from tools.conductor_homeostasis_r26 import witness, WITNESSES
+    archive = ROOT / "tests/evidence/conductor_node_r23"
+    rows = [(CANARY_REPO, CANARY_RUN, CANARY_HEAD, "pull_request", "research/conductor-r23-node", None)]
+    rows += [(repo, run_id, head, "push", "main", key)
+             for key, (repo, run_id, head, _) in WITNESSES.items()]
+    for repo, run_id, head, event, branch, key in rows:
+        p = archive / f"{run_id}-1.json"
+        def read(endpoint):
+            assert endpoint == f"repos/{repo}/actions/runs/{run_id}/attempts/1"
+            return {"id": run_id, "head_sha": head, "head_branch": branch,
+                    "event": event, "conclusion": "success", "status": "completed",
+                    "run_attempt": 1, "path": ".github/workflows/conductor-repository-node.yml",
+                    "head_repository": {"full_name": repo}, "updated_at": "2026-12-09T17:40:00Z"}
+        def consume(path, reader):
+            return import_canary(path, reader) if key is None else witness(key, path, reader)
+        got = consume(p, read)
+        assert got["authority_delta"] == 0
+        bad = tmp_path / "changed.json"
+        bad.write_bytes(p.read_bytes() + b" ")
+        with pytest.raises(ValueError, match="SHA_MISMATCH|HASH_HOLD"):
+            consume(bad, read)
+        with pytest.raises(ValueError, match="PROVENANCE_HOLD"):
+            consume(p, lambda endpoint: {**read(endpoint), "run_attempt": 2})

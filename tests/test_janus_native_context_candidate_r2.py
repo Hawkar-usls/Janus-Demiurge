@@ -10,6 +10,7 @@ from janus_model.hrain_memory_cortex import canonical_hash, sha256
 from janus_model.model import ByteTokenizer, JanusModelConfig, JanusTinyTransformer, parameter_count
 from janus_model.native_context_candidate_r2 import (
     ContextV2Hold, clone_expanded, pack_shadow_input, forward_shadow,
+    adaptive_window_plan, pack_adaptive_input, forward_adaptive_shadow,
 )
 
 
@@ -95,6 +96,54 @@ class ExtendedContextR2Tests(unittest.TestCase):
             pack_shadow_input("a"*121,text,r,256)
         with self.assertRaisesRegex(ContextV2Hold,"CONTEXT_CANDIDATE_NOT_ALLOWLISTED"):
             pack_shadow_input("ROWAN",text,r,128)
+
+    def test_adaptive_minimal_fit_and_actual_base(self):
+        for required, expected in ((128,128),(129,256),(512,512),(513,1024),(8192,8192),(8193,None)):
+            p=adaptive_window_plan(required,128)
+            self.assertEqual(p["selected_context_tokens"],expected)
+            self.assertEqual(p["admitted_checkpoint_max_prompt_bytes_before_formatting"],127)
+            self.assertFalse(p["model_invocation_allowed"])
+        p=adaptive_window_plan(240,128,reserve_output_tokens=32)
+        self.assertEqual(p["selected_context_tokens"],512)
+        self.assertEqual(p["selected_candidate_max_prompt_bytes_before_formatting"],511)
+        self.assertEqual(p["selected_candidate_available_prompt_bytes_after_output_reserve"],479)
+        self.assertEqual(adaptive_window_plan(400,384)["selected_context_tokens"],768)
+        with self.assertRaises(ContextV2Hold):
+            adaptive_window_plan(True,128)
+        with self.assertRaises(ContextV2Hold):
+            adaptive_window_plan(1,128,max_context=16384)
+
+    def test_adaptive_preserves_complete_packet_and_utf8(self):
+        text,r=packet()
+        r["selected_sources"][0]["excerpt_truncated"]=True
+        second=text.replace("SOURCE 1","SOURCE 2")
+        full=text+second
+        r["selected_sources"].append({"excerpt_truncated":False})
+        r["candidate_text_bytes"]=len(full.encode())
+        r["candidate_text_sha256"]=sha256(full.encode())
+        r["receipt_sha256"]=canonical_hash({k:v for k,v in r.items() if k!="receipt_sha256"})
+        q="вопрос"*32
+        packed,result=pack_adaptive_input(q,full,r,128,reserve_output_tokens=32,max_context=2048)
+        self.assertIn(q,packed)
+        self.assertIn(full,packed)
+        self.assertEqual(result["source_count_in_model_input"],2)
+        self.assertEqual(result["upstream_r1_excerpt_truncated_count"],1)
+        self.assertFalse(result["secondary_truncation"])
+        self.assertEqual(result["plan"]["prompt_tokens_including_bos"],len(ByteTokenizer.encode(packed,bos=True)))
+        with self.assertRaisesRegex(ContextV2Hold,"ADAPTIVE_FULL_PACKET_EXCEEDS_CEILING"):
+            pack_adaptive_input(q,full,r,128,reserve_output_tokens=32,max_context=256)
+
+    def test_adaptive_forward_preserves_parent_rng_and_weights(self):
+        text,r=packet()
+        r["selected_sources"][0]["excerpt_truncated"]=False
+        r["receipt_sha256"]=canonical_hash({k:v for k,v in r.items() if k!="receipt_sha256"})
+        result=forward_adaptive_shadow(self.base,"ROWAN",text,r,max_context=1024)
+        self.assertTrue(result["parent_weights_equal"])
+        self.assertTrue(result["rng_unchanged"])
+        self.assertFalse(result["secondary_truncation"])
+        self.assertFalse(result["model_generation_executed"])
+        self.assertFalse(result["model_answer_quality_verified"])
+        self.assertEqual(result["maat"],"HOLD")
 
     def test_baseline_128_unchanged_and_unsupported_context_refused(self):
         with self.assertRaisesRegex(ContextV2Hold,"CONTEXT_CANDIDATE_NOT_ALLOWLISTED"):

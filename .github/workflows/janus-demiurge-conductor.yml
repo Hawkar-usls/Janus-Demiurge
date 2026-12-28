@@ -582,43 +582,19 @@ jobs:
             runtime/KEY_R36B7_CROSSOVER.json
           if-no-files-found: error
           retention-days: 30
-      - name: Import exact verified CINEMA historical node receipt
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/Janus_Cinema
-          github-token: ${{ github.token }}
-          run-id: 48362346223
-          name: conductor-node-r23-48362346223-1
-          path: runtime/conductor-cinema-import
-      - name: Bind growth proposals to actual membership and verify imported receipt
+      # Archived state.json bytes match the producer's independently verified historical
+      # SHA256 pins. No expiring artifact dependency; consumers still check exact bytes
+      # and the original GitHub run attempt, and never treat these as fresh observations.
+      - name: Bind growth proposals to actual membership and verify archived receipt
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-cinema-import/state.json runtime/CONDUCTOR_GROWTH_R24.json
-      - name: Import CINEMA main-node generation
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/Janus_Cinema
-          github-token: ${{ github.token }}
-          run-id: 48363327113
-          name: conductor-node-r23-48363327113-1
-          path: runtime/conductor-mesh/cinema
-      - name: Import LAPIS main-node generation
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/download-artifact@v4
-        with:
-          repository: Hawkar-usls/janus-lapis
-          github-token: ${{ github.token }}
-          run-id: 48364027854
-          name: conductor-node-r23-48364027854-1
-          path: runtime/conductor-mesh/lapis
-      - name: Reconcile mesh generations and resource observation
+        run: python -m tools.conductor_growth_r24 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json tests/evidence/conductor_node_r23/48362346223-1.json runtime/CONDUCTOR_GROWTH_R24.json
+      - name: Reconcile mesh generations and verify archived original receipts
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m tools.conductor_homeostasis_r26 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json runtime/conductor-mesh/cinema/state.json runtime/conductor-mesh/lapis/state.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json
+        run: python -m tools.conductor_homeostasis_r26 runtime/CONDUCTOR_ORGANISM_OBSERVATION_R2.json tests/evidence/conductor_node_r23/48363327113-1.json tests/evidence/conductor_node_r23/48364027854-1.json runtime/CONDUCTOR_HOMEOSTASIS_R26.json
       - name: Measure independent organic synchronization axes (read-only)
         env:
           GH_TOKEN: ${{ github.token }}

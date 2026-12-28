@@ -8,14 +8,22 @@ on:
       - 'tests/test_janus_hrain_retrieval_eval_r2.py'
       - 'tests/test_janus_native_context_candidate_r2.py'
       - 'docs/JANUS_MEMORY_CORTEX_R2.md'
+      - 'tools/strong_arms_context_preflight_r1.py'
       - '.github/workflows/janus-memory-cortex-r2.yml'
   workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Adaptive shadow or historical fixed-context replay'
+        type: choice
+        options: [adaptive, legacy]
+        default: adaptive
 
 permissions:
   contents: read
 
 jobs:
   retrieval-snapshot:
+    if: (github.event_name == 'workflow_dispatch' && inputs.stage == 'legacy') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref != 'research/native-context-r2-adaptive-20261227')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -158,4 +166,162 @@ jobs:
             ${{ runner.temp }}/JANUS_R2_256.json
             ${{ runner.temp }}/JANUS_R2_512.json
           retention-days: 7
+          if-no-files-found: error
+
+  adaptive-shadow:
+    if: (github.event_name == 'workflow_dispatch' && inputs.stage == 'adaptive') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/native-context-r2-adaptive-20261227')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU PyTorch for isolated shadow forward
+        run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify legacy and adaptive native context contracts
+        run: python -m unittest discover -s tests -p 'test_janus_native_context_candidate_r2.py' -v
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e4ae91372babf8206b2dfed07ff8f1d85d2626d4
+          path: _snapshot/hrain
+          persist-credentials: false
+          sparse-checkout: |
+            tools/hrain_conversation_context.py
+            tools/hrain_topa_semantic_overlay.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 6c9259c43d89569b11351bf8579a3775025fa2f0
+          path: _snapshot/projection
+          persist-credentials: false
+          sparse-checkout: assets/hrain-registry-index.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          path: _snapshot/source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 68db034a8f336a3d93b4dfb05df13097e6998fb6
+          path: _snapshot/public-preflight
+          persist-credentials: false
+          sparse-checkout: data/STRONG_ARMS_APOLLO_11_PAO_QUARANTINE_R1-52080561613.json
+          sparse-checkout-cone-mode: false
+      - name: Replay genuine pinned R1 memory with two explicit source budgets
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          test "$(git -C _snapshot/hrain rev-parse HEAD)" = e4ae91372babf8206b2dfed07ff8f1d85d2626d4
+          test "$(git -C _snapshot/projection rev-parse HEAD)" = 6c9259c43d89569b11351bf8579a3775025fa2f0
+          test "$(git -C _snapshot/source rev-parse HEAD)" = 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          test "$(git -C _snapshot/public-preflight rev-parse HEAD)" = 68db034a8f336a3d93b4dfb05df13097e6998fb6
+          mkdir "$RUNNER_TEMP/adaptive-r2"
+          # Pinned lexical/graph selector over genuine source bytes. Optional
+          # live TOPA overlay is deliberately disabled for this audit only.
+          python - <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          tools=Path('_snapshot/hrain/tools').resolve()
+          sys.path.insert(0,str(tools))
+          import hrain_conversation_context as h
+          assert Path(h.__file__).resolve()==tools/'hrain_conversation_context.py'
+          def overlay_disabled_for_pinned_audit(projection):
+              return None,None,"DISABLED_FOR_PINNED_AUDIT"
+          h.load_default_overlay=overlay_disabled_for_pinned_audit
+          projection,digest=h.load_projection(projection_file='_snapshot/projection/assets/hrain-registry-index.json')
+          context=h.build_context(projection,projection_sha256=digest,query='ROWAN',limit=2,
+                                  hydrate=True,registry_root='_snapshot/source')
+          assert h.verify_context(context) and context['selected_memory_count']>0
+          assert context['semantic_overlay_status']=='DISABLED_FOR_PINNED_AUDIT'
+          root=Path(os.environ['RUNNER_TEMP'])
+          (root/'JANUS_R2_CONTEXT.json').write_text(json.dumps(context,ensure_ascii=False))
+          (root/'adaptive-r2'/'selection-meta.json').write_text(json.dumps({
+              'source_commit':context['source_commit'],'projection_sha256':digest,
+              'context_hash':context['context_hash'],'selected_memory_count':context['selected_memory_count'],
+              'semantic_overlay_status':context['semantic_overlay_status'],
+              'selector_code_commit':'e4ae91372babf8206b2dfed07ff8f1d85d2626d4',
+              'model_invocation_executed':False,'source_content_is_simulated':False
+          },sort_keys=True))
+          PY
+          for budget in 512 1800; do
+            python -m janus_model.hrain_memory_cortex \
+              --context "$RUNNER_TEMP/JANUS_R2_CONTEXT.json" \
+              --registry-root _snapshot/source --max-text-bytes "$budget" --max-memories 2 \
+              --text-output "$RUNNER_TEMP/r1-$budget.txt" \
+              --receipt-output "$RUNNER_TEMP/adaptive-r2/r1-$budget.json"
+            python -m janus_model.native_context_candidate_r2 \
+              --adaptive --query "What does ROWAN record?" --reserve-output-tokens 32 --max-adaptive-context 4096 \
+              --r1-text "$RUNNER_TEMP/r1-$budget.txt" \
+              --r1-receipt "$RUNNER_TEMP/adaptive-r2/r1-$budget.json" \
+              --out "$RUNNER_TEMP/adaptive-r2/shadow-$budget.json"
+          done
+          python -m tools.strong_arms_context_preflight_r1 \
+            --public-metadata _snapshot/public-preflight/data/STRONG_ARMS_APOLLO_11_PAO_QUARANTINE_R1-52080561613.json \
+            --shadow "$RUNNER_TEMP/adaptive-r2/shadow-1800.json" \
+            --out "$RUNNER_TEMP/adaptive-r2/strong-arms-preflight.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])/'adaptive-r2'
+          for budget in (512,1800):
+              r=json.loads((root/f'shadow-{budget}.json').read_text())
+              p=r['plan']
+              assert r['source_packet_bytes']==json.loads((root/f'r1-{budget}.json').read_text())['candidate_text_bytes']
+              assert r['secondary_truncation'] is False and r['parent_weights_equal'] and r['rng_unchanged']
+              assert r['checkpoint_bytes_unchanged'] and r['checkpoint_config_verified']
+              assert p['prompt_tokens_including_bos']+p['reserved_output_tokens']<=p['selected_context_tokens']
+              assert r['model_generation_executed'] is False and r['model_weights_promoted'] is False
+          pre=json.loads((root/'strong-arms-preflight.json').read_text())
+          assert len(pre['cases'])==7 and pre['model_invocations_for_exam']==0
+          assert all(c['status']=='HOLD_NOT_EXECUTED' and c['score'] is None for c in pre['cases'])
+          PY
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+          for snapshot in hrain projection source public-preflight; do
+            dirty="$(git -C "_snapshot/$snapshot" status --porcelain)"
+            if [[ -n "$dirty" ]]; then
+              printf 'PINNED_SNAPSHOT_DIRTY %s\n%s\n' "$snapshot" "$dirty"
+              exit 1
+            fi
+          done
+      - name: Return actual Strong Arms HOLD through existing Ocean confluence and R3 bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v tests.test_janus_ocean_existing_receipt_confluence_r1
+          ROOT="$RUNNER_TEMP/adaptive-r2"
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --receipt native_context_shadow "$ROOT/strong-arms-preflight.json" \
+            --output "$ROOT/ocean-confluence.json"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness, chronology_allowed
+          root=Path(os.environ['RUNNER_TEMP'])/'adaptive-r2'
+          raw=(root/'strong-arms-preflight.json').read_bytes()
+          witness=json.loads((root/'ocean-confluence.json').read_bytes())
+          returned=consume_ocean_confluence_witness(witness,json.loads(raw))
+          assert returned['source_bytes_sha256']==hashlib.sha256(raw).hexdigest()
+          assert returned['status']=='OBSERVED_HOLD' and returned['candidate_sha256'] is None
+          assert returned['survive_status']=='NOT_RUN' and returned['maat_status']=='HOLD'
+          assert returned['training_authorized'] is False and returned['promotion_authority'] is False
+          assert not chronology_allowed('data/autonomy_loop/strong_arms/context.json')
+          (root/'ocean-return.json').write_text(json.dumps(returned,sort_keys=True,indent=2)+'\n')
+          print('OCEAN_NATIVE_CONTEXT_RETURN='+json.dumps(returned,sort_keys=True))
+          PY
+      - name: Save metadata receipts only, never source text or evaluator material
+        uses: actions/upload-artifact@v4
+        with:
+          name: janus-r2-adaptive-shadow-${{ github.run_id }}
+          path: ${{ runner.temp }}/adaptive-r2/*.json
+          retention-days: 14
           if-no-files-found: error

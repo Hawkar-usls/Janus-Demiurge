@@ -1,0 +1,242 @@
+"""R2: one Native checkpoint selects its temporal organ's anchor and estimator.
+
+Fresh disjoint historic Actions windows, outcome-isolated Native, no gradients.
+Same R1 source/cutoff primitives and same Native decision primitive.
+A selection is evidence of execution, not proof of competence or learning.
+"""
+import datetime as dt
+import math
+import statistics as st
+import sys
+from pathlib import Path
+from tools import tachyon_temporal_anchor_r1 as r
+from janus_model.extensions import tachyon_causal_memory as tc, temporal_address as t
+from janus_model.extensions.tachyon_memory_value import organic_workflow_baseline_r37 as baseline
+
+WINDOWS=(("2026-09-10","2026-09-18"),("2026-10-10","2026-10-18"),
+         ("2026-11-10","2026-11-18"),("2026-12-09","2026-12-17"))
+AGES=(0,6,24)
+METHODS=("r37","short","last")
+HOURS=6
+LABELS="ABC"
+MARGIN=.01
+SCHEMA="janus.tachyon.temporal_anchor.choice.r2"
+PARENT="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+def ctx():
+    return dict(r.context(),r2_code_sha256=r.sha(Path(__file__).read_bytes()))
+def probabilities(rows):
+    return {"r37":baseline(rows)["p_workflow_success"],
+            "short":baseline(rows[-3:])["p_workflow_success"],
+            "last":.75 if rows[-1]["conclusion"]=="success" else .25}
+
+def project(source):
+    actual=r.stamp(source["replay_issued_at"])
+    cases=[];audit=[];feedback={};seen=set()
+    for w in sorted(source["windows"],key=lambda x:(x["start"],x["workflow"])):
+        if not w["status"].startswith("READBACK"):
+            audit.append({"workflow":w["workflow"],"start":w["start"],"status":"HOLD_SOURCE"})
+            continue
+        raw={str(x["id"]):x for x in w["rows"] if r.eligible(x)}
+        history=[r.event(x,w["workflow"]) for x in raw.values()]
+        for offset in (2,3,4,5):
+            decision=r.day(w["start"])+dt.timedelta(days=offset)
+            cid=f"{w['workflow']}:{r.iso(decision)}"
+            options=[]
+            for age in AGES:
+                cutoff=decision-dt.timedelta(hours=age)
+                view=tc.freeze_temporal_anchor(history,as_of=r.iso(cutoff),
+                    replay_issued_at=r.iso(actual),horizon_seconds=(age+HOURS)*3600)
+                prior=[raw[x] for x in view["known_event_ids"]][-12:]
+                if len(prior)<3:break
+                r.require(all(r.stamp(x["updated_at"])<=cutoff for x in prior),"FUTURE_LEAK")
+                options.append(dict(age_hours=age,view=view,
+                    prefix="".join("S" if x["conclusion"]=="success" else "F" for x in prior),
+                    probabilities=probabilities(prior)))
+            if len(options)!=3:
+                audit.append(dict(id=cid,status="HOLD_INCOMPLETE_ANCHOR_SET"));continue
+            # Past reference method feedback is not Native's own learning.
+            # It is constructed from actually settled earlier forecasts only.
+            settled=[x for x in feedback.get(w["workflow"],[]) if r.stamp(x["known_at"])<=decision]
+            means={m:st.mean(x["losses"][m] for x in settled) for m in METHODS} if settled else None
+            cases.append(dict(id=cid,workflow=w["workflow"],decision_at=r.iso(decision),
+                              horizon_hours=HOURS,options=options,
+                              settled_reference_count=len(settled),reference_brier=means))
+            y,status=r.target(w,decision,HOURS)
+            if y:
+                key=(w["workflow"],y["id"])
+                if key in seen:status="REPEATED_TARGET_HOLD"
+                else:
+                    seen.add(key)
+                    obs=int(y["conclusion"]=="success")
+                    feedback.setdefault(w["workflow"],[]).append(dict(known_at=y["updated_at"],
+                        losses={m:(p-obs)**2 for m,p in options[0]["probabilities"].items()}))
+            audit.append(dict(id=cid,status=status))
+    return dict(schema=SCHEMA+".projection",replay_issued_at=source["replay_issued_at"],
+        cases=cases,training_admission=False,authority_delta=0),audit
+
+def prepare(out):
+    actual=dt.datetime.now(r.UTC)
+    windows=[]
+    for start,end in WINDOWS:
+        r.require(r.day(end)<actual,"NONHISTORICAL_WINDOW")
+        for wf in r.WORKFLOWS:windows.append(r.fetch_window(wf,start,end))
+    source=r.write(out/"source.json",dict(schema=SCHEMA+".source",**ctx(),
+        replay_issued_at=r.iso(actual),windows=windows,
+        scope="DISJOINT_R1_DATE_WINDOWS_CURRENT_PLATFORM_READBACK"))
+    projection,audit=project(source)
+    r.write(out/"projection.json",projection)
+    print("CHOICE_PREPARED",len(projection["cases"]),sum(len(w["rows"]) for w in windows),flush=True)
+
+def prompts(case,stage,anchor_index=None):
+    if stage=="anchor":
+        names=[f"{v['age_hours']}h {v['prefix']}" for v in case["options"]]
+        start="S=success F=failure. Choose history to predict next CI: "
+    else:
+        opt=case["options"][anchor_index]
+        names=[f"{name}={opt['probabilities'][m]:.2f}" for name,m in zip(("all","last3","last"),METHODS)]
+        if case["reference_brier"] is not None:
+            names=[f"{x}/{case['reference_brier'][m]:.2f}" for x,m in zip(names,METHODS)]
+            start=f"History {opt['prefix']}. Choose method p/past loss: "
+        else:start=f"History {opt['prefix']}. Choose method p: "
+    out=[]
+    for k in range(3):
+        order=[(j+k)%3 for j in range(3)]
+        prompt=start+" ".join(f"{LABELS[j]}={names[i]}" for j,i in enumerate(order))+". Answer:"
+        out.append((order,prompt))
+    return out
+
+def selection(scores):
+    # scores are already mapped to semantic alternatives, not label positions.
+    r.require(len(scores)==3 and all(len(row)==3 and all(math.isfinite(x) for x in row) for row in scores),"SCORES")
+    means=[st.mean(row[i] for row in scores) for i in range(3)]
+    rank=sorted(range(3),key=lambda i:(means[i],i))
+    votes=[min(range(3),key=lambda i:(row[i],i)) for row in scores]
+    gap=means[rank[1]]-means[rank[0]]
+    choice=rank[0] if votes.count(rank[0])>=2 and gap>=MARGIN else None
+    return dict(index=choice,forced_index=rank[0],margin=gap,votes=votes,mean_nll=means)
+
+def invoke(case,stage,model,anchor_index=None):
+    from janus_model.model import ByteTokenizer
+    from janus_model.decision import continuation_avg_nll
+    scores=[];hashes=[]
+    for order,prompt in prompts(case,stage,anchor_index):
+        r.require(len(ByteTokenizer.encode(prompt,bos=True))+1<=model.config.context_length,"PROMPT_RESERVE")
+        r.require(all(len(ByteTokenizer.encode(x,eos=False))==1 for x in LABELS),"ONE_TOKEN_LABEL")
+        row=[0.]*3
+        for label,i in zip(LABELS,order):row[i]=continuation_avg_nll(model,prompt,label)
+        scores.append(row);hashes.append(r.sha(prompt.encode()))
+    return dict(selection(scores),scores=scores,prompt_sha256=hashes)
+
+def native(inp,out):
+    p=r.load(inp)
+    r.require(p["schema"]==SCHEMA+".projection","PROJECTION_SCHEMA")
+    result=dict(schema=SCHEMA+".native",**ctx(),projection_sha256=p["sha256"],
+        checkpoint_sha256=None,model_forward_calls=0,gradient_updates=0,
+        status="NO_CASES_HOLD",rows=[])
+    if p["cases"]:
+        import torch
+        from janus_model.checkpoint_admission import preflight,PROMOTED
+        from janus_model.train_registry import load_checkpoint
+        ck=preflight(PROMOTED,expected_sha256=PARENT)
+        model,_=load_checkpoint(PROMOTED,expected_sha256=PARENT)
+        torch.set_num_threads(1);model.eval()
+        for c in p["cases"]:
+            r.require(set(c)=={"id","workflow","decision_at","horizon_hours","options","settled_reference_count","reference_brier"},"CASE_FIELDS")
+            r.require(len(c["options"])==3,"ANCHOR_COUNT")
+            for age,opt in zip(AGES,c["options"]):
+                r.require(opt["age_hours"]==age and t.verified(opt["view"]) and
+                    r.stamp(opt["view"]["as_of"])==r.stamp(c["decision_at"])-dt.timedelta(hours=age)
+                    and 3<=len(opt["prefix"])<=12 and set(opt["prefix"])<=set("SF"),"ANCHOR_VIEW")
+            a=invoke(c,"anchor",model)
+            result["model_forward_calls"]+=9
+            # If Native cannot make a stable selection, refrain from executing a
+            # method. No externally chosen anchor is presented as a Native choice.
+            m=None
+            if a["index"] is not None:
+                m=invoke(c,"method",model,a["index"])
+                result["model_forward_calls"]+=9
+            result["rows"].append(dict(id=c["id"],anchor=a,method=m))
+        r.require(preflight(PROMOTED,expected_sha256=PARENT)==ck,"CHECKPOINT_MUTATED")
+        result.update(checkpoint_sha256=ck,status="FROZEN_NATIVE_CHOICES_MEASURED_REVIEW_HOLD")
+    r.write(out/"native.json",result)
+
+def verify_call(c,stage,witness,index=None):
+    r.require(witness["prompt_sha256"]==[r.sha(p.encode()) for _,p in prompts(c,stage,index)],"PROMPT_BINDING")
+    r.require(all(witness[k]==v for k,v in selection(witness["scores"]).items()),"CHOICE_BINDING")
+
+def evaluate(src,proj,nat,out):
+    source,p,n=map(r.load,(src,proj,nat))
+    q,audit=project(source)
+    r.require(t.seal(q)==p and n["projection_sha256"]==p["sha256"],"PROJECTION_BINDING")
+    for x in (source,n):
+        for k in ("run_id","run_attempt","checkout_sha","code_sha256","r2_code_sha256"):
+            r.require(x[k]==ctx()[k],"RUN_BINDING")
+    rows={x["id"]:x for x in n["rows"]}
+    r.require(len(rows)==len(n["rows"]) and set(rows)=={x["id"] for x in p["cases"]},"NATIVE_CASES")
+    r.require(not rows or n["checkpoint_sha256"]==PARENT,"PARENT")
+    calls=0;scored=[];seen=set();anchor_choices={str(a):0 for a in AGES};method_choices={m:0 for m in METHODS}
+    complete=0;stable_anchors=0;changed_prefix=0
+    for c in p["cases"]:
+        w=rows[c["id"]];a=w["anchor"];m=w["method"]
+        verify_call(c,"anchor",a);calls+=9
+        idx=a["index"]
+        if idx is None:r.require(m is None,"ABSTAIN_METHOD")
+        else:
+            stable_anchors+=1;anchor_choices[str(AGES[idx])]+=1
+            changed_prefix+=int(c["options"][idx]["prefix"]!=c["options"][0]["prefix"])
+            verify_call(c,"method",m,idx);calls+=9
+        chosen=None
+        if m is not None and m["index"] is not None:
+            method=METHODS[m["index"]];method_choices[method]+=1;complete+=1
+            chosen=c["options"][idx]["probabilities"][method]
+        decision=r.stamp(c["decision_at"])
+        matches=[x for x in source["windows"] if x["workflow"]==c["workflow"] and r.day(x["start"])<=decision<r.day(x["end"])]
+        r.require(len(matches)==1,"SOURCE_WINDOW")
+        y,status=r.target(matches[0],decision,HOURS)
+        if not y or (c["workflow"],y["id"]) in seen:continue
+        seen.add((c["workflow"],y["id"]))
+        obs=int(y["conclusion"]=="success")
+        base=c["options"][0]["probabilities"]["r37"]
+        scored.append(dict(baseline=(base-obs)**2,neutral=(.5-obs)**2,
+            policy=((chosen if chosen is not None else base)-obs)**2,
+            native=(chosen-obs)**2 if chosen is not None else None,
+            outcome=obs,age=AGES[idx] if chosen is not None else None,
+            feedback=c["settled_reference_count"],decision=c["decision_at"]))
+    r.require(calls==n["model_forward_calls"] and n["gradient_updates"]==0,"FORWARD_ACCOUNTING")
+    paired=[x for x in scored if x["native"] is not None]
+    def mean(rows,k):return st.mean(x[k] for x in rows) if rows else None
+    hold={}
+    for a in audit:hold[a["status"]]=hold.get(a["status"],0)+1
+    result=r.write(out/"result.json",dict(schema=SCHEMA+".result",**ctx(),
+        status="REAL_NATIVE_ANCHOR_METHOD_CHOICE_REVIEW_HOLD",synthetic_rows=0,
+        source_sha256=source["sha256"],projection_sha256=p["sha256"],native_sha256=n["sha256"],
+        source_count=sum(len(x["rows"]) for x in source["windows"]),
+        source_windows=[{k:v for k,v in x.items() if k!="rows"}|{"rows_count":len(x["rows"])} for x in source["windows"]],
+        projection_cases=len(p["cases"]),unique_scored_targets=len(scored),hold_counts=hold,
+        native_checkpoint_sha256=n["checkpoint_sha256"],native_forward_calls=calls,gradient_updates=0,
+        stable_anchor_choices=stable_anchors,anchor_choices=anchor_choices,changed_prefix_choices=changed_prefix,
+        completed_native_routes=complete,method_choices=method_choices,paired_native_cases=len(paired),
+        feedback_available_cases=sum(x["settled_reference_count"]>0 for x in p["cases"]),
+        baseline_all_brier=mean(scored,"baseline"),policy_with_explicit_fallback_brier=mean(scored,"policy"),
+        neutral_all_brier=mean(scored,"neutral"),paired_baseline_brier=mean(paired,"baseline"),
+        paired_native_route_brier=mean(paired,"native"),actual_positive_count=sum(x["outcome"] for x in scored),
+        oldest_scored_decision=min((x["decision"] for x in scored),default=None),
+        target_horizon_hours=HOURS,targets_exported=False,independent_maat=False,
+        learning_admitted=False,identity_scope="ONE_FROZEN_NATIVE_CHECKPOINT_INTERNAL_TACHYON_ORGAN",
+        limitations=["Current model weights, retrospective history; no independent historical checkpoint or forecast.",
+            "Source outcome updated_at is an availability proxy, not a contemporaneous attestation.",
+            "Reference feedback from earlier settled cases, not Native policy weight learning.",
+            "Window and policy design predeclared in code; no claim of independent holdout relative to Native training.",
+            "Host applies only bounded choices from Native loss ranking; no autonomous outer-loop authority.",
+            "Abstentions use R37 only in separately labelled whole-policy metric; no win/admission inferred."]))
+    from tools.tachyon_experience_bridge_r1 import propose_anchor
+    proposal=propose_anchor(result)
+    r.write(out/"experience-proposal.json",{k:v for k,v in proposal.items() if k!="sha256"})
+    print("CHOICE_RESULT",result["projection_cases"],result["completed_native_routes"],result["unique_scored_targets"],flush=True)
+
+if __name__=="__main__":
+    stage=sys.argv[1]
+    if stage=="prepare":prepare(Path(sys.argv[2]))
+    elif stage=="native":native(Path(sys.argv[2]),Path(sys.argv[3]))
+    elif stage=="evaluate":evaluate(*(Path(v) for v in sys.argv[2:6]))
+    else:raise ValueError("STAGE")

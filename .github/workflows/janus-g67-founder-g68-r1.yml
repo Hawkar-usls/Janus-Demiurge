@@ -1,6 +1,10 @@
 name: JANUS G67 Founder to G68 Hereditary Research R1
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g67-founder-g68-r1.yml'
 permissions:
   contents: read
   actions: read
@@ -9,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   descendant:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

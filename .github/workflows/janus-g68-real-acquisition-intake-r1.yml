@@ -1,6 +1,10 @@
 name: JANUS G68 Real Acquisition Source Intake R1
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/janus-g68-real-acquisition-intake-r1.yml'
 permissions:
   contents: read
   actions: read
@@ -12,9 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: research/g68-hereditary-branch-selection-r1
-          fetch-depth: 0
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -27,14 +30,65 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p runtime/g68-acquisition
-          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51787637938 > runtime/g68-acquisition/g68-a-run.json
-          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/51790346513 > runtime/g68-acquisition/g68-b-run.json
+          gh api repos/"$GITHUB_REPOSITORY"/actions/runs/52130957126 > runtime/g68-acquisition/g68-new-run.json
           python - <<'PY'
           import json
           from pathlib import Path
           root=Path('runtime/g68-acquisition')
-          data={k:json.loads((root/v).read_text()) for k,v in {'G68-A':'g68-a-run.json','G68-B':'g68-b-run.json'}.items()}
+          data={k:json.loads((root/v).read_text()) for k,v in {'G68-NEW':'g68-new-run.json'}.items()}
           (root/'producer-runs.json').write_text(json.dumps(data))
+          PY
+      - name: Read primary post-cutoff run and artifact metadata without examiner answers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 52142787399 52144658066; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" > "runtime/g68-acquisition/run-$id.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "runtime/g68-acquisition/artifacts-$id.json"
+          done
+      - name: Verify exact TACHYON artifact archive and member bytes (no exam access)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,os,subprocess,zipfile
+          from pathlib import Path
+          root=Path('runtime/g68-acquisition')
+          entries=[]
+          meta=json.loads((root/'artifacts-52144658066.json').read_text())
+          expected={17990530905,17990520834,17990341545}
+          assert {a['id'] for a in meta['artifacts']}==expected,'ARTIFACT_SET_CHANGED'
+          def _json_valid(data):
+              try:json.loads(data);return True
+              except (UnicodeDecodeError,ValueError):return False
+          for artifact in meta['artifacts']:
+              aid=artifact['id']
+              archive=root/f'tachyon-{aid}.zip'
+              with archive.open('wb') as output:
+                  subprocess.run(['gh','api','-H','Accept: application/vnd.github+json',
+                      f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/artifacts/{aid}/zip'],
+                      stdout=output,check=True)
+              raw=archive.read_bytes()
+              assert len(raw)<5_000_000,'ARCHIVE_TOO_LARGE'
+              members=[]
+              with zipfile.ZipFile(archive) as z:
+                  for info in z.infolist():
+                      assert not info.is_dir() or info.file_size==0
+                      assert info.file_size<=1_000_000,'MEMBER_TOO_LARGE'
+                      assert not info.filename.startswith('/') and '..' not in Path(info.filename).parts,'UNSAFE_MEMBER'
+                      if info.is_dir():continue
+                      data=z.read(info)
+                      members.append({'path':info.filename,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),
+                          'json_parseable':_json_valid(data)})
+              entries.append({'artifact_id':aid,'name':artifact['name'],
+                  'archive_bytes':len(raw),'archive_sha256':hashlib.sha256(raw).hexdigest(),
+                  'members':members,'admission':'QUARANTINE','exam_answers_read':False})
+              archive.unlink()
+          (root/'tachyon-byte-custody.json').write_text(json.dumps({'schema':'janus.g68.tachyon.byte_custody.r1',
+              'sources':entries,'training_validation_spent_exclusion_verified':False,
+              'independent_exam':False,'promotion_authority':False},sort_keys=True,indent=2)+chr(10))
           PY
       - name: Audit real committed source receipts against candidate cutoff
         run: python -m tools.janus_g68_real_acquisition_intake_r1
