@@ -1,0 +1,166 @@
+name: JANUS Protected Semantic Plasticity R3.6B.15
+on:
+  push:
+    branches: [feature/key-r36b15-protected-semantic]
+    paths: [.github/workflows/janus-protected-semantic-plasticity.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-protected-semantic-r36b15
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  train:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      cache_key: ${{ steps.manifest.outputs.key }}
+      manifest_sha: ${{ steps.manifest.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_model
+            tools
+            .github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1800e8c9d35b13a6cf5be18156ddc0cd58e46ec8
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 6c9259c43d89569b11351bf8579a3775025fa2f0
+          path: projection
+          sparse-checkout: assets/hrain-registry-index.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Hrain
+          ref: e4ae91372babf8206b2dfed07ff8f1d85d2626d4
+          path: hrain
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: original-plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'true'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - name: Execute existing JANUS CLI training capability
+        run: |
+          test ! -e tests/fixtures/semantic-assimilation-r36b14.json
+          python -m janus_model.cli protected-semantic train
+      - name: Exact candidate manifest and quota guard
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd protected
+          sha256sum D.pt E.pt D-adapter.pt E-adapter.pt plan.json train.json > manifest.sha256
+          sha=$(sha256sum manifest.sha256 | cut -d' ' -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "key=janus-protected-r36b15-$GITHUB_RUN_ID-$sha" >> "$GITHUB_OUTPUT"
+          allowed=false
+          size=$(du -sb . | cut -f1)
+          if used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes); then
+            if [[ "$used" =~ ^[0-9]+$ ]] && [ "$size" -le 16000000 ] && [ "$((used+size+1048576))" -le 9000000000 ]; then allowed=true; fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.manifest.outputs.allowed == 'true'
+        with:
+          path: protected/
+          key: ${{ steps.manifest.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b15-protected-candidates
+          path: protected/
+          if-no-files-found: error
+          retention-days: 30
+  offline-exam:
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            janus_model
+            tools
+            tests/fixtures
+            .github/actions/key-cpu-runtime
+      - uses: actions/checkout@v4
+        with:
+          ref: 88e54800c1fc0d097f13d1aa70d8024e506e2759
+          path: original-plasticity
+          sparse-checkout: tools/mass_entity_r14_protected_plasticity.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: protected/
+          key: ${{ needs.train.outputs.cache_key }}
+      - uses: actions/download-artifact@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: r36b15-protected-candidates
+          path: protected/
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          path: original-nimb
+          sparse-checkout: tools/nimb_r2.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: r36b14-native-offline-exam
+          run-id: 48591859723
+          github-token: ${{ github.token }}
+          path: prior/
+      - name: Verify exact candidate bytes and exam with no registry checkout
+        env:
+          EXPECTED: ${{ needs.train.outputs.manifest_sha }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          (cd protected; echo "$EXPECTED  manifest.sha256" | sha256sum -c -; sha256sum -c manifest.sha256)
+          printf 'CANDIDATE_CACHE_HIT=%s\n' "$CACHE_HIT"
+          test "$(git -C original-nimb rev-parse HEAD)" = 1b7a04e5c5010fc4250d5cea8b2e8b5a6a629696
+          PYTHONPATH="$PWD/original-nimb/tools:$PWD" python -m janus_model.cli protected-semantic exam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r36b15-protected-offline-exam
+          path: protected/
+          retention-days: 30
+          if-no-files-found: error
