@@ -128,5 +128,14 @@ class TestAnchorChoiceContracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"INVALID_ANCHOR_RECEIPT"):
             propose_anchor({"schema":"wrong"})
 
+class TestSemanticCorpusPreflight(unittest.TestCase):
+    def test_mirror_and_format_labels(self):
+        from tools.tachyon_semantic_corpus_preflight_r3 import views
+        x=views([123,456])
+        self.assertEqual([v["label"] for v in x],["A","B","A","B"])
+        self.assertEqual(len({v["prompt"] for v in x}),4)
+        with self.assertRaisesRegex(ValueError,"PAIR"):
+            views([123,123])
+
 if __name__ == "__main__":
     unittest.main()
