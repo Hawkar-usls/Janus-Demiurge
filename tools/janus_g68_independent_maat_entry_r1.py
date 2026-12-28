@@ -252,6 +252,7 @@ def verify_trainer_protection_binding():
     if (os.getenv("GITHUB_ACTIONS")!="true" or
         os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge"):
         raise RuntimeError("ACTIONS_ONLY")
+    continuity.configure()
     root=Path("runtime/g68-independent")
     p=root/"descendant/candidate.pt"
     if native.sha256_file(p)!=G68:
