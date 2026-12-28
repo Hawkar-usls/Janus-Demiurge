@@ -5,6 +5,7 @@ on:
       - 'janus_model/extensions/temporal_omnipresence.py'
       - 'tests/test_temporal_omnipresence.py'
       - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
       - '.github/workflows/janus-temporal-omnipresence.yml'
   workflow_run:
     workflows: ['JANUS Native Model']
@@ -90,6 +91,28 @@ jobs:
           set -euo pipefail
           python -m janus_model.extensions.temporal_omnipresence four-views --index result/index.json --archive live-ledger/research/living_timeline --out result/four-views.json
           python -m tools.janus_ocean_existing_receipt_confluence_r1 --receipt temporal_four_views_shadow result/four-views.json --output result/four-views-ocean.json
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          from janus_model.extensions.temporal_address import seal
+          from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+          raw=Path("result/four-views.json").read_bytes()
+          obj=json.loads(raw)
+          witness=json.loads(Path("result/four-views-ocean.json").read_bytes())
+          assert witness["sources"][0]["bytes_sha256"]==hashlib.sha256(raw).hexdigest()
+          result=consume_ocean_confluence_witness(witness,obj)
+          assert result["status"]=="OBSERVED_HOLD" and result["training_authorized"] is False and result["native_gradient_intake"] is False
+          # Negative authority control on the real receipt, not a new evidence row.
+          altered=seal({**{k:v for k,v in obj.items() if k!="sha256"},"training_admitted":True})
+          try:
+              consume_ocean_confluence_witness(witness,altered)
+          except ValueError:
+              pass
+          else:
+              raise ValueError("TEMPORAL_FOUR_VIEWS_AUTHORITY_BYPASS")
+          Path("result/four-views-return.json").write_text(json.dumps(seal(result),sort_keys=True)+"\n")
+          print("TEMPORAL_FOUR_VIEWS_OCEAN_RETURN="+json.dumps(result,sort_keys=True))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: temporal-omnipresence-index

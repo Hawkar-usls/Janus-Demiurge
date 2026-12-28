@@ -126,21 +126,28 @@ def _platform_clock(run, attempt, first, final):
         if len(native) != 1:
             raise ValueError("PLATFORM_NATIVE_JOB_AMBIGUOUS")
         j = native[0]
-        if (j.get("run_id") != int(run) or j.get("run_attempt", int(attempt)) != int(attempt)
+        if (j.get("run_id") != int(run) or j.get("run_attempt") != int(attempt)
+                or j.get("workflow_name") != "JANUS Native Model" or j.get("head_branch") != "main"
                 or j.get("status") != "completed" or j.get("conclusion") != "success"
                 or type(j.get("id")) is not int):
             raise ValueError("PLATFORM_JOB_IDENTITY_OR_STATUS")
         start, end = _utc(j["started_at"]), _utc(j["completed_at"])
-        return {"status": "PLATFORM_INTERVAL_CONSISTENT" if start <= first <= final <= end
+        steps = [s for s in j.get("steps",[]) if s.get("name") == "Train native candidate"]
+        if (len(steps) != 1 or steps[0].get("status") != "completed"
+                or steps[0].get("conclusion") != "success"):
+            raise ValueError("PLATFORM_TRAIN_STEP_MISSING")
+        step = steps[0]
+        step_start, step_end = _utc(step["started_at"]), _utc(step["completed_at"])
+        return {"status": "PLATFORM_INTERVAL_CONSISTENT" if start <= step_start <= first <= final <= step_end <= end
                 else "HOLD_PLATFORM_CLOCK_DISAGREEMENT",
                 "endpoint":endpoint, "job_id":j["id"], "started_at":j["started_at"],
-                "completed_at":j["completed_at"], "response_sha256":hashlib.sha256(p.stdout).hexdigest()}
+                "completed_at":j["completed_at"], "train_step_started_at":step["started_at"],
+                "train_step_completed_at":step["completed_at"], "response_sha256":hashlib.sha256(p.stdout).hexdigest()}
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
         return {"status":"HOLD_PLATFORM_WITNESS_UNAVAILABLE","endpoint":endpoint}
 
 def four_views(doc, archive, repo):
     """Independent metadata cross-check of real current archive; do not read exam payloads."""
-    import hashlib
     if not t.verified(doc) or doc.get("schema") != SCHEMA:
         raise ValueError("FOUR_VIEWS_INDEX_SEAL")
     source = doc["source_commit"]
