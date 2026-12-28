@@ -125,7 +125,126 @@ def cold_restore():
     with (root/"cold-restore.json").open("x",encoding="utf-8") as f:
         json.dump(result,f,sort_keys=True,indent=2);f.write("\n")
     print("G68_COLD_RESTORE",json.dumps(result,sort_keys=True),flush=True)
+
+def recover_survive_custody():
+    """Recover original G66 protection bytes carried by G67, without changing G68.
+
+    The maps are ancestral sensitivity evidence, not a historical G68 gradient
+    receipt or a protected-skill exam. Keep the old checkpoint immutable.
+    """
+    import shutil
+    import torch
+    from tools.native_g66_state_recovery_r1 import (
+        EXPECTED_G66, EXPECTED_SURVIVE, EXPECTED_SURVIVE_HEAD, verify_survive_maps,
+    )
+    from janus_model.extensions.generation67_proof import load_protocol
+
+    def need(ok, reason):
+        if not ok:
+            raise ValueError(reason)
+
+    need(os.getenv("GITHUB_ACTIONS")=="true" and
+         os.getenv("GITHUB_REPOSITORY")=="Hawkar-usls/Janus-Demiurge" and
+         os.getenv("GITHUB_RUN_ID") not in (None,"50774519602","51458053365","52130957126"),
+         "INDEPENDENT_RUN_REQUIRED")
+    continuity.configure()
+    root=Path("runtime/g68-independent")
+    p=root/"founder/candidate.pt"
+    c=root/"descendant/candidate.pt"
+    baseline=Path(load_protocol()["baseline"]["checkpoint_path"])
+    need(native.sha256_file(p)==G67 and native.sha256_file(c)==G68 and
+         native.sha256_file(baseline)==EXPECTED_G66,"EXACT_LINEAGE")
+    g66,_=native.load_checkpoint(baseline,expected_sha256=EXPECTED_G66)
+    g67,_=native.load_checkpoint(p,expected_sha256=G67)
+    g68,_=native.load_checkpoint(c,expected_sha256=G68)
+    founder=root/"founder/continuity"
+    original=root/"ancestor/survive-maps"
+    carried=founder/"survive-maps"
+    fm=json.loads((founder/"latest.json").read_bytes())["manifest"]
+    fr=json.loads((founder/"latest-receipt.json").read_bytes())
+    producer=json.loads((root/"founder/training-receipt.json").read_bytes())
+    cold=json.loads((root/"cold-restore.json").read_bytes())
+    dm=json.loads((root/"descendant/continuity/latest.json").read_bytes())["manifest"]
+    generation=json.loads((root/"descendant/generation-receipt.json").read_bytes())
+    need(all(portable.verify(v) for v in (fm,fr,cold,dm,generation)),
+         "SEALED_LINEAGE")
+    need(fm["identity"]["parent"]==EXPECTED_G66 and fm["identity"]["steps"]==12 and
+         fm["identity"]["optimizer_step_offset"]==24 and
+         fm["identity"]["g66_survive_capsule_sha256"]==EXPECTED_SURVIVE and
+         fm["identity"]["g66_gradient_rule"]=="GRADIENT_DIVIDED_BY_ONE_PLUS_NORMALIZED_COMBINED_FISHER_MAS" and
+         fr["manifest_sha256"]==fm["sha256"] and fr["step"]==fr["target"]==12 and
+         producer["continuity"]["receipt"]==fr and
+         producer["parent_checkpoint_sha256"]==EXPECTED_G66 and
+         producer["candidate_checkpoint_sha256"]==G67 and
+         producer["production_authority"] is False and
+         producer["status"]=="SHADOW_RESEARCH_ONLY","FOUNDER_CAPSULE_BINDING")
+    need(generation["founder_sha256"]==G67 and generation["candidate_sha256"]==G68 and
+         generation["founder_continuity_manifest_sha256"]==fm["sha256"] and
+         generation["descendant_continuity_manifest_sha256"]==dm["sha256"] and
+         cold["candidate_sha256"]==G68 and cold["parent_sha256"]==G67 and
+         cold["manifest_sha256"]==dm["sha256"] and cold["independent_run"]==os.environ["GITHUB_RUN_ID"] and
+         cold["optimizer_step"]==48 and cold["gradient_updates"]==0 and
+         cold["survive_maps_present_in_serialized_state"] is False,
+         "CURRENT_COLD_RESTORE_BINDING")
+    names=("capsule.json","source-manifest.json","receipt.json",
+           "maps/fisher.json.gz","maps/mas.json.gz","maps/combined.json.gz","maps/anchor.json.gz")
+    hashes={}
+    for name in names:
+        a,b=original/name,carried/name
+        need(not a.is_symlink() and not b.is_symlink() and a.is_file() and b.is_file(),
+             "PROTECTION_FILE")
+        hashes[name]=native.sha256_file(a)
+        need(hashes[name]==native.sha256_file(b),"ANCESTOR_FOUNDER_BYTE_MISMATCH")
+    protection,maps=verify_survive_maps(carried,g66,return_maps=True)
+    need(protection["capsule_sha256"]==EXPECTED_SURVIVE and
+         protection["source_head"]==EXPECTED_SURVIVE_HEAD,"CAPSULE_PIN")
+    named=[dict(m.named_parameters()) for m in (g66,g67,g68)]
+    for m in named[1:]:
+        need(set(m)==set(named[0]) and all(m[k].shape==v.shape and m[k].dtype==v.dtype
+             for k,v in named[0].items()),"DESCENDANT_PARAMETER_COMPATIBILITY")
+    # A read-only sensitivity diagnostic, not a SURVIVE acceptance threshold.
+    drift={}
+    with torch.no_grad():
+        for label,m in zip(("G67","G68"),named[1:]):
+            drift[label]={}
+            for kind in ("fisher","mas","combined"):
+                den=sum(float(w.sum()) for w in maps[kind].values())
+                num=sum(float((w*(m[k].detach().double()-maps["anchor"][k].double()).square()).sum())
+                        for k,w in maps[kind].items())
+                need(den>0 and __import__("math").isfinite(num),"FINITE_DRIFT")
+                drift[label][kind]=num/den
+    destination=root/"recovered-protection"
+    (destination/"maps").mkdir(parents=True,exist_ok=False)
+    for name in names:
+        dest=destination/name
+        with dest.open("xb") as f:
+            with (carried/name).open("rb") as src:
+                shutil.copyfileobj(src,f)
+        need(native.sha256_file(dest)==hashes[name],"RECOVERED_BYTE_MISMATCH")
+    need(native.sha256_file(p)==G67 and native.sha256_file(c)==G68 and
+         native.sha256_file(baseline)==EXPECTED_G66,"LINEAGE_DRIFT")
+    result=portable.seal({"schema":"janus.g68.ancestral_survive_custody.r1",
+        "status":"ANCESTRAL_MAP_BYTES_RECOVERED_HOLD_SURVIVE_MAAT",
+        "ancestor_sha256":EXPECTED_G66,"parent_sha256":G67,"candidate_sha256":G68,
+        "ancestor_run":50774519602,"ancestor_artifact_id":17425907272,
+        "founder_run":51458053365,"founder_artifact_id":17715578222,
+        "descendant_run":52130957126,"descendant_artifact_id":17985380377,
+        "independent_run":os.environ["GITHUB_RUN_ID"],
+        "founder_continuity_sha256":fm["sha256"],"descendant_continuity_sha256":dm["sha256"],
+        "cold_restore_sha256":cold["sha256"],"capsule":protection,"file_sha256":hashes,
+        "maps_recovered_from_verified_ancestry":True,"descendant_parameter_schema_compatible":True,
+        "original_anchor_unchanged":True,"normalized_weighted_parameter_drift":drift,
+        "historical_descendant_maps_applied_proven":False,"survive_maps_restored":False,
+        "descendant_checkpoint_or_state_modified":False,"protected_skill_replay":"HOLD",
+        "training_authorized":False,"source_admission":"HOLD","survive_status":"HOLD",
+        "maat_status":"HOLD","promotion_authority":False,"gradient_updates":0,
+        "scope":"Byte-identical ancestral protection sidecar, not proof of historical G68 map usage or full protected skill retention."})
+    with (root/"survive-custody.json").open("x",encoding="utf-8") as f:
+        json.dump(result,f,sort_keys=True,indent=2);f.write("\n")
+    print("G68_ANCESTRAL_SURVIVE_CUSTODY",json.dumps(result,sort_keys=True),flush=True)
+
 if __name__=="__main__":
     import sys
     if sys.argv[1:]==["--cold-restore"]:cold_restore()
+    elif sys.argv[1:]==["--recover-survive-custody"]:recover_survive_custody()
     else:main()
