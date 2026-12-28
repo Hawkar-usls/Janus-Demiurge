@@ -1,5 +1,9 @@
 name: JANUS G68 Independent SURVIVE MAAT Entry R1
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/janus-g68-independent-maat-entry-r1.yml'
+      - 'tools/janus_g68_independent_maat_entry_r1.py'
   workflow_dispatch:
   push:
     branches: [main]
@@ -13,12 +17,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   independent-evaluation:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/g68-cold-restore-r5'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -31,17 +36,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Pin the actual producer artifact metadata before using the existing download path.
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17715578222 --jq '.digest')" = 'sha256:948273a00fa30b73a635af7867765967b873ae658441e738da6bf03adf80b7b1'
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17985380377 --jq '.digest')" = 'sha256:a18a55138a31bbe5738861d30b83c4c38489033cbc063f7349403ade49fed92c'
           mkdir -p runtime/g68-independent/founder runtime/g68-independent/descendant
           gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/g68-independent/founder
           gh run download 52130957126 --repo "$GITHUB_REPOSITORY" --name janus-g68-founder-descent-52130957126 --dir runtime/g68-independent/descendant
           echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  runtime/g68-independent/founder/candidate.pt' | sha256sum -c -
           echo '955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a  runtime/g68-independent/descendant/candidate.pt' | sha256sum -c -
+      - name: Independently cold-restore existing G68 state without any gradient step
+        run: python -m tools.janus_g68_independent_maat_entry_r1 --cold-restore
       - name: Independent frozen anchor comparison and MAAT evidence inventory
+        if: github.event_name != 'pull_request'
         run: python -m tools.janus_g68_independent_maat_entry_r1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: janus-g68-independent-maat-entry-${{ github.run_id }}
-          path: runtime/g68-independent/survive-maat.json
+          path: |
+            runtime/g68-independent/survive-maat.json
+            runtime/g68-independent/cold-restore.json
           if-no-files-found: warn
           retention-days: 90
