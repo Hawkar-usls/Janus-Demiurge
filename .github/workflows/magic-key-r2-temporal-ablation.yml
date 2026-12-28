@@ -1,0 +1,110 @@
+name: JANUS MAGIC KEY R2 G67 AURA CHRONOS 10s ablation
+on:
+  pull_request:
+    paths:
+      - 'tools/magic_key_r2_temporal_ablation.py'
+      - '.github/workflows/magic-key-r2-temporal-ablation.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Verify real frozen source bytes, then seal labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python -m tools.magic_key_r2_temporal_ablation prepare
+          --manifest-url https://raw.githubusercontent.com/Hawkar-usls/janus-meta-registry/0293b2e5021cfaadae6a09b63cad1f9a8bfba3c5/data/JANUS-MAGIC-KEY-R2-AURA-CHRONOS-TEMPORAL-ABLATION-PREREG-2026-12-28.json
+          --manifest-sha 050aa4b668ede56f9b5b279a984b641b6fb188c5aa3f11392a9173db2bed7b49
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magic-key-temporal-visible
+          path: runtime/magic-key-r2-temporal/visible/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magic-key-temporal-sealed
+          path: runtime/magic-key-r2-temporal/sealed/
+          if-no-files-found: error
+          retention-days: 30
+  select:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: magic-key-temporal-visible
+          path: runtime/magic-key-r2-temporal/visible/
+      - name: Retrieve exact historical G67 and pinned AURA source (no retrieval DB)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/magic-key-temporal-g67 runtime/magic-key-temporal-aura
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir runtime/magic-key-temporal-g67
+          for f in aura_5d_spiral_v2.py aura_semantic_predictive_core_v2.py; do
+            curl -fsSL --max-time 30 "https://raw.githubusercontent.com/Hawkar-usls/aura-oracle-tg/e78aae1cf98f29e27caa71d2b5b339466f068926/tools/$f" -o "runtime/magic-key-temporal-aura/$f"
+          done
+      - name: Run actual temporal experiment in network-isolated no-label process
+        run: |
+          set -euo pipefail
+          test ! -e runtime/magic-key-r2-temporal/sealed
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups env -i PATH=/usr/bin:/bin HOME="$HOME" PYTHONDONTWRITEBYTECODE=1 "$(command -v python)" -m tools.magic_key_r2_temporal_ablation select --checkpoint runtime/magic-key-temporal-g67/candidate.pt --aura-dir runtime/magic-key-temporal-aura
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magic-key-temporal-predictions
+          path: runtime/magic-key-r2-temporal/predictions/
+          if-no-files-found: error
+          retention-days: 30
+  score:
+    needs: [prepare, select]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: magic-key-temporal-visible
+          path: runtime/magic-key-r2-temporal/visible/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: magic-key-temporal-sealed
+          path: runtime/magic-key-r2-temporal/sealed/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: magic-key-temporal-predictions
+          path: runtime/magic-key-r2-temporal/predictions/
+      - name: Open sealed labels after predictions and calculate paired readback
+        run: python -m tools.magic_key_r2_temporal_ablation score
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magic-key-temporal-readback
+          path: runtime/magic-key-r2-temporal/receipt/
+          if-no-files-found: error
+          retention-days: 30
