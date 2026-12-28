@@ -20,7 +20,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
       - name: Validate canonical promoted checkpoint and load native model
-        run: python tools/magic_key_r2_native_checkpoint_preflight.py
+        run: python -m tools.magic_key_r2_native_checkpoint_preflight
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
