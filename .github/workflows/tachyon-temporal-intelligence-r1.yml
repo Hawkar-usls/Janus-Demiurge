@@ -44,6 +44,10 @@ jobs:
             /janus_model/extensions/*.py
             /tests/__init__.py
             /tests/test_tachyon_temporal_intelligence.py
+            /tests/test_tachyon_experience_bridge_r1.py
+            /tests/test_janus_ocean_existing_receipt_confluence_r1.py
+            /tests/test_ocean_r3_registry_bridge.py
+            /experiments/ocean_transformer/ocean_r3_registry_bridge.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -53,6 +57,30 @@ jobs:
         run: |
           python -m py_compile janus_model/extensions/tachyon_causal_memory.py tools/tachyon_temporal_anchor_r1.py tools/tachyon_temporal_anchor_r2.py tools/tachyon_experience_bridge_r1.py tools/tachyon_semantic_corpus_preflight_r3.py
           python -m unittest -v tests/test_tachyon_temporal_intelligence.py
+      - name: Verify existing Ocean and TACHYON boundaries
+        run: |
+          python -m unittest -v tests/test_tachyon_experience_bridge_r1.py tests/test_janus_ocean_existing_receipt_confluence_r1.py tests/test_ocean_r3_registry_bridge.py
+      - name: Replay pinned actual comparator source through the existing Ocean consumer
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/tachyon-semantic-ocean-adapter-r4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p semantic-replay/source
+          gh run download 52246382047 --repo "$GITHUB_REPOSITORY" --name semantic-source --dir semantic-replay/source
+          echo 'dc71e0852d62d72fc4b4d8c61e4581b7346ef22550804261f10a2d7ba54b5feb  semantic-replay/source/source.json' | sha256sum -c -
+          git init -q semantic-replay/registry
+          git -C semantic-replay/registry fetch --quiet --depth=1 https://github.com/Hawkar-usls/janus-meta-registry.git 550ab6520880232bcc9d208edc26b819eaeb32a9
+          git -C semantic-replay/registry show FETCH_HEAD:data/autonomy_loop/strong_arms/TACHYON_SEMANTIC_CORPUS_R3-52246382047.json > semantic-replay/registry.json
+          test "$(git hash-object semantic-replay/registry.json)" = 7e03e8134bf6ca0345e82708557389d40cd7b66b
+          python -m tools.tachyon_experience_bridge_r1 semantic-ocean-replay semantic-replay/registry.json semantic-replay/source/source.json semantic-ocean-out
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/tachyon-semantic-ocean-adapter-r4'
+        with:
+          name: semantic-ocean-adapter-witness
+          path: semantic-ocean-out/*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Fetch actual main run history and freeze target-free projections
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
         env:

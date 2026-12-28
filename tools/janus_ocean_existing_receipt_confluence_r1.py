@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROLES = ("river_confluence", "ocean_registry_bridge", "generation_controller",
-         "native_anchor", "survive", "independent_maat", "native_context_shadow")
+         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow")
 LIMIT = 2_000_000
 
 
@@ -40,6 +40,51 @@ def context_shadow_metadata(obj):
             "training_admitted": False, "shadow_observation": True}
 
 
+
+def semantic_comparator_metadata(obj):
+    """Observation-only format witness, not a new Native-admission role."""
+    from tools.tachyon_experience_bridge_r1 import (
+        SEMANTIC_PROPOSAL, SEMANTIC_REGISTRY_COMMIT, SEMANTIC_REGISTRY_BLOB,
+        SEMANTIC_REGISTRY_PATH, SEMANTIC_SOURCE_RAW, SEMANTIC_CANDIDATE_SEAL,
+        SEMANTIC_RESULT_SEAL,
+    )
+    from janus_model.extensions import temporal_address as t
+    from tools.tachyon_semantic_corpus_preflight_r3 import PARENTS
+    if (not t.verified(obj) or obj.get("schema") != SEMANTIC_PROPOSAL
+            or obj.get("status") != "NATIVE_FORMAT_VERIFIED_ADMISSION_HOLD"
+            or obj.get("registry_commit") != SEMANTIC_REGISTRY_COMMIT
+            or obj.get("registry_blob") != SEMANTIC_REGISTRY_BLOB
+            or obj.get("registry_path") != SEMANTIC_REGISTRY_PATH
+            or obj.get("source_raw_sha256") != SEMANTIC_SOURCE_RAW
+            or obj.get("source_canonical_sha256") != "6c4a5135f229ff9a232c17d8fadab2012649e89595d792b875d5a0e284892131"
+            or obj.get("source_candidate_sha256") != SEMANTIC_CANDIDATE_SEAL
+            or obj.get("source_result_sha256") != SEMANTIC_RESULT_SEAL
+            or obj.get("lineage") != PARENTS or obj.get("groups") != 9
+            or obj.get("derived_views") != 36 or obj.get("distinct_source_groups") != 9
+            or obj.get("open_diagnostic_groups") != 3
+            or obj.get("target_format") != "SINGLE_BYTE_A_OR_B"
+            or obj.get("native_trainer_contract") != "HOLD_AB_NOT_SF_AND_NOT_GENERAL_TEXT"
+            or any(obj.get(k) is not True for k in ("prompt_only_input","group_atomic","within_replay_disjoint"))
+            or any(obj.get(k) is not False for k in ("raw_labels_exported","independent_source_exclusion",
+                    "independent_exam","source_admitted","training_admitted","training_authorized","promotion_authority"))
+            or obj.get("gradient_updates") != 0 or obj.get("authority_delta") != 0
+            or obj.get("synthetic_observations") != 0 or obj.get("survive") != "NOT_RUN"
+            or obj.get("maat") != "HOLD"):
+        raise ValueError("SEMANTIC_COMPARATOR_OBSERVATION_HOLD")
+    for k in ("candidate_membership_commitment_sha256", "source_canonical_sha256"):
+        t.sha(obj.get(k))
+    lo, hi = obj.get("min_tokens_including_target"),obj.get("max_tokens_including_target")
+    if type(lo) is not int or type(hi) is not int or not 0 < lo <= hi <= 128:
+        raise ValueError("SEMANTIC_COMPARATOR_CONTEXT")
+    return {"source_content_sha256":obj["sha256"],
+            "candidate_membership_commitment_sha256":obj["candidate_membership_commitment_sha256"],
+            "source_candidate_sha256":obj["source_candidate_sha256"],
+            "checkpoint_sha256":PARENTS["G68-NEW"], "candidate_sha256":None,
+            "groups":obj["groups"],"derived_views":obj["derived_views"],
+            "survive_status":"NOT_RUN","maat_status":"HOLD",
+            "training_admitted":False,"shadow_observation":True}
+
+
 def collect(inputs):
     records = []
     for role, path in inputs:
@@ -61,6 +106,8 @@ def collect(inputs):
                   "candidate_sha256": obj.get("candidate_sha256")}
         if role == "native_context_shadow":
             record.update(context_shadow_metadata(obj))
+        if role == "semantic_comparator_shadow":
+            record.update(semantic_comparator_metadata(obj))
         records.append(record)
     return {"schema": "janus.ocean.existing_receipt_confluence.r1",
             "status": "OBSERVATION_ONLY", "sources": records,
