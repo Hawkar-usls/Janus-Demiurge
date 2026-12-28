@@ -1,0 +1,159 @@
+name: JANUS PRISM R2 learned real sensor router
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'tools/janus_prism_r2.py'
+      - '.github/workflows/janus-prism-r2.yml'
+permissions:
+  contents: read
+concurrency:
+  group: prism-r2-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+env:
+  JANUS_EXPERIMENT_SHA: ${{ github.event.pull_request.head.sha }}
+jobs:
+  acquire:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/janus-prism-r2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Acquire UCI HAR; separate labelled training from unlabelled heldout subjects
+        run: python -m tools.janus_prism_r2 acquire --out "$RUNNER_TEMP/prism-data"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r2-training-input
+          path: ${{ runner.temp }}/prism-data/training-input.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r2-test-input
+          path: ${{ runner.temp }}/prism-data/test-input.json
+          if-no-files-found: error
+          retention-days: 90
+  learn:
+    needs: acquire
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r2-training-input
+          path: ${{ runner.temp }}/prism-train
+      - name: Learn and seal the route table on training participants only
+        run: python -m tools.janus_prism_r2 learn --input "$RUNNER_TEMP/prism-train/training-input.json" --out "$RUNNER_TEMP/prism-policy"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r2-policy
+          path: ${{ runner.temp }}/prism-policy/*.json
+          if-no-files-found: error
+          retention-days: 90
+  predict:
+    needs: learn
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r2-policy
+          path: ${{ runner.temp }}/prism-policy
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r2-test-input
+          path: ${{ runner.temp }}/prism-test
+      - name: Apply frozen policy and seal all arms without test labels
+        run: python -m tools.janus_prism_r2 predict --policy "$RUNNER_TEMP/prism-policy/policy-state.json" --refs "$RUNNER_TEMP/prism-policy/policy-reference.json" --input "$RUNNER_TEMP/prism-test/test-input.json" --out "$RUNNER_TEMP/prism-pred"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r2-predictions
+          path: ${{ runner.temp }}/prism-pred/predictions.json
+          if-no-files-found: error
+          retention-days: 90
+  grade:
+    needs: predict
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r2-policy
+          path: ${{ runner.temp }}/prism-policy
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r2-predictions
+          path: ${{ runner.temp }}/prism-pred
+      - name: Reacquire source; replay frozen decisions; grade all subjects and controls
+        run: python -m tools.janus_prism_r2 grade --policy "$RUNNER_TEMP/prism-policy/policy-state.json" --input "$RUNNER_TEMP/prism-pred/predictions.json" --out "$RUNNER_TEMP/prism-result"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r2-result
+          path: ${{ runner.temp }}/prism-result/result.json
+          if-no-files-found: error
+          retention-days: 90
