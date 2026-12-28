@@ -54,21 +54,33 @@ def acquire_source():
         if not m:continue
         s,trial=map(int,m.groups());r1.need((s,trial) not in records and 1<=s<=36,"RECORDING_ID")
         r1.need(0<z.getinfo(name).file_size<=12_000_000,"MEMBER_SIZE")
-        data=z.read(name);arr=np.loadtxt(io.BytesIO(data),skiprows=1,dtype=np.float64)
-        r1.need(arr.ndim==2 and arr.shape[1]==10 and len(arr)>=10000 and np.isfinite(arr).all(),"RECORDING_SHAPE")
+        data=z.read(name);lines=data.splitlines()[1:]
+        r1.need(len(lines)>=10000,"RECORDING_SHAPE")
+        n=len(lines)//WINDOW;tails+=len(lines)%WINDOW
+        blocks=[];valid_ids=[];malformed_rows=0
+        for w in range(n):
+            block=lines[w*WINDOW:(w+1)*WINDOW]
+            bad=sum(len(line.split())!=10 for line in block)
+            if bad:
+                malformed_rows+=bad
+            else:
+                blocks.extend(block);valid_ids.append(w)
+        r1.need(bool(valid_ids),"NO_VALID_WINDOWS")
+        arr=np.loadtxt(io.BytesIO(b"\n".join(blocks)),dtype=np.float64)
+        r1.need(arr.shape==(len(valid_ids)*WINDOW,10) and np.isfinite(arr).all(),"RECORDING_SHAPE")
         yy=arr[:,9];r1.need(np.isin(yy,np.arange(8)).all(),"CLASS_RANGE")
-        n=len(arr)//WINDOW;tails+=len(arr)%WINDOW
-        a=arr[:n*WINDOW,1:9].reshape(n,WINDOW,8)
+        a=arr[:,1:9].reshape(len(valid_ids),WINDOW,8)
         # Label-free fixed windows; 3 physical signal summaries per electrode.
         stats=np.log1p(np.stack([np.abs(a).mean(1),np.sqrt((a*a).mean(1)),a.std(1)],axis=2))/8
-        xx=stats.reshape(n,24);r1.need(np.isfinite(xx).all(),"FEATURE_FINITE")
-        labels=yy[:n*WINDOW].reshape(n,WINDOW)
+        xx=stats.reshape(len(valid_ids),24);r1.need(np.isfinite(xx).all(),"FEATURE_FINITE")
+        labels=yy.reshape(len(valid_ids),WINDOW)
         rows=[]
-        for x,y in zip(xx,labels):
-            rows.append(dict(i=index,subject=s,x=x.tolist(),y=int(y[0]) if (y==y[0]).all() else -1))
-            index+=1
+        for w,x,y in zip(valid_ids,xx,labels):
+            rows.append(dict(i=index+w,subject=s,x=x.tolist(),y=int(y[0]) if (y==y[0]).all() else -1))
+        index+=n
         records[s,trial]=rows
-        members[name]=dict(sha256=r1.sha(data),samples=len(arr),windows=n)
+        members[name]=dict(sha256=r1.sha(data),samples=len(lines),windows=n,valid_windows=len(valid_ids),
+            malformed_rows_in_complete_windows=malformed_rows,malformed_windows=n-len(valid_ids))
     z.close()
     r1.need(set(records)=={(s,t) for s in range(1,37) for t in (1,2)},"RECORDING_POPULATION")
     roles=partition();rows={};audit={};seen=set()
