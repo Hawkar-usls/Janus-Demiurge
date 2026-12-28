@@ -57,6 +57,36 @@ jobs:
           from pathlib import Path
           root=Path('runtime/g68-acquisition')
           entries=[]
+          # Inspect actual source structure without exporting private labels or predictions.
+          from janus_model.extensions import generation67_proof as proof,g67_prospective_panels as panels
+          historical=panels.verified_observations(proof.load_protocol())
+          known_ids=set()
+          for row in historical:
+              for key in ('source_receipt_sha256','root','task_id','run_id','source_root','feature_sha256'):
+                  value=row.get(key)
+                  if value is not None:known_ids.add(str(value))
+          def describe(value,depth=0):
+              if isinstance(value,dict):
+                  return {'kind':'object','keys':sorted(value.keys())[:80],
+                      'children':{k:describe(v,depth+1) for k,v in value.items()
+                          if depth<2 and isinstance(v,(list,dict))}}
+              if isinstance(value,list):
+                  return {'kind':'array','length':len(value),
+                      'first_structure':describe(value[0],depth+1) if value and depth<3 else None}
+              return {'kind':type(value).__name__}
+          def id_candidates(value,depth=0):
+              found=[]
+              if depth>8:return found
+              if isinstance(value,dict):
+                  for k,v in value.items():
+                      if k in ('run_id','source_run','source_root','root','task_id','source_receipt_sha256',
+                               'feature_sha256','source_id','event_id','forecast_id','observation_id') and isinstance(v,(str,int)):
+                          found.append({'field':k,'value_sha256':hashlib.sha256(str(v).encode()).hexdigest(),
+                              'historical_exact_match':str(v) in known_ids})
+                      elif isinstance(v,(dict,list)):found.extend(id_candidates(v,depth+1))
+              elif isinstance(value,list):
+                  for v in value[:1000]:found.extend(id_candidates(v,depth+1))
+              return found[:200]
           meta=json.loads((root/'artifacts-52144658066.json').read_text())
           expected={17990530905,17990520834,17990341545}
           assert {a['id'] for a in meta['artifacts']}==expected,'ARTIFACT_SET_CHANGED'
@@ -80,8 +110,13 @@ jobs:
                       assert not info.filename.startswith('/') and '..' not in Path(info.filename).parts,'UNSAFE_MEMBER'
                       if info.is_dir():continue
                       data=z.read(info)
+                      parsed=json.loads(data) if _json_valid(data) else None
                       members.append({'path':info.filename,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),
-                          'json_parseable':_json_valid(data)})
+                          'json_parseable':parsed is not None,
+                          'structure':describe(parsed) if parsed is not None else None,
+                          'identity_candidates':id_candidates(parsed) if parsed is not None else [],
+                          'historical_comparison_scope':'VERIFIED_COMMITTED_CONDUCTOR_ROWS_ONLY',
+                          'training_validation_spent_exclusion_verified':False})
               entries.append({'artifact_id':aid,'name':artifact['name'],
                   'archive_bytes':len(raw),'archive_sha256':hashlib.sha256(raw).hexdigest(),
                   'members':members,'admission':'QUARANTINE','exam_answers_read':False})
