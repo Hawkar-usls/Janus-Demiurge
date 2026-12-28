@@ -1,0 +1,214 @@
+name: JANUS PRISM R3 guarded real EMG adaptation
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - tools/janus_prism_r3.py
+      - .github/workflows/janus-prism-r3.yml
+permissions:
+  contents: read
+concurrency:
+  group: prism-r3-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+env:
+  JANUS_EXPERIMENT_SHA: ${{ github.event.pull_request.head.sha }}
+  OPENBLAS_NUM_THREADS: "1"
+jobs:
+  acquire:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/janus-prism-r3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /tools/janus_prism_r3.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - run: python -m tools.janus_prism_r3 acquire --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-training
+          path: ${{ runner.temp }}/out/training.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-validation
+          path: ${{ runner.temp }}/out/validation.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-test
+          path: ${{ runner.temp }}/out/test.json
+          if-no-files-found: error
+          retention-days: 90
+  learn:
+    needs: acquire
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /tools/janus_prism_r3.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-training
+          path: ${{ runner.temp }}/training
+      - run: python -m tools.janus_prism_r3 learn --input "$RUNNER_TEMP/training" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-policy
+          path: ${{ runner.temp }}/out/policy.json
+          if-no-files-found: error
+          retention-days: 90
+  validate:
+    needs: learn
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /tools/janus_prism_r3.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-policy
+          path: ${{ runner.temp }}/policy
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-validation
+          path: ${{ runner.temp }}/validation
+      - run: python -m tools.janus_prism_r3 validate --policy "$RUNNER_TEMP/policy" --input "$RUNNER_TEMP/validation" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-gate
+          path: ${{ runner.temp }}/out/gate.json
+          if-no-files-found: error
+          retention-days: 90
+  predict:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /tools/janus_prism_r3.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-policy
+          path: ${{ runner.temp }}/policy
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-gate
+          path: ${{ runner.temp }}/gate
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-test
+          path: ${{ runner.temp }}/test
+      - run: python -m tools.janus_prism_r3 predict --policy "$RUNNER_TEMP/policy" --gate "$RUNNER_TEMP/gate" --input "$RUNNER_TEMP/test" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-predictions
+          path: ${{ runner.temp }}/out/predictions.json
+          if-no-files-found: error
+          retention-days: 90
+  grade:
+    needs: predict
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_prism_r1.py
+            /tools/janus_prism_r2.py
+            /tools/janus_prism_r3.py
+            /restored/memory_graph_query.py
+            /restored/synapse_graph_integrity.py
+            /janus_model/__init__.py
+            /janus_model/algorithmic/rashomon.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-policy
+          path: ${{ runner.temp }}/policy
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-gate
+          path: ${{ runner.temp }}/gate
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-r3-predictions
+          path: ${{ runner.temp }}/predictions
+      - run: python -m tools.janus_prism_r3 grade --policy "$RUNNER_TEMP/policy" --gate "$RUNNER_TEMP/gate" --input "$RUNNER_TEMP/predictions" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-r3-result
+          path: ${{ runner.temp }}/out/result.json
+          if-no-files-found: error
+          retention-days: 90
