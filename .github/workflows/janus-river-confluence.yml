@@ -7,6 +7,10 @@ on:
     branches: [main]
     paths:
       - 'tools/janus_river_confluence.py'
+      - 'janus_model/policy/JANUS_RESEARCH_ORGAN_FABRIC.json'
+      - 'janus_model/policy/JANUS_RESEARCH_ORGAN_FABRIC.jsonnet'
+      - 'tools/check_jsonnet_organ_fabric.py'
+      - 'tests/test_jsonnet_organ_fabric.py'
       - 'tests/test_janus_river_confluence.py'
       - 'docs/JANUS_RIVER_CONFLUENCE.md'
       - '.github/workflows/janus-river-confluence.yml'
@@ -14,6 +18,10 @@ on:
     branches: [main]
     paths:
       - 'tools/janus_river_confluence.py'
+      - 'janus_model/policy/JANUS_RESEARCH_ORGAN_FABRIC.json'
+      - 'janus_model/policy/JANUS_RESEARCH_ORGAN_FABRIC.jsonnet'
+      - 'tools/check_jsonnet_organ_fabric.py'
+      - 'tests/test_jsonnet_organ_fabric.py'
       - 'tests/test_janus_river_confluence.py'
       - '.github/workflows/janus-river-confluence.yml'
   workflow_dispatch:
@@ -36,6 +44,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Render trusted Jsonnet organ policy and require exact semantic parity
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'jsonnet==0.21.0 --hash=sha256:85a2089fb77d6db86ef84d9403654d710ba3e41dcf4ad21d0cba2635497ba852' > "${RUNNER_TEMP}/janus-jsonnet-requirements.txt"
+          python -m pip install --no-deps --only-binary=:all: --require-hashes -r "${RUNNER_TEMP}/janus-jsonnet-requirements.txt"
+          python -m tools.check_jsonnet_organ_fabric
+          python -m unittest -v tests.test_jsonnet_organ_fabric
       - name: Offline fail-closed regression gates
         run: python -m unittest -v tests/test_janus_river_confluence.py
       - name: Independently inspect five brain organs and three science organs
