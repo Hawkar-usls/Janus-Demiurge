@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROLES = ("river_confluence", "ocean_registry_bridge", "generation_controller",
-         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow", "physical_policy_shadow")
+         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow", "physical_policy_shadow", "temporal_four_views_shadow")
 LIMIT = 2_000_000
 
 
@@ -120,6 +120,61 @@ def physical_policy_shadow_metadata(obj):
             "training_admitted":False,"shadow_observation":True}
 
 
+def temporal_four_views_metadata(obj):
+    """Only bounded live temporal evidence metadata; no learning labels or MAAT credit."""
+    from janus_model.extensions.temporal_address import verified, sha
+    from janus_model.extensions.temporal_omnipresence import FOUR_SCHEMA, MAX_FOUR_ATTEMPTS, FRESH_AFTER
+    flags = ("sealed_exam_used","training_admitted","training_executed",
+             "promotion_authority","independent_capability_exam")
+    if (not verified(obj) or obj.get("schema") != FOUR_SCHEMA
+            or obj.get("fresh_after_utc") != FRESH_AFTER
+            or any(obj.get(k) is not False for k in flags)
+            or obj.get("synthetic_rows") != 0 or obj.get("authority_delta") != 0
+            or obj.get("survive") != "NOT_RUN" or obj.get("maat") != "HOLD"):
+        raise ValueError("TEMPORAL_FOUR_VIEWS_AUTHORITY_HOLD")
+    sha(obj.get("index_sha256"))
+    cases = obj.get("observations")
+    count = obj.get("selected_attempts")
+    total = obj.get("archive_live_attempts")
+    if (not isinstance(cases,list) or type(count) is not int or type(total) is not int
+            or not 0 <= count <= min(MAX_FOUR_ATTEMPTS,total) or len(cases) != count):
+        raise ValueError("TEMPORAL_FOUR_VIEWS_COHORT_HOLD")
+    source = obj.get("source_commit")
+    if source == "NONE":
+        if count or total:
+            raise ValueError("TEMPORAL_FOUR_VIEWS_SOURCE_HOLD")
+    elif not isinstance(source,str) or len(source)!=40 or any(c not in "0123456789abcdef" for c in source):
+        raise ValueError("TEMPORAL_FOUR_VIEWS_SOURCE_HOLD")
+    seen = set()
+    for r in cases:
+        if (not isinstance(r,dict) or r.get("source_commit") != source
+                or type(r.get("fresh_after_cutoff")) is not bool
+                or type(r.get("platform_corroborated")) is not bool
+                or r.get("causal",{}).get("local_ancestor_chain_verified") is not True
+                or r.get("causal",{}).get("cross_attempt_relation") != "UNKNOWN_NOT_GLOBAL_ORDER"
+                or r.get("physical",{}).get("proper_time_claim") is not False
+                or r.get("informational",{}).get("restore_authority") is not False
+                or r.get("evolutionary",{}).get("independent_maat") is not False
+                or r.get("evolutionary",{}).get("capability_gain") is not None):
+            raise ValueError("TEMPORAL_FOUR_VIEWS_CASE_HOLD")
+        ident = (r.get("run"),r.get("attempt"))
+        if ident in seen:
+            raise ValueError("TEMPORAL_FOUR_VIEWS_DUPLICATE")
+        seen.add(ident)
+        for k in ("timeline_receipt_sha256","chronos_sha256","journal_tip"):
+            sha(r.get(k))
+    corroborated = sum(r["platform_corroborated"] for r in cases)
+    fresh = sum(r["platform_corroborated"] and r["fresh_after_cutoff"] for r in cases)
+    if (obj.get("platform_corroborated_attempts") != corroborated
+            or obj.get("fresh_platform_corroborated_attempts") != fresh
+            or obj.get("status") != ("FRESH_PLATFORM_CORROBORATED_OBSERVATIONS_REVIEW_HOLD" if fresh
+                                    else "HOLD_NO_FRESH_PLATFORM_CORROBORATED_OBSERVATIONS")):
+        raise ValueError("TEMPORAL_FOUR_VIEWS_SUMMARY_HOLD")
+    return {"source_content_sha256":obj["sha256"],"source_commit":source,"selected_attempts":count,
+            "platform_corroborated_attempts":corroborated,"fresh_platform_corroborated_attempts":fresh,
+            "maat_status":"HOLD","survive_status":"NOT_RUN","candidate_sha256":None,
+            "training_admitted":False,"shadow_observation":True}
+
 def collect(inputs):
     records = []
     for role, path in inputs:
@@ -145,6 +200,8 @@ def collect(inputs):
             record.update(semantic_comparator_metadata(obj))
         if role == "physical_policy_shadow":
             record.update(physical_policy_shadow_metadata(obj))
+        if role == "temporal_four_views_shadow":
+            record.update(temporal_four_views_metadata(obj))
         records.append(record)
     return {"schema": "janus.ocean.existing_receipt_confluence.r1",
             "status": "OBSERVATION_ONLY", "sources": records,
