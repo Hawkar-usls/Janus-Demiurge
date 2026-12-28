@@ -6,6 +6,7 @@ on:
       - 'tools/chronos_causal_inversion_r1.py'
       - 'tools/chronos_causal_inversion_r2.py'
       - 'tools/chronos_causal_inversion_r3.py'
+      - 'tools/chronos_causal_inversion_r5_audit.py'
       - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
       - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
       - '.github/workflows/chronos-causal-inversion-r1.yml'
@@ -91,5 +92,45 @@ jobs:
         with:
           name: causal-inversion-r3-ocean-gate
           path: ${{ runner.temp }}/gate/*.json
+          if-no-files-found: error
+          retention-days: 90
+
+  independent-source-audit:
+    needs: format-ocean
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/chronos-causal-inversion-r1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/chronos_causal_inversion_r5_audit.py
+            /janus_model/__init__.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52188772079
+          name: causal-inversion-r3-corpus-candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52188772079
+          name: causal-inversion-r3-corpus-verification
+          path: ${{ runner.temp }}/verification
+      - name: Separately reacquire the four original official products and cross-check physical labels
+        run: python -m tools.chronos_causal_inversion_r5_audit --candidate "$RUNNER_TEMP/candidate/corpus-candidate.json" --replay "$RUNNER_TEMP/verification/corpus-verification.json" --out "$RUNNER_TEMP/r5/source-audit.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: causal-inversion-r5-independent-source-audit
+          path: ${{ runner.temp }}/r5/source-audit.json
           if-no-files-found: error
           retention-days: 90

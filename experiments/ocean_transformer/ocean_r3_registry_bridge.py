@@ -63,6 +63,25 @@ def consume_ocean_confluence_witness(witness, source_receipt):
                 "survive_status":"NOT_RUN","maat_status":"HOLD","registry_chronology_changed":False,
                 "training_authorized":False,"promotion_authority":False,"new_scheduler":False,
                 "status":"OBSERVED_HOLD"}
+
+    if entry.get("role")=="semantic_comparator_shadow":
+        from tools.janus_ocean_existing_receipt_confluence_r1 import semantic_comparator_metadata
+        bound=semantic_comparator_metadata(source_receipt)
+        require(all(entry.get(k)==v for k,v in bound.items()),"OCEAN_SEMANTIC_IDENTITY_MISMATCH")
+        require(entry.get("source_schema")==source_receipt["schema"] and
+                entry.get("reported_status")==source_receipt["status"] and
+                witness.get("status")=="OBSERVATION_ONLY" and witness.get("source_count")==1 and
+                witness.get("new_scheduler") is False and witness.get("independent_exam") is False,
+                "OCEAN_SEMANTIC_AUTHORITY")
+        require(isinstance(entry.get("bytes_sha256"),str) and SHA64.fullmatch(entry["bytes_sha256"]),
+                "OCEAN_SEMANTIC_BYTE_DIGEST_MISSING")
+        return {"schema":"janus.ocean.r3.confluence_return_witness.r1",
+                "consumer":"experiments/ocean_transformer/ocean_r3_registry_bridge.py",
+                "source_role":"semantic_comparator_shadow",
+                "source_bytes_sha256":entry["bytes_sha256"], **bound,
+                "registry_chronology_changed":False,"native_gradient_intake":False,
+                "training_authorized":False,"promotion_authority":False,"new_scheduler":False,
+                "status":"OBSERVED_HOLD"}
     if entry.get("role")=="physical_policy_shadow":
         from tools.janus_ocean_existing_receipt_confluence_r1 import physical_policy_shadow_metadata
         bound=physical_policy_shadow_metadata(source_receipt)
