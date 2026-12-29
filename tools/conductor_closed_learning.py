@@ -122,7 +122,7 @@ def matched_feedback(prior, plan, result, intake):
         "agent_feedback": decisions, "blocked_transfer_recipients": blocked,
         "transfer_status": "HOLD_MATCHED_AGENT_RESULT" if blocked else "HOLD_INDEPENDENT_REVIEW",
         "prospective_groups": groups, "prospective_status": intake["status"],
-        "intake_protocol": intake.get("protocol"),
+        "intake_protocol": intake.get("protocol"), "intake_custody_amendment": intake.get("custody_amendment"),
         "independent_exam": False, "production_promotion": False,
         "complete_cycles_credited": 0, "new_gradient_updates": 0, "authority": False,
         "feedback_scope": "EXACT_HISTORICAL_MATCHED_LEAGUE_ONLY",
@@ -500,10 +500,15 @@ def main():
         return
     raw = intake.read_bytes()
     require(0 < len(raw) <= 1_000_000, "INTAKE_SIZE")
-    from tools.conductor_epistemic_intake_r2 import PROTOCOL, CUTOFF, RULE_BLOB, EVAL_BLOB
+    from tools.conductor_epistemic_intake_r2 import (PROTOCOL, CUTOFF, RULE_BLOB, EVAL_BLOB,
+        AMENDMENT, CONTRACT_SHA256, ANCHOR_BLOB, ANCHOR_SHA256)
     source = json.loads(raw)
     require(source.get("protocol") == PROTOCOL and source.get("cutoff") == CUTOFF
             and source.get("rule_blob") == RULE_BLOB and source.get("eval_blob") == EVAL_BLOB
+            and source.get("custody_amendment") == AMENDMENT
+            and source.get("evaluation_contract_sha256") == CONTRACT_SHA256
+            and source.get("anchor_blob") == ANCHOR_BLOB and source.get("anchor_sha256") == ANCHOR_SHA256
+            and source.get("authority") is False
             and source.get("training_admitted") is False and source.get("independent_exam") is False,
             "R21_INTAKE_BIND")
     report = matched_feedback(published(R1 / "result.json"), published(R2 / "plan.json"),
@@ -514,7 +519,7 @@ def main():
     if latest.is_file():
         previous = json.loads(latest.read_bytes())
         verify(previous)
-        keys = ("league_result", "intake_protocol", "prospective_status", "prospective_groups",
+        keys = ("league_result", "intake_protocol", "intake_custody_amendment", "prospective_status", "prospective_groups",
                 "agent_feedback", "next_action")
         if all(previous.get(key) == report[key] for key in keys):
             print("CLOSED_LEARNING_FEEDBACK UNCHANGED", previous["sha256"])

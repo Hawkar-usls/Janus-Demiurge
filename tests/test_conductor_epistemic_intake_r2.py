@@ -1,4 +1,5 @@
 """Read-only R2.1 rule-custody checks on real immutable history."""
+import copy
 import json
 import unittest
 from pathlib import Path
@@ -22,6 +23,32 @@ class EpistemicRuleCustodyTests(unittest.TestCase):
             obj, gate, raw_hash = lane.receipt(lane.LEGACY_CUTOFF, path)
             self.assertEqual(gate, obj["promotion_gate"])
             self.assertEqual(len(raw_hash), 64)
+
+    def test_cutoff_or_readded_receipt_path_rejected(self):
+        seen = lane.cutoff_paths()
+        self.assertIn(lane.CONTROL, seen)
+        with self.assertRaisesRegex(ValueError, "RECEIPT_PATH_ALREADY_PUBLISHED"):
+            lane.claim_new_path(lane.CONTROL, seen)
+        # Negative unit test only: a path not in this actual cutoff tree.
+        fresh = "janus_model/receipts/training-999999999999999999.json"
+        self.assertNotIn(fresh, seen)
+        lane.claim_new_path(fresh, seen)
+        with self.assertRaisesRegex(ValueError, "RECEIPT_PATH_ALREADY_PUBLISHED"):
+            lane.claim_new_path(fresh, seen)
+
+    def test_real_receipt_contract_and_anchor_mutations_rejected(self):
+        obj, _, _ = lane.receipt(lane.LEGACY_CUTOFF, lane.CONTROL)
+        lane.verify_receipt_contract(obj)
+        for field, reason in (("evaluation_contract_sha256", "RECEIPT_EVAL_CONTRACT"),
+                              ("anchor_sha256", "RECEIPT_ANCHOR")):
+            changed = copy.deepcopy(obj)
+            changed[field] = "0" * 64
+            with self.assertRaisesRegex(ValueError, reason):
+                lane.verify_receipt_contract(changed)
+        changed = copy.deepcopy(obj)
+        changed["evaluation_contract"]["anchor"]["seed"] += 1
+        with self.assertRaisesRegex(ValueError, "RECEIPT_EVAL_IDENTITY"):
+            lane.verify_receipt_contract(changed)
 
     def test_historical_six_not_reclassified(self):
         path = "demiurge/conductor/state/EPISTEMIC_ASSIMILATION_R2/50782016200-1.json"
