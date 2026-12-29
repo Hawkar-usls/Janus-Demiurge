@@ -98,6 +98,71 @@ class Custody(unittest.TestCase):
             a.validate({**self.row, "proposal_sha": other,
                         "tree_sha": git("rev-parse", "HEAD^{tree}")}, other)
 
+    def carrier(self, base, previous=None, mutate=None):
+        """Local Git fixture: model protected-branch merge shape only."""
+        git("checkout", "--detach", base)
+        Path(self.state).write_text('{"version":1}')
+        if mutate:
+            mutate()
+        git("add", ".")
+        tree = git("write-tree")
+        carrier = git("commit-tree", tree, "-p", previous or self.head, "-p", base,
+                      "-m", "evidence carrier")
+        git("reset", "--hard", base)
+        return carrier
+
+    def test_transport_exact_original_survives_canonical_updates(self):
+        git("reset", "--hard", self.base)
+        base1 = self.commit("unrelated-one", "v1")
+        head1 = self.carrier(base1)
+        git("checkout", "--detach", base1)
+        base2 = self.commit("unrelated-two", "v2")
+        head2 = self.carrier(base2, head1)
+        changes = a.validate(self.row, base2)
+        a.verify_transport(self.row, head1, base2, changes)
+        a.verify_transport(self.row, head2, base2, changes)
+        self.assertEqual(git("rev-parse", head2 + "^1^1"), self.head)
+        a.freshness(self.row, base2, changes)
+        # Squash merge is evaluated against the exact source payload as before.
+        merged = git("commit-tree", git("rev-parse", head2 + "^{tree}"),
+                     "-p", base2, "-m", "ordinary squash")
+        a.merged_readback(self.row, merged, merged, changes)
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_CHAIN_LIMIT"):
+            with patch.object(a, "MAX_TRANSPORT_MERGES", 1):
+                a.verify_transport(self.row, head2, base2, changes)
+
+    def test_transport_rejects_modified_payload_and_extra_path(self):
+        git("reset", "--hard", self.base)
+        base = self.commit("unrelated", "v1")
+        changes = a.validate(self.row, base)
+        tampered = self.carrier(base, mutate=lambda: Path(self.state).write_text('{"version":2}'))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_PAYLOAD_MISMATCH"):
+            a.verify_transport(self.row, tampered, base, changes)
+        git("reset", "--hard", base)
+        extra = self.carrier(base, mutate=lambda: Path("intrusion").write_text("x"))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_EXTRA_PATHS"):
+            a.verify_transport(self.row, extra, base, changes)
+        git("reset", "--hard", base)
+        original_tree = git("rev-parse", self.head + "^{tree}")
+        rebased = git("commit-tree", original_tree, "-p", base, "-m", "invalid rebase")
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_PARENTS"):
+            a.verify_transport(self.row, rebased, base, changes)
+
+    def test_transport_rejects_noncanonical_and_stale_bases(self):
+        git("reset", "--hard", self.base)
+        canonical = self.commit("unrelated", "canonical")
+        git("checkout", "--detach", self.base)
+        foreign = self.commit("alien", "foreign")
+        head = self.carrier(foreign)
+        changes = a.validate(self.row, canonical)
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_CANONICAL_BASE"):
+            a.verify_transport(self.row, head, canonical, changes)
+        git("reset", "--hard", canonical)
+        stale = self.commit(self.state, '{"version":3}')
+        head = self.carrier(stale)
+        with self.assertRaisesRegex(RuntimeError, "STALE_PATH"):
+            a.verify_transport(self.row, head, stale, changes)
+
     def test_merge_on_unrelated_branch_rejected(self):
         git("reset", "--hard", self.base)
         alternate = self.commit("independent", "other")
@@ -127,6 +192,15 @@ class Admission(unittest.TestCase):
         other = {**self.review, "id": 2, "state": "CHANGES_REQUESTED",
                  "user": {"login": "other", "type": "User"}}
         self.assertFalse(a.approved(self.pr, [self.review, other]))
+
+    def test_transport_identity_restricted_to_non_promoting_lanes(self):
+        ref = "janus/nimb-transport/research-spine/123-1"
+        self.assertEqual(a.review_identity(ref),
+                         ("janus/nimb-review/research-spine/123-1", "research-spine", "123", "1", True))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_LANE"):
+            a.review_identity("janus/nimb-transport/outcome-learning/123-1")
+        with self.assertRaisesRegex(RuntimeError, "LANE_OR_ATTEMPT"):
+            a.review_identity("janus/nimb-transport/conductor/123-2")
 
     def test_identity_and_routes(self):
         for lane in ("native-training", "unknown"):
