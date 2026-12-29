@@ -132,15 +132,29 @@ jobs:
           known=("data/ocean/OCEAN-52107995994-1.json","data/ocean/OCEAN-52097701939-1.json")
           refusals={r["path"]:r for r in manifest["ocean_training_refused"]}
           selected={r["path"] for r in manifest["records"]}
+          selected_sha={r["sha256"] for r in manifest["records"]}
           docs=[]
           for rel in known:
               raw=(root/rel).read_bytes()
               obj=json.loads(raw)
               sha=hashlib.sha256(raw).hexdigest()
               assert obj["training_authorized"] is False
-              assert refusals[rel]["sha256"]==sha and rel not in selected
+              assert refusals[rel]["sha256"]==sha and rel not in selected and sha not in selected_sha
               assert rel not in (out/"corpus/train.txt").read_text()
               docs.append({"path":rel,"sha256":sha,"training_authorized":False})
+          # Read-only alias regression: use actual archived bytes outside the Git checkout.
+          # No synthetic training source is introduced.
+          import tempfile
+          from janus_model.corpus import scan_ocean_source_holds
+          alias_proof=[]
+          with tempfile.TemporaryDirectory() as scratch:
+              scratch=Path(scratch)
+              for i,doc in enumerate(docs):
+                  alias=scratch/f"neutral-{i}.txt"
+                  alias.write_bytes((root/doc["path"]).read_bytes())
+                  inv,held=scan_ocean_source_holds(scratch,[alias])
+                  assert inv[0][1]==doc["sha256"] and doc["sha256"] in held
+                  alias_proof.append({"sha256":doc["sha256"],"neutral_extension":".txt","held":True})
           assert receipt["topic"]=="OCEAN" and receipt["match_count"]>0
           # Read every real OCEAN search hit, including legacy receipt schemas and names.
           # Their exact bytes must never be selected by the separate baseline path.
@@ -148,7 +162,7 @@ jobs:
           for hit in packet["matches"]:
               rel=hit["path"]
               sha=hashlib.sha256((root/rel).read_bytes()).hexdigest()
-              assert sha==hit["sha256"] and rel not in selected
+              assert sha==hit["sha256"] and rel not in selected and sha not in selected_sha
               assert rel in refusals or rel.startswith("data/autonomy_loop/")
               if rel in refusals:
                   assert refusals[rel]["sha256"]==sha
@@ -159,7 +173,7 @@ jobs:
           assert not receipt["actual_gradient_update_observed"] and not receipt["candidate_promoted"]
           proof={"status":"OCEAN_RESEARCH_HOLD_VERIFIED","source_commit":manifest["source_commit"],
                  "training_authorized":False,"documents":docs,
-                 "search_hits":hit_proof,
+                 "search_hits":hit_proof,"actual_byte_alias_refusal":alias_proof,
                  "memory_refused":manifest["memory_v2_admission"]["refused"],
                  "train_sha256":hashlib.sha256((out/"corpus/train.txt").read_bytes()).hexdigest(),
                  "holdout_sha256":hashlib.sha256((out/"corpus/holdout.txt").read_bytes()).hexdigest(),
