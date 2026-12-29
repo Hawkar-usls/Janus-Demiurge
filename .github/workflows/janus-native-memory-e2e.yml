@@ -142,13 +142,24 @@ jobs:
               assert rel not in (out/"corpus/train.txt").read_text()
               docs.append({"path":rel,"sha256":sha,"training_authorized":False})
           assert receipt["topic"]=="OCEAN" and receipt["match_count"]>0
+          # Read every real OCEAN search hit, including legacy receipt schemas and names.
+          # Their exact bytes must never be selected by the separate baseline path.
+          hit_proof=[]
+          for hit in packet["matches"]:
+              rel=hit["path"]
+              sha=hashlib.sha256((root/rel).read_bytes()).hexdigest()
+              assert sha==hit["sha256"] and rel not in selected
+              assert rel in refusals or rel.startswith("data/autonomy_loop/")
+              if rel in refusals:
+                  assert refusals[rel]["sha256"]==sha
+              hit_proof.append({"path":rel,"sha256":sha,"baseline_selected":False})
           assert receipt["admitted_count"]==0 and receipt["supplement_bytes"]==0
           assert receipt["before_source_digest"]==receipt["candidate_source_digest"]==manifest["source_digest"]
           assert manifest["memory_v2_admission"]["admitted"]==[]
           assert not receipt["actual_gradient_update_observed"] and not receipt["candidate_promoted"]
           proof={"status":"OCEAN_RESEARCH_HOLD_VERIFIED","source_commit":manifest["source_commit"],
                  "training_authorized":False,"documents":docs,
-                 "search_hits":[{"path":x["path"],"sha256":x["sha256"]} for x in packet["matches"]],
+                 "search_hits":hit_proof,
                  "memory_refused":manifest["memory_v2_admission"]["refused"],
                  "train_sha256":hashlib.sha256((out/"corpus/train.txt").read_bytes()).hexdigest(),
                  "holdout_sha256":hashlib.sha256((out/"corpus/holdout.txt").read_bytes()).hexdigest(),
