@@ -1,0 +1,67 @@
+name: ROOSTERS Historical Temporal Audit (read-only)
+on:
+  pull_request:
+    paths:
+      - 'research/roosters/**'
+      - '.github/workflows/roosters-temporal-audit.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  historical-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch authentic GitHub Actions history and retain exact response bytes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python research/roosters/fetch_authentic_actions.py --output-dir roosters-evidence/raw --run-id 51409852720 --run-id 51387340772 --run-id 51385624788 --run-id 51385624601 --run-id 51385624255
+      - name: Assemble timestamped observations without modifying source records
+        run: |
+          python - <<'PY'
+          import json, pathlib, hashlib
+          files=sorted(pathlib.Path('roosters-evidence/raw').glob('run-*.json'))
+          assert len(files)==5
+          runs=[]
+          for f in files:
+              raw=f.read_bytes()
+              expected=(f.with_suffix('.sha256')).read_text().split()[0]
+              assert hashlib.sha256(raw).hexdigest()==expected
+              record=json.loads(raw)
+              assert record['id']==int(f.stem.split('-')[1])
+              runs.append(record)
+          pathlib.Path('roosters-evidence/workflow_runs.json').write_text(json.dumps({'workflow_runs':runs},indent=2)+'\n')
+          PY
+          python research/roosters/temporal_behavior_intelligence.py roosters-evidence/workflow_runs.json --output roosters-evidence/observations.json
+      - name: Fail-closed observation checks
+        run: |
+          python - <<'PY'
+          import json
+          d=json.load(open('roosters-evidence/observations.json'))
+          assert d['read_only'] and d['r8_admission']=='HOLD'
+          assert d['model_training'] is False and d['juxtapose_activation'] is False
+          assert len(d['observations'])==5 and not d['rejected']
+          assert all(x['head_sha'] and x['created_at'] and x['run_url'] for x in d['observations'])
+          print('READ_ONLY_VALIDATION_PASS; SCIENTIFIC_INDEPENDENT_ATTESTATION_PENDING')
+          PY
+      - name: Collect authentic failed runs and same-workflow controls (read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python research/roosters/collect_real_negative_controls.py
+      - name: Compare schedule baseline with temporal gaps on chronological holdout
+        run: python research/roosters/compare_temporal_baseline.py
+      - name: Fetch unfiltered Actions chronology and compare strict-time holdout
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python research/roosters/unfiltered_chronology.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roosters-historical-audit-${{ github.run_id }}
+          path: roosters-evidence/
+          retention-days: 30
