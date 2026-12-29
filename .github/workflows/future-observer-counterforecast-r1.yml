@@ -13,13 +13,18 @@ jobs:
   projection:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing temporal-anchor CPU runtime dependency (no training)
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Freeze strictly time-causal proposals on fixed real Actions window
         run: |
           python3 -m py_compile tools/future_observer_counterforecast_r1.py
@@ -36,13 +41,18 @@ jobs:
     needs: projection
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing temporal-anchor CPU runtime dependency (no training)
+        run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
       - uses: actions/download-artifact@v4
         with:
           name: counterforecast-r1-projection
