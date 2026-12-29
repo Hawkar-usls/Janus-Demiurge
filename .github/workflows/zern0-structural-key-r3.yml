@@ -1,0 +1,105 @@
+name: ZERN0 R3 structural key diagnostic
+on:
+  pull_request:
+    paths:
+      - 'tools/zern0_structural_key_r3.py'
+      - '.github/workflows/zern0-structural-key-r3.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: zern0-structural-key-r3
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.head_ref == 'research/zern0-structural-key-r3-20261230' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: a3636bdfcb4e29355b475307aa0019d2004ba549
+          path: lineage-reg
+          sparse-checkout: research/linear_a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install bounded numerical runtime
+        run: python -m pip install numpy==1.26.4
+      - name: Fit inherited structural learner on real train words and freeze disjoint test projection
+        run: |
+          OPENBLAS_NUM_THREADS=1 python -m tools.zern0_structural_key_r3 prepare --registry lineage-reg --out runtime/zern0-r3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-r3-projection
+          path: runtime/zern0-r3/projection.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-r3-reference
+          path: runtime/zern0-r3/reference.json
+          if-no-files-found: error
+          retention-days: 90
+  native:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: zern0-r3-projection
+          path: runtime/zern0-r3
+      - name: Native checkpoint selects structural key with original TACHYON choice rule
+        run: python -m tools.zern0_structural_key_r3 native --input runtime/zern0-r3/projection.json --out runtime/zern0-r3/native.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-r3-native
+          path: runtime/zern0-r3/native.json
+          if-no-files-found: error
+          retention-days: 90
+  grade:
+    needs: [prepare, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: zern0-r3-projection
+          path: runtime/zern0-r3
+      - uses: actions/download-artifact@v4
+        with:
+          name: zern0-r3-reference
+          path: runtime/zern0-r3
+      - uses: actions/download-artifact@v4
+        with:
+          name: zern0-r3-native
+          path: runtime/zern0-r3
+      - name: After-inference grade against isolated observed glyph words
+        run: python -m tools.zern0_structural_key_r3 grade --projection runtime/zern0-r3/projection.json --reference runtime/zern0-r3/reference.json --native runtime/zern0-r3/native.json --out runtime/zern0-r3/graded.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-r3-graded
+          path: runtime/zern0-r3/graded.json
+          if-no-files-found: error
+          retention-days: 90
