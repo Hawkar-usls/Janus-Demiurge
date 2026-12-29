@@ -47,6 +47,31 @@ class Custody(unittest.TestCase):
         a.freshness(self.row, self.base, changes)
         a.merged_readback(self.row, self.head, self.head, changes)
 
+    def test_research_spine_exact_scope_is_data_only(self):
+        git("reset", "--hard", self.base)
+        paths = set(a.n.SCOPES["research-spine"])
+        for item in sorted(paths):
+            p = Path(item)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{}")
+        git("add", ".")
+        git("commit", "-m", "research context")
+        head = git("rev-parse", "HEAD")
+        row = {**self.row, "ref": "refs/heads/janus/nimb-review/research-spine/123-1",
+               "proposal_sha": head, "tree_sha": git("rev-parse", "HEAD^{tree}")}
+        self.assertEqual(a.validate(row, head), paths)
+        a.freshness(row, self.base, paths)
+        a.merged_readback(row, head, head, paths)
+        git("reset", "--soft", self.base)
+        weight = Path("janus_model/checkpoints/promoted.pt")
+        weight.parent.mkdir(parents=True, exist_ok=True)
+        weight.write_text("not a checkpoint")
+        git("add", str(weight))
+        git("commit", "-m", "foreign path")
+        with self.assertRaisesRegex(RuntimeError, "SCOPE_HOLD"):
+            a.validate({**row, "proposal_sha": git("rev-parse", "HEAD"),
+                        "tree_sha": git("rev-parse", "HEAD^{tree}")}, git("rev-parse", "HEAD"))
+
     def test_extra_path_rejected(self):
         git("reset", "--hard", self.base)
         Path(self.state).write_text('{"version":1}')
@@ -72,6 +97,71 @@ class Custody(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "SCOPE_HOLD"):
             a.validate({**self.row, "proposal_sha": other,
                         "tree_sha": git("rev-parse", "HEAD^{tree}")}, other)
+
+    def carrier(self, base, previous=None, mutate=None):
+        """Local Git fixture: model protected-branch merge shape only."""
+        git("checkout", "--detach", base)
+        Path(self.state).write_text('{"version":1}')
+        if mutate:
+            mutate()
+        git("add", ".")
+        tree = git("write-tree")
+        carrier = git("commit-tree", tree, "-p", previous or self.head, "-p", base,
+                      "-m", "evidence carrier")
+        git("reset", "--hard", base)
+        return carrier
+
+    def test_transport_exact_original_survives_canonical_updates(self):
+        git("reset", "--hard", self.base)
+        base1 = self.commit("unrelated-one", "v1")
+        head1 = self.carrier(base1)
+        git("checkout", "--detach", base1)
+        base2 = self.commit("unrelated-two", "v2")
+        head2 = self.carrier(base2, head1)
+        changes = a.validate(self.row, base2)
+        a.verify_transport(self.row, head1, base2, changes)
+        a.verify_transport(self.row, head2, base2, changes)
+        self.assertEqual(git("rev-parse", head2 + "^1^1"), self.head)
+        a.freshness(self.row, base2, changes)
+        # Squash merge is evaluated against the exact source payload as before.
+        merged = git("commit-tree", git("rev-parse", head2 + "^{tree}"),
+                     "-p", base2, "-m", "ordinary squash")
+        a.merged_readback(self.row, merged, merged, changes)
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_CHAIN_LIMIT"):
+            with patch.object(a, "MAX_TRANSPORT_MERGES", 1):
+                a.verify_transport(self.row, head2, base2, changes)
+
+    def test_transport_rejects_modified_payload_and_extra_path(self):
+        git("reset", "--hard", self.base)
+        base = self.commit("unrelated", "v1")
+        changes = a.validate(self.row, base)
+        tampered = self.carrier(base, mutate=lambda: Path(self.state).write_text('{"version":2}'))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_PAYLOAD_MISMATCH"):
+            a.verify_transport(self.row, tampered, base, changes)
+        git("reset", "--hard", base)
+        extra = self.carrier(base, mutate=lambda: Path("intrusion").write_text("x"))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_EXTRA_PATHS"):
+            a.verify_transport(self.row, extra, base, changes)
+        git("reset", "--hard", base)
+        original_tree = git("rev-parse", self.head + "^{tree}")
+        rebased = git("commit-tree", original_tree, "-p", base, "-m", "invalid rebase")
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_PARENTS"):
+            a.verify_transport(self.row, rebased, base, changes)
+
+    def test_transport_rejects_noncanonical_and_stale_bases(self):
+        git("reset", "--hard", self.base)
+        canonical = self.commit("unrelated", "canonical")
+        git("checkout", "--detach", self.base)
+        foreign = self.commit("alien", "foreign")
+        head = self.carrier(foreign)
+        changes = a.validate(self.row, canonical)
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_CANONICAL_BASE"):
+            a.verify_transport(self.row, head, canonical, changes)
+        git("reset", "--hard", canonical)
+        stale = self.commit(self.state, '{"version":3}')
+        head = self.carrier(stale)
+        with self.assertRaisesRegex(RuntimeError, "STALE_PATH"):
+            a.verify_transport(self.row, head, stale, changes)
 
     def test_merge_on_unrelated_branch_rejected(self):
         git("reset", "--hard", self.base)
@@ -103,6 +193,15 @@ class Admission(unittest.TestCase):
                  "user": {"login": "other", "type": "User"}}
         self.assertFalse(a.approved(self.pr, [self.review, other]))
 
+    def test_transport_identity_restricted_to_non_promoting_lanes(self):
+        ref = "janus/nimb-transport/research-spine/123-1"
+        self.assertEqual(a.review_identity(ref),
+                         ("janus/nimb-review/research-spine/123-1", "research-spine", "123", "1", True))
+        with self.assertRaisesRegex(RuntimeError, "TRANSPORT_LANE"):
+            a.review_identity("janus/nimb-transport/outcome-learning/123-1")
+        with self.assertRaisesRegex(RuntimeError, "LANE_OR_ATTEMPT"):
+            a.review_identity("janus/nimb-transport/conductor/123-2")
+
     def test_identity_and_routes(self):
         for lane in ("native-training", "unknown"):
             with self.assertRaisesRegex(RuntimeError, "LANE_OR_ATTEMPT"):
@@ -115,6 +214,35 @@ class Admission(unittest.TestCase):
         self.assertIsNone(a.route("native-training"))
         self.assertEqual(a.route("native-reservation"), "janus-native-model.yml")
         self.assertEqual(a.identity("janus/nimb-review/native-reservation/123-1"), ("native-reservation","123","1"))
+
+    def test_research_spine_exact_producer_and_existing_wake_only(self):
+        lane = "research-spine"
+        ref = "janus/nimb-review/research-spine/123-1"
+        source = ".github/workflows/janus-research-spine.yml"
+        self.assertEqual(a.identity(ref), (lane, "123", "1"))
+        self.assertEqual(a.SOURCE[lane], "janus-research-spine.yml")
+        self.assertIsNone(a.route(lane))
+        line = ("a"*40 + "\trefs/heads/" + ref + "\n").encode("ascii")
+        with patch.object(a.n, "git", return_value=subprocess.CompletedProcess([], 0, line)):
+            self.assertEqual(a.staged_refs("123", "1", source), {ref: "a"*40})
+            with self.assertRaisesRegex(RuntimeError, "STAGED_REF_WORKFLOW"):
+                a.staged_refs("123", "1", ".github/workflows/janus-native-model.yml")
+        row = {"lane": lane, "ref": "refs/heads/" + ref,
+               "status": "HOLD_PENDING_REVIEW", "run": "123", "attempt": "1",
+               "main_admitted": False, "promotion_authority": False,
+               "source_sha": "b"*40, "proposal_sha": "a"*40, "tree_sha": "c"*40}
+        jobs = [{"id": 45, "conclusion": "failure"}]
+        with patch.object(a, "source_run", return_value={"path": source}), \
+             patch.object(a, "staged_refs", return_value={ref: "a"*40}), \
+             patch.object(a, "pages", return_value=jobs), \
+             patch.object(a, "job_log", return_value="NIMB_REVIEW_RECEIPT " + json.dumps(row)):
+            self.assertEqual(a.receipts("123", "1", "b"*40, staged_only=True), {ref: row})
+        with patch.object(a, "source_run", return_value={"path": source}), \
+             patch.object(a, "staged_refs", return_value={ref: "a"*40}), \
+             patch.object(a, "pages", return_value=jobs), \
+             patch.object(a, "job_log", return_value="NIMB_REVIEW_RECEIPT " + json.dumps({**row, "promotion_authority": True})):
+            with self.assertRaisesRegex(RuntimeError, "RECEIPT"):
+                a.receipts("123", "1", "b"*40, staged_only=True)
 
     def test_log_receipt_is_exact_marker(self):
         row = {"lane": "outcome-learning"}
