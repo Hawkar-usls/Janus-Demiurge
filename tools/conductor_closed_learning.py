@@ -11,7 +11,7 @@ from pathlib import Path
 STATE = Path("demiurge/conductor/state")
 R1 = STATE / "CHAMPION_LEAGUE_BIDIRECTIONAL_R1" / "f564076b04c0373b75524069a5e2b53fb47c4f3e5ec52c872ed522137d1d61e9"
 R2 = STATE / "CHAMPION_LEAGUE_ASYNC_R2" / "770dcc83066be3077bbaf1d0c469f3b95094af00d27fad63172404a8b5a68708"
-INTAKE = STATE / "EPISTEMIC_ASSIMILATION_R2"
+INTAKE = STATE / "EPISTEMIC_ASSIMILATION_R2" / "R2_1"
 FEEDBACK = STATE / "CLOSED_LEARNING_FEEDBACK_R1"
 ACCEPTANCE = (
     "https://github.com/Hawkar-usls/janus-meta-registry/blob/"
@@ -122,6 +122,7 @@ def matched_feedback(prior, plan, result, intake):
         "agent_feedback": decisions, "blocked_transfer_recipients": blocked,
         "transfer_status": "HOLD_MATCHED_AGENT_RESULT" if blocked else "HOLD_INDEPENDENT_REVIEW",
         "prospective_groups": groups, "prospective_status": intake["status"],
+        "intake_protocol": intake.get("protocol"),
         "independent_exam": False, "production_promotion": False,
         "complete_cycles_credited": 0, "new_gradient_updates": 0, "authority": False,
         "feedback_scope": "EXACT_HISTORICAL_MATCHED_LEAGUE_ONLY",
@@ -491,23 +492,29 @@ def main():
         recover_collective_lineage()
     except (subprocess.SubprocessError, ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as exc:
         print("NIMB_COLLECTIVE_LINEAGE_HOLD", type(exc).__name__, str(exc)[:160], flush=True)
-    intake = INTAKE / "train-ready.json"
+    intake = INTAKE / f"{run}-{attempt}.json"
     if not intake.is_file():
-        intake = INTAKE / f"{run}-{attempt}.json"
+        intake = INTAKE / "train-ready.json"
     if not intake.is_file():
         print("CLOSED_LEARNING_FEEDBACK HOLD_NO_CURRENT_INTAKE")
         return
     raw = intake.read_bytes()
     require(0 < len(raw) <= 1_000_000, "INTAKE_SIZE")
+    from tools.conductor_epistemic_intake_r2 import PROTOCOL, CUTOFF, RULE_BLOB, EVAL_BLOB
+    source = json.loads(raw)
+    require(source.get("protocol") == PROTOCOL and source.get("cutoff") == CUTOFF
+            and source.get("rule_blob") == RULE_BLOB and source.get("eval_blob") == EVAL_BLOB
+            and source.get("training_admitted") is False and source.get("independent_exam") is False,
+            "R21_INTAKE_BIND")
     report = matched_feedback(published(R1 / "result.json"), published(R2 / "plan.json"),
-                              published(R2 / "result.json"), json.loads(raw))
+                              published(R2 / "result.json"), source)
     path = FEEDBACK / f"{run}-{attempt}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     latest = FEEDBACK / "latest.json"
     if latest.is_file():
         previous = json.loads(latest.read_bytes())
         verify(previous)
-        keys = ("league_result", "prospective_status", "prospective_groups",
+        keys = ("league_result", "intake_protocol", "prospective_status", "prospective_groups",
                 "agent_feedback", "next_action")
         if all(previous.get(key) == report[key] for key in keys):
             print("CLOSED_LEARNING_FEEDBACK UNCHANGED", previous["sha256"])
