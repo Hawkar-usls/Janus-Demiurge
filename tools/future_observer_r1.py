@@ -46,17 +46,19 @@ PILOT_N = 64
 PILOT_ID = "future-observer-r1-pilot-01"
 GATE = "HOLD_NO_CONFIDENTIAL_FORECAST_CUSTODY_OR_VERIFIED_EXPOSURE"
 
-def commitment(event_id, forecast, nonce):
+def commitment(event_id, forecast, nonce, *, pilot_id=PILOT_ID):
     from janus_model.extensions import temporal_address as temporal
+    temporal.key(pilot_id)
     temporal.key(event_id)
     if type(nonce) is not bytes or len(nonce) != 32:
         raise ValueError("NONCE_MUST_BE_32_PRIVATE_BYTES")
     return temporal.digest({"domain": "JANUS_FUTURE_OBSERVER_R1_COMMIT",
-                            "pilot": PILOT_ID, "event_id": event_id,
+                            "pilot": pilot_id, "event_id": event_id,
                             "forecast": forecast, "nonce": nonce.hex()})
 
-def batch_digest(events):
+def batch_digest(events, *, pilot_id=PILOT_ID):
     from janus_model.extensions import temporal_address as temporal
+    temporal.key(pilot_id)
     if type(events) is not dict or len(events) != PILOT_N:
         raise ValueError("FIXED_BATCH_SIZE")
     for event_id, seal in events.items():
@@ -64,16 +66,16 @@ def batch_digest(events):
         temporal.sha(seal)
     if len(set(events.values())) != PILOT_N:
         raise ValueError("DUPLICATE_COMMITMENT")
-    return temporal.digest({"pilot": PILOT_ID, "commitments": events})
+    return temporal.digest({"pilot": pilot_id, "commitments": events})
 
-def balanced_allocation(events, seed):
+def balanced_allocation(events, seed, *, pilot_id=PILOT_ID):
     """Pure allocation, not attestation of seed provenance or publication time.
     Live use requires a sealed manifest before a fixed, BLS-verified drand round,
     and one independently registered allocation. No CSPRNG retry loop.
     """
     if type(seed) is not bytes or len(seed) != 32:
         raise ValueError("SEED_MUST_BE_32_BYTES")
-    manifest_hash = batch_digest(events)
+    manifest_hash = batch_digest(events, pilot_id=pilot_id)
     rank = {event_id: digest(canonical(["JANUS_FUTURE_OBSERVER_R1_ALLOC",
                                         manifest_hash, seed.hex(), event_id]))
             for event_id in events}
@@ -83,14 +85,14 @@ def balanced_allocation(events, seed):
     return {event_id: ("SHOWN" if i < PILOT_N // 2 else "HIDDEN")
             for i, event_id in enumerate(ordered)}
 
-def disclosure_envelope(events, seed, event_id, forecast, nonce):
+def disclosure_envelope(events, seed, event_id, forecast, nonce, *, pilot_id=PILOT_ID):
     """Transport payload, not proof of observer exposure. HIDDEN never includes
     forecast or nonce. The caller must establish private custody externally."""
-    arm = balanced_allocation(events, seed)[event_id]
-    if commitment(event_id, forecast, nonce) != events[event_id]:
+    arm = balanced_allocation(events, seed, pilot_id=pilot_id)[event_id]
+    if commitment(event_id, forecast, nonce, pilot_id=pilot_id) != events[event_id]:
         raise ValueError("FORECAST_COMMITMENT_MISMATCH")
-    result = {"pilot": PILOT_ID, "event_id": event_id, "arm": arm,
-              "batch_sha256": batch_digest(events), "commitment": events[event_id],
+    result = {"pilot": pilot_id, "event_id": event_id, "arm": arm,
+              "batch_sha256": batch_digest(events, pilot_id=pilot_id), "commitment": events[event_id],
               "exposure_verified": False, "causal_trial_admission": False,
               "training_admission": False, "promotion_authority": False}
     if arm == "SHOWN":
