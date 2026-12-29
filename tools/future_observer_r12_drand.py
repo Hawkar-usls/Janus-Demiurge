@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+from functools import partial
 import secrets
 import subprocess
 import sys
@@ -35,6 +36,23 @@ HELPER = "experiments/ocean_transformer/drand_pilot/signed_quicknet.mjs"
 ROOT = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "future-observer-r12"
 RUN = os.environ.get("GITHUB_RUN_ID")
 REPO = "Hawkar-usls/Janus-Demiurge"
+PROFILE = os.environ.get("JANUS_FO_PROFILE", "R12")
+if PROFILE not in ("R12", "R13"):
+    raise ValueError("UNKNOWN_RESEARCH_PROFILE")
+REPLICATION = PROFILE == "R13"
+PREVIOUS_LAST = 35260360
+if REPLICATION:
+    PILOT_ID = "future-observer-r13-replication-01"
+    PREFIX = "fo-r13-"
+    WORKFLOW = ".github/workflows/future-observer-r13-replication.yml"
+    ROOT = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "future-observer-r13"
+    commitment = partial(commitment, pilot_id=PILOT_ID)
+    batch_digest = partial(batch_digest, pilot_id=PILOT_ID)
+    balanced_allocation = partial(balanced_allocation, pilot_id=PILOT_ID)
+    disclosure_envelope = partial(disclosure_envelope, pilot_id=PILOT_ID)
+PRIMARY = ("two-sided difference in forecast match proportions shown vs hidden; exact balanced randomization test; replicate only if shown > hidden and p < 0.05"
+           if REPLICATION else "two-sided difference in proportion of ones shown vs hidden; exact balanced randomization test")
+SECONDARY = ("outcome ones difference and Brier by arm" if REPLICATION else "prediction match rate and Brier by arm")
 
 def require(ok, code):
     if not ok:
@@ -139,6 +157,9 @@ def validate_manifest(m):
             and set(m["commitments"])=={event_id(r) for r in m["rounds"]}
             and m["batch_sha256"]==batch_digest(m["commitments"]), "MANIFEST_SCOPE")
     require(t.verified(m), "MANIFEST_SEAL")
+    require(m["primary"]==PRIMARY and m["secondary"]==SECONDARY, "ENDPOINT_CHANGED")
+    if REPLICATION:
+        require(min(m["history_rounds"])>PREVIOUS_LAST, "PREVIOUS_TRIAL_OVERLAP")
     return m
 
 def before_manifest(m, meta):
@@ -148,6 +169,8 @@ def before_manifest(m, meta):
 def prepare():
     guard()
     first = latest("first")["round"]
+    if REPLICATION:
+        require(first-N_HISTORY>PREVIOUS_LAST, "PREVIOUS_TRIAL_OVERLAP")
     history = signed_batch(list(range(first-N_HISTORY,first)),"history")
     anchor = latest("anchor")["round"]
     seed = anchor + SEED_OFFSET
@@ -161,16 +184,16 @@ def prepare():
         commits[eid] = commitment(eid,f,nonce)
     # Only this file is retained in the producer runner, never an early artifact.
     out("private", {"openings":private,"history":list(history.values())})
-    m = t.seal({"schema":"janus.future_observer.r12.manifest","pilot":PILOT_ID,"run_id":RUN,
+    m = t.seal({"schema":"janus.future_observer."+PROFILE.lower()+".manifest","pilot":PILOT_ID,"run_id":RUN,
         "chain_hash":CHAIN,"anchor_round":anchor,"seed_round":seed,"rounds":rounds,
         "history_rounds":list(history),"method":"TACHYON_R37_LAPLACE_ADAPTED_TO_PRIVATE_10_OF_16_SIGNED_HISTORY_BITS",
         "commitments":commits,"batch_sha256":batch_digest(commits),"n":PILOT_N,
         "outcome":"bit i in signed Quicknet round rounds[i]",
-        "primary":"two-sided difference in proportion of ones shown vs hidden; exact balanced randomization test",
-        "secondary":"prediction match rate and Brier by arm","stopping":"one fixed complete batch, otherwise HOLD",
+        "primary":PRIMARY,
+        "secondary":SECONDARY,"stopping":"one fixed complete batch, otherwise HOLD",
         "training_admission":False,"promotion_authority":False})
     out("manifest",m)
-    print("R12_COMMITTED",m["sha256"],"seed",seed,"first",rounds[0],"last",rounds[-1])
+    print(PROFILE+"_COMMITTED",m["sha256"],"seed",seed,"first",rounds[0],"last",rounds[-1])
 
 def reveal():
     m,meta=artifact("manifest")
@@ -199,7 +222,7 @@ def validate_shown(m,s,seed):
     seen={}
     for eid,arm in arms.items():
         e=s["envelopes"][eid]
-        require(e["arm"]==arm and e["event_id"]==eid and e["commitment"]==m["commitments"][eid]
+        require(e["pilot"]==PILOT_ID and e["arm"]==arm and e["event_id"]==eid and e["commitment"]==m["commitments"][eid]
                 and e["batch_sha256"]==m["batch_sha256"],"ARM_BINDING")
         if arm=="SHOWN":
             require(commitment(eid,e["forecast"],bytes.fromhex(e["nonce"]))==e["commitment"],"SHOWN_OPENING")
@@ -219,7 +242,7 @@ def observe():
     seed=signed_batch([m["seed_round"]],"observer-seed")[m["seed_round"]]
     _,seen=validate_shown(m,s,seed)
     require(time.time()<at(m["rounds"][0])-MARGIN,"OBSERVER_TOO_LATE")
-    out("exposure",t.seal({"schema":"janus.future_observer.r12.machine_exposure",
+    out("exposure",t.seal({"schema":"janus.future_observer."+PROFILE.lower()+".machine_exposure",
         "manifest_sha256":m["sha256"],"shown_sha256":s["sha256"],"seen_forecast_digests":seen,
         "role":"separate GitHub runner read and validated 32 actual payloads; no human exposure claimed"}))
 
@@ -229,7 +252,7 @@ def collect():
     # This runner reads neither shown payload nor exposure nor private openings.
     sleep_until(at(m["rounds"][-1])+6)
     actual=signed_batch(m["rounds"],"actual")
-    out("outcomes",t.seal({"schema":"janus.future_observer.r12.external_outcomes",
+    out("outcomes",t.seal({"schema":"janus.future_observer."+PROFILE.lower()+".external_outcomes",
         "manifest_sha256":m["sha256"],"beacons":list(actual.values()),
         "role":"separate runner; fixed rounds obtained directly from external signed Quicknet source"}))
 
@@ -299,17 +322,24 @@ def evaluate():
         require(len(group)==32,"ARM_N")
         groups[arm]={"n":len(group),"ones":sum(x["outcome"] for x in group),
                      "matches":sum(x["match"] for x in group),"mean_brier":sum(x["brier"] for x in group)/len(group)}
-    result=t.seal({"schema":"janus.future_observer.r12.negative_control_result","pilot":PILOT_ID,
+    match_diff=(groups["SHOWN"]["matches"]-groups["HIDDEN"]["matches"])/32
+    outcome_diff=(groups["SHOWN"]["ones"]-groups["HIDDEN"]["ones"])/32
+    match_p=exact_p(rows,"match"); outcome_p=exact_p(rows,"outcome")
+    result=t.seal({"schema":"janus.future_observer."+PROFILE.lower()+".negative_control_result","pilot":PILOT_ID,
         "status":"SOFTWARE_NEGATIVE_CONTROL_COMPLETE","run_id":RUN,"manifest_sha256":m["sha256"],
         "source_artifacts":meta,"n":len(rows),"rows":rows,"groups":groups,
-        "primary_difference":(groups["SHOWN"]["ones"]-groups["HIDDEN"]["ones"])/32,
-        "primary_exact_two_sided_randomization_p":exact_p(rows,"outcome"),
-        "secondary_exact_match_randomization_p":exact_p(rows,"match"),
+        "primary_endpoint":"match" if REPLICATION else "outcome",
+        "primary_difference":match_diff if REPLICATION else outcome_diff,
+        "primary_exact_two_sided_randomization_p":match_p if REPLICATION else outcome_p,
+        "match_difference":match_diff,"match_exact_p":match_p,
+        "outcome_difference":outcome_diff,"outcome_exact_p":outcome_p,
+        "secondary_exact_match_randomization_p":match_p if not REPLICATION else None,
+        "replication_status":(("DIRECTIONAL_MATCH_REPLICATED_NOMINAL" if match_diff>0 and match_p<.05 else "ANOMALY_NOT_REPLICATED") if REPLICATION else "NOT_APPLICABLE"),
         "external_signed_source_verified":True,"machine_exposure_verified":True,
         "physical_retrocausality_tested":False,"independent_institution_attested":False,
         "training_admission":False,"promotion_authority":False,"authority_delta":0})
     out("result",result)
-    print("R12_RESULT",json.dumps(result,sort_keys=True))
+    print(PROFILE+"_RESULT",json.dumps(result,sort_keys=True))
 
 if __name__=="__main__":
     os.umask(0o077)
