@@ -1,0 +1,136 @@
+name: ZERN0 ORAEC bounded native inference R2
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/zern0-oraec-readonly-r2.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: zern0-oraec-readonly-r2
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.head_ref == 'research/zern0-oraec-readonly-r2-20261230' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Freeze disjoint source inputs and separate reference commitments
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib,re,urllib.request
+          pin='b83a0ee5fae27a40d4c0a2a9a8c9c2973d45e9cd'
+          names=['oraec963.json','oraec841.json','oraec489.json','oraec679.json']
+          def h(b): return hashlib.sha256(b).hexdigest()
+          def canon(x): return json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
+          root=pathlib.Path('runtime');root.mkdir()
+          rows=[]; refs=[]; sources=[]
+          for name in names:
+              url=f'https://raw.githubusercontent.com/oraec/corpus_raw_data/{pin}/{name}'
+              with urllib.request.urlopen(url,timeout=20) as r:
+                  raw=r.read(2_000_001)
+              if len(raw)>2_000_000: raise ValueError('SOURCE_BUDGET')
+              doc=json.loads(raw)[name[:-5]]
+              credits=doc['credits']
+              if credits.get('license')!='cc-by-sa-4.0': raise ValueError('SOURCE_LICENSE')
+              sources.append({'url':url,'sha256':h(raw),'credits':credits})
+              taken=0
+              for i,s in enumerate(doc['sentences']):
+                  ts=s.get('token',[])
+                  if not ts or not isinstance(s.get('translation'),str) or not s['translation'].strip(): continue
+                  if not all(isinstance(t.get('hiero'),str) and t['hiero'].strip() and any(0x13000<=ord(c)<=0x1342f for c in t['hiero']) for t in ts): continue
+                  glyphs=' '.join(t['hiero'] for t in ts)
+                  if not all(c.isspace() or 0x13000<=ord(c)<=0x1345f for c in glyphs): continue
+                  prompt='Translate to English or UNKNOWN:\n'+glyphs+'\nA:'
+                  if len(prompt.encode())+1+32>128: continue
+                  if any(r['glyphs']==glyphs for r in rows): continue
+                  ident=h(canon([pin,name,i,h(glyphs.encode())]))
+                  rows.append({'id':ident,'glyphs':glyphs})
+                  refs.append({'id':ident,'source_file':name,'sentence_index_zero_based':i,'reference_sha256':h(s['translation'].encode()),'glyph_sha256':h(glyphs.encode())})
+                  taken+=1
+                  if taken==2: break
+          if len(rows)<2: raise ValueError('INSUFFICIENT_COMPLETE_REAL_GLYPH_SENTENCES')
+          rows.sort(key=lambda r:r['id']); refs.sort(key=lambda r:r['id'])
+          packet={'schema':'zern0.glyph_only.r2','license':'CC BY-SA 4.0','rows':rows}
+          raw=canon(packet)
+          (root/'glyphs.json').write_bytes(raw)
+          (root/'source-commitments.json').write_bytes(canon({'input_sha256':h(raw),'sources':sources,'references':refs,'scope':'public source; pretraining exclusion unproven; no reference plaintext'}))
+          print('ZERN0_SOURCE_FROZEN',len(rows),h(raw))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-glyph-input
+          path: runtime/glyphs.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-reference-commitments
+          path: runtime/source-commitments.json
+          if-no-files-found: error
+          retention-days: 90
+  native:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 75784d6e6b72ad1771c82db8a0d4b55fded7fb0b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: zern0-glyph-input
+          path: runtime/zern0
+      - name: Read-only Native Model from pinned weights, no answers in input
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib,os
+          import torch
+          from janus_model.model import ByteTokenizer
+          from janus_model.checkpoint_admission import PROMOTED,preflight,sha256_file
+          from janus_model.train_registry import load_checkpoint
+          from tools.god_dialogue_generation_recovery import weights_digest
+          root=pathlib.Path('runtime/zern0')
+          raw=(root/'glyphs.json').read_bytes()
+          packet=json.loads(raw)
+          assert set(packet)=={'schema','license','rows'} and packet['schema']=='zern0.glyph_only.r2'
+          assert 2<=len(packet['rows'])<=8
+          expected='2056952afbb3d160eab8cf9eec5c84ceefbe57adeb1640d98e59ff7f7f6084'
+          ck=preflight(PROMOTED,expected_sha256=expected)
+          m,_=load_checkpoint(PROMOTED,expected_sha256=ck)
+          m.eval()
+          for p in m.parameters(): p.requires_grad_(False)
+          torch.set_num_threads(2)
+          before=weights_digest(m); rows=[]
+          for i,r in enumerate(packet['rows']):
+              assert set(r)=={'id','glyphs'}
+              assert all(c.isspace() or 0x13000<=ord(c)<=0x1345f for c in r['glyphs'])
+              prompt='Translate to English or UNKNOWN:\n'+r['glyphs']+'\nA:'
+              ids=ByteTokenizer.encode(prompt,bos=True)
+              assert len(ids)+32<=m.config.context_length
+              torch.manual_seed(20261230+i)
+              with torch.no_grad():
+                  out=m.generate(torch.tensor([ids],dtype=torch.long),max_new_tokens=32,temperature=0.65,top_k=1)[0].tolist()[len(ids):]
+              rows.append({'id':r['id'],'prompt_sha256':hashlib.sha256(prompt.encode()).hexdigest(),'output_token_ids':out,'output':ByteTokenizer.decode(out)})
+          after=weights_digest(m)
+          assert before==after and sha256_file(PROMOTED)==ck and all(p.grad is None for p in m.parameters())
+          report={'status':'NATIVE_INFERENCE_EXECUTED__SEMANTIC_REVIEW_HOLD','run_id':os.environ['GITHUB_RUN_ID'],'input_sha256':hashlib.sha256(raw).hexdigest(),'checkpoint_sha256':ck,'weights_before_sha256':before,'weights_after_sha256':after,'context_length':m.config.context_length,'gradient_updates':0,'training_authorized':False,'promotion_authorized':False,'independent_exam':False,'reference_plaintext_provided':False,'rows':rows}
+          with (root/'native-report.json').open('x') as f: json.dump(report,f,ensure_ascii=False,indent=2)
+          print('ZERN0_NATIVE_INFERENCE_EXECUTED',len(rows),ck)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zern0-native-report
+          path: runtime/zern0/native-report.json
+          if-no-files-found: error
+          retention-days: 90
