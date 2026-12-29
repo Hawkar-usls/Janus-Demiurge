@@ -86,9 +86,12 @@ def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> boo
     Identify the archive by path or schema, independently of the search topic.
     """
     schema = parsed.get("schema") if isinstance(parsed, dict) else None
-    parts = rel.casefold().split("/")
-    return (topic == "OCEAN" or "ocean" in parts
-            or (isinstance(schema, str) and schema.casefold().startswith("janus.ocean.")))
+    artifact_id = parsed.get("artifact_id", parsed.get("artifact_uuid")) if isinstance(parsed, dict) else None
+    # Legacy OCEAN receipts use JANUS-OCEAN-* filenames/IDs or janus.ocean_* schemas.
+    ocean_id = re.compile(r"(?:^|[._/-])ocean(?:$|[._/-])", re.I)
+    return (topic == "OCEAN" or ocean_id.search(rel) is not None
+            or (isinstance(schema, str) and ocean_id.search(schema) is not None)
+            or (isinstance(artifact_id, str) and ocean_id.search(artifact_id) is not None))
 
 def _clean(text: str) -> str:
     for pattern in TOKEN_PATTERNS:
