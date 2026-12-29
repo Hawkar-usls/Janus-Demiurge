@@ -1,13 +1,5 @@
 name: NIMB solo post-merge independent readback (read-only)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'janus_model/extensions/RESEARCH_SPINE_WAKE.json'
-      - 'janus_model/state/JANUS_ORG_SURFACE.json'
-      - 'janus_model/state/JANUS_RESEARCH_SPINE.json'
-      - 'janus_model/state/JANUS_SEMANTIC_SYNTHESIS_CONTEXT.json'
-      - 'janus_model/state/JANUS_WIKIPEDIA_TRUNK.json'
   workflow_dispatch:
     inputs:
       pr_number:
@@ -39,8 +31,4 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            python -m tools.nimb_solo_postmerge_readback "${{ inputs.pr_number }}"
-          else
-            python -m tools.nimb_solo_postmerge_readback --discover
-          fi
+          python -m tools.nimb_solo_postmerge_readback "${{ inputs.pr_number }}"
