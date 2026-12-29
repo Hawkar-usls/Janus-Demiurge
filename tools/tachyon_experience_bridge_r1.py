@@ -74,7 +74,25 @@ def propose_anchor(result):
     ck=result.get("native_checkpoint_sha256")
     if paired and (not isinstance(ck,str) or not re.fullmatch(r"[a-f0-9]{64}",ck)):
         raise ValueError("ANCHOR_NATIVE_IDENTITY")
+    dirac=result.get("dirac_r34")
+    dirac_fields={}
+    if dirac is not None:
+        if (not t.verified(dirac) or dirac.get("schema")!="janus.tachyon.dirac_m2r.r34.result"
+                or dirac.get("native_sha256")!=result["native_sha256"]
+                or dirac.get("source_sha256")!=result["source_sha256"]
+                or dirac.get("training_admission") is not False
+                or dirac.get("promotion_authority") is not False
+                or dirac.get("authority_delta")!=0 or dirac.get("gradient_updates")!=0
+                or dirac.get("synthetic_rows")!=0
+                or dirac.get("logical_routes")!=result.get("stable_anchor_choices")
+                or dirac.get("closed_parity_zero")!=dirac.get("logical_routes")
+                or dirac.get("architecture_changes")!=0):
+            raise ValueError("DIRAC_ANCHOR_RETURN_BINDING")
+        dirac_fields={"dirac_result_sha256":dirac["sha256"],
+            "dirac_closed_routes":dirac["logical_routes"],"dirac_history_tip":dirac["history_tip"],
+            "dirac_training_admission":False}
     return t.seal({
+        **dirac_fields,
         "schema": OUT+".temporal_anchor_r2",
         "source_result_sha256":result["sha256"],
         "source_run":result["run_id"],
