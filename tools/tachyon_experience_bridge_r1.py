@@ -279,6 +279,53 @@ def semantic_ocean_replay(registry, source, out):
           "views":proposal["derived_views"],"max_tokens":proposal["max_tokens_including_target"],
           "refused":len(refused),"status":returned["status"]}),flush=True)
 
+
+ANCHOR_PROPOSAL=OUT+".anchor_selection_r35"
+
+def anchor_ocean_replay(result,out):
+    """Reuse the existing semantic Ocean observation lane; never authorize training."""
+    from tools import tachyon_semantic_corpus_preflight_r3 as semantic
+    from tools.janus_ocean_existing_receipt_confluence_r1 import collect
+    from experiments.ocean_transformer.ocean_r3_registry_bridge import consume_ocean_confluence_witness
+    if (not t.verified(result) or result.get("schema")!=semantic.ANCHOR_SCHEMA+".result"
+            or result.get("status")!="ANCHOR_FORMAT_VERIFIED_SOURCE_ADMISSION_HOLD"
+            or result.get("model_sha256")!=semantic.PARENTS
+            or any(result.get(k) is not False for k in ("training_admitted","training_admission","promotion_authority",
+                "independent_exam","independent_source_exclusion","hereditary_training_executed","raw_exam_labels_exported"))
+            or result.get("gradient_updates")!=0 or result.get("authority_delta")!=0 or result.get("synthetic_observations")!=0):
+        raise ValueError("ANCHOR_R35_RESULT_AUTHORITY")
+    keys=("source_sha256","source_prior_raw_sha256","source_prior_seal","candidate_sha256","projection_sha256","native_sha256",
+          "candidate_membership_commitment_sha256","candidate_groups","derived_views","fresh_target_groups",
+          "candidate_unique_groups","candidate_partial_tie_groups","objective_contract",
+          "min_tokens_including_target","max_tokens_including_target","native_trainer_contract","blockers")
+    proposal=t.seal(dict(schema=ANCHOR_PROPOSAL,status="NATIVE_ANCHOR_FORMAT_VERIFIED_ADMISSION_HOLD",
+        **{k:result[k] for k in keys},source_result_sha256=result["sha256"],lineage=semantic.PARENTS,
+        group_atomic=True,within_replay_disjoint=True,target_format="SET_OF_SINGLE_BYTE_A_B_C",
+        raw_labels_exported=False,source_admitted=False,training_admitted=False,training_authorized=False,
+        independent_source_exclusion=False,independent_exam=False,promotion_authority=False,
+        gradient_updates=0,authority_delta=0,synthetic_observations=0,survive="NOT_RUN",maat="HOLD"))
+    dest=out/"anchor-ocean-proposal.json"
+    def write(path,obj):
+        with path.open("x",encoding="utf-8") as f:json.dump(obj,f,sort_keys=True,allow_nan=False);f.write("\n")
+    write(dest,proposal)
+    witness=collect([("semantic_comparator_shadow",dest)])
+    returned=consume_ocean_confluence_witness(witness,proposal)
+    if returned["status"]!="OBSERVED_HOLD" or returned["training_authorized"] is not False or returned["promotion_authority"] is not False:
+        raise ValueError("ANCHOR_OCEAN_RETURN")
+    refused=[]
+    for k,v in (("training_authorized",True),("source_admitted",True),("independent_exam",True),
+                ("independent_source_exclusion",True),("gradient_updates",1),("raw_labels_exported",True),
+                ("promotion_authority",True)):
+        poison=t.seal({**{x:y for x,y in proposal.items() if x!="sha256"},k:v})
+        try:consume_ocean_confluence_witness(witness,poison)
+        except ValueError:refused.append(k)
+        else:raise ValueError("ANCHOR_OCEAN_AUTHORITY_BYPASS_"+k)
+    write(out/"anchor-ocean-confluence.json",witness)
+    write(out/"anchor-ocean-return.json",returned)
+    write(out/"anchor-ocean-verification.json",t.seal(dict(schema=ANCHOR_PROPOSAL+".verification",
+        source_result_sha256=result["sha256"],proposal_sha256=proposal["sha256"],return_sha256=t.digest(returned),
+        rejected_contract_mutations=refused,training_authorized=False,gradient_updates=0,promotion_authority=False)))
+
 def main():
     import argparse
     import sys

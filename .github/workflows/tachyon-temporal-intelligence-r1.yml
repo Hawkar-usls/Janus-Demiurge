@@ -109,26 +109,37 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Acquire real source-bound semantic comparator corpus (review only)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m tools.tachyon_semantic_corpus_preflight_r3 prepare semantic-out
+          SEMANTIC_STAGE: ${{ github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35' && 'anchors-prepare' || 'prepare' }}
+        run: |
+          set -euo pipefail
+          if [ "$SEMANTIC_STAGE" = "anchors-prepare" ]; then
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18125768274 --jq '.digest')" = 'sha256:19b77f1845ef7e6e3ed876c8d87fbe35d97118a96e884020f439f731b9aa5e78'
+            mkdir -p prior-r34
+            gh run download 52477953307 --repo "$GITHUB_REPOSITORY" --name temporal-anchor-source --dir prior-r34
+            echo '15922c2ae7935295a61596bf95c7f6b4bff83e240e5082303c12c5369ed879de  prior-r34/source.json' | sha256sum -c -
+            python -m tools.tachyon_semantic_corpus_preflight_r3 anchors-prepare prior-r34/source.json semantic-out
+          else
+            python -m tools.tachyon_semantic_corpus_preflight_r3 prepare semantic-out
+          fi
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
         with:
           name: semantic-source
           path: semantic-out/source.json
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
         with:
           name: semantic-candidate
           path: semantic-out/candidate.json
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
         with:
           name: semantic-diagnostic-projection
           path: semantic-out/diagnostic-projection.json
@@ -225,7 +236,7 @@ jobs:
           retention-days: 30
   semantic-lineage-diagnostic:
     needs: contract-tests
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -258,7 +269,9 @@ jobs:
           echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  lineage/founder/candidate.pt' | sha256sum -c -
           echo '955f45f84e4ed7c1b98ce8fb1ca8d2d5eeac19fae5d7adf6539f215ea809bd5a  lineage/descendant/candidate.pt' | sha256sum -c -
       - name: Frozen chronological lineage diagnosis, no gradients
-        run: python -m tools.tachyon_semantic_corpus_preflight_r3 native semantic-in/diagnostic-projection.json semantic-native lineage/founder/candidate.pt lineage/descendant/candidate.pt
+        env:
+          SEMANTIC_STAGE: ${{ github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35' && 'anchors-native' || 'native' }}
+        run: python -m tools.tachyon_semantic_corpus_preflight_r3 "$SEMANTIC_STAGE" semantic-in/diagnostic-projection.json semantic-native lineage/founder/candidate.pt lineage/descendant/candidate.pt
       - uses: actions/upload-artifact@v4
         with:
           name: semantic-native-witness
@@ -268,7 +281,7 @@ jobs:
 
   semantic-corpus-review:
     needs: [contract-tests, semantic-lineage-diagnostic]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'research/representation-invariance-protocol-r1' || github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -281,6 +294,7 @@ jobs:
             /tools/*.py
             /janus_model/*.py
             /janus_model/extensions/*.py
+            /experiments/ocean_transformer/ocean_r3_registry_bridge.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -304,10 +318,19 @@ jobs:
           path: review-in/native
 
       - name: Reconstruct exact corpus and compare sequential lineage diagnoses
-        run: python -m tools.tachyon_semantic_corpus_preflight_r3 evaluate review-in/source/source.json review-in/candidate/candidate.json review-in/projection/diagnostic-projection.json review-in/native/native.json review-out
+        env:
+          SEMANTIC_STAGE: ${{ github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35' && 'anchors-evaluate' || 'evaluate' }}
+        run: python -m tools.tachyon_semantic_corpus_preflight_r3 "$SEMANTIC_STAGE" review-in/source/source.json review-in/candidate/candidate.json review-in/projection/diagnostic-projection.json review-in/native/native.json review-out
       - uses: actions/upload-artifact@v4
         with:
           name: semantic-result
           path: review-out/result.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.event.pull_request.head.ref == 'research/dirac-anchor-learning-r35'
+        with:
+          name: r35-anchor-ocean-witness
+          path: review-out/anchor-ocean-*.json
           if-no-files-found: error
           retention-days: 30

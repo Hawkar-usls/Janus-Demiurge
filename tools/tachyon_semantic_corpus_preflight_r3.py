@@ -204,9 +204,208 @@ def evaluate(src,candidate,proj,nat,out):
             "No independent candidate source exclusion or comparator trainer approval; no weights, optimizer, RNG, or promotion changes."]))
     print("SEMANTIC_RESULT",metrics,flush=True)
 
+
+# R35 extends the existing semantic preflight to the actual R2 anchor task.
+# Prior R34 was open research; its observed targets are development candidates,
+# never a sealed exam. New target window is predeclared and starts after R34.
+ANCHOR_SCHEMA=SCHEMA+".anchor_r35"
+R34_RAW="15922c2ae7935295a61596bf95c7f6b4bff83e240e5082303c12c5369ed879de"
+R34_SEAL="765ebddf6e7a32325b565b1a2e0592105477bdd476ae4549975e6cfa64bc1055"
+FRESH_START="2026-12-29T00:00:00Z"
+FRESH_END="2026-12-29T08:00:00"
+FRESH_SCOPE="R35_NEW_TARGETS_AFTER_R34"
+
+def anchor_prompt_case(case):
+    return dict(id=case["id"],options=[dict(age_hours=o["age_hours"],prefix=o["prefix"]) for o in case["options"]])
+
+def anchor_semantic_key(case):
+    return t.digest(case["options"])
+
+def anchor_groups(old,fresh):
+    # R34 raw reconstruction is exact (existing r.write format).
+    import json
+    raw=(json.dumps(old,sort_keys=True,indent=2,allow_nan=False)+"\n").encode()
+    r.require(r.sha(raw)==R34_RAW and t.verified(old) and old["sha256"]==R34_SEAL
+        and old["scope"]==choice.DIRAC_SCOPE,"R34_SOURCE_BINDING")
+    r.require(fresh["scope"]==FRESH_SCOPE and [(w["workflow"],w["start"],w["end"]) for w in fresh["windows"]]==[
+        (wf,"2026-12-26",FRESH_END) for wf in r.WORKFLOWS],"R35_SOURCE_WINDOWS")
+    groups=[];diagnostic=[];holds={};targets=set();keys=set();prompts_seen=set()
+    def hold(reason):holds[reason]=holds.get(reason,0)+1
+    for source,dest,is_training in ((old,groups,True),(fresh,diagnostic,False)):
+        # Second development pass: fixed hourly grid after G68 publication,
+        # before R34 source end (strict six-hour horizon). Keep earliest eligible
+        # group per target even if all anchors tie; do not mine duplicates.
+        projected,audit=choice.project(source,decision_hours=tuple(range(40,66)) if is_training else (72,73))
+        for a in audit:
+            if a["status"]!="RESOLVED":hold(("TRAIN_" if is_training else "FRESH_")+a["status"])
+        for case in projected["cases"]:
+            cutoff=r.stamp(case["decision_at"])
+            if (is_training and cutoff<=r.stamp(CUTOFF)) or (not is_training and cutoff<r.stamp(FRESH_START)):
+                hold("BEFORE_ROLE_CUTOFF");continue
+            window=[w for w in source["windows"] if w["workflow"]==case["workflow"]]
+            r.require(len(window)==1,"R35_WORKFLOW_BINDING")
+            row,status=r.target(window[0],cutoff,choice.HOURS)
+            if row is None:continue
+            if r.stamp(row["updated_at"])>r.stamp(source["replay_issued_at"]):
+                hold("OUTCOME_NOT_SETTLED");continue
+            identity=(case["workflow"],str(row["id"]))
+            if identity in targets:hold("TARGET_DUPLICATE");continue
+            targets.add(identity) # first eligible decision, fixed before observing winner
+            # Strictly one distinct real target and complete group of 3 cyclic views.
+            reduced=anchor_prompt_case(case);key=anchor_semantic_key(reduced)
+            prompt_rows=choice.prompts(reduced,"anchor")
+            prompt_hashes={r.sha(p.encode()) for _,p in prompt_rows}
+            if key in keys or prompts_seen&prompt_hashes or len(prompt_hashes)!=3:
+                hold("SEMANTIC_OR_PROMPT_OVERLAP");continue
+            obs=int(row["conclusion"]=="success")
+            estimates=[Fraction(1+o["prefix"].count("S"),2+len(o["prefix"])) for o in reduced["options"]]
+            r.require(all(abs(float(p)-o["probabilities"]["r37"])<1e-12 for p,o in zip(estimates,case["options"])),"REFERENCE_ESTIMATOR")
+            errors=[(p-obs)**2 for p in estimates]
+            best=[i for i,e in enumerate(errors) if e==min(errors)]
+            winner=best[0] if len(best)==1 else None
+            keys.add(key);prompts_seen.update(prompt_hashes)
+            if is_training and len(best)==3:hold("TRAIN_ALL_ANCHORS_TIED_NO_INFORMATION");continue
+            if is_training and len(best)==2:hold("TRAIN_PARTIAL_TIE_SET_SUPERVISION")
+            event=r.event(row,case["workflow"])
+            r.require(r.stamp(row["created_at"])>cutoff,"TARGET_CHRONOLOGY")
+            if not is_training:r.require(r.stamp(row["created_at"])>=r.stamp(FRESH_START),"NEW_TARGET_REQUIRED")
+            gid=t.digest(dict(case_id=case["id"],semantic_key=key))
+            dest.append(dict(group=gid,semantic_key=key,case=reduced,target=event,
+                anchor_sha256=[o["view"]["sha256"] for o in case["options"]],
+                reference="r37_FIXED_ACROSS_ALL_ANCHOR_AGES",
+                error_numerators=[e.numerator for e in errors],
+                error_denominators=[e.denominator for e in errors],winner_index=winner,optimal_indices=best,
+                views=[dict(prompt=p,order=order,allowed_labels=[choice.LABELS[j] for j,i in enumerate(order) if i in best])
+                    for order,p in prompt_rows]))
+    return groups,diagnostic,holds
+
+def anchor_prepare(prior_path,out):
+    raw=prior_path.read_bytes()
+    r.require(r.sha(raw)==R34_RAW,"R34_RAW_ARTIFACT")
+    prior=r.load(prior_path)
+    now=dt.datetime.now(r.UTC)
+    r.require(now>r.day(FRESH_END),"FRESH_WINDOW_NOT_MATURE")
+    fresh=dict(scope=FRESH_SCOPE,replay_issued_at=r.iso(now),windows=[
+        r.fetch_window(wf,"2026-12-26",FRESH_END) for wf in r.WORKFLOWS])
+    source=r.write(out/"source.json",dict(schema=ANCHOR_SCHEMA+".source",**context(),
+        prior=prior,prior_raw_sha256=R34_RAW,fresh=fresh,synthetic_observations=0))
+    train,diag,holds=anchor_groups(prior,fresh)
+    # Candidate artifact stays outside native diagnostic and training jobs.
+    r.write(out/"candidate.json",dict(schema=ANCHOR_SCHEMA+".candidate",**context(),
+        source_sha256=source["sha256"],groups=train,hold_counts=holds,
+        status="REAL_ANCHOR_GROUP_CANDIDATE_ADMISSION_HOLD",training_admitted=False,
+        independent_source_exclusion=False,target_kind="SET_OF_LOWEST_REALIZED_BRIER_FIXED_R37_NOT_FUTURE_KNOWLEDGE",
+        objective_contract="MEAN_CYCLIC_SET_MARGINAL_NLL_REVIEW_ONLY_NOT_EXECUTED",
+        views_are_independent=False,synthetic_observations=0))
+    r.write(out/"diagnostic-projection.json",dict(schema=ANCHOR_SCHEMA+".diagnostic_projection",
+        groups=[dict(group=x["group"],case=x["case"]) for x in diag],
+        scope="NEW_TARGET_OPEN_LINEAGE_DIAGNOSIS_NOT_MAAT"))
+    print("R35_ANCHOR_PREPARED",len(train),len(diag),holds,flush=True)
+
+def anchor_native(inp,out,founder,descendant):
+    p=r.load(inp)
+    r.require(p["schema"]==ANCHOR_SCHEMA+".diagnostic_projection","R35_PROJECTION")
+    import torch
+    from janus_model.checkpoint_admission import preflight
+    from janus_model.train_registry import load_checkpoint
+    torch.set_num_threads(1);witness={};calls=0
+    for name,path in zip(PARENTS,(founder,descendant)):
+        digest=preflight(path,expected_sha256=PARENTS[name])
+        model,_=load_checkpoint(path,expected_sha256=digest)
+        model.eval();rows=[]
+        for item in p["groups"]:
+            case=item["case"]
+            r.require(set(item)=={"group","case"} and set(case)=={"id","options"} and
+                all(set(o)=={"age_hours","prefix"} for o in case["options"]),"R35_TARGET_FREE")
+            q=choice.invoke(case,"anchor",model);calls+=9
+            rows.append(dict(group=item["group"],choice=q))
+        r.require(preflight(path,expected_sha256=digest)==digest,"R35_CHECKPOINT_CHANGED")
+        witness[name]=dict(checkpoint_sha256=digest,rows=rows);del model
+    r.write(out/"native.json",dict(schema=ANCHOR_SCHEMA+".native",**context(),
+        projection_sha256=p["sha256"],checkpoints=witness,model_forward_calls=calls,
+        gradient_updates=0,scope="FROZEN_EXISTING_G67_G68_NO_NEW_SKILL_TRAINING"))
+
+def anchor_evaluate(src,cand,proj,nat,out):
+    from janus_model.model import ByteTokenizer
+    from tools.tachyon_experience_bridge_r1 import anchor_ocean_replay
+    s,c,p,n=map(r.load,(src,cand,proj,nat))
+    train,diag,holds=anchor_groups(s["prior"],s["fresh"])
+    r.require(s["schema"]==ANCHOR_SCHEMA+".source" and c["schema"]==ANCHOR_SCHEMA+".candidate"
+        and p["schema"]==ANCHOR_SCHEMA+".diagnostic_projection" and n["schema"]==ANCHOR_SCHEMA+".native"
+        and c["source_sha256"]==s["sha256"] and c["groups"]==train and c["hold_counts"]==holds
+        and c["training_admitted"] is False and c["independent_source_exclusion"] is False,"R35_REPLAY")
+    r.require(p["groups"]==[dict(group=x["group"],case=x["case"]) for x in diag]
+        and n["projection_sha256"]==p["sha256"] and n["gradient_updates"]==0,"R35_MODEL_BINDING")
+    for obj in (s,c,n):
+        for k in ("run_id","run_attempt","checkout_sha","code_sha256","r2_code_sha256","semantic_code_sha256"):
+            r.require(obj[k]==context()[k],"R35_RUN_BINDING")
+    commitment=[];lengths=[];labels={a:0 for a in choice.LABELS}
+    for group in train:
+        rows=[]
+        for v in group["views"]:
+            tokens=ByteTokenizer.encode(v["prompt"],bos=True)
+            allowed=[ByteTokenizer.encode(a) for a in v["allowed_labels"]]
+            r.require(len(tokens)+1<=128 and 1<=len(allowed)<=2 and all(a in ([65],[66],[67]) for a in allowed) and
+                {v["order"][choice.LABELS.index(a)] for a in v["allowed_labels"]}==set(group["optimal_indices"]) and
+                ByteTokenizer.decode(tokens)==v["prompt"],"R35_GROUP_NATIVE_FORMAT")
+            lengths.append(len(tokens)+1)
+            for label in v["allowed_labels"]:labels[label]+=1
+            rows.append(t.digest(dict(input_ids=tokens,allowed_target_tokens=[a[0] for a in allowed])))
+        commitment.append(dict(group=group["group"],source_event_sha256=group["target"]["sha256"],
+            semantic_key=group["semantic_key"],views_sha256=t.digest(rows)))
+    r.require(len(set(labels.values()))==1,"R35_LABEL_POSITION_BALANCE")
+    r.require(set(n["checkpoints"])==set(PARENTS),"R35_LINEAGE")
+    expected={x["group"]:x for x in diag};metrics={};correct={};calls=0
+    for name,ck in n["checkpoints"].items():
+        r.require(ck["checkpoint_sha256"]==PARENTS[name],"R35_CHECKPOINT_IDENTITY")
+        rows={x["group"]:x["choice"] for x in ck["rows"]}
+        r.require(len(rows)==len(ck["rows"]) and set(rows)==set(expected),"R35_GROUP_BINDING")
+        stable=0;unanimous=0;wins=set();set_wins=0;informative=sum(len(x["optimal_indices"])<3 for x in diag);unique=len([x for x in diag if x["winner_index"] is not None])
+        for gid,g in expected.items():
+            q=rows[gid];choice.verify_call(g["case"],"anchor",q);calls+=9
+            stable+=int(q["index"] is not None)
+            unanimous+=int(len(set(q["votes"]))==1)
+            if g["winner_index"] is not None and q["index"]==g["winner_index"]:wins.add(gid)
+            if len(g["optimal_indices"])<3 and q["index"] in g["optimal_indices"]:set_wins+=1
+        correct[name]=wins
+        metrics[name]=dict(groups=len(diag),unique_winner_groups=unique,tied_groups=len(diag)-unique,
+            stable_choices=stable,unanimous_semantic_choices=unanimous,correct_stable_unique_groups=len(wins),
+            informative_groups=informative,correct_stable_optimal_set_groups=set_wins)
+    r.require(calls==n["model_forward_calls"],"R35_FORWARD_COUNT")
+    result=r.write(out/"result.json",dict(schema=ANCHOR_SCHEMA+".result",**context(),
+        status="ANCHOR_FORMAT_VERIFIED_SOURCE_ADMISSION_HOLD",
+        source_sha256=s["sha256"],candidate_sha256=c["sha256"],projection_sha256=p["sha256"],native_sha256=n["sha256"],
+        source_prior_raw_sha256=R34_RAW,source_prior_seal=R34_SEAL,
+        fresh_cutoff_start=FRESH_START,fresh_cutoff_end=FRESH_END+"Z",
+        fresh_source_count=sum(len(w["rows"]) for w in s["fresh"]["windows"]),
+        fresh_target_groups=len(diag),candidate_groups=len(train),derived_views=3*len(train),
+        candidate_unique_groups=sum(len(g["optimal_indices"])==1 for g in train),
+        candidate_partial_tie_groups=sum(len(g["optimal_indices"])==2 for g in train),
+        objective_contract="MEAN_CYCLIC_SET_MARGINAL_NLL_REVIEW_ONLY_NOT_EXECUTED",
+        candidate_membership_commitment_sha256=t.digest(commitment),
+        min_tokens_including_target=min(lengths,default=0),max_tokens_including_target=max(lengths,default=0),
+        label_counts=labels,within_replay_disjoint=True,group_atomic=True,metrics=metrics,hold_counts=holds,
+        existing_g67_correct_retained_g68=len(correct["G67"]&correct["G68-NEW"]),
+        existing_g68_correct_not_g67=len(correct["G68-NEW"]-correct["G67"]),
+        model_sha256=PARENTS,model_forward_calls=calls,gradient_updates=0,synthetic_observations=0,
+        independent_source_exclusion=False,independent_exam=False,training_admitted=False,
+        native_trainer_contract="HOLD_ABC_GROUP_OBJECTIVE_NOT_ADMITTED_BY_SF_OR_TEXT_TRAINER",
+        hereditary_training_executed=False,raw_exam_labels_exported=False,
+        blockers=["LIFETIME_TRAIN_VALIDATION_SPENT_EXCLUSION","INDEPENDENT_FROZEN_MAAT",
+                  "REVIEWED_HEREDITARY_ABC_GROUP_OBJECTIVE","NATIVE_METHOD_ADMISSION"],
+        limitations=["Development labels derive from actual settled R34 targets; not new independent training admission.",
+            "Fresh targets created after R34 cutoff; warm-up history is shared; lifetime exclusion remains unproved.",
+            "Optimal realized Brier set under one estimator is retrospective supervision, not guaranteed best prospective anchor. All-tied cases have no preference information.",
+            "Existing frozen descendant is not a newly trained descendant of this corpus."]))
+    anchor_ocean_replay(result,out)
+    print("R35_ANCHOR_RESULT",len(train),len(diag),metrics,flush=True)
+
 if __name__=="__main__":
     m=sys.argv[1]
     if m=="prepare":prepare(Path(sys.argv[2]))
+    elif m=="anchors-prepare":anchor_prepare(*(Path(x) for x in sys.argv[2:4]))
+    elif m=="anchors-native":anchor_native(*(Path(x) for x in sys.argv[2:6]))
+    elif m=="anchors-evaluate":anchor_evaluate(*(Path(x) for x in sys.argv[2:7]))
     elif m=="native":native(*(Path(x) for x in sys.argv[2:6]))
     elif m=="evaluate":evaluate(*(Path(x) for x in sys.argv[2:7]))
     else:raise ValueError("STAGE")

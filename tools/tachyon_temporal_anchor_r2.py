@@ -31,10 +31,13 @@ def probabilities(rows):
             "short":baseline(rows[-3:])["p_workflow_success"],
             "last":.75 if rows[-1]["conclusion"]=="success" else .25}
 
-def project(source):
+def project(source, *, decision_hours=None):
     actual=r.stamp(source["replay_issued_at"])
     cases=[];audit=[];feedback={};seen=set()
     dirac=source.get("scope")==DIRAC_SCOPE
+    if decision_hours is not None:
+        r.require((source.get("scope")=="R35_NEW_TARGETS_AFTER_R34" and decision_hours==(72,73)) or
+            (dirac and decision_hours==tuple(range(40,66))), "R35_WINDOW_POLICY")
     if dirac:
         r.require([(w["workflow"],w["start"],w["end"]) for w in source["windows"]]==[
             (wf,start,end) for start,end in DIRAC_WINDOWS for wf in r.WORKFLOWS],"DIRAC_SOURCE_WINDOWS")
@@ -44,7 +47,7 @@ def project(source):
             continue
         raw={str(x["id"]):x for x in w["rows"] if r.eligible(x)}
         history=[r.event(x,w["workflow"]) for x in raw.values()]
-        for hour in ((30,36,42,48,54,60) if dirac else (48,72,96,120)):
+        for hour in (decision_hours if decision_hours is not None else ((30,36,42,48,54,60) if dirac else (48,72,96,120))):
             decision=r.day(w["start"])+dt.timedelta(hours=hour)
             cid=f"{w['workflow']}:{r.iso(decision)}"
             options=[]

@@ -41,8 +41,47 @@ def context_shadow_metadata(obj):
 
 
 
+
+def anchor_selection_metadata(obj):
+    """Same semantic Ocean lane, distinct R35 source contract and no admission."""
+    from tools.tachyon_experience_bridge_r1 import ANCHOR_PROPOSAL
+    from tools.tachyon_semantic_corpus_preflight_r3 import PARENTS,R34_RAW,R34_SEAL
+    from janus_model.extensions import temporal_address as t
+    if (not t.verified(obj) or obj.get("schema")!=ANCHOR_PROPOSAL
+            or obj.get("status")!="NATIVE_ANCHOR_FORMAT_VERIFIED_ADMISSION_HOLD"
+            or obj.get("lineage")!=PARENTS or obj.get("source_prior_raw_sha256")!=R34_RAW
+            or obj.get("source_prior_seal")!=R34_SEAL or obj.get("target_format")!="SET_OF_SINGLE_BYTE_A_B_C"
+            or obj.get("objective_contract")!="MEAN_CYCLIC_SET_MARGINAL_NLL_REVIEW_ONLY_NOT_EXECUTED"
+            or obj.get("native_trainer_contract")!="HOLD_ABC_GROUP_OBJECTIVE_NOT_ADMITTED_BY_SF_OR_TEXT_TRAINER"
+            or any(obj.get(k) is not False for k in ("raw_labels_exported","source_admitted","training_admitted",
+                "training_authorized","independent_source_exclusion","independent_exam","promotion_authority"))
+            or any(obj.get(k) is not True for k in ("group_atomic","within_replay_disjoint"))
+            or obj.get("gradient_updates")!=0 or obj.get("authority_delta")!=0 or obj.get("synthetic_observations")!=0
+            or obj.get("survive")!="NOT_RUN" or obj.get("maat")!="HOLD"):
+        raise ValueError("ANCHOR_R35_OCEAN_AUTHORITY")
+    for k in ("source_sha256","candidate_sha256","projection_sha256","native_sha256","source_result_sha256",
+              "candidate_membership_commitment_sha256"):t.sha(obj.get(k))
+    n,views,diag,lo,hi=(obj.get(k) for k in ("candidate_groups","derived_views","fresh_target_groups",
+                                      "min_tokens_including_target","max_tokens_including_target"))
+    if (any(type(v) is not int for v in (n,views,diag,lo,hi)) or not 0<=n<=52 or views!=3*n
+            or not 0<=diag<=4 or (n and not 0<lo<=hi<=128) or (not n and (lo or hi))):
+        raise ValueError("ANCHOR_R35_COUNTS")
+    u,p=(obj.get(k) for k in ("candidate_unique_groups","candidate_partial_tie_groups"))
+    if type(u) is not int or type(p) is not int or min(u,p)<0 or u+p!=n:
+        raise ValueError("ANCHOR_R35_SET_COUNTS")
+    if not isinstance(obj.get("blockers"),list) or not {"LIFETIME_TRAIN_VALIDATION_SPENT_EXCLUSION",
+            "INDEPENDENT_FROZEN_MAAT","REVIEWED_HEREDITARY_ABC_GROUP_OBJECTIVE","NATIVE_METHOD_ADMISSION"}.issubset(obj["blockers"]):
+        raise ValueError("ANCHOR_R35_BLOCKERS")
+    return dict(source_content_sha256=obj["sha256"],candidate_membership_commitment_sha256=obj["candidate_membership_commitment_sha256"],
+        source_candidate_sha256=obj["candidate_sha256"],checkpoint_sha256=PARENTS["G68-NEW"],candidate_sha256=None,
+        groups=n,derived_views=views,fresh_target_groups=diag,candidate_unique_groups=u,candidate_partial_tie_groups=p,
+        maat_status="HOLD",survive_status="NOT_RUN",
+        training_admitted=False,shadow_observation=True)
+
 def semantic_comparator_metadata(obj):
     """Observation-only format witness, not a new Native-admission role."""
+    from tools.tachyon_experience_bridge_r1 import ANCHOR_PROPOSAL
+    if obj.get("schema")==ANCHOR_PROPOSAL:return anchor_selection_metadata(obj)
     from tools.tachyon_experience_bridge_r1 import (
         SEMANTIC_PROPOSAL, SEMANTIC_REGISTRY_COMMIT, SEMANTIC_REGISTRY_BLOB,
         SEMANTIC_REGISTRY_PATH, SEMANTIC_SOURCE_RAW, SEMANTIC_CANDIDATE_SEAL,
