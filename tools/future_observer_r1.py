@@ -1,14 +1,13 @@
-"""FUTURE OBSERVER R1: append-only disclosure assignment and independent-outcome intake.
+"""FUTURE OBSERVER R1: fail-closed disclosure primitives and authenticated TACHYON readback.
 
 Research-only. No dispatch, model training, promotion, or simulated observations.
-A source-bound forecast must already be frozen by TACHYON R3.7. This module
-does not claim that a manually submitted outcome is independently attested.
+Published TACHYON R3.7 forecasts are eligible only for public accuracy audit.
+Live randomized disclosure remains gated on independent custody and exposure.
 """
 import argparse
 import datetime as dt
 import hashlib
 import json
-import secrets
 from pathlib import Path
 
 UTC = dt.timezone.utc
@@ -35,59 +34,129 @@ def write_new(path, obj):
     with path.open("xb") as f:
         f.write(canonical(obj))
 def assign(args):
-    forecast, raw = load(args.forecast)
-    if forecast.get("schema") != "janus.tachyon.organic.forecast.r37.v1":
-        raise ValueError("NOT_TACHYON_R37_FORECAST")
-    if forecast.get("training_admission") is not False or forecast.get("authority_delta") != 0:
-        raise ValueError("FORECAST_AUTHORITY")
-    # Do not interpret this as proof of original artifact provenance.
-    if not isinstance(forecast.get("observed_before_utc"), str):
-        raise ValueError("MISSING_FORECAST_TIME")
-    if utc(forecast["observed_before_utc"]) > dt.datetime.now(UTC):
-        raise ValueError("FUTURE_FORECAST_TIMESTAMP")
-    if args.event_id.strip() == "" or len(args.event_id) > 128:
-        raise ValueError("BAD_EVENT_ID")
-    if utc(args.event_time) <= dt.datetime.now(UTC):
-        raise ValueError("EVENT_NOT_FUTURE")
-    arm = ("SHOWN", "HIDDEN")[secrets.randbelow(2)]
-    receipt = {"schema": SCHEMA, "event_id": args.event_id,
-               "event_time_utc": utc(args.event_time).isoformat().replace("+00:00", "Z"),
-               "assigned_utc": now(), "arm": arm,
-               "forecast_file_sha256": digest(raw),
-               "forecast_declared_sha256": forecast.get("sha256"),
-               "forecast_producer_run": forecast.get("producer_run"),
-               "forecast_observed_before_utc": forecast["observed_before_utc"],
-               "randomization": "OS_CSPRNG_UNAUDITED_ASSIGNMENT",
-               "disclosure": forecast if arm == "SHOWN" else None,
-               "outcome": "PENDING",
-               "training_admission": False, "promotion_authority": False}
-    write_new(args.output, receipt)
-    print(json.dumps({"status": "ASSIGNED", "arm": arm, "receipt": str(args.output)}))
+    raise ValueError(GATE)
+
 def resolve(args):
-    receipt, raw = load(args.assignment)
-    outcome, _ = load(args.outcome)
-    if receipt.get("schema") != SCHEMA or receipt.get("outcome") != "PENDING":
-        raise ValueError("INVALID_ASSIGNMENT")
-    if not all(outcome.get(k) for k in ("event_id", "event_time_utc", "observed_utc", "source_uri", "source_sha256")):
-        raise ValueError("MISSING_OUTCOME_PROVENANCE")
-    if outcome["event_id"] != receipt["event_id"]:
-        raise ValueError("EVENT_ID_MISMATCH")
-    if utc(outcome["event_time_utc"]) != utc(receipt["event_time_utc"]):
-        raise ValueError("EVENT_TIME_MISMATCH")
-    if utc(outcome["observed_utc"]) < utc(outcome["event_time_utc"]):
-        raise ValueError("OUTCOME_PREMATURE")
-    if utc(outcome["event_time_utc"]) <= utc(receipt["assigned_utc"]):
-        raise ValueError("ASSIGNMENT_AFTER_EVENT")
-    if not isinstance(outcome.get("value"), (bool, int, float, str)):
-        raise ValueError("BAD_OUTCOME_VALUE")
-    resolved = {"schema": "janus.future_observer.outcome.r1",
-                "assignment_sha256": digest(raw), "event_id": receipt["event_id"],
-                "arm": receipt["arm"], "outcome": outcome,
-                "verification": "SOURCE_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
-                "resolved_utc": now(), "training_admission": False,
-                "promotion_authority": False}
-    write_new(args.output, resolved)
-    print(json.dumps({"status": "RECORDED_UNVERIFIED", "receipt": str(args.output)}))
+    raise ValueError("HOLD_UNAUTHENTICATED_OUTCOME_INTAKE_DISABLED_USE_AUDIT_TACHYON")
+
+# Research primitives only. No local file or caller-provided flag can authorize a live trial.
+# 64 distinct events, balanced assignment, one externally fixed batch. The external
+# custody/anchor admission is intentionally not implemented by a self-attestation.
+PILOT_N = 64
+PILOT_ID = "future-observer-r1-pilot-01"
+GATE = "HOLD_NO_CONFIDENTIAL_FORECAST_CUSTODY_OR_VERIFIED_EXPOSURE"
+
+def commitment(event_id, forecast, nonce):
+    from janus_model.extensions import temporal_address as temporal
+    temporal.key(event_id)
+    if type(nonce) is not bytes or len(nonce) != 32:
+        raise ValueError("NONCE_MUST_BE_32_PRIVATE_BYTES")
+    return temporal.digest({"domain": "JANUS_FUTURE_OBSERVER_R1_COMMIT",
+                            "pilot": PILOT_ID, "event_id": event_id,
+                            "forecast": forecast, "nonce": nonce.hex()})
+
+def batch_digest(events):
+    from janus_model.extensions import temporal_address as temporal
+    if type(events) is not dict or len(events) != PILOT_N:
+        raise ValueError("FIXED_BATCH_SIZE")
+    for event_id, seal in events.items():
+        temporal.key(event_id)
+        temporal.sha(seal)
+    if len(set(events.values())) != PILOT_N:
+        raise ValueError("DUPLICATE_COMMITMENT")
+    return temporal.digest({"pilot": PILOT_ID, "commitments": events})
+
+def balanced_allocation(events, seed):
+    """Pure allocation, not attestation of seed provenance or publication time.
+    Live use requires a sealed manifest before a fixed, BLS-verified drand round,
+    and one independently registered allocation. No CSPRNG retry loop.
+    """
+    if type(seed) is not bytes or len(seed) != 32:
+        raise ValueError("SEED_MUST_BE_32_BYTES")
+    manifest_hash = batch_digest(events)
+    rank = {event_id: digest(canonical(["JANUS_FUTURE_OBSERVER_R1_ALLOC",
+                                        manifest_hash, seed.hex(), event_id]))
+            for event_id in events}
+    if len(set(rank.values())) != PILOT_N:
+        raise ValueError("ALLOCATION_COLLISION")
+    ordered = sorted(rank, key=rank.get)
+    return {event_id: ("SHOWN" if i < PILOT_N // 2 else "HIDDEN")
+            for i, event_id in enumerate(ordered)}
+
+def disclosure_envelope(events, seed, event_id, forecast, nonce):
+    """Transport payload, not proof of observer exposure. HIDDEN never includes
+    forecast or nonce. The caller must establish private custody externally."""
+    arm = balanced_allocation(events, seed)[event_id]
+    if commitment(event_id, forecast, nonce) != events[event_id]:
+        raise ValueError("FORECAST_COMMITMENT_MISMATCH")
+    result = {"pilot": PILOT_ID, "event_id": event_id, "arm": arm,
+              "batch_sha256": batch_digest(events), "commitment": events[event_id],
+              "exposure_verified": False, "causal_trial_admission": False,
+              "training_admission": False, "promotion_authority": False}
+    if arm == "SHOWN":
+        result["forecast"] = forecast
+    return result
+
+def audit_tachyon(args):
+    """Read-only retrospective audit of already prospectively frozen R3.7.
+    Fetch source directly from GitHub, not from a submitted outcome JSON.
+    This is a public forecast accuracy audit; never a hidden-arm trial.
+    """
+    from tools import tachyon_organic_forecast_r37 as r37
+    from janus_model.extensions import temporal_address as temporal
+    if not str(args.run_id).isdigit() or int(args.run_id) <= 0:
+        raise ValueError("BAD_PRODUCER_RUN")
+    run_id = int(args.run_id)
+    run = r37.read(f"repos/{r37.CORE}/actions/runs/{run_id}")
+    if (run.get("id") != run_id or run.get("path") != ".github/workflows/" + r37.FORECAST_WF
+            or run.get("repository", {}).get("full_name") != r37.CORE
+            or run.get("status") != "completed"):
+        raise ValueError("PRODUCER_IDENTITY_MISMATCH")
+    bundle = r37.load_forecast(run)
+    if not bundle:
+        raise ValueError("FORECAST_PROVENANCE_HOLD")
+    forecast, artifact, start = bundle
+    import re
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", str(artifact.get("digest", ""))):
+        raise ValueError("ARTIFACT_DIGEST_REQUIRED")
+    if forecast.get("production_authority") is not False or forecast.get("gs_delta") != 0:
+        raise ValueError("FORECAST_AUTHORITY")
+    end = start + dt.timedelta(seconds=r37.HORIZON)
+    if r37.now() < end:
+        raise ValueError("WINDOW_OPEN")
+    rows = []
+    for target in forecast["targets"]:
+        wf = target["workflow"]
+        probability = target["baseline"]["p_workflow_success"]
+        outcome, status = r37.outcome(wf, start, end)
+        row = {"workflow": wf, "status": status, "p_success": probability,
+               "outcome_id": None, "outcome_metadata_sha256": None,
+               "actual_success": None, "brier": None, "constant_half_brier": None}
+        if outcome is not None:
+            actual = int(outcome["conclusion"] == "success")
+            row.update(outcome_id=outcome["id"], outcome_head=outcome["head_sha"],
+                       outcome_created_at=outcome["created_at"],
+                       outcome_updated_at=outcome["updated_at"],
+                       outcome_metadata_sha256=temporal.digest(outcome),
+                       actual_success=actual,
+                       brier=(probability - actual) ** 2 if probability is not None else None,
+                       constant_half_brier=0.25 if probability is not None else None)
+        rows.append(row)
+    scored = [row["brier"] for row in rows if row["brier"] is not None]
+    receipt = temporal.seal({"schema": "janus.future_observer.tachyon_public_audit.r1",
+        "producer_run": run_id, "producer_head": run["head_sha"],
+        "forecast_sha256": forecast["sha256"], "artifact_id": artifact["id"],
+        "artifact_zip_digest": artifact["digest"],
+        "eligible_after_utc": r37.iso(start), "window_end_utc": r37.iso(end),
+        "resolved_utc": r37.iso(r37.now()), "rows": rows,
+        "n_scored": len(scored), "mean_brier": sum(scored) / len(scored) if scored else None,
+        "source": "GITHUB_PLATFORM_API_READBACK",
+        "independent_institution_attested": False, "public_forecast": True,
+        "causal_trial_admission": False, "trial_status": GATE,
+        "training_admission": False, "promotion_authority": False, "authority_delta": 0})
+    write_new(args.output, receipt)
+    print(json.dumps(receipt, sort_keys=True, allow_nan=False))
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
@@ -97,7 +166,10 @@ def main():
     b = sub.add_parser("resolve")
     for name in ("assignment", "outcome", "output"):
         b.add_argument("--" + name, required=True)
+    c = sub.add_parser("audit-tachyon")
+    c.add_argument("--run-id", required=True)
+    c.add_argument("--output", required=True)
     args = p.parse_args()
-    (assign if args.command == "assign" else resolve)(args)
+    {"assign": assign, "resolve": resolve, "audit-tachyon": audit_tachyon}[args.command](args)
 if __name__ == "__main__":
     main()
