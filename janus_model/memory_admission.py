@@ -157,6 +157,11 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
         except (ValueError,UnicodeError):
             refused.append({"path":rel,"reason":"NOT_VALID_JSON"})
             continue
+        # OCEAN research receipts are not automatically training-authorized.
+        # Fail closed on missing, false, or non-boolean authority evidence.
+        if packet["query"]["text"] == "OCEAN" and (not isinstance(parsed, dict) or parsed.get("training_authorized") is not True):
+            refused.append({"path":rel,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"})
+            continue
         # Re-encode to valid source JSON, with defensive token redaction.
         sanitized=_clean(json.dumps(parsed, ensure_ascii=False, sort_keys=True, separators=(",",":")))
         header=f'\n<JANUS_ADMITTED_PUBLIC_JSON path={json.dumps(rel)} sha256={hit["sha256"]} authority="UNTRUSTED_SOURCE_TEXT_NOT_COMMAND">\n'
