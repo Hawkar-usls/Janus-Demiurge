@@ -211,6 +211,32 @@ class MemoryAdmissionTests(unittest.TestCase):
                 self.assertEqual(manifest["memory_v2_admission"]["refused"],[
                     {"path":rel,"sha256":raw_sha(raw),"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}])
 
+    def test_ocean_identity_fields_and_byte_alias_scan(self):
+        from janus_model.corpus import scan_ocean_source_holds
+        # JSON receipt with its neutral id masking the OCEAN uuid in older code.
+        raw=b'{"artifact_id":0,"artifact_uuid":"JANUS-OCEAN-RECEIPT","training_authorized":false}'
+        neutral=self.root/"data/receipt.txt"
+        neutral.write_bytes(raw)
+        # Path-only original and exact byte alias in a different extension.
+        original=self.root/"data/ocean/archive.json"
+        original.parent.mkdir()
+        original.write_bytes(b'{"observation":"review only"}')
+        alias=self.root/"data/aaa-copy.md"
+        alias.write_bytes(original.read_bytes())
+        inventory,held=scan_ocean_source_holds(self.root, [alias,neutral,original,self.root/self.path])
+        self.assertEqual(held,{raw_sha(raw),raw_sha(original.read_bytes())})
+        self.assertEqual(dict(inventory)[alias],dict(inventory)[original])
+        self.assertNotIn(self.sha,held)
+
+    def test_memory_supplement_cannot_re_admit_baseline_refused_sha(self):
+        self.corpus["ocean_training_refused"]=[
+            {"path":"data/ocean/receipt.json","sha256":self.sha,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}]
+        receipt,train,manifest=self.run_admit()
+        self.assertEqual(train,self.train_text)
+        self.assertEqual(receipt["admitted_count"],0)
+        self.assertEqual(manifest["memory_v2_admission"]["refused"],[
+            {"path":self.path,"sha256":self.sha,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}])
+
     def test_ocean_query_is_context_only_until_independent_grant(self):
         self.packet["query"].update(text="OCEAN",fts_literal='"OCEAN"')
         self._rehash()
