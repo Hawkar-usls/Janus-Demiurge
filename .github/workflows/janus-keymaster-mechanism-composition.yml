@@ -41,6 +41,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
   actions: write
 
 concurrency:
@@ -215,7 +216,9 @@ jobs:
           echo "KEYMASTER_MECHANISM_STATE=$OLD_SHA->$NEW_SHA"
           echo "KEYMASTER_TRUMP_BRIDGE_STATE=$OLD_BRIDGE_SHA->$NEW_BRIDGE_SHA"
 
-      - name: Persist non-authoritative Keymaster state on main
+      - name: Propose non-authoritative Keymaster state through protected-main PR
+        env:
+          GH_TOKEN: ${{ github.token }}
         if: steps.decide.outputs.changed == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: bash
         run: |
@@ -251,13 +254,13 @@ jobs:
             fi
 
             git commit -m "JANUS Keymaster mechanism composition: remember run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
-            if git push origin HEAD:main; then
-              echo 'JANUS_KEYMASTER_MECHANISM_PERSIST=PASS'
-              exit 0
-            fi
-
-            echo "JANUS_KEYMASTER_MECHANISM_PERSIST_RETRY=${TRY}"
-            sleep 2
+            PROPOSAL_BRANCH="janus/keymaster-composition-receipt-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            git push origin "HEAD:refs/heads/${PROPOSAL_BRANCH}"
+            gh pr create --base main --head "${PROPOSAL_BRANCH}" \
+              --title "JANUS Keymaster: review composition receipt ${GITHUB_RUN_ID}" \
+              --body "Non-authoritative composition evidence only. Verify provenance, hereditary-contract, independent review and protected-main checks before merging. No model training or scientific promotion."
+            echo 'JANUS_KEYMASTER_MECHANISM_PERSIST=PR_PENDING_REVIEW'
+            exit 0
           done
 
           echo 'JANUS_KEYMASTER_MECHANISM_PERSIST=FAIL'
