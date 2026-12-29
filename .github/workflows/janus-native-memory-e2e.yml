@@ -36,6 +36,8 @@ jobs:
             tools
           persist-credentials: false
       - name: Build pinned full Meta Registry index and select real SCOBY sources
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/autonomy-admission"
