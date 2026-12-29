@@ -79,8 +79,8 @@ class SoloAttestation(unittest.TestCase):
         for kwargs in ({"current_head": "c"*40}, {"current_main": "d"*40}):
             with self.assertRaises(RuntimeError):
                 gate.publication_decision(
-                    self.pr, att, current_main=MAIN, current_head=HEAD,
-                    protected_merge_allowed=True, source_verified=True, **kwargs)
+                    self.pr, att, protected_merge_allowed=True, source_verified=True,
+                    **({"current_main": MAIN, "current_head": HEAD} | kwargs))
         for change in ({"head_sha": "c"*40}, {"pr": 1528},
                        {"source_run": "52637103613"}, {"main_admitted": True},
                        {"status": "HOLD_PENDING_REVIEW"}):
