@@ -57,6 +57,48 @@ class SoloAttestation(unittest.TestCase):
         pr["head"]["repo"]["full_name"] = "foreign/repo"
         self.assert_hold(pr=pr)
 
+    def test_publication_decision_is_separate_and_non_merging(self):
+        att = gate.check_attestation(self.pr, self.checks, MAIN, source_verified=True)
+        decision = gate.publication_decision(
+            self.pr, att, current_main=MAIN, current_head=HEAD,
+            protected_merge_allowed=True, source_verified=True)
+        self.assertEqual(decision["status"], "PREMERGE_SCOPE_AUTHORIZED_NO_MERGE")
+        self.assertFalse(decision["merge_performed"])
+        self.assertFalse(decision["main_admitted"])
+
+    def test_publication_holds_without_protection_or_verified_source(self):
+        att = gate.check_attestation(self.pr, self.checks, MAIN, source_verified=True)
+        for allowed, source in ((False, True), (None, True), (True, False)):
+            with self.assertRaises(RuntimeError):
+                gate.publication_decision(
+                    self.pr, att, current_main=MAIN, current_head=HEAD,
+                    protected_merge_allowed=allowed, source_verified=source)
+
+    def test_publication_rejects_stale_head_main_or_replayed_receipt(self):
+        att = gate.check_attestation(self.pr, self.checks, MAIN, source_verified=True)
+        for kwargs in ({"current_head": "c"*40}, {"current_main": "d"*40}):
+            with self.assertRaises(RuntimeError):
+                gate.publication_decision(
+                    self.pr, att, current_main=MAIN, current_head=HEAD,
+                    protected_merge_allowed=True, source_verified=True, **kwargs)
+        for change in ({"head_sha": "c"*40}, {"pr": 1528},
+                       {"source_run": "52637103613"}, {"main_admitted": True},
+                       {"status": "HOLD_PENDING_REVIEW"}):
+            with self.assertRaises(RuntimeError):
+                gate.publication_decision(
+                    self.pr, {**att, **change}, current_main=MAIN,
+                    current_head=HEAD, protected_merge_allowed=True,
+                    source_verified=True)
+
+    def test_publication_conductor_is_not_eligible(self):
+        att = gate.check_attestation(self.pr, self.checks, MAIN, source_verified=True)
+        pr = copy.deepcopy(self.pr)
+        pr["head"]["ref"] = "janus/nimb-review/conductor/52637103613-1"
+        with self.assertRaises(RuntimeError):
+            gate.publication_decision(
+                pr, att, current_main=MAIN, current_head=HEAD,
+                protected_merge_allowed=True, source_verified=True)
+
     def test_unverified_main_or_head_sha_rejected(self):
         pr = copy.deepcopy(self.pr)
         pr["head"]["sha"] = "invalid"
