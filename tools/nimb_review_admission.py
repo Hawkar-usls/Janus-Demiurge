@@ -15,9 +15,14 @@ from urllib.request import Request, HTTPRedirectHandler, build_opener
 from tools import nimb_review_staging as n
 
 PREFIX = "janus/nimb-review/"
+TRANSPORT_PREFIX = "janus/nimb-transport/"
+# Only the two non-promoting evidence lanes with immutable staged receipts.
+TRANSPORT_LANES = frozenset(("conductor", "research-spine"))
+MAX_TRANSPORT_MERGES = 8
 BRANCH = re.compile(r"janus/nimb-review/([a-zA-Z0-9_-]+)/([1-9][0-9]{0,19})-([1-9][0-9]{0,19})\Z")
 SOURCE = {
     "conductor": "janus-demiurge-conductor.yml",
+    "research-spine": "janus-research-spine.yml",
     "survive-r7-plan": "janus-survive-r7-admission.yml",
     "survive-r8-plan": "janus-survive-r8-admission.yml",
     "survive-comparison": "janus-survive-r6c-mesh.yml",
@@ -180,6 +185,17 @@ def identity(ref):
     need(lane in SOURCE and attempt == "1", "LANE_OR_ATTEMPT")
     return lane, run, attempt
 
+def review_identity(ref):
+    """Keep producer refs create-only; a carrier has a distinct review identity."""
+    if ref.startswith(TRANSPORT_PREFIX):
+        original = PREFIX + ref.removeprefix(TRANSPORT_PREFIX)
+        lane, run, attempt = identity(original)
+        need(lane in TRANSPORT_LANES, "TRANSPORT_LANE")
+        return original, lane, run, attempt, True
+    lane, run, attempt = identity(ref)
+    return ref, lane, run, attempt, False
+
+
 def ancestor(a, b):
     return n.git("merge-base", "--is-ancestor", a, b, check=False).returncode == 0
 
@@ -285,6 +301,39 @@ def validate(row, main):
 def freshness(row, main, changed):
     need(all(entry(row["source_sha"], p) == entry(main, p) for p in changed), "STALE_PATH")
 
+def verify_transport(row, head, main, changed):
+    """Verify the entire bounded merge-carrier ancestry, not a rebase or new evidence.
+
+    Every carrier commit is a two-parent merge: previous carrier/original
+    proposal first, canonical main snapshot second. Its tree is exactly the
+    canonical snapshot plus the original allowlisted payload. Original staged
+    receipt and producer ref are never updated, and exact-head approval stays
+    mandatory after merge.
+    """
+    original = row["proposal_sha"]
+    need(head != original and n.SHA.fullmatch(head), "TRANSPORT_HEAD")
+    node = head
+    newer_base = None
+    for _ in range(MAX_TRANSPORT_MERGES):
+        parents = n.out("rev-list", "--parents", "-n", "1", node).split()
+        need(len(parents) == 3 and parents[0] == node, "TRANSPORT_PARENTS")
+        previous, base = parents[1:]
+        need(base != original and ancestor(row["source_sha"], base)
+             and ancestor(base, main) and not ancestor(original, base),
+             "TRANSPORT_CANONICAL_BASE")
+        if newer_base is not None:
+            need(base != newer_base and ancestor(base, newer_base),
+                 "TRANSPORT_BASE_ORDER")
+        freshness(row, base, changed)
+        need(paths(base, node) == changed, "TRANSPORT_EXTRA_PATHS")
+        need(all(entry(node, p) == entry(original, p) for p in changed),
+             "TRANSPORT_PAYLOAD_MISMATCH")
+        if previous == original:
+            return
+        newer_base, node = base, previous
+    need(False, "TRANSPORT_CHAIN_LIMIT")
+
+
 def propose_one(ref, row, main):
     # Do not recreate a closed/rejected PR or issue a duplicate.
     existing = pages("pulls?state=all&head=" + quote("Hawkar-usls:" + ref, safe="") + "&base=main")
@@ -364,6 +413,8 @@ def merged_readback(row, merged, main, changed):
 def route(lane):
     # Plan pushes already wake Mesh. Conductor pushes wake admissions;
     # native R65G/R65C receipts await the existing scheduled Native gate.
+    # Research Spine's reviewed wake extension already triggers Native on main
+    # (or the ordinary hourly gate if unchanged). Never dispatch it twice.
     if lane.startswith("survive-worker-"):
         return "janus-survive-r6c-mesh.yml"
     if lane in ("survive-comparison", "outcome-learning", "native-reservation"):
@@ -380,14 +431,21 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
     if expected_merge is not None:
         need(after_merge and pr.get("merge_commit_sha") == expected_merge, "CI_PR_MERGE")
     ref = head["ref"]
-    lane, run, attempt = identity(ref)
+    original_ref, lane, run, attempt, transport = review_identity(ref)
     need(pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == n.REPO
          and head["repo"]["full_name"] == n.REPO, "PR_REPOSITORY")
-    row = receipts(run, attempt, main).get(ref)
-    need(row and head["sha"] == row["proposal_sha"], "UNATTESTED_HEAD")
+    row = receipts(run, attempt, main).get(original_ref)
+    need(row is not None, "UNATTESTED_HEAD")
+    if transport:
+        need(n.remote_head("refs/heads/" + original_ref) == row["proposal_sha"],
+             "TRANSPORT_SOURCE_REF_CHANGED")
+    else:
+        need(head["sha"] == row["proposal_sha"], "UNATTESTED_HEAD")
     n.git("fetch", "--no-tags", "origin", "refs/pull/" + number + "/head")
     need(n.out("rev-parse", "FETCH_HEAD") == head["sha"], "PR_MOVED")
     changed = validate(row, main)
+    if transport:
+        verify_transport(row, head["sha"], main, changed)
     if not after_merge:
         need(pr.get("state") == "open", "PR_CLOSED")
         freshness(row, main, changed)
@@ -411,6 +469,18 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
             if after_merge:
                 need(approved(latest, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
             print("NIMB_INDEPENDENT_OBSERVATION_ATTESTATION", json.dumps(proof, sort_keys=True), flush=True)
+    if transport:
+        need(n.remote_head("refs/heads/" + original_ref) == row["proposal_sha"],
+             "TRANSPORT_SOURCE_REF_CHANGED")
+        need(current_main() == main, "TRANSPORT_MAIN_MOVED")
+        latest = api("pulls/" + number)
+        need(latest.get("head", {}).get("sha") == head["sha"]
+             and latest.get("state") == pr.get("state")
+             and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
+             "TRANSPORT_PR_MOVED")
+        if after_merge:
+            need(approved(latest, pages("pulls/" + number + "/reviews")),
+                 "INDEPENDENT_REVIEW")
     if not after_merge:
         print("NIMB_REVIEW_SCOPE_PASS", number, head["sha"])
         return
@@ -454,7 +524,7 @@ def ci_run(run, attempt, event):
              and ancestor(data["head_sha"], main), "CI_MAIN_SOURCE")
     else:
         need(event == "pull_request", "CI_EVENT")
-        identity(data.get("head_branch", ""))
+        review_identity(data.get("head_branch", ""))
     return data
 
 
@@ -483,7 +553,7 @@ def ci_resume(run, attempt):
                and p.get("merge_commit_sha") == merge
                and ((p.get("base") or {}).get("repo") or {}).get("full_name") == n.REPO
                and (p.get("base") or {}).get("ref") == "main"
-               and str((p.get("head") or {}).get("ref", "")).startswith(PREFIX)]
+               and str((p.get("head") or {}).get("ref", "")).startswith((PREFIX, TRANSPORT_PREFIX))]
     if not matches:
         print("NIMB_CI_NO_REVIEWED_MERGE", merge, flush=True)
         return
