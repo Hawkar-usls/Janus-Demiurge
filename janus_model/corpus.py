@@ -42,6 +42,23 @@ def iter_source_files(registry:Path)->Iterable[Path]:
         if SECRETISH.search(path.name) or path.suffix.lower() not in SEMANTIC_EXTENSIONS: continue
         yield path
 
+def scan_ocean_source_holds(registry:Path, paths:Iterable[Path]):
+    """Inventory exact bytes first so path-only holds also exclude byte aliases."""
+    inventory=[]; held_sha256=set()
+    for path in paths:
+        rel=path.relative_to(registry).as_posix()
+        raw=path.read_bytes(); file_sha=sha256_bytes(raw)
+        parsed=None
+        # A neutral extension must not hide a JSON receipt.
+        try:
+            parsed=json.loads(raw)
+        except (ValueError,UnicodeError):
+            pass
+        if ocean_training_hold(rel,parsed):
+            held_sha256.add(file_sha)
+        inventory.append((path,file_sha))
+    return inventory,held_sha256
+
 def _git_head(repo): return subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()
 
 def _load_keymaster(training_path:Path,manifest_path:Path):
@@ -126,18 +143,16 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
     ocean_refused=[]
     registry_digest_hasher=hashlib.sha256(); source_file_count=0; source_total_bytes=0
 
-    for path in iter_source_files(registry):
-        rel=path.relative_to(registry).as_posix(); raw=path.read_bytes(); file_sha=sha256_bytes(raw)
-        # Apply the same OCEAN training authority boundary before both corpus splits.
-        parsed=None
-        if path.suffix.lower()=='.json':
-            try:
-                parsed=json.loads(raw)
-            except (ValueError,UnicodeError):
-                pass
-        if ocean_training_hold(rel,parsed):
+    inventory,held_ocean_sha256=scan_ocean_source_holds(registry,iter_source_files(registry))
+    for path,file_sha in inventory:
+        rel=path.relative_to(registry).as_posix()
+        # Both splits and any exact-byte alias inherit the existing OCEAN refusal.
+        if file_sha in held_ocean_sha256:
             ocean_refused.append({'path':rel,'sha256':file_sha,'reason':'OCEAN_TRAINING_AUTHORITY_NOT_PROVEN'})
             continue
+        raw=path.read_bytes()
+        if sha256_bytes(raw)!=file_sha:
+            raise RuntimeError('REGISTRY_SOURCE_BYTES_CHANGED_AFTER_AUTHORITY_SCAN')
         registry_digest_hasher.update(f'{rel}\0{file_sha}\0{len(raw)}\n'.encode())
         source_file_count += 1
         source_total_bytes += len(raw)
