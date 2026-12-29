@@ -1,0 +1,36 @@
+name: FUTURE OBSERVER R1 research boundary CI
+on:
+  pull_request:
+    paths:
+      - 'tools/future_observer_r1.py'
+      - 'tests/test_future_observer_r1.py'
+      - '.github/workflows/future-observer-r1-boundary-ci.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: future-observer-r1-boundary-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  boundary:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Structural boundary checks (no experimental data)
+        run: python3 -m unittest discover -s tests -p test_future_observer_r1.py -v
+      - name: Read existing closed TACHYON forecast and register actual outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m tools.future_observer_r1 audit-tachyon --run-id 52532393956 --output "$RUNNER_TEMP/future-observer-tachyon-public-audit.json"
+      - name: Publish read-only historical accuracy receipt (not a causal trial)
+        uses: actions/upload-artifact@v4
+        with:
+          name: future-observer-r1-public-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/future-observer-tachyon-public-audit.json
+          if-no-files-found: error
+          retention-days: 14
