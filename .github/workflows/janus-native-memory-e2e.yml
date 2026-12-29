@@ -36,6 +36,8 @@ jobs:
             tools
           persist-credentials: false
       - name: Build pinned full Meta Registry index and select real SCOBY sources
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/autonomy-admission"
@@ -88,6 +90,9 @@ jobs:
             "source_commit":receipt["source_commit"]
           },sort_keys=True))
           PY
+          echo "JANUS_META_GIT_STATUS_BEGIN"
+          git -C _sources/meta status --porcelain=v1 --untracked-files=all
+          echo "JANUS_META_GIT_STATUS_END"
           test -z "$(git -C _sources/meta status --porcelain)"
       - name: Upload bounded metadata proof, not training text
         uses: actions/upload-artifact@v4
