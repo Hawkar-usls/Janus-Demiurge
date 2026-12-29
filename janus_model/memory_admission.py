@@ -51,7 +51,11 @@ def choose_topic(run_id: str, event: str) -> str:
         raise ValueError("RUN_ID_REQUIRED")
     if event not in ("schedule", "workflow_dispatch", "pull_request", "push"):
         raise ValueError("UNKNOWN_EVENT_HOLD")
-    # Preserve the established six-topic rotation except for a bounded OCEAN slot.\n    # This selects verified registry candidates; it grants no training authority.\n    if int(run_id) % 7 == 0:\n        return "OCEAN"\n    return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
+    # Preserve the six-topic rotation except for a bounded OCEAN slot.
+    # Registry search is not training authority.
+    if int(run_id) % 7 == 0:
+        return "OCEAN"
+    return ALLOWED_QUERIES[int(run_id) % len(ALLOWED_QUERIES)]
 
 def _source(root: Path, rel: str, expected_sha: str) -> bytes:
     if not isinstance(rel, str) or not rel.endswith(".json") or DENY_NAME.search(Path(rel).name):
