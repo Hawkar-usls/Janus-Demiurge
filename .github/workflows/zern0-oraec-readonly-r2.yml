@@ -105,7 +105,7 @@ jobs:
           packet=json.loads(raw)
           assert set(packet)=={'schema','license','rows'} and packet['schema']=='zern0.glyph_only.r2'
           assert 2<=len(packet['rows'])<=8
-          expected='2056952afbb3d160eab8cf9eec5c84ceefbe57adeb1640d98e59ff7f7f6084'
+          expected='2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084'
           ck=preflight(PROMOTED,expected_sha256=expected)
           m,_=load_checkpoint(PROMOTED,expected_sha256=ck)
           m.eval()
