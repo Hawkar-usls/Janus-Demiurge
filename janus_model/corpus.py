@@ -6,6 +6,7 @@ from typing import Iterable
 
 from janus_model.eval_contract import contract_identity
 from janus_model.reflection_firewall import is_reflection_control_path
+from janus_model.memory_admission import ocean_training_hold
 from janus_model.keymaster import collect as collect_keymaster
 from tools.registry_adaptive_curriculum import load_feedback, select_sources
 
@@ -122,10 +123,21 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
     out_dir.mkdir(parents=True,exist_ok=True)
     train=[]; holdout=[]; records=[]; tb=hb=0
     train_sources=[]; adaptive_curriculum=None
+    ocean_refused=[]
     registry_digest_hasher=hashlib.sha256(); source_file_count=0; source_total_bytes=0
 
     for path in iter_source_files(registry):
         rel=path.relative_to(registry).as_posix(); raw=path.read_bytes(); file_sha=sha256_bytes(raw)
+        # Apply the same OCEAN training authority boundary before both corpus splits.
+        parsed=None
+        if path.suffix.lower()=='.json':
+            try:
+                parsed=json.loads(raw)
+            except (ValueError,UnicodeError):
+                pass
+        if ocean_training_hold(rel,parsed):
+            ocean_refused.append({'path':rel,'sha256':file_sha,'reason':'OCEAN_TRAINING_AUTHORITY_NOT_PROVEN'})
+            continue
         registry_digest_hasher.update(f'{rel}\0{file_sha}\0{len(raw)}\n'.encode())
         source_file_count += 1
         source_total_bytes += len(raw)
@@ -278,6 +290,7 @@ def build_corpus(registry:Path,out_dir:Path,max_train_bytes=None,max_holdout_byt
         'split':'REGISTRY_HASH_HOLDOUT_PLUS_KEYMASTER8_TRAIN_ONLY_PLUS_OPTIONAL_FRONTIER_TRAIN_ONLY',
         'authority':'TRAINING_TEXT_IS_MEMORY_MATERIAL_NOT_AUTOMATIC_TRUTH',
         'eye_exclusions_enforced':True,
+        'ocean_training_refused':ocean_refused,
         'records':records
     }
     if arxiv_summary is not None:
