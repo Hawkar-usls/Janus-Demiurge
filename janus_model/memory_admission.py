@@ -79,6 +79,19 @@ def _source(root: Path, rel: str, expected_sha: str) -> bytes:
         raise ValueError("SOURCE_BYTES_SHA_MISMATCH")
     return raw
 
+def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> bool:
+    """Existing admission holds OCEAN research material until an independent grant is verified.
+
+    Neither catalog lookup nor a self-asserted training_authorized=true is that grant.
+    Identify the archive by path or schema, independently of the search topic.
+    """
+    ids = (parsed.get(key) for key in ("schema", "artifact_id", "artifact_uuid")) if isinstance(parsed, dict) else ()
+    # Legacy OCEAN receipts use JANUS-OCEAN-* filenames/IDs or janus.ocean_* schemas.
+    # Independent identity fields must not mask one another.
+    ocean_id = re.compile(r"(?:^|[._/-])ocean(?:$|[._/-])", re.I)
+    return (topic == "OCEAN" or ocean_id.search(rel) is not None
+            or any(isinstance(value, str) and ocean_id.search(value) is not None for value in ids))
+
 def _clean(text: str) -> str:
     for pattern in TOKEN_PATTERNS:
         text = pattern.sub(SECRET_PLACEHOLDER, text)
@@ -114,6 +127,14 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
         if not isinstance(record, dict) or record.get("split") not in ("train","holdout"):
             raise ValueError("CORPUS_SPLIT_LEDGER_MALFORMED")
         assigned[record.get("path")] = record.get("split")
+    # Carry the baseline's content-identity refusal into the supplement.
+    ocean_ledger = corpus_manifest.get("ocean_training_refused", [])
+    if not isinstance(ocean_ledger, list) or any(
+        not isinstance(row, dict) or not SHA256.fullmatch(str(row.get("sha256")))
+        for row in ocean_ledger
+    ):
+        raise ValueError("OCEAN_REFUSAL_LEDGER_MALFORMED")
+    held_ocean_sha256 = {row["sha256"] for row in ocean_ledger}
     eye = json.loads((registry/"EYE/training/EYE-META-REGISTRY-TRAINING-MANIFEST-v1.0.json").read_text(encoding="utf-8"))
     exclusions = eye.get("corpus_contract",{})
     excluded_prefixes=exclusions.get("excluded_generated_prefixes")
@@ -143,6 +164,14 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
                 continue
             raise
         verified_hits.append(hit)
+        try:
+            parsed=json.loads(raw.decode("utf-8"))
+        except (ValueError,UnicodeError):
+            refused.append({"path":rel,"reason":"NOT_VALID_JSON"})
+            continue
+        if hit["sha256"] in held_ocean_sha256 or ocean_training_hold(rel, parsed, topic=packet["query"]["text"]):
+            refused.append({"path":rel,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN","sha256":hit["sha256"]})
+            continue
         if assigned.get(rel)=="holdout" or int(hit["sha256"][:8],16)%10 == 0:
             refused.append({"path":rel,"reason":"HASH_HOLDOUT_PROTECTED"})
             continue
@@ -151,11 +180,6 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
             continue
         if len(admitted)>=MAX_DOCS or used>=MAX_SUPPLEMENT_BYTES:
             refused.append({"path":rel,"reason":"ADMISSION_BYTE_OR_DOC_BUDGET"})
-            continue
-        try:
-            parsed=json.loads(raw.decode("utf-8"))
-        except (ValueError,UnicodeError):
-            refused.append({"path":rel,"reason":"NOT_VALID_JSON"})
             continue
         # Re-encode to valid source JSON, with defensive token redaction.
         sanitized=_clean(json.dumps(parsed, ensure_ascii=False, sort_keys=True, separators=(",",":")))

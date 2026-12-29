@@ -183,6 +183,71 @@ class MemoryAdmissionTests(unittest.TestCase):
         self.context["graph"]["nodes"].append({"fake":True})
         with self.assertRaisesRegex(ValueError,"CONTEXT_SHA256_HOLD"):
             self.run_admit()
+    def test_ocean_research_receipt_cannot_bypass_gate_via_other_query(self):
+        # Unit-test inputs are not research or training evidence.
+        for i, (rel, schema, authority) in enumerate((
+            ("data/ocean/receipt.json", "other", False),
+            ("data/copied_receipt.json", "janus.ocean.immutable_pair_archive.r1", False),
+            ("data/copied_receipt.json", "janus.ocean.immutable_pair_archive.r1", True),
+        )):
+            with self.subTest(path=rel, authority=authority):
+                raw = json.dumps({"schema":schema,"training_authorized":authority,"fixture":i}).encode()
+                target = self.root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+                subprocess.run(["git","-C",str(self.root),"add","."],check=True)
+                subprocess.run(["git","-C",str(self.root),"commit","-qm",f"ocean fixture {i}"],check=True)
+                self.commit=subprocess.check_output(["git","-C",str(self.root),"rev-parse","HEAD"],text=True).strip()
+                self.verification["source_commit"]=self.commit
+                self.corpus["source_commit"]=self.commit
+                self.packet["origin"]["source_commit"]=self.commit
+                self.packet["matches"][0].update(path=rel,sha256=raw_sha(raw),url=PREFIX.replace(COMMIT,self.commit)+rel)
+                self._rehash()
+                self.context=project(self.packet,source_commit=self.commit,manifest_sha256=MANIFEST)
+                receipt,train,manifest=self.run_admit()
+                self.assertEqual(train,self.train_text)
+                self.assertEqual(receipt["admitted_count"],0)
+                self.assertEqual(manifest["source_digest"],self.corpus["source_digest"])
+                self.assertEqual(manifest["memory_v2_admission"]["refused"],[
+                    {"path":rel,"sha256":raw_sha(raw),"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}])
+
+    def test_ocean_identity_fields_and_byte_alias_scan(self):
+        from janus_model.corpus import scan_ocean_source_holds
+        # JSON receipt with its neutral id masking the OCEAN uuid in older code.
+        raw=b'{"artifact_id":0,"artifact_uuid":"JANUS-OCEAN-RECEIPT","training_authorized":false}'
+        neutral=self.root/"data/receipt.txt"
+        neutral.write_bytes(raw)
+        # Path-only original and exact byte alias in a different extension.
+        original=self.root/"data/ocean/archive.json"
+        original.parent.mkdir()
+        original.write_bytes(b'{"observation":"review only"}')
+        alias=self.root/"data/aaa-copy.md"
+        alias.write_bytes(original.read_bytes())
+        inventory,held=scan_ocean_source_holds(self.root, [alias,neutral,original,self.root/self.path])
+        self.assertEqual(held,{raw_sha(raw),raw_sha(original.read_bytes())})
+        self.assertEqual(dict(inventory)[alias],dict(inventory)[original])
+        self.assertNotIn(self.sha,held)
+
+    def test_memory_supplement_cannot_re_admit_baseline_refused_sha(self):
+        self.corpus["ocean_training_refused"]=[
+            {"path":"data/ocean/receipt.json","sha256":self.sha,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}]
+        receipt,train,manifest=self.run_admit()
+        self.assertEqual(train,self.train_text)
+        self.assertEqual(receipt["admitted_count"],0)
+        self.assertEqual(manifest["memory_v2_admission"]["refused"],[
+            {"path":self.path,"sha256":self.sha,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"}])
+
+    def test_ocean_query_is_context_only_until_independent_grant(self):
+        self.packet["query"].update(text="OCEAN",fts_literal='"OCEAN"')
+        self._rehash()
+        self.context=project(self.packet,source_commit=self.commit,manifest_sha256=MANIFEST)
+        receipt,train,manifest=admit(self.root,self.verification,self.packet,self.context,self.corpus,
+            self.train_text,run_id="14",event="schedule")
+        self.assertEqual(train,self.train_text)
+        self.assertEqual(receipt["admitted_count"],0)
+        self.assertEqual(manifest["memory_v2_admission"]["refused"][0]["reason"],
+                         "OCEAN_TRAINING_AUTHORITY_NOT_PROVEN")
+
     def test_unapproved_topic_refused(self):
         self.packet["query"]["text"]="delete data"
         self._rehash()
