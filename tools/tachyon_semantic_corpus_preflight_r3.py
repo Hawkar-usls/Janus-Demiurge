@@ -232,7 +232,10 @@ def anchor_groups(old,fresh):
     groups=[];diagnostic=[];holds={};targets=set();keys=set();prompts_seen=set()
     def hold(reason):holds[reason]=holds.get(reason,0)+1
     for source,dest,is_training in ((old,groups,True),(fresh,diagnostic,False)):
-        projected,audit=(choice.project(source) if is_training else choice.project(source,decision_hours=(72,73)))
+        # Second development pass: fixed hourly grid after G68 publication,
+        # before R34 source end (strict six-hour horizon). Keep earliest eligible
+        # group per target even if all anchors tie; do not mine duplicates.
+        projected,audit=choice.project(source,decision_hours=tuple(range(40,66)) if is_training else (72,73))
         for a in audit:
             if a["status"]!="RESOLVED":hold(("TRAIN_" if is_training else "FRESH_")+a["status"])
         for case in projected["cases"]:
@@ -247,6 +250,7 @@ def anchor_groups(old,fresh):
                 hold("OUTCOME_NOT_SETTLED");continue
             identity=(case["workflow"],str(row["id"]))
             if identity in targets:hold("TARGET_DUPLICATE");continue
+            targets.add(identity) # first eligible decision, fixed before observing winner
             # Strictly one distinct real target and complete group of 3 cyclic views.
             reduced=anchor_prompt_case(case);key=anchor_semantic_key(reduced)
             prompt_rows=choice.prompts(reduced,"anchor")
@@ -259,8 +263,9 @@ def anchor_groups(old,fresh):
             errors=[(p-obs)**2 for p in estimates]
             best=[i for i,e in enumerate(errors) if e==min(errors)]
             winner=best[0] if len(best)==1 else None
-            if is_training and winner is None:hold("TRAIN_TIED_ANCHORS");continue
-            targets.add(identity);keys.add(key);prompts_seen.update(prompt_hashes)
+            keys.add(key);prompts_seen.update(prompt_hashes)
+            if is_training and len(best)==3:hold("TRAIN_ALL_ANCHORS_TIED_NO_INFORMATION");continue
+            if is_training and len(best)==2:hold("TRAIN_PARTIAL_TIE_SET_SUPERVISION")
             event=r.event(row,case["workflow"])
             r.require(r.stamp(row["created_at"])>cutoff,"TARGET_CHRONOLOGY")
             if not is_training:r.require(r.stamp(row["created_at"])>=r.stamp(FRESH_START),"NEW_TARGET_REQUIRED")
@@ -269,8 +274,8 @@ def anchor_groups(old,fresh):
                 anchor_sha256=[o["view"]["sha256"] for o in case["options"]],
                 reference="r37_FIXED_ACROSS_ALL_ANCHOR_AGES",
                 error_numerators=[e.numerator for e in errors],
-                error_denominators=[e.denominator for e in errors],winner_index=winner,
-                views=[dict(prompt=p,order=order,label=choice.LABELS[order.index(winner)] if winner is not None else None)
+                error_denominators=[e.denominator for e in errors],winner_index=winner,optimal_indices=best,
+                views=[dict(prompt=p,order=order,allowed_labels=[choice.LABELS[j] for j,i in enumerate(order) if i in best])
                     for order,p in prompt_rows]))
     return groups,diagnostic,holds
 
@@ -289,7 +294,8 @@ def anchor_prepare(prior_path,out):
     r.write(out/"candidate.json",dict(schema=ANCHOR_SCHEMA+".candidate",**context(),
         source_sha256=source["sha256"],groups=train,hold_counts=holds,
         status="REAL_ANCHOR_GROUP_CANDIDATE_ADMISSION_HOLD",training_admitted=False,
-        independent_source_exclusion=False,target_kind="UNIQUE_LOWEST_REALIZED_BRIER_FIXED_R37_NOT_FUTURE_KNOWLEDGE",
+        independent_source_exclusion=False,target_kind="SET_OF_LOWEST_REALIZED_BRIER_FIXED_R37_NOT_FUTURE_KNOWLEDGE",
+        objective_contract="MEAN_CYCLIC_SET_MARGINAL_NLL_REVIEW_ONLY_NOT_EXECUTED",
         views_are_independent=False,synthetic_observations=0))
     r.write(out/"diagnostic-projection.json",dict(schema=ANCHOR_SCHEMA+".diagnostic_projection",
         groups=[dict(group=x["group"],case=x["case"]) for x in diag],
@@ -337,11 +343,14 @@ def anchor_evaluate(src,cand,proj,nat,out):
     for group in train:
         rows=[]
         for v in group["views"]:
-            tokens=ByteTokenizer.encode(v["prompt"],bos=True);label=ByteTokenizer.encode(v["label"])
-            r.require(len(tokens)+1<=128 and label in ([65],[66],[67]) and
+            tokens=ByteTokenizer.encode(v["prompt"],bos=True)
+            allowed=[ByteTokenizer.encode(a) for a in v["allowed_labels"]]
+            r.require(len(tokens)+1<=128 and 1<=len(allowed)<=2 and all(a in ([65],[66],[67]) for a in allowed) and
+                {v["order"][choice.LABELS.index(a)] for a in v["allowed_labels"]}==set(group["optimal_indices"]) and
                 ByteTokenizer.decode(tokens)==v["prompt"],"R35_GROUP_NATIVE_FORMAT")
-            lengths.append(len(tokens)+1);labels[v["label"]]+=1
-            rows.append(t.digest(dict(input_ids=tokens,target_token=label[0])))
+            lengths.append(len(tokens)+1)
+            for label in v["allowed_labels"]:labels[label]+=1
+            rows.append(t.digest(dict(input_ids=tokens,allowed_target_tokens=[a[0] for a in allowed])))
         commitment.append(dict(group=group["group"],source_event_sha256=group["target"]["sha256"],
             semantic_key=group["semantic_key"],views_sha256=t.digest(rows)))
     r.require(len(set(labels.values()))==1,"R35_LABEL_POSITION_BALANCE")
@@ -351,15 +360,17 @@ def anchor_evaluate(src,cand,proj,nat,out):
         r.require(ck["checkpoint_sha256"]==PARENTS[name],"R35_CHECKPOINT_IDENTITY")
         rows={x["group"]:x["choice"] for x in ck["rows"]}
         r.require(len(rows)==len(ck["rows"]) and set(rows)==set(expected),"R35_GROUP_BINDING")
-        stable=0;unanimous=0;wins=set();unique=len([x for x in diag if x["winner_index"] is not None])
+        stable=0;unanimous=0;wins=set();set_wins=0;informative=sum(len(x["optimal_indices"])<3 for x in diag);unique=len([x for x in diag if x["winner_index"] is not None])
         for gid,g in expected.items():
             q=rows[gid];choice.verify_call(g["case"],"anchor",q);calls+=9
             stable+=int(q["index"] is not None)
             unanimous+=int(len(set(q["votes"]))==1)
             if g["winner_index"] is not None and q["index"]==g["winner_index"]:wins.add(gid)
+            if len(g["optimal_indices"])<3 and q["index"] in g["optimal_indices"]:set_wins+=1
         correct[name]=wins
         metrics[name]=dict(groups=len(diag),unique_winner_groups=unique,tied_groups=len(diag)-unique,
-            stable_choices=stable,unanimous_semantic_choices=unanimous,correct_stable_unique_groups=len(wins))
+            stable_choices=stable,unanimous_semantic_choices=unanimous,correct_stable_unique_groups=len(wins),
+            informative_groups=informative,correct_stable_optimal_set_groups=set_wins)
     r.require(calls==n["model_forward_calls"],"R35_FORWARD_COUNT")
     result=r.write(out/"result.json",dict(schema=ANCHOR_SCHEMA+".result",**context(),
         status="ANCHOR_FORMAT_VERIFIED_SOURCE_ADMISSION_HOLD",
@@ -368,6 +379,9 @@ def anchor_evaluate(src,cand,proj,nat,out):
         fresh_cutoff_start=FRESH_START,fresh_cutoff_end=FRESH_END+"Z",
         fresh_source_count=sum(len(w["rows"]) for w in s["fresh"]["windows"]),
         fresh_target_groups=len(diag),candidate_groups=len(train),derived_views=3*len(train),
+        candidate_unique_groups=sum(len(g["optimal_indices"])==1 for g in train),
+        candidate_partial_tie_groups=sum(len(g["optimal_indices"])==2 for g in train),
+        objective_contract="MEAN_CYCLIC_SET_MARGINAL_NLL_REVIEW_ONLY_NOT_EXECUTED",
         candidate_membership_commitment_sha256=t.digest(commitment),
         min_tokens_including_target=min(lengths,default=0),max_tokens_including_target=max(lengths,default=0),
         label_counts=labels,within_replay_disjoint=True,group_atomic=True,metrics=metrics,hold_counts=holds,
@@ -381,7 +395,7 @@ def anchor_evaluate(src,cand,proj,nat,out):
                   "REVIEWED_HEREDITARY_ABC_GROUP_OBJECTIVE","NATIVE_METHOD_ADMISSION"],
         limitations=["Development labels derive from actual settled R34 targets; not new independent training admission.",
             "Fresh targets created after R34 cutoff; warm-up history is shared; lifetime exclusion remains unproved.",
-            "Unique best realized Brier under one estimator is retrospective supervision, not guaranteed best prospective anchor.",
+            "Optimal realized Brier set under one estimator is retrospective supervision, not guaranteed best prospective anchor. All-tied cases have no preference information.",
             "Existing frozen descendant is not a newly trained descendant of this corpus."]))
     anchor_ocean_replay(result,out)
     print("R35_ANCHOR_RESULT",len(train),len(diag),metrics,flush=True)

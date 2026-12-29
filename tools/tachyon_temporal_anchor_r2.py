@@ -36,7 +36,8 @@ def project(source, *, decision_hours=None):
     cases=[];audit=[];feedback={};seen=set()
     dirac=source.get("scope")==DIRAC_SCOPE
     if decision_hours is not None:
-        r.require(source.get("scope")=="R35_NEW_TARGETS_AFTER_R34" and decision_hours==(72,73), "R35_WINDOW_POLICY")
+        r.require((source.get("scope")=="R35_NEW_TARGETS_AFTER_R34" and decision_hours==(72,73)) or
+            (dirac and decision_hours==tuple(range(40,66))), "R35_WINDOW_POLICY")
     if dirac:
         r.require([(w["workflow"],w["start"],w["end"]) for w in source["windows"]]==[
             (wf,start,end) for start,end in DIRAC_WINDOWS for wf in r.WORKFLOWS],"DIRAC_SOURCE_WINDOWS")

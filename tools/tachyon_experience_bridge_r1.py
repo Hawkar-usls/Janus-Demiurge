@@ -296,10 +296,11 @@ def anchor_ocean_replay(result,out):
         raise ValueError("ANCHOR_R35_RESULT_AUTHORITY")
     keys=("source_sha256","source_prior_raw_sha256","source_prior_seal","candidate_sha256","projection_sha256","native_sha256",
           "candidate_membership_commitment_sha256","candidate_groups","derived_views","fresh_target_groups",
+          "candidate_unique_groups","candidate_partial_tie_groups","objective_contract",
           "min_tokens_including_target","max_tokens_including_target","native_trainer_contract","blockers")
     proposal=t.seal(dict(schema=ANCHOR_PROPOSAL,status="NATIVE_ANCHOR_FORMAT_VERIFIED_ADMISSION_HOLD",
         **{k:result[k] for k in keys},source_result_sha256=result["sha256"],lineage=semantic.PARENTS,
-        group_atomic=True,within_replay_disjoint=True,target_format="SINGLE_BYTE_A_B_C",
+        group_atomic=True,within_replay_disjoint=True,target_format="SET_OF_SINGLE_BYTE_A_B_C",
         raw_labels_exported=False,source_admitted=False,training_admitted=False,training_authorized=False,
         independent_source_exclusion=False,independent_exam=False,promotion_authority=False,
         gradient_updates=0,authority_delta=0,synthetic_observations=0,survive="NOT_RUN",maat="HOLD"))
