@@ -198,6 +198,8 @@ class MemoryAdmissionTests(unittest.TestCase):
     def test_query_rotation_bounded(self):
         self.assertEqual(choose_topic("12","schedule"),"SCOBY")
         self.assertEqual(choose_topic("13","schedule"),"HRAIN")
+        self.assertEqual(choose_topic("14","schedule"),"OCEAN")
+        self.assertEqual(choose_topic("21","workflow_dispatch"),"OCEAN")
         with self.assertRaises(ValueError):
             choose_topic("not_a_run","schedule")
 if __name__=="__main__":
