@@ -72,6 +72,26 @@ class Custody(unittest.TestCase):
             a.validate({**row, "proposal_sha": git("rev-parse", "HEAD"),
                         "tree_sha": git("rev-parse", "HEAD^{tree}")}, git("rev-parse", "HEAD"))
 
+    def test_native_observability_rejects_stale_checkpoint_or_counters(self):
+        git("reset", "--hard", self.base)
+        checkpoint = "janus_model/checkpoints/promoted.pt"
+        state = "janus_model/state/JANUS_MODEL_STATE.json"
+        self.commit(checkpoint, "infrastructure fixture")
+        base = self.commit(state, "{}")
+        path = "janus_model/state/JANUS_WEIGHT_TELEMETRY.json"
+        head = self.commit(path, "{}")
+        row = {**self.row, "ref": "refs/heads/janus/nimb-review/native-observability/123-1",
+               "source_sha": base, "proposal_sha": head, "tree_sha": git("rev-parse", "HEAD^{tree}")}
+        changed = a.validate(row, head)
+        self.assertEqual(changed, {path})
+        a.freshness(row, base, changed)
+        git("reset", "--hard", base)
+        for dependency in (checkpoint, state):
+            moved = self.commit(dependency, "different")
+            with self.assertRaisesRegex(RuntimeError, "OBSERVABILITY_CHECKPOINT_OR_STATE_MOVED"):
+                a.freshness(row, moved, changed)
+            git("reset", "--hard", base)
+
     def test_extra_path_rejected(self):
         git("reset", "--hard", self.base)
         Path(self.state).write_text('{"version":1}')
@@ -243,6 +263,19 @@ class Admission(unittest.TestCase):
              patch.object(a, "job_log", return_value="NIMB_REVIEW_RECEIPT " + json.dumps({**row, "promotion_authority": True})):
             with self.assertRaisesRegex(RuntimeError, "RECEIPT"):
                 a.receipts("123", "1", "b"*40, staged_only=True)
+
+    def test_native_observability_uses_existing_read_only_lane(self):
+        lane = "native-observability"
+        ref = "janus/nimb-review/native-observability/123-1"
+        source = ".github/workflows/janus-native-observability.yml"
+        self.assertEqual(a.identity(ref), (lane, "123", "1"))
+        self.assertEqual(a.SOURCE[lane], "janus-native-observability.yml")
+        self.assertIsNone(a.route(lane))
+        line = ("a"*40 + "\trefs/heads/" + ref + "\n").encode("ascii")
+        with patch.object(a.n, "git", return_value=subprocess.CompletedProcess([], 0, line)):
+            self.assertEqual(a.staged_refs("123", "1", source), {ref: "a"*40})
+            with self.assertRaisesRegex(RuntimeError, "STAGED_REF_WORKFLOW"):
+                a.staged_refs("123", "1", ".github/workflows/janus-native-model.yml")
 
     def test_log_receipt_is_exact_marker(self):
         row = {"lane": "outcome-learning"}

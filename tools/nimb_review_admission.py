@@ -23,6 +23,7 @@ BRANCH = re.compile(r"janus/nimb-review/([a-zA-Z0-9_-]+)/([1-9][0-9]{0,19})-([1-
 SOURCE = {
     "conductor": "janus-demiurge-conductor.yml",
     "research-spine": "janus-research-spine.yml",
+    "native-observability": "janus-native-observability.yml",
     "survive-r7-plan": "janus-survive-r7-admission.yml",
     "survive-r8-plan": "janus-survive-r8-admission.yml",
     "survive-comparison": "janus-survive-r6c-mesh.yml",
@@ -300,6 +301,14 @@ def validate(row, main):
 
 def freshness(row, main, changed):
     need(all(entry(row["source_sha"], p) == entry(main, p) for p in changed), "STALE_PATH")
+    if row["ref"].startswith("refs/heads/" + PREFIX + "native-observability/"):
+        # Telemetry and decisions describe a particular canonical checkpoint and
+        # counters. A newer generation or state revision requires a fresh observation.
+        dependencies = ("janus_model/checkpoints/promoted.pt",
+                        "janus_model/state/JANUS_MODEL_STATE.json")
+        need(all(entry(row["source_sha"], p) and
+                 entry(row["source_sha"], p) == entry(main, p)
+                 for p in dependencies), "OBSERVABILITY_CHECKPOINT_OR_STATE_MOVED")
 
 def verify_transport(row, head, main, changed):
     """Verify the entire bounded merge-carrier ancestry, not a rebase or new evidence.
