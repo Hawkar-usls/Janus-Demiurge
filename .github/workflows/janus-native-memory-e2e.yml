@@ -88,6 +88,9 @@ jobs:
             "source_commit":receipt["source_commit"]
           },sort_keys=True))
           PY
+          echo "JANUS_META_GIT_STATUS_BEGIN"
+          git -C _sources/meta status --porcelain=v1 --untracked-files=all
+          echo "JANUS_META_GIT_STATUS_END"
           test -z "$(git -C _sources/meta status --porcelain)"
       - name: Upload bounded metadata proof, not training text
         uses: actions/upload-artifact@v4
