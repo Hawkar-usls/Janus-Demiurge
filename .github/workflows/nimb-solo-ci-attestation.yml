@@ -4,6 +4,9 @@ on:
     paths:
       - 'tools/nimb_solo_ci_attestation.py'
       - 'tests/test_nimb_solo_ci_attestation.py'
+      - 'tools/nimb_solo_postmerge_readback.py'
+      - 'tests/test_nimb_solo_postmerge_readback.py'
+      - '.github/workflows/nimb-solo-postmerge-readback.yml'
       - '.github/workflows/nimb-solo-ci-attestation.yml'
   workflow_dispatch:
     inputs:
@@ -28,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest tests.test_nimb_solo_ci_attestation -v
+      - run: python -m unittest tests.test_nimb_solo_ci_attestation tests.test_nimb_solo_postmerge_readback -v
 
   trusted-main-attestation:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
