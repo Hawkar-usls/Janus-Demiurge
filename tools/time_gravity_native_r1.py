@@ -99,7 +99,7 @@ def model_run():
     def statehash():
         h=hashlib.sha256()
         for k,v in sorted(model.state_dict().items()):
-            h.update(k.encode());h.update(v.detach().cpu().contiguous().numpy().tobytes())
+            h.update(k.encode());h.update(bytes(v.detach().cpu().contiguous().view(torch.uint8).flatten().tolist()))
         return h.hexdigest()
     before=statehash();context=model.config.context_length
     # Grounded exact excerpts from user-requested merged source. Do not read any measurement
