@@ -370,19 +370,23 @@ def _dirac_identity(identity):
         raise ValueError("DIRAC_SHAPE")
     return identity["sha256"]
 
-def dirac_begin(identity, anchor, *, case_id, choice, previous):
-    """Called only after Native selects a stable temporal anchor, before method execution."""
+def dirac_begin(identity, anchor, *, case_id, choice, previous, origin="NATIVE_STABLE_CHOICE"):
+    """Native stable selection or explicitly separate host-only real calibration."""
     parent = _dirac_identity(identity)
     if (not t.verified(anchor) or anchor.get("schema") != ANCHOR_SCHEMA
             or anchor.get("training_admission") is not False
             or anchor.get("promotion_authority") is not False or anchor.get("authority_delta") != 0
             or type(choice.get("index")) is not int or not 0 <= choice["index"] <= 2):
         raise ValueError("DIRAC_ANCHOR")
+    if origin == "HOST_FIXED_24H_CALIBRATION":
+        if choice != {"index":2,"policy":origin}:raise ValueError("DIRAC_CALIBRATION_POLICY")
+    elif origin != "NATIVE_STABLE_CHOICE" or "scores" not in choice:
+        raise ValueError("DIRAC_SELECTION_ORIGIN")
     t.key(case_id)
     t.sha(previous)
     return t.seal(dict(schema=DIRAC_SCHEMA+".outbound", parent_identity_sha256=parent,
         anchor_sha256=anchor["sha256"], case_id=case_id,
-        native_choice_sha256=t.digest(choice), previous_history_sha256=previous,
+        selection_origin=origin, selection_sha256=t.digest(choice), previous_history_sha256=previous,
         orientation=1, winding=1, parity=1, status="OPEN",
         training_admission=False, promotion_authority=False, authority_delta=0))
 
@@ -390,6 +394,7 @@ def dirac_return(outbound, before, after, method):
     """Return evidence only after measured Native method execution and parent readback."""
     parent = _dirac_identity(before)
     if (not t.verified(outbound) or outbound.get("schema") != DIRAC_SCHEMA+".outbound"
+            or outbound.get("selection_origin") not in ("NATIVE_STABLE_CHOICE","HOST_FIXED_24H_CALIBRATION")
             or outbound.get("status") != "OPEN" or outbound.get("orientation") != 1
             or outbound.get("winding") != 1 or outbound.get("parity") != 1
             or outbound.get("parent_identity_sha256") != parent
@@ -406,6 +411,7 @@ def dirac_return(outbound, before, after, method):
     winding = outbound["winding"] - 1
     return t.seal(dict(schema=DIRAC_SCHEMA+".return", outbound_sha256=outbound["sha256"],
         parent_identity_sha256=parent, anchor_sha256=outbound["anchor_sha256"],
+        selection_origin=outbound["selection_origin"],
         method_witness_sha256=t.digest(method), architecture=arch,
         orientation=-1, winding=winding, parity=winding % 2,
         status="IDENTITY_RETURN_OBSERVED", evidence_only=True,

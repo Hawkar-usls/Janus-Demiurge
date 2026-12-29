@@ -147,6 +147,29 @@ def dirac_identity(model):
                    n_embd=config["d_model"],block_size=config["context_length"]),
         gradient_updates=0,training_admission=False))
 
+CALIBRATION_ORIGIN="HOST_FIXED_24H_CALIBRATION"
+
+def calibration_case(cases):
+    # Fixed before reading model outputs; choose first case with genuinely distinct
+    # historical evidence from the current cutoff, not by observed score.
+    return next((c for c in cases if c["options"][2]["view"]["known_events_sha256"]
+        !=c["options"][0]["view"]["known_events_sha256"]),None)
+
+def probe_dirac_negative(outbound, initial, method):
+    # Mutate actual receipt contracts only; never create empirical observations.
+    bad_parent=t.seal({**{k:v for k,v in initial.items() if k!="sha256"},
+        "tensor_sha256":t.digest({"invalid_return_to":initial["tensor_sha256"]})})
+    bad_open=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},"parity":0})
+    bad_authority=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},
+        "promotion_authority":True})
+    refused=[]
+    for label,leg,after in (("changed_parent",outbound,bad_parent),
+            ("invalid_open_parity",bad_open,initial),("authority_escalation",bad_authority,initial)):
+        try:tc.dirac_return(leg,initial,after,method)
+        except ValueError:refused.append(label)
+        else:raise ValueError("DIRAC_CONTRACT_BYPASS_"+label)
+    return sorted(refused)
+
 def native(inp,out):
     p=r.load(inp)
     r.require(p["schema"]==SCHEMA+".projection","PROJECTION_SCHEMA")
@@ -154,7 +177,7 @@ def native(inp,out):
         checkpoint_sha256=None,model_forward_calls=0,gradient_updates=0,
         status="NO_CASES_HOLD",rows=[])
     dirac=p.get("dirac_r34") is True
-    if dirac: result["dirac_r34"]={"initial_identity":None,"final_identity":None,"history_tip":None}
+    if dirac: result["dirac_r34"]={"initial_identity":None,"final_identity":None,"history_tip":None,"calibration":None}
     if p["cases"]:
         import torch
         from janus_model.checkpoint_admission import preflight,PROMOTED
@@ -193,6 +216,19 @@ def native(inp,out):
             result["rows"].append(dict(id=c["id"],anchor=a,method=m,
                 **({"dirac_route":route} if dirac else {})))
         if dirac:
+            # One bounded, host-chosen control on actual data, never counted as
+            # an autonomous selection or included in the predictive score.
+            case=calibration_case(p["cases"])
+            if case is not None:
+                before=dirac_identity(model)
+                r.require(before==initial,"DIRAC_CALIBRATION_PARENT")
+                outbound=tc.dirac_begin(before,case["options"][2]["view"],case_id=case["id"],
+                    choice={"index":2,"policy":CALIBRATION_ORIGIN},previous=initial["sha256"],origin=CALIBRATION_ORIGIN)
+                method=invoke(case,"method",model,2); result["model_forward_calls"]+=9
+                after=dirac_identity(model)
+                returned=tc.dirac_return(outbound,before,after,method)
+                result["dirac_r34"]["calibration"]=dict(case_id=case["id"],outbound=outbound,
+                    method=method,after_identity=after,returned=returned)
             final=dirac_identity(model)
             r.require(final==initial,"DIRAC_FINAL_IDENTITY")
             result["dirac_r34"].update(final_identity=final,history_tip=tip)
@@ -217,13 +253,13 @@ def evaluate(src,proj,nat,out):
     calls=0;scored=[];seen=set();anchor_choices={str(a):0 for a in AGES};method_choices={m:0 for m in METHODS}
     complete=0;stable_anchors=0;changed_prefix=0
     dirac=p.get("dirac_r34") is True
-    routes=[]; anchors=set(); initial=None; tip=None; refused=set()
+    routes=[]; anchors=set(); initial=None; tip=None; refused=set(); calibration_summary=None
     if dirac:
         identity=n["dirac_r34"]; initial=identity["initial_identity"]
         if rows:
             tip=tc._dirac_identity(initial)
             r.require(initial["checkpoint_sha256"]==PARENT and identity["final_identity"]==initial,"DIRAC_PARENT_BINDING")
-        else:r.require(identity==dict(initial_identity=None,final_identity=None,history_tip=None),"DIRAC_EMPTY_BINDING")
+        else:r.require(identity==dict(initial_identity=None,final_identity=None,history_tip=None,calibration=None),"DIRAC_EMPTY_BINDING")
     for c in p["cases"]:
         w=rows[c["id"]];a=w["anchor"];m=w["method"]
         verify_call(c,"anchor",a);calls+=9
@@ -241,18 +277,7 @@ def evaluate(src,proj,nat,out):
                 outbound=tc.dirac_begin(initial,anchor,case_id=c["id"],choice=a,previous=tip)
                 returned=tc.dirac_return(outbound,initial,route["after_identity"],m)
                 r.require(route["outbound"]==outbound and route["returned"]==returned,"DIRAC_ROUTE_BINDING")
-                if not refused:
-                    # Negative contract probes on a genuine observed route, never synthetic observations.
-                    bad_parent=t.seal({**{k:v for k,v in initial.items() if k!="sha256"},
-                        "tensor_sha256":t.digest({"invalid_return_to":initial["tensor_sha256"]})})
-                    bad_open=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},"parity":0})
-                    bad_authority=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},
-                        "promotion_authority":True})
-                    for label,leg,after in (("changed_parent",outbound,bad_parent),
-                            ("invalid_open_parity",bad_open,initial),("authority_escalation",bad_authority,initial)):
-                        try:tc.dirac_return(leg,initial,after,m)
-                        except ValueError:refused.add(label)
-                        else:raise ValueError("DIRAC_CONTRACT_BYPASS_"+label)
+                if not refused:refused.update(probe_dirac_negative(outbound,initial,m))
                 tip=returned["sha256"]; routes.append(tip); anchors.add(anchor["sha256"])
         chosen=None
         if m is not None and m["index"] is not None:
@@ -271,6 +296,22 @@ def evaluate(src,proj,nat,out):
             native=(chosen-obs)**2 if chosen is not None else None,
             outcome=obs,age=AGES[idx] if chosen is not None else None,
             feedback=c["settled_reference_count"],decision=c["decision_at"]))
+    if dirac:
+        case=calibration_case(p["cases"]); calibration=n["dirac_r34"]["calibration"]
+        if case is None:r.require(calibration is None,"DIRAC_NO_CALIBRATION_CASE")
+        else:
+            r.require(calibration["case_id"]==case["id"],"DIRAC_CALIBRATION_CASE")
+            verify_call(case,"method",calibration["method"],2); calls+=9
+            outbound=tc.dirac_begin(initial,case["options"][2]["view"],case_id=case["id"],
+                choice={"index":2,"policy":CALIBRATION_ORIGIN},previous=initial["sha256"],origin=CALIBRATION_ORIGIN)
+            returned=tc.dirac_return(outbound,initial,calibration["after_identity"],calibration["method"])
+            r.require(calibration["outbound"]==outbound and calibration["returned"]==returned,"DIRAC_CALIBRATION_BINDING")
+            calibration_summary=dict(status="ACTUAL_HOST_CONTROL_RETURN_OBSERVED",case_id=case["id"],
+                selection_origin=CALIBRATION_ORIGIN,anchor_sha256=case["options"][2]["view"]["sha256"],
+                anchor_age_hours=24,outbound_sha256=outbound["sha256"],return_sha256=returned["sha256"],
+                parent_identity_sha256=initial["sha256"],winding=returned["winding"],parity=returned["parity"],
+                native_autonomous_selection=False,native_forward_calls=9,
+                negative_contract_probes_refused=probe_dirac_negative(outbound,initial,calibration["method"]))
     r.require(calls==n["model_forward_calls"] and n["gradient_updates"]==0,"FORWARD_ACCOUNTING")
     paired=[x for x in scored if x["native"] is not None]
     def mean(rows,k):return st.mean(x[k] for x in rows) if rows else None
@@ -288,7 +329,8 @@ def evaluate(src,proj,nat,out):
             logical_routes=len(routes),distinct_temporal_anchors=len(anchors),
             distinct_history_roots=len(set(routes)),closed_parity_zero=len(routes),
             source_windows_disjoint_r1_r2=True,independent_training_exclusion=False,
-            history_tip=tip,negative_contract_probes_refused=sorted(refused),gradient_updates=0,synthetic_rows=0,
+            history_tip=tip,negative_contract_probes_refused=sorted(refused),
+            separate_host_calibration=calibration_summary,gradient_updates=0,synthetic_rows=0,
             architecture_changes=0,legacy_risk_measured=False,
             training_admission=False,promotion_authority=False,authority_delta=0,
             limitations=["Logical traversal, not physical spin or time travel.",
