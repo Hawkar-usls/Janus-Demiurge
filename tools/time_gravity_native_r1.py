@@ -113,7 +113,7 @@ def model_run():
     for e in doc["janus_optional_analogies"]["entries"]:source_rows.append(("source_hypothesis/"+e["id"],e["en"]))
     # Use existing R14 strict format, split long statements on whitespace; record exact
     # fragments. Never silently truncate or claim the whole archive was in context.
-    key="rule";budget=context-1-len(('Q: Return only JSON {"rule":"..."} for text: '+'\nA:').encode())
+    key="rule";budget=context-1-32-len(('Q: Return only JSON {"rule":"..."} for text: '+'\nA:').encode())
     need(budget>=24,"CONTEXT_INSUFFICIENT")
     snippets=[]
     for path,s in source_rows:
