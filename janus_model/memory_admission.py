@@ -79,6 +79,17 @@ def _source(root: Path, rel: str, expected_sha: str) -> bytes:
         raise ValueError("SOURCE_BYTES_SHA_MISMATCH")
     return raw
 
+def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> bool:
+    """Existing admission holds OCEAN research material until an independent grant is verified.
+
+    Neither catalog lookup nor a self-asserted training_authorized=true is that grant.
+    Identify the archive by path or schema, independently of the search topic.
+    """
+    schema = parsed.get("schema") if isinstance(parsed, dict) else None
+    parts = rel.casefold().split("/")
+    return (topic == "OCEAN" or "ocean" in parts
+            or (isinstance(schema, str) and schema.casefold().startswith("janus.ocean.")))
+
 def _clean(text: str) -> str:
     for pattern in TOKEN_PATTERNS:
         text = pattern.sub(SECRET_PLACEHOLDER, text)
@@ -143,6 +154,14 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
                 continue
             raise
         verified_hits.append(hit)
+        try:
+            parsed=json.loads(raw.decode("utf-8"))
+        except (ValueError,UnicodeError):
+            refused.append({"path":rel,"reason":"NOT_VALID_JSON"})
+            continue
+        if ocean_training_hold(rel, parsed, topic=packet["query"]["text"]):
+            refused.append({"path":rel,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN","sha256":hit["sha256"]})
+            continue
         if assigned.get(rel)=="holdout" or int(hit["sha256"][:8],16)%10 == 0:
             refused.append({"path":rel,"reason":"HASH_HOLDOUT_PROTECTED"})
             continue
@@ -151,16 +170,6 @@ def admit(registry: Path, verification: dict, packet: dict, context: dict,
             continue
         if len(admitted)>=MAX_DOCS or used>=MAX_SUPPLEMENT_BYTES:
             refused.append({"path":rel,"reason":"ADMISSION_BYTE_OR_DOC_BUDGET"})
-            continue
-        try:
-            parsed=json.loads(raw.decode("utf-8"))
-        except (ValueError,UnicodeError):
-            refused.append({"path":rel,"reason":"NOT_VALID_JSON"})
-            continue
-        # OCEAN research receipts are not automatically training-authorized.
-        # Fail closed on missing, false, or non-boolean authority evidence.
-        if packet["query"]["text"] == "OCEAN" and (not isinstance(parsed, dict) or parsed.get("training_authorized") is not True):
-            refused.append({"path":rel,"reason":"OCEAN_TRAINING_AUTHORITY_NOT_PROVEN"})
             continue
         # Re-encode to valid source JSON, with defensive token redaction.
         sanitized=_clean(json.dumps(parsed, ensure_ascii=False, sort_keys=True, separators=(",",":")))
