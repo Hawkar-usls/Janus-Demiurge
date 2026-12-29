@@ -1,0 +1,137 @@
+name: FUTURE OBSERVER R1.2 single signed drand negative control
+# Exactly this branch and this workflow-file push. Existing schedules untouched.
+on:
+  push:
+    branches: [research/future-observer-r1-disclosure-20261230]
+    paths: ['.github/workflows/future-observer-r12-one-shot.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: future-observer-r12-pilot-01
+  cancel-in-progress: false
+jobs:
+  producer:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install existing pinned BLS verifier
+        run: |
+          npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+          node --check experiments/ocean_transformer/drand_pilot/signed_quicknet.mjs
+          python3 -m py_compile tools/future_observer_r12_drand.py
+      - name: Private TACHYON forecasts and fixed future rounds
+        run: python3 -m tools.future_observer_r12_drand prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-manifest
+          path: ${{ runner.temp }}/future-observer-r12/manifest.json
+          if-no-files-found: error
+          retention-days: 45
+      - name: Verify external randomized allocation and publish only selected openings
+        run: python3 -m tools.future_observer_r12_drand reveal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-shown
+          path: ${{ runner.temp }}/future-observer-r12/shown.json
+          if-no-files-found: error
+          retention-days: 45
+      - name: Wait for independently registered outcomes and exposure before full opening
+        run: python3 -m tools.future_observer_r12_drand open
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-openings
+          path: ${{ runner.temp }}/future-observer-r12/openings.json
+          if-no-files-found: error
+          retention-days: 45
+
+  observer:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install existing pinned BLS verifier
+        run: |
+          npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+          node --check experiments/ocean_transformer/drand_pilot/signed_quicknet.mjs
+          python3 -m py_compile tools/future_observer_r12_drand.py
+      - name: Read and verify only selectively disclosed payloads before targets
+        run: python3 -m tools.future_observer_r12_drand observe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-exposure
+          path: ${{ runner.temp }}/future-observer-r12/exposure.json
+          if-no-files-found: error
+          retention-days: 45
+
+  outcome-witness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install existing pinned BLS verifier
+        run: |
+          npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+          node --check experiments/ocean_transformer/drand_pilot/signed_quicknet.mjs
+          python3 -m py_compile tools/future_observer_r12_drand.py
+      - name: Read only manifest and collect all fixed signed real outcomes
+        run: python3 -m tools.future_observer_r12_drand collect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-outcomes
+          path: ${{ runner.temp }}/future-observer-r12/outcomes.json
+          if-no-files-found: error
+          retention-days: 45
+
+  independent-evaluator:
+    needs: [producer, observer, outcome-witness]
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install existing pinned BLS verifier
+        run: |
+          npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+          node --check experiments/ocean_transformer/drand_pilot/signed_quicknet.mjs
+          python3 -m py_compile tools/future_observer_r12_drand.py
+      - name: Re-fetch every signed round and verify timing, openings, allocation and analysis
+        run: python3 -m tools.future_observer_r12_drand evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fo-r12-result
+          path: ${{ runner.temp }}/future-observer-r12/result.json
+          if-no-files-found: error
+          retention-days: 45
