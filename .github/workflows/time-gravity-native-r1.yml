@@ -1,0 +1,109 @@
+name: CINEMA CHRONOS G67 read-only native pilot
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'tools/time_gravity_native_r1.py'
+      - '.github/workflows/time-gravity-native-r1.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cinema-chronos-g67-readonly-pilot
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/time-gravity-native-r1-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.time_gravity_native_r1 prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: time-gravity-r1-visible
+          path: visible/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: time-gravity-r1-sealed-evaluation
+          path: sealed/
+          if-no-files-found: error
+          retention-days: 14
+  select:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: time-gravity-r1-visible
+          path: visible
+      - name: Restore exact G67 founder checkpoint only for frozen inference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17715578222 --jq '.digest')" = 'sha256:948273a00fa30b73a635af7867765967b873ae658441e738da6bf03adf80b7b1'
+          mkdir -p founder
+          gh run download 51458053365 --repo "$GITHUB_REPOSITORY" --name janus-g67-inherited-training-51458053365 --dir founder
+          echo 'f1c46522f87171c0480ace9b8a4aa004c75f38f228663a62af252cec7572c3ba  founder/candidate.pt' | sha256sum -c -
+          find founder -type f ! -path founder/candidate.pt -delete
+          test ! -e sealed
+      - name: Invoke actual frozen Native G67; only visible projections
+        run: python -m tools.time_gravity_native_r1 select
+      - uses: actions/upload-artifact@v4
+        with:
+          name: time-gravity-r1-frozen-predictions
+          path: prediction/
+          if-no-files-found: error
+          retention-days: 14
+  score:
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: time-gravity-r1-visible
+          path: visible
+      - uses: actions/download-artifact@v4
+        with:
+          name: time-gravity-r1-sealed-evaluation
+          path: sealed
+      - uses: actions/download-artifact@v4
+        with:
+          name: time-gravity-r1-frozen-predictions
+          path: prediction
+      - name: Compare frozen output to actual held-back clock estimates and baselines
+        run: python -m tools.time_gravity_native_r1 score
+      - uses: actions/upload-artifact@v4
+        with:
+          name: time-gravity-r1-readback
+          path: readback/
+          if-no-files-found: error
+          retention-days: 30
