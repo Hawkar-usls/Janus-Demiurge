@@ -15,6 +15,8 @@ from janus_model.extensions.tachyon_memory_value import organic_workflow_baselin
 
 WINDOWS=(("2026-09-10","2026-09-18"),("2026-10-10","2026-10-18"),
          ("2026-11-10","2026-11-18"),("2026-12-09","2026-12-17"))
+DIRAC_WINDOWS=(("2026-12-26","2026-12-29"),)
+DIRAC_SCOPE="R34_DISJOINT_R1_R2_EXACT_PLATFORM_READBACK"
 AGES=(0,6,24)
 METHODS=("r37","short","last")
 HOURS=6
@@ -32,14 +34,18 @@ def probabilities(rows):
 def project(source):
     actual=r.stamp(source["replay_issued_at"])
     cases=[];audit=[];feedback={};seen=set()
+    dirac=source.get("scope")==DIRAC_SCOPE
+    if dirac:
+        r.require([(w["workflow"],w["start"],w["end"]) for w in source["windows"]]==[
+            (wf,start,end) for start,end in DIRAC_WINDOWS for wf in r.WORKFLOWS],"DIRAC_SOURCE_WINDOWS")
     for w in sorted(source["windows"],key=lambda x:(x["start"],x["workflow"])):
         if not w["status"].startswith("READBACK"):
             audit.append({"workflow":w["workflow"],"start":w["start"],"status":"HOLD_SOURCE"})
             continue
         raw={str(x["id"]):x for x in w["rows"] if r.eligible(x)}
         history=[r.event(x,w["workflow"]) for x in raw.values()]
-        for offset in (2,3,4,5):
-            decision=r.day(w["start"])+dt.timedelta(days=offset)
+        for hour in ((30,36,42,48,54,60) if dirac else (48,72,96,120)):
+            decision=r.day(w["start"])+dt.timedelta(hours=hour)
             cid=f"{w['workflow']}:{r.iso(decision)}"
             options=[]
             for age in AGES:
@@ -72,17 +78,17 @@ def project(source):
                         losses={m:(p-obs)**2 for m,p in options[0]["probabilities"].items()}))
             audit.append(dict(id=cid,status=status))
     return dict(schema=SCHEMA+".projection",replay_issued_at=source["replay_issued_at"],
-        cases=cases,training_admission=False,authority_delta=0),audit
+        cases=cases,training_admission=False,authority_delta=0,**({"dirac_r34":True} if dirac else {})),audit
 
-def prepare(out):
+def prepare(out, dirac=False):
     actual=dt.datetime.now(r.UTC)
     windows=[]
-    for start,end in WINDOWS:
+    for start,end in (DIRAC_WINDOWS if dirac else WINDOWS):
         r.require(r.day(end)<actual,"NONHISTORICAL_WINDOW")
         for wf in r.WORKFLOWS:windows.append(r.fetch_window(wf,start,end))
     source=r.write(out/"source.json",dict(schema=SCHEMA+".source",**ctx(),
         replay_issued_at=r.iso(actual),windows=windows,
-        scope="DISJOINT_R1_DATE_WINDOWS_CURRENT_PLATFORM_READBACK"))
+        scope=DIRAC_SCOPE if dirac else "DISJOINT_R1_DATE_WINDOWS_CURRENT_PLATFORM_READBACK"))
     projection,audit=project(source)
     r.write(out/"projection.json",projection)
     print("CHOICE_PREPARED",len(projection["cases"]),sum(len(w["rows"]) for w in windows),flush=True)
@@ -127,12 +133,28 @@ def invoke(case,stage,model,anchor_index=None):
         scores.append(row);hashes.append(r.sha(prompt.encode()))
     return dict(selection(scores),scores=scores,prompt_sha256=hashes)
 
+def dirac_identity(model):
+    from janus_model.checkpoint_admission import preflight, PROMOTED, PROMOTED_STATE
+    from janus_model.extensions import native_portable as portable
+    r.require(not model.training and all(p.grad is None for p in model.parameters()),"DIRAC_INFERENCE_ONLY")
+    config=model.config.to_dict()
+    tree,raw=portable.pack(model.state_dict())
+    return t.seal(dict(schema=tc.DIRAC_SCHEMA+".identity",
+        checkpoint_sha256=preflight(PROMOTED,expected_sha256=PARENT),
+        state_file_sha256=r.sha(PROMOTED_STATE.read_bytes()),tensor_sha256=t.digest(
+            {"tree":tree,"raw_sha256":r.sha(raw)}),config_sha256=t.digest(config),
+        shape=dict(n_layer=config["n_layers"],n_head=config["n_heads"],
+                   n_embd=config["d_model"],block_size=config["context_length"]),
+        gradient_updates=0,training_admission=False))
+
 def native(inp,out):
     p=r.load(inp)
     r.require(p["schema"]==SCHEMA+".projection","PROJECTION_SCHEMA")
     result=dict(schema=SCHEMA+".native",**ctx(),projection_sha256=p["sha256"],
         checkpoint_sha256=None,model_forward_calls=0,gradient_updates=0,
         status="NO_CASES_HOLD",rows=[])
+    dirac=p.get("dirac_r34") is True
+    if dirac: result["dirac_r34"]={"initial_identity":None,"final_identity":None,"history_tip":None}
     if p["cases"]:
         import torch
         from janus_model.checkpoint_admission import preflight,PROMOTED
@@ -140,6 +162,9 @@ def native(inp,out):
         ck=preflight(PROMOTED,expected_sha256=PARENT)
         model,_=load_checkpoint(PROMOTED,expected_sha256=PARENT)
         torch.set_num_threads(1);model.eval()
+        if dirac:
+            initial=dirac_identity(model); tip=initial["sha256"]
+            result["dirac_r34"]["initial_identity"]=initial
         for c in p["cases"]:
             r.require(set(c)=={"id","workflow","decision_at","horizon_hours","options","settled_reference_count","reference_brier"},"CASE_FIELDS")
             r.require(len(c["options"])==3,"ANCHOR_COUNT")
@@ -151,11 +176,26 @@ def native(inp,out):
             result["model_forward_calls"]+=9
             # If Native cannot make a stable selection, refrain from executing a
             # method. No externally chosen anchor is presented as a Native choice.
-            m=None
+            m=None; route=None
             if a["index"] is not None:
+                if dirac:
+                    before=dirac_identity(model)
+                    r.require(before==initial,"DIRAC_PRE_BRANCH_IDENTITY")
+                    outbound=tc.dirac_begin(before,c["options"][a["index"]]["view"],
+                        case_id=c["id"],choice=a,previous=tip)
                 m=invoke(c,"method",model,a["index"])
                 result["model_forward_calls"]+=9
-            result["rows"].append(dict(id=c["id"],anchor=a,method=m))
+                if dirac:
+                    after=dirac_identity(model)
+                    returned=tc.dirac_return(outbound,before,after,m)
+                    route=dict(outbound=outbound,returned=returned,after_identity=after)
+                    tip=returned["sha256"]
+            result["rows"].append(dict(id=c["id"],anchor=a,method=m,
+                **({"dirac_route":route} if dirac else {})))
+        if dirac:
+            final=dirac_identity(model)
+            r.require(final==initial,"DIRAC_FINAL_IDENTITY")
+            result["dirac_r34"].update(final_identity=final,history_tip=tip)
         r.require(preflight(PROMOTED,expected_sha256=PARENT)==ck,"CHECKPOINT_MUTATED")
         result.update(checkpoint_sha256=ck,status="FROZEN_NATIVE_CHOICES_MEASURED_REVIEW_HOLD")
     r.write(out/"native.json",result)
@@ -176,6 +216,14 @@ def evaluate(src,proj,nat,out):
     r.require(not rows or n["checkpoint_sha256"]==PARENT,"PARENT")
     calls=0;scored=[];seen=set();anchor_choices={str(a):0 for a in AGES};method_choices={m:0 for m in METHODS}
     complete=0;stable_anchors=0;changed_prefix=0
+    dirac=p.get("dirac_r34") is True
+    routes=[]; anchors=set(); initial=None; tip=None; refused=set()
+    if dirac:
+        identity=n["dirac_r34"]; initial=identity["initial_identity"]
+        if rows:
+            tip=tc._dirac_identity(initial)
+            r.require(initial["checkpoint_sha256"]==PARENT and identity["final_identity"]==initial,"DIRAC_PARENT_BINDING")
+        else:r.require(identity==dict(initial_identity=None,final_identity=None,history_tip=None),"DIRAC_EMPTY_BINDING")
     for c in p["cases"]:
         w=rows[c["id"]];a=w["anchor"];m=w["method"]
         verify_call(c,"anchor",a);calls+=9
@@ -185,6 +233,27 @@ def evaluate(src,proj,nat,out):
             stable_anchors+=1;anchor_choices[str(AGES[idx])]+=1
             changed_prefix+=int(c["options"][idx]["prefix"]!=c["options"][0]["prefix"])
             verify_call(c,"method",m,idx);calls+=9
+        if dirac:
+            route=w["dirac_route"]
+            if idx is None:r.require(route is None,"DIRAC_ABSTENTION")
+            else:
+                anchor=c["options"][idx]["view"]
+                outbound=tc.dirac_begin(initial,anchor,case_id=c["id"],choice=a,previous=tip)
+                returned=tc.dirac_return(outbound,initial,route["after_identity"],m)
+                r.require(route["outbound"]==outbound and route["returned"]==returned,"DIRAC_ROUTE_BINDING")
+                if not refused:
+                    # Negative contract probes on a genuine observed route, never synthetic observations.
+                    bad_parent=t.seal({**{k:v for k,v in initial.items() if k!="sha256"},
+                        "tensor_sha256":t.digest({"invalid_return_to":initial["tensor_sha256"]})})
+                    bad_open=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},"parity":0})
+                    bad_authority=t.seal({**{k:v for k,v in outbound.items() if k!="sha256"},
+                        "promotion_authority":True})
+                    for label,leg,after in (("changed_parent",outbound,bad_parent),
+                            ("invalid_open_parity",bad_open,initial),("authority_escalation",bad_authority,initial)):
+                        try:tc.dirac_return(leg,initial,after,m)
+                        except ValueError:refused.add(label)
+                        else:raise ValueError("DIRAC_CONTRACT_BYPASS_"+label)
+                tip=returned["sha256"]; routes.append(tip); anchors.add(anchor["sha256"])
         chosen=None
         if m is not None and m["index"] is not None:
             method=METHODS[m["index"]];method_choices[method]+=1;complete+=1
@@ -207,7 +276,26 @@ def evaluate(src,proj,nat,out):
     def mean(rows,k):return st.mean(x[k] for x in rows) if rows else None
     hold={}
     for a in audit:hold[a["status"]]=hold.get(a["status"],0)+1
-    result=r.write(out/"result.json",dict(schema=SCHEMA+".result",**ctx(),
+    dirac_summary={}
+    if dirac:
+        r.require(tip==n["dirac_r34"]["history_tip"] and len(routes)==stable_anchors
+            and len(routes)==len(set(routes)),"DIRAC_HISTORY_ACCOUNTING")
+        dirac_summary={"dirac_r34":t.seal(dict(schema=tc.DIRAC_SCHEMA+".result",
+            status="REAL_ANCHOR_RETURN_OBSERVED_REVIEW_HOLD" if routes else "HOLD_NO_STABLE_NATIVE_ANCHOR",
+            source_scope=DIRAC_SCOPE,source_sha256=source["sha256"],native_sha256=n["sha256"],
+            identity_sha256=initial["sha256"] if initial else None,
+            parent_checkpoint_sha256=PARENT if initial else None,
+            logical_routes=len(routes),distinct_temporal_anchors=len(anchors),
+            distinct_history_roots=len(set(routes)),closed_parity_zero=len(routes),
+            source_windows_disjoint_r1_r2=True,independent_training_exclusion=False,
+            history_tip=tip,negative_contract_probes_refused=sorted(refused),gradient_updates=0,synthetic_rows=0,
+            architecture_changes=0,legacy_risk_measured=False,
+            training_admission=False,promotion_authority=False,authority_delta=0,
+            limitations=["Logical traversal, not physical spin or time travel.",
+                "Identity equality verifies read-only return, not heredity or superior prediction.",
+                "Fresh platform history, lifetime corpus exclusion not established.",
+                "Legacy MI/gap risk predicate recovered; no real shape mutation attempted."]))}
+    result=r.write(out/"result.json",dict(schema=SCHEMA+".result",**ctx(),**dirac_summary,
         status="REAL_NATIVE_ANCHOR_METHOD_CHOICE_REVIEW_HOLD",synthetic_rows=0,
         source_sha256=source["sha256"],projection_sha256=p["sha256"],native_sha256=n["sha256"],
         source_count=sum(len(x["rows"]) for x in source["windows"]),
@@ -237,6 +325,7 @@ def evaluate(src,proj,nat,out):
 if __name__=="__main__":
     stage=sys.argv[1]
     if stage=="prepare":prepare(Path(sys.argv[2]))
+    elif stage=="prepare-dirac":prepare(Path(sys.argv[2]),dirac=True)
     elif stage=="native":native(Path(sys.argv[2]),Path(sys.argv[3]))
     elif stage=="evaluate":evaluate(*(Path(v) for v in sys.argv[2:6]))
     else:raise ValueError("STAGE")

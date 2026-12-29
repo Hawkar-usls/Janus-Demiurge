@@ -22,6 +22,12 @@ on:
       - 'tools/tachyon_experience_bridge_r1.py'
       - '.github/workflows/tachyon-temporal-intelligence-r1.yml'
   workflow_dispatch:
+    inputs:
+      dirac_r34:
+        description: 'Read-only R3.4 replay of the frozen 26–29 Dec actual history'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -82,20 +88,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Fetch actual main run history and freeze target-free projections
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34')) || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
-          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
-        run: python -m "$ANCHOR_MODULE" prepare anchor-out
+          ANCHOR_MODULE: ${{ (github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34' || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')) && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+          ANCHOR_STAGE: ${{ (github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34' || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')) && 'prepare-dirac' || 'prepare' }}
+        run: python -m "$ANCHOR_MODULE" "$ANCHOR_STAGE" anchor-out
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34')) || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
         with:
           name: temporal-anchor-source
           path: anchor-out/source.json
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34')) || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
         with:
           name: temporal-anchor-projection
           path: anchor-out/projection.json
@@ -129,7 +136,7 @@ jobs:
           retention-days: 30
   native-replay:
     needs: contract-tests
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34')) || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -157,7 +164,7 @@ jobs:
           path: anchor-input
       - name: Frozen Native checkpoint read-only predictions
         env:
-          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+          ANCHOR_MODULE: ${{ (github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34' || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')) && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
         run: python -m "$ANCHOR_MODULE" native anchor-input/projection.json native-out
       - uses: actions/upload-artifact@v4
         with:
@@ -167,7 +174,7 @@ jobs:
           retention-days: 30
   evaluate-real-history:
     needs: [contract-tests, native-replay]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2')
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'tachyon/temporal-intelligence-r1' || github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34')) || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -201,7 +208,7 @@ jobs:
           path: score-in/native
       - name: Rebuild cutoff independently of Native inputs and score actual outcomes
         env:
-          ANCHOR_MODULE: ${{ github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
+          ANCHOR_MODULE: ${{ (github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34' || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')) && 'tools.tachyon_temporal_anchor_r2' || 'tools.tachyon_temporal_anchor_r1' }}
         run: python -m "$ANCHOR_MODULE" evaluate score-in/source/source.json score-in/projection/projection.json score-in/native/native.json score-out
       - uses: actions/upload-artifact@v4
         with:
@@ -210,7 +217,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
-        if: github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2'
+        if: github.event.pull_request.head.ref == 'tachyon/temporal-anchor-r2' || github.event.pull_request.head.ref == 'tachyon/dirac-m2r-r34' || (github.event_name == 'workflow_dispatch' && inputs.dirac_r34 && github.ref == 'refs/heads/main')
         with:
           name: temporal-anchor-experience
           path: score-out/experience-proposal.json

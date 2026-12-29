@@ -331,3 +331,82 @@ def freeze_temporal_anchor(events, *, as_of, replay_issued_at, horizon_seconds):
         "training_admission": False, "promotion_authority": False,
         "authority_delta": 0,
     })
+
+
+# DIRAC x M2R R3.4: recovered BFaiN anchor invariant + oriented Genesis history.
+# Donor: _embedded_janus_micro_agent_v26_0_dataloader_fix.py, lines 2701-2737,
+# SHA256 8269ed5805e741dc2b70bac363d00e6382bc62675ccf662884e6057463b7686a.
+# Historical twist_phase counted/decremented rejected proposals, not Z2 parity.
+# Here signed traversal is a logical provenance convention, not physical SO(3).
+DIRAC_SCHEMA = "janus.tachyon.dirac_m2r.r34"
+
+def dirac_architecture_observation(anchor, requested, *, mi=None, gap=None, stale_cycles=None):
+    """Recover the historical risk predicate without granting any shape change."""
+    import math
+    keys = {"n_layer", "n_head", "n_embd", "block_size"}
+    for arch in (anchor, requested):
+        if (type(arch) is not dict or set(arch) != keys
+                or any(type(v) is not int or v <= 0 for v in arch.values())):
+            raise ValueError("DIRAC_ARCHITECTURE")
+    measured = (type(mi) in (float, int) and math.isfinite(mi)
+                and type(gap) in (float, int) and math.isfinite(gap)
+                and type(stale_cycles) is int and stale_cycles >= 0)
+    risky = ((mi <= 1e-9 and gap > .75) or stale_cycles >= 3) if measured else None
+    changed = requested != anchor
+    return t.seal(dict(schema=DIRAC_SCHEMA+".architecture", anchor=anchor,
+        requested=requested, legacy_risk=risky, metrics_measured=measured,
+        legacy_would_anchor=changed and risky if measured else None,
+        status=("UNCHANGED" if not changed else "HOLD_ARCHITECTURE_CHANGE"),
+        architecture_change_authorized=False, authority_delta=0))
+
+def _dirac_identity(identity):
+    if (not t.verified(identity) or identity.get("schema") != DIRAC_SCHEMA+".identity"
+            or identity.get("gradient_updates") != 0
+            or identity.get("training_admission") is not False):
+        raise ValueError("DIRAC_IDENTITY")
+    for k in ("checkpoint_sha256","state_file_sha256","tensor_sha256","config_sha256"):
+        t.sha(identity[k])
+    if dirac_architecture_observation(identity["shape"], identity["shape"])["status"] != "UNCHANGED":
+        raise ValueError("DIRAC_SHAPE")
+    return identity["sha256"]
+
+def dirac_begin(identity, anchor, *, case_id, choice, previous):
+    """Called only after Native selects a stable temporal anchor, before method execution."""
+    parent = _dirac_identity(identity)
+    if (not t.verified(anchor) or anchor.get("schema") != ANCHOR_SCHEMA
+            or anchor.get("training_admission") is not False
+            or anchor.get("promotion_authority") is not False or anchor.get("authority_delta") != 0
+            or type(choice.get("index")) is not int or not 0 <= choice["index"] <= 2):
+        raise ValueError("DIRAC_ANCHOR")
+    t.key(case_id)
+    t.sha(previous)
+    return t.seal(dict(schema=DIRAC_SCHEMA+".outbound", parent_identity_sha256=parent,
+        anchor_sha256=anchor["sha256"], case_id=case_id,
+        native_choice_sha256=t.digest(choice), previous_history_sha256=previous,
+        orientation=1, winding=1, parity=1, status="OPEN",
+        training_admission=False, promotion_authority=False, authority_delta=0))
+
+def dirac_return(outbound, before, after, method):
+    """Return evidence only after measured Native method execution and parent readback."""
+    parent = _dirac_identity(before)
+    if (not t.verified(outbound) or outbound.get("schema") != DIRAC_SCHEMA+".outbound"
+            or outbound.get("status") != "OPEN" or outbound.get("orientation") != 1
+            or outbound.get("winding") != 1 or outbound.get("parity") != 1
+            or outbound.get("parent_identity_sha256") != parent
+            or outbound.get("training_admission") is not False
+            or outbound.get("promotion_authority") is not False
+            or outbound.get("authority_delta") != 0
+            or type(method) is not dict or not method.get("prompt_sha256")):
+        raise ValueError("DIRAC_OPEN_OR_METHOD")
+    if _dirac_identity(after) != parent:
+        raise ValueError("DIRAC_PARENT_NOT_RETURNED")
+    arch = dirac_architecture_observation(before["shape"], after["shape"])
+    if arch["status"] != "UNCHANGED":
+        raise ValueError("DIRAC_ARCHITECTURE_CHANGED")
+    winding = outbound["winding"] - 1
+    return t.seal(dict(schema=DIRAC_SCHEMA+".return", outbound_sha256=outbound["sha256"],
+        parent_identity_sha256=parent, anchor_sha256=outbound["anchor_sha256"],
+        method_witness_sha256=t.digest(method), architecture=arch,
+        orientation=-1, winding=winding, parity=winding % 2,
+        status="IDENTITY_RETURN_OBSERVED", evidence_only=True,
+        training_admission=False, promotion_authority=False, authority_delta=0))
