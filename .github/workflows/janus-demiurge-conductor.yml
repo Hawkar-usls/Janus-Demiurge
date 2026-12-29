@@ -84,6 +84,8 @@ on:
       - 'tools/conductor_ego_dormammu.py'
       - 'tools/conductor_candidate_continuity_r12.py'
       - 'tools/conductor_closed_learning.py'
+      - 'tools/conductor_epistemic_intake_r2.py'
+      - 'tests/test_conductor_epistemic_intake_r2.py'
       - 'tools/conductor_live_experience_intake_r1.py'
       - 'tools/conductor_live_experience_train_r1.py'
       - 'tools/conductor_hereditary_civilization_r1.py'
@@ -161,6 +163,8 @@ on:
       - 'tools/conductor_ego_dormammu.py'
       - 'tools/conductor_candidate_continuity_r12.py'
       - 'tools/conductor_closed_learning.py'
+      - 'tools/conductor_epistemic_intake_r2.py'
+      - 'tests/test_conductor_epistemic_intake_r2.py'
       - 'tools/conductor_live_experience_intake_r1.py'
       - 'tools/conductor_live_experience_train_r1.py'
       - 'tools/conductor_hereditary_civilization_r1.py'
@@ -270,6 +274,51 @@ jobs:
           path: ${{ runner.temp }}/g66-encoding-exclusions.json
           if-no-files-found: warn
           retention-days: 90
+
+  epistemic-rule-custody:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect epistemic rule repair
+        id: changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git diff --name-only HEAD^1 HEAD -- tools/conductor_epistemic_intake_r2.py tests/test_conductor_epistemic_intake_r2.py)" ]]; then
+            echo "audit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "audit=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.audit == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.changed.outputs.audit == 'true'
+        with:
+          save-cache: 'false'
+      - name: Replay actual frozen rule controls (no training)
+        if: steps.changed.outputs.audit == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          before=$(git status --porcelain --untracked-files=normal)
+          python -m unittest discover -s tests -p test_conductor_epistemic_intake_r2.py -v
+          git diff --exit-code
+          after=$(git status --porcelain --untracked-files=normal)
+          if [[ "$before" != "$after" ]]; then
+            printf 'Before tests:\n%s\nAfter tests:\n%s\n' "$before" "$after"
+            exit 1
+          fi
 
   dormammu-shadow-feedback:
     if: github.event_name == 'pull_request'
