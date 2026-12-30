@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 ROLES = ("river_confluence", "ocean_registry_bridge", "generation_controller",
-         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow", "physical_policy_shadow")
+         "native_anchor", "survive", "independent_maat", "native_context_shadow", "semantic_comparator_shadow", "physical_policy_shadow", "conductor_lifecycle")
 LIMIT = 2_000_000
 
 
@@ -159,6 +159,18 @@ def physical_policy_shadow_metadata(obj):
             "training_admitted":False,"shadow_observation":True}
 
 
+def conductor_lifecycle_metadata(obj):
+    from tools.conductor_organ_hibernation_r1 import verify_cycle_checkpoint
+    verify_cycle_checkpoint(obj)
+    return {"source_content_sha256": obj["checkpoint_sha256"],
+            "source_receipt_sha256": obj["source_receipt_sha256"],
+            "cycle_id": obj["cycle_id"],
+            "organ_count": len(obj["organs"]),
+            "recovery_holds": sum(r["disposition"] != "TERMINAL_METADATA_HIBERNATING" for r in obj["organs"]),
+            "training_admitted": False, "candidate_sha256": None,
+            "survive_status": "NOT_RUN", "maat_status": "HOLD"}
+
+
 def collect(inputs):
     records = []
     for role, path in inputs:
@@ -184,6 +196,8 @@ def collect(inputs):
             record.update(semantic_comparator_metadata(obj))
         if role == "physical_policy_shadow":
             record.update(physical_policy_shadow_metadata(obj))
+        if role == "conductor_lifecycle":
+            record.update(conductor_lifecycle_metadata(obj))
         records.append(record)
     return {"schema": "janus.ocean.existing_receipt_confluence.r1",
             "status": "OBSERVATION_ONLY", "sources": records,

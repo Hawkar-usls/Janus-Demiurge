@@ -1,7 +1,7 @@
 {
   "schema": "janus.github_native.r1.audit.v1",
   "date_utc": "2026-12-30",
-  "status": "AUDIT_ONLY_HOLD",
+  "status": "CONDUCTOR_OCEAN_CONTROL_BRIDGE_CANDIDATE__LIVE_RECOVERY_HOLD",
   "principles": [
     "GITHUB_NATIVE_ONLY",
     "SINGLE_NATIVE_MODEL",
@@ -44,5 +44,28 @@
     "authority_delta": 0,
     "promotion": false,
     "gate_changes": false
-  }
+  },
+  "evidence": {
+    "prior_contract_run": 52743880961,
+    "prior_contract_commit": "4841cb8c2a70038465e7bb4acccb71fbb3084244",
+    "historical_committed_state_blob": "3e28aa94e925f9d88a433ad743305a9f88f13f94",
+    "historical_cycle_receipt_blob": "eeead9de508c8fa9e6ee1ed7d56373b8d5266fc4",
+    "historical_cycle_receipt_sha256": "b6cc8aba18af11dcbc8167ff1638e6b76862162d283df3ee889f0649100b6b85",
+    "historical_child_run_id": 51378336256,
+    "observed_child_conclusion": "failure",
+    "observed_child_head": "b50b5e71ebc52e16b2debb6d0f69784a0cea442a",
+    "observed_child_attempt": 1
+  },
+  "changes": [
+    "attach lifecycle observation to existing NIMB-reviewed Conductor cycle receipt",
+    "validate restored extension under existing predecessor digest",
+    "route direct to existing OCEAN confluence and R3 return; training HOLD",
+    "verify historical child failure in Actions and transfer checkpoint across two jobs"
+  ],
+  "remaining": [
+    "actual durable mid-cycle CAS and fencing before any restart",
+    "actual organ checkpoint restoration, not merely terminal metadata",
+    "live production NIMB admission and source-to-Native independent admission",
+    "SURVIVE/MAAT for descendants"
+  ]
 }

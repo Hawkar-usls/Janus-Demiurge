@@ -32,5 +32,38 @@ class HibernationTest(unittest.TestCase):
     def test_digest_stable(self):
         self.assertEqual(digest({"a":1,"b":2}),digest({"b":2,"a":1}))
 
+
+    def test_real_committed_cycle_ocean_return(self):
+        import json
+        from pathlib import Path
+        from tools.conductor_organ_hibernation_r1 import restore_cycle_checkpoint, ocean_handoff
+        receipt=json.loads(Path("demiurge/conductor/runs/demiurge-20261223T161147Z-b50b5e71.json").read_bytes())
+        expected="b6cc8aba18af11dcbc8167ff1638e6b76862162d283df3ee889f0649100b6b85"
+        checkpoint=restore_cycle_checkpoint(receipt,expected)
+        self.assertEqual(checkpoint["organs"][0]["identity"]["run_id"],51378336256)
+        self.assertEqual(checkpoint["organs"][0]["lifecycle"]["state"],"RECOVERING")
+        returned=ocean_handoff(checkpoint)
+        self.assertEqual(returned["status"],"OBSERVED_HOLD")
+        self.assertFalse(returned["training_authorized"])
+        self.assertFalse(returned["auto_replay"])
+        self.assertEqual(returned["source_content_sha256"],checkpoint["checkpoint_sha256"])
+        receipt["github_native_r1"]={"checkpoint":checkpoint,"ocean":returned}
+        self.assertEqual(restore_cycle_checkpoint(receipt,digest(receipt)),checkpoint)
+        receipt["github_native_r1"]["ocean"]["training_authorized"]=True
+        with self.assertRaisesRegex(ValueError,"PERSISTED_LIFECYCLE_DRIFT"):
+            restore_cycle_checkpoint(receipt,digest(receipt))
+
+    def test_resealed_checkpoint_cannot_grant_training_or_replay(self):
+        import json
+        from pathlib import Path
+        from tools.conductor_organ_hibernation_r1 import cycle_checkpoint, verify_cycle_checkpoint
+        receipt=json.loads(Path("demiurge/conductor/runs/demiurge-20261223T161147Z-b50b5e71.json").read_bytes())
+        for field,val in (("training_admitted",True),("auto_replay",True)):
+            checkpoint=cycle_checkpoint(receipt)
+            checkpoint[field]=val
+            checkpoint["checkpoint_sha256"]=digest({k:v for k,v in checkpoint.items() if k!="checkpoint_sha256"})
+            with self.assertRaisesRegex(ValueError,"LIFECYCLE_CHECKPOINT_HOLD"):
+                verify_cycle_checkpoint(checkpoint)
+
 if __name__=="__main__":
     unittest.main()

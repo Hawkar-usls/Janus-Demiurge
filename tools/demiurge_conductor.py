@@ -680,6 +680,9 @@ def load_cycle_predecessor(source_sha: str, state_path: pathlib.Path, out_dir: p
             or state.get("last_final_phase") != prior.get("final_phase")
             or state.get("last_terminal_reason") != prior.get("terminal_reason")):
         raise ValueError("CONDUCTOR_PARENT_BINDING_INVALID")
+    if "github_native_r1" in prior:
+        from tools.conductor_organ_hibernation_r1 import restore_cycle_checkpoint
+        restore_cycle_checkpoint(prior, digest)
     lineage = prior.get("lineage") or {}
     depth = 0
     if all(expected):
@@ -1068,6 +1071,11 @@ def main() -> int:
             and os.environ.get("GITHUB_RUN_ID")):
         receipt["blueprint_cycle_review"] = blueprint_cycle_review(receipt)
         state["last_blueprint_review_status"] = receipt["blueprint_cycle_review"]["status"]
+    # Store the lifecycle projection in the existing NIMB-reviewed cycle
+    # receipt. Ocean returns a HOLD only; no new writer or dispatch authority.
+    from tools.conductor_organ_hibernation_r1 import cycle_checkpoint, ocean_handoff
+    lifecycle = cycle_checkpoint(receipt)
+    receipt["github_native_r1"] = {"checkpoint": lifecycle, "ocean": ocean_handoff(lifecycle)}
     state["last_receipt_sha256"] = canonical_sha(receipt)
     out_dir = pathlib.Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
