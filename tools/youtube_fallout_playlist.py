@@ -3,7 +3,7 @@
 import hashlib,json,os,urllib.parse,urllib.request
 from datetime import datetime,timezone
 from pathlib import Path
-PLAYLIST_IDS=["PLX96wxtCHJfB_1XbrM8RATIo0QsBPOdiS","PL9fiPU0y2iDR6xNWco7ogOsfucJpXYwWU"]
+PLAYLIST_IDS=["PLX96wxtCHJfB_1XbrM8RATIo0QsBPOdiS","PL9fiPU0y2iDR6xNWco7ogOsfucJpXYwWU","PLUhb5u7QUFEqse3hEgSA5DeDUApgjrhxP"]
 API="https://www.googleapis.com/youtube/v3/playlistItems"
 def main():
     key=os.environ.get("YOUTUBE_API_KEY")
