@@ -1,0 +1,100 @@
+name: JANUS GitHub Native R1 Hibernation Contract
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_organ_hibernation_r1.py'
+      - 'tools/demiurge_conductor.py'
+      - 'tools/janus_ocean_existing_receipt_confluence_r1.py'
+      - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
+      - 'tests/test_conductor_organ_hibernation_r1.py'
+      - '.github/workflows/janus-github-native-r1-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run hibernation and Ocean negative tests
+        run: python -m unittest -v tests/test_conductor_organ_hibernation_r1.py
+      - name: Reverify actual historical failure and save checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/github-native-r1
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          from tools.conductor_organ_hibernation_r1 import REPOSITORY, restore_cycle_checkpoint
+          path=Path("demiurge/conductor/runs/demiurge-20261223T161147Z-b50b5e71.json")
+          receipt=json.loads(path.read_bytes())
+          checkpoint=restore_cycle_checkpoint(receipt,"b6cc8aba18af11dcbc8167ff1638e6b76862162d283df3ee889f0649100b6b85")
+          row=checkpoint["organs"][0]["identity"]
+          run=json.loads(subprocess.check_output(["gh","api",f"repos/{REPOSITORY}/actions/runs/{row['run_id']}/attempts/1"],timeout=30))
+          assert run["id"]==row["run_id"] and run["run_attempt"]==1
+          assert run["head_sha"]==row["head_sha"] and run["head_branch"]=="main"
+          assert run["path"]==".github/workflows/"+row["workflow"]
+          assert run["head_repository"]["full_name"]==REPOSITORY
+          assert run["event"]=="workflow_dispatch" and run["status"]=="completed" and run["conclusion"]==row["conclusion"]=="failure"
+          out=Path("runtime/github-native-r1")
+          out.joinpath("checkpoint.json").write_text(json.dumps(checkpoint,sort_keys=True,separators=(",",":"))+"\n")
+          print("REAL_HISTORICAL_FAILURE_VERIFIED",row["run_id"],checkpoint["checkpoint_sha256"])
+          PY
+          cd runtime/github-native-r1
+          sha256sum checkpoint.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-native-r1-checkpoint
+          path: runtime/github-native-r1/
+          if-no-files-found: error
+          retention-days: 14
+  restore-and-ocean:
+    needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-native-r1-checkpoint
+          path: runtime/github-native-r1
+      - name: Restore exact checkpoint on independent job and return through Ocean
+        run: |
+          set -euo pipefail
+          (cd runtime/github-native-r1 && sha256sum -c SHA256SUMS)
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tools.conductor_organ_hibernation_r1 import restore_cycle_checkpoint, ocean_handoff
+          root=Path("runtime/github-native-r1")
+          receipt=json.loads(Path("demiurge/conductor/runs/demiurge-20261223T161147Z-b50b5e71.json").read_bytes())
+          expected=restore_cycle_checkpoint(receipt,"b6cc8aba18af11dcbc8167ff1638e6b76862162d283df3ee889f0649100b6b85")
+          actual=json.loads(root.joinpath("checkpoint.json").read_bytes())
+          assert actual==expected
+          returned=ocean_handoff(actual)
+          assert returned["source_content_sha256"]==actual["checkpoint_sha256"]
+          assert returned["status"]=="OBSERVED_HOLD" and returned["recovery_holds"]==1
+          assert returned["training_authorized"] is False and returned["auto_replay"] is False
+          root.joinpath("ocean-return.json").write_text(json.dumps(returned,sort_keys=True,indent=2)+"\n")
+          print("GITHUB_JOB_RESTORE_AND_OCEAN",json.dumps(returned,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-native-r1-ocean-return
+          path: runtime/github-native-r1/
+          if-no-files-found: error
+          retention-days: 14

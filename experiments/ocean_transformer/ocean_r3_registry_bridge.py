@@ -101,6 +101,23 @@ def consume_ocean_confluence_witness(witness, source_receipt):
                 "candidate_sha256":None,"survive_status":"NOT_RUN","maat_status":"HOLD",
                 "registry_chronology_changed":False,"training_authorized":False,"promotion_authority":False,
                 "new_scheduler":False,"status":"OBSERVED_HOLD"}
+    if entry.get("role")=="conductor_lifecycle":
+        from tools.janus_ocean_existing_receipt_confluence_r1 import conductor_lifecycle_metadata
+        bound=conductor_lifecycle_metadata(source_receipt)
+        require(all(entry.get(k)==v for k,v in bound.items()),"OCEAN_CONDUCTOR_LIFECYCLE_IDENTITY")
+        require(entry.get("source_schema")==source_receipt["schema"] and
+                entry.get("reported_status")==source_receipt["status"] and
+                witness.get("status")=="OBSERVATION_ONLY" and witness.get("source_count")==1 and
+                witness.get("new_scheduler") is False and witness.get("independent_exam") is False,
+                "OCEAN_CONDUCTOR_LIFECYCLE_AUTHORITY")
+        expected=hashlib.sha256((canonical(source_receipt)+b"\n")).hexdigest()
+        require(entry.get("bytes_sha256")==expected,"OCEAN_CONDUCTOR_LIFECYCLE_BYTES")
+        return {"schema":"janus.ocean.r3.confluence_return_witness.r1",
+                "consumer":"experiments/ocean_transformer/ocean_r3_registry_bridge.py",
+                "source_role":"conductor_lifecycle","source_bytes_sha256":expected, **bound,
+                "registry_chronology_changed":False,"native_gradient_intake":False,
+                "training_authorized":False,"promotion_authority":False,"new_scheduler":False,
+                "auto_replay":False,"status":"OBSERVED_HOLD"}
     require(entry.get("role")=="native_anchor","OCEAN_SOURCE_ROLE")
     require(entry.get("candidate_sha256")==source_receipt.get("candidate_sha256"),
             "OCEAN_CANDIDATE_MISMATCH")
@@ -137,7 +154,7 @@ def chronology_allowed(path):
     """Block unreviewed provenance from the neural forecast target and features."""
     require(isinstance(path,str),"INVALID_JSON_PATH")
     norm=path.replace("\\","/")
-    if norm.startswith(QUARANTINE) or norm.startswith(QUALITY) or norm.startswith("data/autonomy_loop/strong_arms/"):
+    if norm.startswith(QUARANTINE) or norm.startswith(QUALITY) or norm.startswith(("data/autonomy_loop/strong_arms/", "data/autonomy_loop/github_native/")):
         return False
     if any(Path(norm).name.upper().startswith(pre) for pre in FEEDBACK):
         return False
