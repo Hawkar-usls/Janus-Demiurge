@@ -1,0 +1,48 @@
+{
+  "schema": "janus.github_native.r1.audit.v1",
+  "date_utc": "2026-12-30",
+  "status": "AUDIT_ONLY_HOLD",
+  "principles": [
+    "GITHUB_NATIVE_ONLY",
+    "SINGLE_NATIVE_MODEL",
+    "ORGANS_HIBERNATE_WHEN_IDLE",
+    "HEREDITY_NOT_REPLACEMENT",
+    "SURVIVE_MAAT_UNCHANGED"
+  ],
+  "observed": {
+    "conductor": "tools/demiurge_conductor.py",
+    "policy": "demiurge/JANUS_CONDUCTOR_POLICY.json",
+    "native_workflow": ".github/workflows/janus-native-model.yml",
+    "wake_workflow": ".github/workflows/janus-native-intensive-wake.yml",
+    "node_transfer": ".github/workflows/conductor-repository-node-r23.yml",
+    "checkpoint_gate": "janus_model/checkpoint_admission.py",
+    "policy_limits": {
+      "max_steps_per_cycle": 5,
+      "wait_timeout_seconds": 900,
+      "writer_group": "janus-main-state-writers-r1"
+    },
+    "wake_schedule": "2,32 * * * *",
+    "native_schedule": "17 * * * *"
+  },
+  "gaps": [
+    "No verified organ-wide hibernation state machine",
+    "No verified durable CAS lease and fencing for conductor failover",
+    "No verified end-to-end queue replay after runner loss",
+    "Existing intensive wake requests force_train=true; must not conflate wake with training",
+    "Actions cache is not sole authoritative durable memory"
+  ],
+  "next": [
+    "Inspect live run receipts and exact head SHA",
+    "Inventory actual organ callers and dispatch permissions",
+    "Design additive JSON event envelope and per-organ wake contracts",
+    "Add negative tests for duplicate dispatch, stale lease, checkpoint mismatch and idle organs",
+    "Run read-only GitHub Actions exam before enabling any dispatch"
+  ],
+  "safety": {
+    "dispatch_count": 0,
+    "training_steps": 0,
+    "authority_delta": 0,
+    "promotion": false,
+    "gate_changes": false
+  }
+}
