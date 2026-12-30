@@ -1,0 +1,39 @@
+name: JANUS Fallout Topic Candidates R2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download archived evidence from verified run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/18279361933/zip" \
+            --output /tmp/fallout-evidence.zip
+          mkdir -p runtime/youtube-fallout
+          unzip -o /tmp/fallout-evidence.zip -d runtime/youtube-fallout
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          p=Path("runtime/youtube-fallout/caption-evidence.json")
+          actual=hashlib.sha256(p.read_bytes()).hexdigest()
+          expected="e273a8ce9a11a619f149c35476d660c42f6ca85a20cffeb4a231c3fe978b6ad9"
+          assert actual==expected, f"source hash mismatch: {actual}"
+          print("SOURCE_SHA256_PASS", actual)
+          PY
+      - name: Extract traceable topic and event candidates
+        run: python tools/fallout_caption_topic_candidates.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fallout-topic-candidates-r2
+          path: runtime/youtube-fallout/topic-candidates.json
+          if-no-files-found: error
