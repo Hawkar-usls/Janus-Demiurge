@@ -1,0 +1,74 @@
+name: Native observer R2 stopping exam
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/native_observer_stopping_r2.py'
+      - 'tools/observer_r2_calibration.json'
+      - '.github/workflows/native-observer-stopping-r2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stopping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch pinned commit headers and install CPU runtime
+        run: |
+          git fetch --no-tags --filter=tree:0 --shallow-since=2026-12-11T00:00:00Z origin c9ddda7d45bc29de7695b8bcee3386f40047d8ff
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Fit prior cohort only
+        run: python -m tools.native_observer_stopping_r2 prepare
+      - name: Stop on prefixes only
+        run: python -m tools.native_observer_stopping_r2 predict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r2-before-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/observer-r2/rule.json
+            runtime/observer-r2/predictions.json
+          if-no-files-found: error
+      - name: Resolve against original Git objects and replay decisions
+        run: |
+          python -m tools.native_observer_stopping_r2 grade
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r2-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/observer-r2/report.json
+          if-no-files-found: error
+      - name: Read independent repository history and freeze transfer decisions
+        run: |
+          git fetch --no-tags --filter=tree:0 --shallow-since=2026-12-11T00:00:00Z https://github.com/Hawkar-usls/janus-meta-registry.git d1a9817771e3bb3bf7dc78f2d3bebdb09e717720
+          python -m tools.native_observer_stopping_r2 prepare --transfer
+          python -m tools.native_observer_stopping_r2 predict --transfer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-transfer-before-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/observer-transfer/rule.json
+            runtime/observer-transfer/predictions.json
+          if-no-files-found: error
+      - name: Grade frozen policy without refitting
+        run: |
+          python -m tools.native_observer_stopping_r2 grade --transfer
+          head -c 32 janus_model/README.md | python -m tools.native_observer_stopping_r2 observe > "$RUNNER_TEMP/observer-example.json"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-transfer-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/observer-transfer/report.json
+          if-no-files-found: error

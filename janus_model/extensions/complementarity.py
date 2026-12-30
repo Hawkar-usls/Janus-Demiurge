@@ -59,6 +59,58 @@ class QuantumObserver:
                 "source": self.source if active else None}
 
 
+    def assess_next_byte(self, model, prefix, rule):
+        """Read-only R2. One fixed target, newest four bytes first, then older context.
+
+        This decision is independent of request activity. A WAVE retains the
+        full conditional distribution. PARTICLE returns just one byte.
+        """
+        from janus_model.extensions.temporal_address import verified
+        if not verified(rule) or rule.get("schema") != "janus.observer.stop.v2":
+            raise ValueError("OBSERVER_RULE_HOLD")
+        trace = []
+        for width, point, probs in evidence_stream(model, prefix):
+            trace.append(point)
+            threshold = rule["cuts"][str(width)][int(point["stable"])]
+            if threshold not in CUTS:
+                raise ValueError("OBSERVER_THRESHOLD_HOLD")
+            if point["confidence"] >= threshold and point["gap"] > 0:
+                return {"mode": "PARTICLE", "byte": point["best"], "width": width,
+                        "trace": trace, "alternatives": None}
+        return {"mode": "WAVE", "byte": None, "width": width,
+                "trace": trace, "alternatives": probs.tolist()}
+
+
+WIDTHS = (4, 12, 32)
+CUTS = tuple(i / 20 for i in range(21)) + (1.01,)  # 1.01 means always defer
+
+
+def evidence_stream(model, prefix):
+    """Only the revealed suffix enters the forward pass. No future byte or label."""
+    import torch
+    from janus_model.model import ByteTokenizer
+
+    if not isinstance(prefix, bytes) or len(prefix) != WIDTHS[-1]:
+        raise ValueError("OBSERVER_PREFIX_HOLD")
+    previous = None
+    model.eval()
+    for width in WIDTHS:
+        with torch.inference_mode():
+            x = torch.tensor([[ByteTokenizer.BOS, *prefix[-width:]]], dtype=torch.long)
+            logits, _ = model(x)
+            # Known in-document target. BOS and EOS are not byte hypotheses.
+            probs = logits[0, -1, :256].double().softmax(0)
+            if not torch.isfinite(probs).all():
+                raise ValueError("OBSERVER_NONFINITE_HOLD")
+            values, indices = probs.topk(2)
+            best = int(indices[0])
+            point = {"width": width, "best": best, "confidence": float(values[0]),
+                     "stable": best == previous, "gap": float(values[0] - values[1]),
+                     "distribution_sha256": _hash(_canonical(probs.tolist()))}
+        previous = best
+        yield width, point, probs
+
+
 def _hash(data):
     return hashlib.sha256(data).hexdigest()
 
