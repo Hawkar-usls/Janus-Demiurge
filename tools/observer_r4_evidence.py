@@ -167,13 +167,23 @@ def learn():
                              paths={"trial": play(r, rule)[0]}) for r in rows], dev, "trial")
     options = [dict(repeat=n, expiry=e, margin=m)
                for n,e in [(2,2), (2,3), (3,3)] for m in (0., .15, .35, 1.01)]
+    prior = None
+    if BLOCK > 1:
+        from tools.observer_r4_cycle import checked
+        inherited = checked("previous/policy.json")
+        need(inherited["sha256"] == read("source")["prior"] and
+             inherited["block"] == BLOCK-1 and inherited["rule"] in options, "PRIOR")
+        prior = inherited["rule"]
+        # Preserve the previous rule on tied utility. Fit uses development only.
+        options.remove(prior)
+        options.insert(0, prior)
     trials = [evaluate(fit, rule) for rule in options]
     # Final correction and preservation both matter alongside all intermediate costs.
     def quality(i):
         t = trials[i]
         return t["macro_score"] + (t.get("corrected", 0)+t.get("retained", 0))/len(fit)
     best = options[max(range(len(options)), key=quality)]
-    save("policy", baseline=BASE, rule=best, trials=list(zip(options, trials)),
+    save("policy", baseline=BASE, rule=best, inherited=prior, trials=list(zip(options, trials)),
          gate=dict(r3=evaluate(gate, None), r4=evaluate(gate, best)),
          checkpoint=CHECKPOINT, views_sha256=d["sha256"], block=BLOCK,
          source_sha256=read("source")["sha256"], training_authorized=False, promotion_allowed=False)
@@ -193,8 +203,10 @@ def forecast():
         for c in old:
             locked.append(locked[-1] if locked and locked[-1] is not None else c)
         delay = play(r, dict(repeat=2, expiry=2, margin=1.01))[0]
-        rows.append(dict(key=r["key"], subject=r["subject"], trace=trace,
-                         paths=dict(r3=old, r4=path, locked=locked, delay=delay)))
+        paths = dict(r3=old, r4=path, locked=locked, delay=delay)
+        if policy["inherited"]:
+            paths["prior"] = play(r, policy["inherited"])[0]
+        rows.append(dict(key=r["key"], subject=r["subject"], trace=trace, paths=paths))
     return rows
 
 
@@ -228,7 +240,7 @@ def grade():
         return (a["macro_score"] > b["macro_score"] and a.get("corrected",0) >= max(1,b.get("corrected",0))
                 and a.get("retained",0) > b.get("retained",0) and a.get("spoiled",0) <= b.get("spoiled",0))
     passed = (better(policy["gate"]) and better(result) and
-              all(result["r4"]["macro_score"] >= result[a]["macro_score"] for a in ("delay","locked")))
+              all(result["r4"]["macro_score"] >= result[a]["macro_score"] for a in result if a != "r4"))
     save("report", run=os.environ["GITHUB_RUN_ID"], tested=os.environ["GITHUB_SHA"],
          block=BLOCK, source_sha256=source["sha256"], checkpoint=CHECKPOINT,
          policy_sha256=policy["sha256"], predictions_sha256=pred["sha256"],
