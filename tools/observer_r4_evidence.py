@@ -32,8 +32,7 @@ def acquire():
     need(0 < len(raw) <= 220_000_000, "SIZE")
     archive = sha(raw)
     print("DSADS_SHA256", archive)
-    if BLOCK > 1:
-        need(archive == os.environ["R4_ARCHIVE"], "ARCHIVE_DRIFT")
+    need(archive == "f42ad7744ecf14151c9fa3a86dfb5b24de9d7cb7ffe956ef5de242983459c77e", "ARCHIVE_DRIFT")
     z = ZipFile(BytesIO(raw))
     if "data.zip" in z.namelist():
         need(z.getinfo("data.zip").file_size <= 220_000_000, "NESTED")
@@ -42,12 +41,15 @@ def acquire():
     need(len(names) == len(set(names)), "DUPLICATE_MEMBER")
     rows, dev, answers, seen = [], {}, {}, set()
     end = BLOCK * 20
+    # Quarantine every episode that shares a complete sensor window, including
+    # repeated tails and historical exam windows. No replacement or imputation.
+    occurrences = Counter()
     for role, subjects in ROLES.items():
         # Expanding development only. Never learn from past exam participants.
         start = end - 19 if role == "test" else 1
         for subject in subjects:
             for a in range(1, 7):
-                for s in range(start, end + 1):
+                for s in range(1, end + 1):
                     name = f"data/a{a:02d}/p{subject}/s{s:02d}.txt"
                     need(z.getinfo(name).file_size < 150000, "MEMBER_SIZE")
                     data = z.read(name)
@@ -64,14 +66,26 @@ def acquire():
                                           np.log1p(abs(sample).mean(0)),
                                           np.log1p(np.sqrt((sample**2).mean(0)))], axis=1)
                         x.append((feats.ravel()/8).tolist())
-                    need(len(set(ids)) == 5, "REPLAY")
+                    occurrences.update(ids)
+                    if s < start:
+                        continue
                     rows.append(dict(key=key, role=role, subject=subject, x=x, ids=ids))
                     (answers if role == "test" else dev)[key] = a - 1
     rows.sort(key=lambda r: r["key"])
     need(len(answers) == 360 and not set(dev).intersection(answers), "SPLIT")
+    excluded = Counter()
+    clean = []
+    for r in rows:
+        if any(occurrences[k] != 1 for k in r["ids"]):
+            excluded[r["role"]] += 1
+            (answers if r["role"] == "test" else dev).pop(r["key"])
+        else:
+            clean.append(r)
+    rows = clean
+    need(all(sum(r["subject"] == s for r in rows) >= 60 for s in range(1,9)), "LOW_SUPPORT")
     save("inputs", rows=rows)
     save("source", url=URL, doi="10.24432/C5C59F", archive_sha256=archive,
-         roles=ROLES, block=BLOCK, test_segments=[end-19, end], development_segments=[1, end],
+         roles=ROLES, quarantined=dict(excluded), block=BLOCK, test_segments=[end-19, end], development_segments=[1, end],
          projection=digest(rows), labels=digest(answers), development=digest(dev),
          prior=os.getenv("R4_PREVIOUS"), clock="elapsed ns at end of 25 samples")
     save("development", labels=dev)
@@ -193,7 +207,7 @@ def grade():
     source, policy, pred = read("source"), read("policy"), read("predictions")
     labels, rows = read("answers")["labels"], pred["rows"]
     need(pred["policy_sha256"] == policy["sha256"] and digest(labels) == source["labels"]
-         and set(labels) == {r["key"] for r in rows} and len(rows) == 360, "LABEL_BINDING")
+         and set(labels) == {r["key"] for r in rows} and len(rows) + source["quarantined"].get("test",0) == 360, "LABEL_BINDING")
     need(digest(forecast()) == digest(rows), "REPLAY")
     # Negative controls use the real first observation, never generated sensor data.
     item = rows[0]["trace"][0]
