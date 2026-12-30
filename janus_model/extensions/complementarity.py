@@ -59,6 +59,49 @@ class QuantumObserver:
                 "source": self.source if active else None}
 
 
+    def revise(self, epoch_ns, evidence_id, votes, policy):
+        """One instance per episode. Only fresh, contiguous evidence advances it.
+
+        Hypothesis state is distinct from the R1 request/activity clock.
+        A revoked choice must spend at least one observation in WAVE.
+        """
+        from tools.chronos_inversions import H
+
+        policy = tuple(policy)
+        start, release, decay, volatility, interval = policy
+        if not (0 < release <= start <= 1 and 0 <= decay < 1 and
+                0 <= volatility <= 1 and type(interval) is int and interval > 0):
+            raise ValueError("R3_POLICY")
+        if (type(epoch_ns) is not int or epoch_ns <= 0 or not isinstance(evidence_id, str)
+                or not evidence_id or not isinstance(votes, tuple) or len(votes) < 2
+                or not all(math.isfinite(v) and 0 <= v <= 1 for v in votes)
+                or abs(sum(votes) - 1) > 1e-6):
+            raise ValueError("R3_EVIDENCE")
+        old = getattr(self, "_hypotheses", None)
+        if old:
+            last, seen, prior, choice, history, frozen = old
+            if (epoch_ns != last + interval or evidence_id in seen or policy != frozen
+                    or len(votes) != len(prior)):
+                raise ValueError("R3_CLOCK_REPLAY_OR_DRIFT")
+            scores = tuple(decay*a + (1-decay)*b for a, b in zip(prior, votes))
+        else:
+            seen, choice, history, scores = set(), None, (), votes
+        history = (*history[-3:], votes.index(max(votes)))
+        uncertainty = H(history)
+        leader = scores.index(max(scores))
+        tied = scores.count(scores[leader]) > 1
+        previous = choice
+        if choice is not None:
+            if tied or leader != choice or scores[choice] < release:
+                choice = None
+        elif not tied and scores[leader] >= start + volatility * uncertainty:
+            choice = leader
+        seen.add(evidence_id)
+        self._hypotheses = (epoch_ns, seen, scores, choice, history, tuple(policy))
+        return {"mode": "WAVE" if choice is None else "PARTICLE",
+                "choice": choice, "revoked": previous is not None and choice is None,
+                "scores": scores, "leader_entropy_bits": uncertainty}
+
     def assess_next_byte(self, model, prefix, rule):
         """Read-only R2. One fixed target, newest four bytes first, then older context.
 
