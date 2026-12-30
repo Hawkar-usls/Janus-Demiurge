@@ -1,0 +1,59 @@
+name: JANUS Observer R3 PRISM CHRONOS
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/observer_r3_prism_chronos.py'
+      - '.github/workflows/observer-r3-prism-chronos.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: CPU dependencies
+        run: |
+          python -m pip install --disable-pip-version-check numpy==2.2.6
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Verify PRISM archive and separate watch evidence
+        run: |
+          python -m tools.observer_r3_prism_chronos acquire
+          mv runtime/revision/answers.json "$RUNNER_TEMP/r3-answers.json"
+      - name: Frozen native representations and PRISM projections
+        run: python -m tools.observer_r3_prism_chronos project
+      - name: Learn revision on separate participants and freeze policy
+        run: python -m tools.observer_r3_prism_chronos learn
+      - name: Preserve all alternatives and record chronological revisions
+        run: python -m tools.observer_r3_prism_chronos predict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r3-forecast-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/revision/source.json
+            runtime/revision/policy.json
+            runtime/revision/predictions.json
+          if-no-files-found: error
+      - name: Replay and score against real labels
+        run: |
+          mv "$RUNNER_TEMP/r3-answers.json" runtime/revision/answers.json
+          python -m tools.observer_r3_prism_chronos grade
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r3-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/revision/report.json
+            runtime/revision/answers.json
+          if-no-files-found: error
