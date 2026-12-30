@@ -1112,7 +1112,7 @@ jobs:
           printf '{"status":"FRESH_BRAIN_BASE","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":false}\n' "$EXPECTED" "$CURRENT" | tee runtime/persist-guard.json
           echo 'JANUS_NATIVE_PREPERSIST_BRAIN_GUARD=PASS'
 
-      - name: Persist model-owned downstream reflection and decisions
+      - name: Stage model-owned downstream reflection and decisions for review
         if: github.event.inputs.prompt_policy != 'reflection_strict' && ((steps.train.outcome == 'success' || (github.event_name == 'workflow_dispatch' && steps.decide.outputs.do_run == 'true')) && steps.persist_guard.outputs.allow == 'true')
         shell: bash
         run: |
@@ -1138,7 +1138,7 @@ jobs:
             printf '{"status":"STALE_BRAIN_SUPERSEDED","expected_state_blob":"%s","current_state_blob":"%s","downstream_persisted":false}\n' "$EXPECTED" "$CURRENT" | tee runtime/persist-guard.json
             exit 3
           fi
-          python -m tools.nimb_review_staging native-reflection "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
+          python -m tools.native_reflection_hold "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 
       - name: Persist independent temporal observation ledger
         if: always() && steps.train.outcome == 'success' && github.ref == 'refs/heads/main'
@@ -1442,6 +1442,7 @@ jobs:
             runtime/repair-candidates.json
             runtime/native-repair-decision.json
             runtime/reflection-summary.json
+            runtime/native-reflection-hold.json
             runtime/persist-guard.json
             janus_model/outbox/reflection-*.json
             janus_model/outbox/decisions/*.json
