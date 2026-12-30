@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'tools/janus_generation_controller_r1.py'
+      - 'tools/observer_r4_intake.json'
       - 'tools/janus_generation_real_evidence_bridge_r1.py'
       - '.github/workflows/janus-continuous-generation-controller-r1.yml'
 permissions:
@@ -17,6 +18,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generation-decision:
+    outputs:
+      prior: ${{ steps.intake.outputs.prior }}
+      origin: ${{ steps.intake.outputs.origin }}
     needs: historical-real-evidence
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -45,6 +49,29 @@ jobs:
           path: runtime/generation-controller/decision.json
           if-no-files-found: warn
           retention-days: 90
+
+      - name: Bind a newly registered R4 intake to canonical generation
+        id: intake
+        if: github.event_name == 'push' && github.run_attempt == '1'
+        run: python -m tools.observer_r4_cycle intake
+
+  observer-update:
+    needs: generation-decision
+    if: needs.generation-decision.outputs.prior != ''
+    uses: ./.github/workflows/observer-r4-evidence.yml
+    with:
+      block: 2
+      previous: ${{ needs.generation-decision.outputs.prior }}
+      origin: ${{ needs.generation-decision.outputs.origin }}
+
+  observer-followup:
+    needs: observer-update
+    if: needs.observer-update.outputs.policy != ''
+    uses: ./.github/workflows/observer-r4-evidence.yml
+    with:
+      block: 3
+      previous: ${{ needs.observer-update.outputs.policy }}
+      origin: ${{ github.run_id }}
 
   historical-real-evidence:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'

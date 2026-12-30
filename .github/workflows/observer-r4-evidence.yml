@@ -6,16 +6,32 @@ on:
       - 'tools/observer_r4_evidence.py'
       - '.github/workflows/observer-r4-evidence.yml'
       - 'tools/native_reflection_hold.py'
+      - 'tools/observer_r4_cycle.py'
+      - 'tools/observer_r4_intake.json'
+      - '.github/workflows/janus-continuous-generation-controller-r1.yml'
+  workflow_call:
+    inputs:
+      block:
+        type: number
+        required: true
+      previous:
+        type: string
+        required: true
+      origin:
+        type: string
+        required: true
+    outputs:
+      policy:
+        value: ${{ jobs.revision.outputs.policy }}
 permissions:
+  actions: read
   contents: read
 jobs:
-  revision:
+  preflight:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
     env:
-      OMP_NUM_THREADS: '2'
-      OPENBLAS_NUM_THREADS: '1'
-      MKL_NUM_THREADS: '2'
+      R4_BLOCK: '2'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +53,46 @@ jobs:
                   continue
               raise ValueError("ACCEPTED_INVALID_REFLECTION")
           PY
+      - run: python -m py_compile tools/observer_r4_cycle.py tools/observer_r4_evidence.py
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52823224441
+          name: observer-r4-forecast-52823224441-1
+          path: previous
+      - run: python -m tools.observer_r4_cycle previous
+  revision:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    outputs:
+      policy: ${{ steps.finish.outputs.policy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      R4_BLOCK: ${{ inputs.block }}
+      R4_PREVIOUS: ${{ inputs.previous }}
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        if: env.R4_BLOCK == '2'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.origin }}
+          name: observer-r4-forecast-${{ inputs.origin }}-1
+          path: previous
+      - uses: actions/download-artifact@v4
+        if: env.R4_BLOCK == '3'
+        with:
+          name: observer-r4-b2-forecast-${{ github.run_id }}-1
+          path: previous
+      - run: python -m tools.observer_r4_cycle previous
       - name: CPU dependencies
         run: |
           python -m pip install --disable-pip-version-check numpy==2.2.6
@@ -53,7 +109,7 @@ jobs:
         run: python -m tools.observer_r4_evidence predict
       - uses: actions/upload-artifact@v4
         with:
-          name: observer-r4-forecast-${{ github.run_id }}-${{ github.run_attempt }}
+          name: observer-r4-b${{ inputs.block }}-forecast-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             runtime/revision/source.json
             runtime/revision/policy.json
@@ -66,8 +122,10 @@ jobs:
           git diff --exit-code -- janus_model/checkpoints janus_model/state
       - uses: actions/upload-artifact@v4
         with:
-          name: observer-r4-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          name: observer-r4-b${{ inputs.block }}-grade-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             runtime/revision/report.json
             runtime/revision/answers.json
           if-no-files-found: error
+      - id: finish
+        run: python -m tools.observer_r4_cycle finish
