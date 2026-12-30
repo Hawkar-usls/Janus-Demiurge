@@ -1,0 +1,977 @@
+{
+  "schema": "janus.future_observer.counterforecast.r1.protocol",
+  "date": "2026-12-30",
+  "status": "COMPLETE_HOLD_SUPPORT",
+  "parent": "registry/research/FUTURE_OBSERVER_COUNTERFORECAST_NEXT_RESEARCH_INTAKE_2026_12_30.json",
+  "source_commit": "29c31a3aadf9a7a44f0c68670bce1891b70251f1",
+  "pr": 1524,
+  "source_window": {
+    "start": "2026-12-26T00:00:00Z",
+    "frozen_cutoff": "2026-12-27T00:00:00Z",
+    "end": "2026-12-29T22:00:00Z",
+    "workflows": [
+      "janus-native-model.yml",
+      "janus-demiurge-conductor.yml"
+    ],
+    "separation": "prior TACHYON temporal anchor window ended 2026-12-26; comparison uses a new closed window; retrospective, not blind prospective"
+  },
+  "modules": {
+    "TACHYON": {
+      "source": "tools/tachyon_temporal_anchor_r1.py",
+      "blob": "ca75805d29b1a6d5e0c1f8d5975b74e0dc9b555b",
+      "estimator": "organic_workflow_baseline_r37"
+    },
+    "ROOSTERS": {
+      "pr": 1297,
+      "head": "559118577bef4cc3c828181ea9761efb5578d670",
+      "path": "research/roosters/temporal_behavior_intelligence.py",
+      "blob": "2aeeac48a0d1af219def9aa808e5b8694f85f42f",
+      "status": "open draft, exact pinned read-only reuse; not activated"
+    },
+    "JUXTAPOSE": {
+      "path": "tools/essence_v36_juxtapose_exact.py",
+      "blob": "043c098932782c50936b0afd9b5ee92cb7ab89ca",
+      "scope": "COLD search mode and exhaustive three candidate comparison, no claim of SAT proof"
+    },
+    "CORTEX_AURA": {
+      "pr": 1325,
+      "head": "50669f8ac382a315961ccbe84719ecc56bb97c0b",
+      "path": "tools/aura_akinator_markov_cortex.py",
+      "blob": "bcc7f982bc8e24ba852a9562f4d9bbfedefb6f40",
+      "scope": "pinned advisory information gain; fixed equal model prior and actual history probabilities; no neural inference"
+    },
+    "CHRONOS": {
+      "path": "janus_model/extensions/tachyon_causal_memory.py",
+      "blob": "33451d8640e66b28d164d0b9ff740391b2765787",
+      "scope": "freeze_temporal_anchor, conservative updated_at proxy and strict prior cutoff; existing Chronos queue dispatch unaffected"
+    },
+    "FUTURE_OBSERVER": {
+      "scope": "immutable sealed source/projection and independent readback evaluator; separate R13 exposure experiment"
+    }
+  },
+  "policy": {
+    "frozen": "last 12 available completed at fixed cutoff; minimum 3",
+    "rolling": "last 12 eligible completions before target creation",
+    "short": "last 3",
+    "staleness": "ROOSTERS current gap outside [0.5,2] previous 8 median with 4 supports OR abs(short-frozen)>=0.20",
+    "selection": "at least 6 settled historical forecasts, last 12, winner Brier gain >=0.01; AURA positive information gain; otherwise preserve frozen and HOLD",
+    "comparison": "Brier on all scorable actual matched target runs, all 3 fixed baselines plus adaptive; n>=20 and recomputes>=6, require adaptive better than all controls for descriptive shadow gain",
+    "stopping": "fixed window, no outcome-dependent exclusions or retries; retain missing/unscorable/partial records",
+    "known_at": "updated_at <= created_at-1 second; timestamp is conservative platform proxy, not contemporaneously captured"
+  },
+  "limitations": "Retrospective public API, not independent sealed Native Model or prospective causality; no actual action control or optimization of production scheduling.",
+  "governance": {
+    "training": false,
+    "simulation": false,
+    "promotion": false,
+    "changes_to_schedules": 0,
+    "SURVIVE": "UNCHANGED",
+    "MAAT": "UNCHANGED"
+  },
+  "result": {
+    "aura_cortex_source": [
+      "50669f8ac382a315961ccbe84719ecc56bb97c0b",
+      "tools/aura_akinator_markov_cortex.py",
+      "bcc7f982bc8e24ba852a9562f4d9bbfedefb6f40"
+    ],
+    "authority_delta": 0,
+    "fixed_window": [
+      "2026-12-26",
+      "2026-12-27T00:00:00Z",
+      "2026-12-29T22:00:00"
+    ],
+    "future_observer_scope": "sealed forecast/readback protocol; separate R13 disclosure experiment",
+    "holds": [],
+    "juxtapose_scope": "COLD search policy and alternative enumeration only, not a SAT solver execution",
+    "maat": "UNCHANGED_NOT_RUN",
+    "n_forecasts": 52,
+    "n_recomputed": 0,
+    "n_scored": 52,
+    "n_stale": 33,
+    "not_scorable": [],
+    "projection_sha256": "54610e4f12a601338882726a724b7d4e0a7be9f7047d1e5b39bcc866fb2b88d5",
+    "promotion_authority": false,
+    "roosters_source": [
+      "559118577bef4cc3c828181ea9761efb5578d670",
+      "research/roosters/temporal_behavior_intelligence.py",
+      "2aeeac48a0d1af219def9aa808e5b8694f85f42f"
+    ],
+    "schema": "janus.counterforecast.r1.result",
+    "scope": "real closed historical readback; no prospective operational or Native claim",
+    "scored": [
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T00:54:12Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": false,
+        "target_id": 52034102618,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T02:18:57Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.41326530612244905,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52043144114,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T07:20:13Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52074017688,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T07:36:54Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52075810117,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T09:15:57Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.41326530612244905,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52086419188,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T09:43:17Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.41326530612244905,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52089477319,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T13:07:27Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52112795480,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T15:25:30Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52129481531,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T16:31:11Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52137683275,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T18:06:19Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": false,
+        "target_id": 52149398717,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T20:44:21Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": false,
+        "target_id": 52168449460,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T20:56:06Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.41326530612244905,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52169916226,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-27T23:35:09Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": false,
+        "target_id": 52188634832,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T00:39:53Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52196174549,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-28T01:11:06Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52199936619,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T07:48:15Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52250444642,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-28T08:11:59Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.25,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52253908865,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T18:39:46Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52359641963,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-28T19:06:28Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52364439442,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-28T23:04:39Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52404243078,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T23:07:46Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52404309461,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T02:12:54Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52430945134,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T02:27:42Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.25,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52432881572,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T08:07:58Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.25,
+          "short": 0.36
+        },
+        "stale_signal": true,
+        "target_id": 52478282948,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T09:55:16Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.32653061224489793,
+          "short": 0.36
+        },
+        "stale_signal": false,
+        "target_id": 52495182548,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T11:04:15Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.25,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52506435780,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T16:44:45Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52566255535,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T17:36:04Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": true,
+        "target_id": 52575789073,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T17:47:25Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.32653061224489793,
+          "frozen": 0.32653061224489793,
+          "rolling": 0.41326530612244905,
+          "short": 0.6400000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52577809650,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 1,
+        "actual_available_at": "2026-12-29T18:53:37Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.18367346938775514,
+          "frozen": 0.18367346938775514,
+          "rolling": 0.18367346938775514,
+          "short": 0.16000000000000003
+        },
+        "stale_signal": false,
+        "target_id": 52589958707,
+        "workflow": "janus-native-model.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T00:08:11Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.010000000000000002,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52029238922,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T00:38:18Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.008264462809917356,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52032565745,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T06:38:15Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.006944444444444444,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52069876857,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T07:05:38Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00591715976331361,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52072662478,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T14:01:16Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52119367996,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T14:28:10Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52122693720,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T19:11:52Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52157699766,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T19:43:10Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52160820053,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T19:50:46Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52161116946,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T23:24:09Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52186942358,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-27T23:50:00Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52189953453,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T03:28:10Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52216272499,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T06:13:11Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52236686273,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T12:38:13Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52295419987,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T16:29:42Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52335976332,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-28T23:12:06Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": true,
+        "target_id": 52404180267,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T01:07:52Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52421687545,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T05:04:25Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52452746308,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T08:19:27Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52479480710,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T14:06:07Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52536146440,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T17:16:43Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52571533257,
+        "workflow": "janus-demiurge-conductor.yml"
+      },
+      {
+        "actual": 0,
+        "actual_available_at": "2026-12-29T21:42:55Z",
+        "choice": "frozen",
+        "losses": {
+          "adaptive": 0.010000000000000002,
+          "frozen": 0.010000000000000002,
+          "rolling": 0.00510204081632653,
+          "short": 0.04000000000000001
+        },
+        "stale_signal": false,
+        "target_id": 52618845449,
+        "workflow": "janus-demiurge-conductor.yml"
+      }
+    ],
+    "scores": {
+      "adaptive": 0.14316326530612244,
+      "frozen": 0.14316326530612244,
+      "rolling": 0.15473908056666646,
+      "short": 0.1876923076923077
+    },
+    "sha256": "ad154d842cd959539f40870046576d755289a1704ee652ce7470bde503e9a5a9",
+    "source_readback_complete": true,
+    "source_sha256": "21f715068289459349fbc6b7cea4d4a195a8285dafce12a5481c3b71211ec1b4",
+    "status": "HOLD_SUPPORT",
+    "survive": "UNCHANGED_NOT_RUN",
+    "training_admission": false
+  },
+  "run": {
+    "id": 52632475392,
+    "head": "56980651d7745fcf970a1f43de03f315053132f4",
+    "projection_archive": {
+      "path": "registry/research/FUTURE_OBSERVER_COUNTERFORECAST_R1_PROJECTION_EVIDENCE_2026_12_30.json",
+      "commit": "449d9786b0a422b6a766901671389064f6b87de4",
+      "blob": "f706518fa3330faeec06fd01fdf6fde7313f1c9d"
+    },
+    "final_jobs": [
+      {
+        "id": 162874082114,
+        "name": "projection",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 162875571830,
+        "name": "independent-score",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "final_artifacts": [
+      {
+        "id": 18192611159,
+        "name": "counterforecast-r1-projection",
+        "digest": "sha256:06f43517b2f17a4ceebd7ae5ad2cbc1d567f0c5bc58c4de490922483df94268a",
+        "created_at": "2026-12-29T23:02:38Z",
+        "expires_at": "2027-02-12T23:02:37Z",
+        "head_sha": "56980651d7745fcf970a1f43de03f315053132f4"
+      },
+      {
+        "id": 18191502258,
+        "name": "counterforecast-r1-result",
+        "digest": "sha256:a0332f2cc04be8fc5c2e348d6d7f770d8489f0cc12890c5667586b141c769bb6",
+        "created_at": "2026-12-29T23:05:15Z",
+        "expires_at": "2027-02-12T23:05:14Z",
+        "head_sha": "56980651d7745fcf970a1f43de03f315053132f4"
+      }
+    ]
+  },
+  "initial_failed_run": {
+    "id": 52632045125,
+    "job_id": 162872601396,
+    "reason": "ModuleNotFoundError: No module named 'torch' through existing TACHYON causal memory -> living timeline -> native continuity; before prepare/source read",
+    "outcome_data_fetched": false,
+    "projection_emitted": false,
+    "score_emitted": false
+  },
+  "dependency_repair": {
+    "commit": "56980651d7745fcf970a1f43de03f315053132f4",
+    "scope": "workflow-only dependency install CPU torch==2.8.0 pinned, same fixed protocol and no trainer; one pre-data repair"
+  },
+  "observations": {
+    "source_runs": 74,
+    "forecasts": 52,
+    "scorable": 52,
+    "stale_signals": 33,
+    "keep": 19,
+    "hold_settled_support": 9,
+    "hold_no_prior_gain": 24,
+    "recomputes": 0,
+    "aura_adviser_calls": 0,
+    "reason": "No alternative met the preregistered prior gain/support gates; advisory source pinned but not executed for a switching decision.",
+    "scores": {
+      "adaptive": 0.14316326530612244,
+      "frozen": 0.14316326530612244,
+      "rolling": 0.15473908056666646,
+      "short": 0.1876923076923077
+    },
+    "conclusion": "No adaptive improvement vs frozen; no prospective validation; no learned or operational capability established."
+  },
+  "next_step": "Design a new prospective, time-sealed observation of already scheduled authorized workflows, freeze the forecast and evaluation before outcome, keep R1 negative evidence, test predeclared alternatives and abstention without relaxing governance. No retry on this window.",
+  "integrity": {
+    "zip_sha256_verified": true,
+    "result_matches_independent_evaluator_log": true,
+    "receipt_sha256": "ad154d842cd959539f40870046576d755289a1704ee652ce7470bde503e9a5a9"
+  },
+  "ci": {
+    "head": "56980651d7745fcf970a1f43de03f315053132f4",
+    "checks": [
+      {
+        "event": "push",
+        "id": 52632475392,
+        "name": "FUTURE OBSERVER Counterforecast R1 real chronological readback",
+        "conclusion": "success"
+      },
+      {
+        "event": "push",
+        "id": 52632475369,
+        "name": "JANUS Secret Persistence Guard",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482391,
+        "name": "JANUS Ocean / Published Zeno Laboratory Benchmark 003",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482408,
+        "name": "Copilot Independent Pipeline Contract",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482371,
+        "name": "FUTURE OBSERVER R1 research boundary CI",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482481,
+        "name": "JANUS Secret Persistence Guard",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482377,
+        "name": "Hereditary Learning Contract CI",
+        "conclusion": "success"
+      },
+      {
+        "event": "pull_request",
+        "id": 52632482460,
+        "name": "Restoration Probation CI",
+        "conclusion": "success"
+      }
+    ],
+    "pr_state": "open_draft_unmerged",
+    "note": "CI success is infrastructure/contract evidence, not scientific/support PASS; training and merge not authorized by this result."
+  }
+}
