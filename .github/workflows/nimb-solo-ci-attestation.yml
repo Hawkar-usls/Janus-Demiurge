@@ -1,0 +1,56 @@
+name: NIMB solo independent CI attestation (read-only)
+on:
+  pull_request:
+    paths:
+      - 'tools/nimb_solo_ci_attestation.py'
+      - 'tests/test_nimb_solo_ci_attestation.py'
+      - 'tools/nimb_solo_postmerge_readback.py'
+      - 'tests/test_nimb_solo_postmerge_readback.py'
+      - '.github/workflows/nimb-solo-postmerge-readback.yml'
+      - '.github/workflows/nimb-solo-ci-attestation.yml'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Exact NIMB research-spine PR; read-only verification'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  negative-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest tests.test_nimb_solo_ci_attestation tests.test_nimb_solo_postmerge_readback -v
+
+  trusted-main-attestation:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify original receipt, exact scope and independent checks (no merge)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: python -m tools.nimb_solo_ci_attestation "$PR_NUMBER"
