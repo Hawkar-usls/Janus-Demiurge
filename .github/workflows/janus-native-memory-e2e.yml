@@ -159,6 +159,11 @@ jobs:
           # Read every real OCEAN search hit, including legacy receipt schemas and names.
           # Their exact bytes must never be selected by the separate baseline path.
           hit_proof=[]
+          # Preserve exact identities on failure without exposing index snippets or source text.
+          print("JANUS_OCEAN_BASELINE_AUDIT",json.dumps([
+              {"path":m["path"],"sha256":m["sha256"],
+               "refused":m["path"] in refusals,"selected_sha":m["sha256"] in selected_sha}
+              for m in packet["matches"]],sort_keys=True),flush=True)
           for hit in packet["matches"]:
               rel=hit["path"]
               sha=hashlib.sha256((root/rel).read_bytes()).hexdigest()
