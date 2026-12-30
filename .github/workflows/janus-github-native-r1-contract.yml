@@ -1,0 +1,21 @@
+name: JANUS GitHub Native R1 Hibernation Contract
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_organ_hibernation_r1.py'
+      - 'tests/test_conductor_organ_hibernation_r1.py'
+      - '.github/workflows/janus-github-native-r1-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run deterministic hibernation and negative tests
+        run: python -m unittest -v tests/test_conductor_organ_hibernation_r1.py
