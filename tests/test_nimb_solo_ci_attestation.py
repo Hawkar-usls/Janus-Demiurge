@@ -10,7 +10,7 @@ MAIN = "b" * 40
 class SoloAttestation(unittest.TestCase):
     def setUp(self):
         self.pr = {"number": 1529, "state": "open", "draft": False,
-                   "base": {"ref": "main", "repo": {"full_name": gate.admission.n.REPO}},
+                   "base": {"ref": "main", "sha": MAIN, "repo": {"full_name": gate.admission.n.REPO}},
                    "head": {"ref": "janus/nimb-review/research-spine/52637617517-1",
                             "sha": HEAD, "repo": {"full_name": gate.admission.n.REPO}}}
         self.checks = [{"name": name, "head_sha": HEAD, "status": "completed",
@@ -26,6 +26,54 @@ class SoloAttestation(unittest.TestCase):
         result = gate.check_attestation(self.pr, self.checks, MAIN, source_verified=True)
         self.assertFalse(result["main_admitted"])
         self.assertFalse(result["promotion_authority"])
+
+    def test_base_sha_change_is_rejected(self):
+        pr = copy.deepcopy(self.pr)
+        pr["base"]["sha"] = "c" * 40
+        self.assert_hold(pr=pr)
+
+    def test_review_veto_requires_no_approval_but_honors_changes_requested(self):
+        gate.review_veto([])
+        veto = {"id": 1, "user": {"login": "maintainer", "type": "User"},
+                "state": "CHANGES_REQUESTED"}
+        with self.assertRaises(RuntimeError):
+            gate.review_veto([veto])
+        gate.review_veto([veto, {**veto, "id": 2, "state": "DISMISSED"}])
+
+    def test_exact_workflow_and_job_provenance(self):
+        runs, jobs, checks = {}, {}, []
+        for index, (name, (path, workflow_id)) in enumerate(gate.WORKFLOWS.items(), 1):
+            run, job = str(index), str(index + 10)
+            repo = gate.admission.n.REPO
+            checks.append({"name": name, "id": int(job),
+                "details_url": f"https://github.com/{repo}/actions/runs/{run}/job/{job}"})
+            runs[run] = {"id": int(run), "path": path, "workflow_id": workflow_id,
+                "event": "pull_request", "head_sha": HEAD, "head_branch": self.pr["head"]["ref"],
+                "status": "completed", "conclusion": "success", "run_attempt": 1,
+                "repository": {"full_name": repo}, "head_repository": {"full_name": repo},
+                "pull_requests": [{"number": self.pr["number"], "base": self.pr["base"],
+                                  "head": self.pr["head"]}]}
+            jobs[run] = [{"id": int(job), "run_id": int(run), "run_attempt": 1,
+                "name": name, "head_sha": HEAD, "status": "completed", "conclusion": "success",
+                "check_run_url": f"https://api.github.com/repos/{repo}/check-runs/{job}"}]
+        api = lambda path: runs[path.split("/")[2]]
+        pages = lambda path, key: jobs[path.split("/")[2]]
+        self.assertEqual(set(gate.workflow_evidence(self.pr, checks, MAIN, api, pages)),
+                         set(gate.WORKFLOWS))
+        for key, bad in (("workflow_id", 1), ("path", ".github/workflows/forged.yml"),
+                         ("event", "push"), ("head_sha", "d"*40), ("conclusion", "failure")):
+            old = runs["1"][key]
+            runs["1"][key] = bad
+            with self.assertRaises(RuntimeError):
+                gate.workflow_evidence(self.pr, checks, MAIN, api, pages)
+            runs["1"][key] = old
+        jobs["1"][0]["run_attempt"] = 2
+        with self.assertRaises(RuntimeError):
+            gate.workflow_evidence(self.pr, checks, MAIN, api, pages)
+        jobs["1"][0]["run_attempt"] = 1
+        runs["1"]["pull_requests"] = []
+        with self.assertRaises(RuntimeError):
+            gate.workflow_evidence(self.pr, checks, MAIN, api, pages)
 
     def test_source_receipt_required(self):
         self.assert_hold(source=False)

@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -52,4 +52,5 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-        run: python -m tools.nimb_solo_ci_attestation "${{ inputs.pr_number }}"
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: python -m tools.nimb_solo_ci_attestation "$PR_NUMBER"
