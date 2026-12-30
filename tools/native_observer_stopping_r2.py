@@ -38,12 +38,20 @@ def read(name):
     return row
 
 
-def corpus():
+TRANSFER = "d1a9817771e3bb3bf7dc78f2d3bebdb09e717720"  # Meta Registry commit headers only
+FROZEN = "cfcf826e3c533e902dcd8cfd43ff0b2c9a0d5f1cc2b8be3c50e06ba7f04be809"  # run 52817176119
+TRANSFER_MODE = len(sys.argv) == 3 and sys.argv[2] == "--transfer"
+if TRANSFER_MODE:
+    ROOT = Path("runtime/observer-transfer")
+
+
+def cohort(anchor, seen=None):
+    seen = set() if seen is None else seen
     # Use only public subject bytes. Do not check out or execute historical code.
     raw = subprocess.check_output(["git", "log", "--no-merges", "--since=2026-12-12",
-                                   "--format=%ct%x09%H%x09%s", ANCHOR])
+                                   "--format=%ct%x09%H%x09%s", anchor])
     from datetime import datetime, timezone
-    seen, prefixes = set(), set()
+    prefixes = set()
     train, exam = [], []
     for line in sorted(raw.split(b"\n")):
         if not line:
@@ -62,6 +70,15 @@ def corpus():
         prefixes.add(prefix)
         row = (commit.decode(), day, prefix, subject[WIDTHS[-1]])
         (train if day < CUT else exam).append(row)
+    return train, exam
+
+
+def corpus():
+    seen = set()
+    train, exam = cohort(ANCHOR, seen)
+    if TRANSFER_MODE:
+        other_train, other_exam = cohort(TRANSFER, seen)
+        exam = other_train + other_exam
     require(len(train) >= 60 and len(exam) >= 60, "INSUFFICIENT_DISTINCT_PREFIXES")
     return train, exam
 
@@ -125,10 +142,36 @@ def stream(model, prefix):
     return [point for _, point, _ in evidence_stream(model, prefix)]
 
 
+def transfer_rule():
+    # Threshold learned once on 618 earlier subjects, frozen before transfer.
+    parent = json.loads((Path(__file__).with_name("observer_r2_calibration.json")).read_bytes())
+    require(verified(parent) and parent["sha256"] == FROZEN and
+            parent["checkpoint"] == CHECKPOINT, "FROZEN_CALIBRATION_DRIFT")
+    t = parent["fixed_threshold"]
+    return {"schema": parent["schema"], "checkpoint": CHECKPOINT, "frozen_parent": FROZEN,
+            "fixed_threshold": t, "cuts": {str(w): [t, t] for w in WIDTHS},
+            "scope": "NEXT_BYTE_SHADOW_ONLY", "promotion_allowed": False,
+            "training_authorized": False}
+
+
+def observe():
+    # One bounded read-only call. Never route this into action selection.
+    prefix = sys.stdin.buffer.read(WIDTHS[-1] + 1)
+    require(len(prefix) == WIDTHS[-1], "EXACTLY_32_PREFIX_BYTES_REQUIRED")
+    result = QuantumObserver().assess_next_byte(native(), prefix, seal(transfer_rule()))
+    print(json.dumps(seal({"scope": "SHADOW_ONLY", "checkpoint": CHECKPOINT,
+                          "frozen_parent": FROZEN, "promotion_allowed": False, **result})))
+
+
 def prepare():
     train, exam = corpus()
     # The prediction process only reads prefix bytes, never the history or answers.
     save("prefixes.json", seal({"prefixes": [x.hex() for _, _, x, _ in exam]}))
+    if TRANSFER_MODE:
+        save("rule.json", seal({**transfer_rule(), "anchor": TRANSFER,
+             "fit_identity": identity(train), "exam_identity": identity(exam),
+             "fit_n": len(train), "exam_n": len(exam)}))
+        return
     model = native()
     histories = [stream(model, x) for _, _, x, _ in train]
     labels = [y for _, _, _, y in train]
@@ -228,6 +271,14 @@ def grade():
     ok = (learned["mean_utility"] > max(0, results[base]["mean_utility"]) and
           learned["coverage"] >= .10 and len(days) >= 5 and wins > len(days)/2 and
           sum(n > 0 for n in learned["decided_at"].values()) >= 2)
+    status = "SHADOW_ADVANTAGE" if ok else "HOLD_NO_ROBUST_ADVANTAGE"
+    if TRANSFER_MODE:
+        require(decisions == arms["fixed"], "FROZEN_POLICY_MISMATCH")
+        base = max(("immediate", "full"), key=lambda k: results[k]["mean_utility"])
+        wins = sum(d["learned"] > max(0, d["immediate"], d["full"]) for d in day_scores.values())
+        ok = (learned["mean_utility"] > max(0, results[base]["mean_utility"]) and
+              learned["coverage"] >= .10 and len(days) >= 5 and wins > len(days)/2)
+        status = "SHADOW_TRANSFER_ADVANTAGE" if ok else "HOLD_TRANSFER"
     require(preflight(PROMOTED) == CHECKPOINT, "WEIGHTS_CHANGED")
     # Original data only for negative checks.
     try:
@@ -236,17 +287,17 @@ def grade():
         require(str(exc) == "OBSERVER_RULE_HOLD", "WRONG_REJECTION")
     else:
         raise ValueError("TAMPER_ACCEPTED")
-    save("report.json", seal({"schema": "janus.observer.exam.v2", "source": ANCHOR,
+    save("report.json", seal({"schema": "janus.observer.exam.v2", "source": rule["anchor"], "transfer": TRANSFER_MODE,
          "run_id": os.environ["GITHUB_RUN_ID"], "tested_commit": os.environ["GITHUB_SHA"],
          "checkpoint": CHECKPOINT, "fit_n": len(train), "exam_n": len(exam),
          "exam_labels_sha256": digest(labels), "rule_sha256": rule["sha256"],
          "predictions_sha256": predictions["sha256"], "metrics": results,
          "best_comparator": base, "wins": wins, "daily": day_scores,
-         "status": "SHADOW_ADVANTAGE" if ok else "HOLD_NO_ROBUST_ADVANTAGE",
+         "status": status,
          "replay": "PASS", "training_authorized": False, "promotion_allowed": False,
          "limitations": "Retrospective Git subjects, one target per prefix. No general reasoning claim."}))
     print("OBSERVER_R2", json.dumps(read("report.json"), sort_keys=True))
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "predict": predict, "grade": grade}[sys.argv[1]]()
+    {"prepare": prepare, "predict": predict, "grade": grade, "observe": observe}[sys.argv[1]]()

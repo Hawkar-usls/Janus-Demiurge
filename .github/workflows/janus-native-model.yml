@@ -326,7 +326,7 @@ jobs:
           result=subprocess.run(['git','diff','--name-only','-z',before,after],capture_output=True,check=True)
           paths={p.decode('utf-8') for p in result.stdout.split(b'\0') if p}
           if 'janus_model/extensions/complementarity.py' in paths:
-              allowed.update({'tools/native_observer_stopping_r2.py','.github/workflows/native-observer-stopping-r2.yml'})
+              allowed.update({'tools/native_observer_stopping_r2.py','tools/observer_r2_calibration.json','.github/workflows/native-observer-stopping-r2.yml'})
               allowed.update({'janus_model/memory_admission.py','.github/workflows/janus-native-memory-e2e.yml'})
           print('true' if paths and paths<=allowed else 'false')
           PY

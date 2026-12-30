@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'tools/native_observer_stopping_r2.py'
+      - 'tools/observer_r2_calibration.json'
       - '.github/workflows/native-observer-stopping-r2.yml'
   workflow_dispatch:
 
@@ -48,4 +49,26 @@ jobs:
         with:
           name: observer-r2-grade-${{ github.run_id }}-${{ github.run_attempt }}
           path: runtime/observer-r2/report.json
+          if-no-files-found: error
+      - name: Read independent repository history and freeze transfer decisions
+        run: |
+          git fetch --no-tags --filter=tree:0 --shallow-since=2026-12-11T00:00:00Z https://github.com/Hawkar-usls/janus-meta-registry.git d1a9817771e3bb3bf7dc78f2d3bebdb09e717720
+          python -m tools.native_observer_stopping_r2 prepare --transfer
+          python -m tools.native_observer_stopping_r2 predict --transfer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-transfer-before-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/observer-transfer/rule.json
+            runtime/observer-transfer/predictions.json
+          if-no-files-found: error
+      - name: Grade frozen policy without refitting
+        run: |
+          python -m tools.native_observer_stopping_r2 grade --transfer
+          head -c 32 janus_model/README.md | python -m tools.native_observer_stopping_r2 observe > "$RUNNER_TEMP/observer-example.json"
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-transfer-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/observer-transfer/report.json
           if-no-files-found: error
