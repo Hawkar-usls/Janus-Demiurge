@@ -178,6 +178,7 @@ def main():
     run.add_argument("--checkpoint", default="janus_model/checkpoints/promoted.pt")
     run.add_argument("--expected-sha256", help="Required for a non-promoted checkpoint")
     run.add_argument("--prompt", required=True)
+    run.add_argument("--observer-receipt", type=Path, help="Write a new inference-only observation JSON")
     run.add_argument("--reflection-strict", action="store_true")
     run.add_argument("--prompt-receipt", type=Path)
     run.add_argument("--history-receipt", type=Path)
@@ -254,13 +255,18 @@ def main():
     x = torch.tensor([ids], dtype=torch.long)
     torch.manual_seed(20260901)
     activity_checkpoint = sha256_file(path) if os.environ.get("JANUS_NEURAL_ACTIVITY_DIR") else None
+    from janus_model.extensions.complementarity import QuantumObserver, generate_observed, record
+    observer = QuantumObserver()
+    # Native Actions supplies REQUEST_PROMPT separately from its automatic
+    # smoke prompt and memory suffix. Neither is a new user interaction.
+    request = os.environ.get("REQUEST_PROMPT", a.prompt) if os.getenv("GITHUB_ACTIONS") == "true" else a.prompt
+    if request.strip() and a.prompt.strip():
+        observer.register_observation("INPUT")
     with observe_neural_activity("NATIVE_GENERATE", activity_checkpoint, 1):
-        out = model.generate(
-            x,
-            max_new_tokens=a.max_new_tokens,
-            temperature=a.temperature,
-            top_k=40,
-        )[0].tolist()
+        out, event = generate_observed(
+            model, x, observer=observer, max_new_tokens=a.max_new_tokens,
+            temperature=a.temperature, strict=a.reflection_strict,
+        )
     answer=ByteTokenizer.decode(out)
     if binding is not None:
         if not answer.startswith(prompt):
@@ -278,6 +284,12 @@ def main():
         from janus_model.extensions.native_portable import save
         evidence=seal({**{k:v for k,v in portable_receipt.items() if k!="sha256"},"restored_model_used_for_inference":True,"generation_sha256":hashlib.sha256(answer.encode()).hexdigest()})
         save(Path(a.portable_state_dir)/"inference-receipt.json",canonical(evidence)+b"\n")
+    observer_path = a.observer_receipt
+    if observer_path is None and a.portable_state_dir:
+        observer_path = Path(a.portable_state_dir) / "observer-receipt.json"
+    if observer_path is not None:
+        record(observer_path, event, prompt=prompt, answer=answer, checkpoint=sha256_file(path),
+               calibrated=bool(a.calibration), portable=bool(a.portable_state_dir))
     print(answer)
 
 

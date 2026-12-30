@@ -7,6 +7,8 @@ on:
       - 'janus_model/checkpoint_admission.py'
       - 'janus_model/train_registry.py'
       - 'janus_model/cli.py'
+      - 'janus_model/extensions/complementarity.py'
+      - 'tests/test_native_complementarity.py'
       - 'tests/test_janus_checkpoint_admission.py'
       - '.github/workflows/janus-native-model.yml'
       - '.github/workflows/validate-native-checkpoint-admission.yml'
@@ -16,6 +18,8 @@ on:
       - 'janus_model/checkpoint_admission.py'
       - 'janus_model/train_registry.py'
       - 'janus_model/cli.py'
+      - 'janus_model/extensions/complementarity.py'
+      - 'tests/test_native_complementarity.py'
       - 'tests/test_janus_checkpoint_admission.py'
       - '.github/workflows/validate-native-checkpoint-admission.yml'
   workflow_dispatch:
@@ -54,3 +58,14 @@ jobs:
           assert 'MAX_UNCOMPRESSED_BYTES' in check
           print('JANUS_NATIVE_CHECKPOINT_ADMISSION_STATIC_GATE=PASS')
           PY
+
+      - name: Verify WAVE, PARTICLE and real idle return on promoted weights
+        env:
+          JANUS_OBSERVER_REAL_IDLE: '1'
+          OMP_NUM_THREADS: '1'
+        run: python -m unittest -v tests/test_native_complementarity.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-complementarity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: runtime/complementarity/*.json
+          if-no-files-found: error

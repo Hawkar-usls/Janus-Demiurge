@@ -310,14 +310,16 @@ jobs:
           MODE='${{ github.event.inputs.mode }}'
           FORCE='${{ github.event.inputs.force_train }}'
           [ -n "$MODE" ] || MODE='train_and_run'
-          # A pure reflection code deployment is not a new training request.
+          # A pure reflection or observer code deployment is not a new training request.
           # Normal scheduled/user training remains governed by the existing gates.
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             REFLECTION_ONLY=$(python - <<'PY'
           import json,os,subprocess
           event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
           before,after=event['before'],event['after']
-          allowed={'janus_model/cli.py','janus_model/reflection.py','janus_model/god_dialogue_evidence.py',
+          allowed={'janus_model/extensions/complementarity.py','tests/test_native_complementarity.py',
+                   '.github/workflows/validate-native-checkpoint-admission.yml',
+                   'janus_model/cli.py','janus_model/reflection.py','janus_model/god_dialogue_evidence.py',
                    'tests/test_janus_native_prompt_budget.py','tests/test_god_dialogue_evidence.py',
                    '.github/workflows/janus-native-model.yml','.github/workflows/restoration-probation-ci.yml',
                    '.github/workflows/janus-god-dialogues-evidence.yml'}
