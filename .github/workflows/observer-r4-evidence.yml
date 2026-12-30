@@ -1,0 +1,73 @@
+name: JANUS Observer R4 Evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/observer_r4_evidence.py'
+      - '.github/workflows/observer-r4-evidence.yml'
+      - 'tools/native_reflection_hold.py'
+permissions:
+  contents: read
+jobs:
+  revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check historical reflection HOLD and reject mismatches
+        run: |
+          python - <<'PY'
+          from tools.native_reflection_hold import check
+          row = 'NIMB_REVIEW_RECEIPT {"attempt": "1", "lane": "native-reflection", "main_admitted": false, "promotion_authority": false, "proposal_sha": "d5a286edb7907038c10c654bd6a7fb12abd04f8d", "ref": "refs/heads/janus/nimb-review/native-reflection/52819455039-1", "run": "52819455039", "source_sha": "eb5929f5dd9380175cf83e119f3151abe9eb377f", "status": "HOLD_PENDING_REVIEW", "tree_sha": "12bdb144cc270ada1cad82dc878d3a0e67d6af4a"}'
+          args = ("eb5929f5dd9380175cf83e119f3151abe9eb377f", "12bdb144cc270ada1cad82dc878d3a0e67d6af4a", "52819455039", "1")
+          check(3, row, *args)
+          for code, data in [(0,row),(3,row+"\n"+row),(3,""),(3,row.replace("false","true")),(3,row.replace("native-reflection","native-training"))]:
+              try:
+                  check(code, data, *args)
+              except ValueError:
+                  continue
+              raise ValueError("ACCEPTED_INVALID_REFLECTION")
+          PY
+      - name: CPU dependencies
+        run: |
+          python -m pip install --disable-pip-version-check numpy==2.2.6
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Separate real DSADS test labels
+        run: |
+          python -m tools.observer_r4_evidence acquire
+          mv runtime/revision/answers.json "$RUNNER_TEMP/r4-answers.json"
+      - name: Frozen native representations and PRISM projections
+        run: python -m tools.observer_r4_evidence project
+      - name: Learn revision on separate participants and freeze policy
+        run: python -m tools.observer_r4_evidence learn
+      - name: Preserve all alternatives and record chronological revisions
+        run: python -m tools.observer_r4_evidence predict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r4-forecast-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/revision/source.json
+            runtime/revision/policy.json
+            runtime/revision/predictions.json
+          if-no-files-found: error
+      - name: Replay and score against real labels
+        run: |
+          mv "$RUNNER_TEMP/r4-answers.json" runtime/revision/answers.json
+          python -m tools.observer_r4_evidence grade
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r4-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            runtime/revision/report.json
+            runtime/revision/answers.json
+          if-no-files-found: error
