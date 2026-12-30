@@ -1,0 +1,23 @@
+name: JANUS YouTube Fallout Discovery R1
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 7 * * 1'
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Discover public video metadata
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python3 tools/youtube_fallout_discovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: youtube-fallout-discovery
+          path: runtime/youtube-fallout/discovery.json
+          if-no-files-found: warn
