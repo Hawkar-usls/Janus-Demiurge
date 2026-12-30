@@ -587,11 +587,14 @@ jobs:
               "grants_training_authority": False,
           }
           Path("runtime").mkdir(exist_ok=True)
-          Path("runtime/native-training-gate.json").write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\\n")
+          gate_path = Path("runtime/native-training-gate.json")
+          gate_path.write_text(json.dumps(receipt, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+          if json.loads(gate_path.read_bytes()) != receipt:
+              raise ValueError("NATIVE_GATE_READBACK_MISMATCH")
           print("JANUS_NATIVE_TRAINING_GATE=" + json.dumps(receipt, sort_keys=True))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("### Native training gate (diagnostic only)\\n")
-              summary.write("Reason: \\x60" + reason + "\\x60\\n")
+              summary.write("### Native training gate (diagnostic only)\n")
+              summary.write("Reason: `" + reason + "`\n")
           PY
 
       - name: Upload native training gate observation
