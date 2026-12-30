@@ -1,0 +1,44 @@
+name: SANDMAN R1 Native Inference (read-only)
+on:
+  pull_request:
+    paths:
+      - 'tools/sandman_native_inference_r1.py'
+      - '.github/workflows/sandman-native-inference-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout JANUS Native Model
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout frozen Meta Registry corpus
+        uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: research/sandman-r1-evidence-isolated-20261230
+          path: frozen-registry
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install native runtime
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run SHA-bound native inference
+        env:
+          SANDMAN_REGISTRY: frozen-registry
+          SANDMAN_OUTPUT: sandman-native-receipt.json
+        run: python -m tools.sandman_native_inference_r1
+      - name: Upload sealed predictions, never gold labels
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandman-native-inference-receipt
+          path: sandman-native-receipt.json
+          if-no-files-found: ignore
+          retention-days: 90
