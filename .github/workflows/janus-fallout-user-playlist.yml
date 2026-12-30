@@ -1,0 +1,21 @@
+name: JANUS Fallout User Playlist Intake R1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import playlist metadata via official YouTube API
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python3 tools/youtube_fallout_playlist.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fallout-user-playlist-source
+          path: runtime/youtube-fallout/playlist-source.json
+          if-no-files-found: error
