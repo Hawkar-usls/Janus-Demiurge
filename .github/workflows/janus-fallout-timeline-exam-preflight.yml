@@ -1,0 +1,17 @@
+name: JANUS Fallout Timeline Exam Preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fallout_timeline_exam_preflight.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fallout-timeline-exam-preflight
+          path: runtime/youtube-fallout/exam-preflight.json
