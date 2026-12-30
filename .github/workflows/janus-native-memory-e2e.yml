@@ -130,6 +130,16 @@ jobs:
           receipt=json.loads((out/"admission.json").read_text())
           packet=json.loads((out/"packet.json").read_text())
           known=("data/ocean/OCEAN-52107995994-1.json","data/ocean/OCEAN-52097701939-1.json")
+          # R13 has a neutral outer schema and nested OCEAN beacon identities.
+          nested="registry/research/FUTURE_OBSERVER_R13_POSTOUTCOME_EVIDENCE_2026_12_30.json"
+          from janus_model.memory_admission import ocean_training_hold
+          assert hashlib.sha256((root/nested).read_bytes()).hexdigest()=="cb432197c46e1b9140ea666590ca79a24a147582aa4c15c9fbc26d30b23b377b"
+          archive=json.loads((root/nested).read_bytes())
+          beacons=archive["outcome_witness"]["beacons"]
+          assert len(beacons)==64 and all(ocean_training_hold("neutral.json", item) for item in beacons)
+          assert ocean_training_hold("neutral.json", archive)
+          assert not ocean_training_hold("neutral.json", {"note":beacons[0]["schema"]})
+          known=(*known,nested)
           refusals={r["path"]:r for r in manifest["ocean_training_refused"]}
           selected={r["path"] for r in manifest["records"]}
           selected_sha={r["sha256"] for r in manifest["records"]}
@@ -138,7 +148,10 @@ jobs:
               raw=(root/rel).read_bytes()
               obj=json.loads(raw)
               sha=hashlib.sha256(raw).hexdigest()
-              assert obj["training_authorized"] is False
+              if rel == nested:
+                  assert "training_authorized" not in obj or obj["training_authorized"] is False
+              else:
+                  assert obj["training_authorized"] is False
               assert refusals[rel]["sha256"]==sha and rel not in selected and sha not in selected_sha
               assert rel not in (out/"corpus/train.txt").read_text()
               docs.append({"path":rel,"sha256":sha,"training_authorized":False})
@@ -159,6 +172,11 @@ jobs:
           # Read every real OCEAN search hit, including legacy receipt schemas and names.
           # Their exact bytes must never be selected by the separate baseline path.
           hit_proof=[]
+          # Preserve exact identities on failure without exposing index snippets or source text.
+          print("JANUS_OCEAN_BASELINE_AUDIT",json.dumps([
+              {"path":m["path"],"sha256":m["sha256"],
+               "refused":m["path"] in refusals,"selected_sha":m["sha256"] in selected_sha}
+              for m in packet["matches"]],sort_keys=True),flush=True)
           for hit in packet["matches"]:
               rel=hit["path"]
               sha=hashlib.sha256((root/rel).read_bytes()).hexdigest()

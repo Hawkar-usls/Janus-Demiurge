@@ -85,12 +85,24 @@ def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> boo
     Neither catalog lookup nor a self-asserted training_authorized=true is that grant.
     Identify the archive by path or schema, independently of the search topic.
     """
-    ids = (parsed.get(key) for key in ("schema", "artifact_id", "artifact_uuid")) if isinstance(parsed, dict) else ()
-    # Legacy OCEAN receipts use JANUS-OCEAN-* filenames/IDs or janus.ocean_* schemas.
-    # Independent identity fields must not mask one another.
     ocean_id = re.compile(r"(?:^|[._/-])ocean(?:$|[._/-])", re.I)
-    return (topic == "OCEAN" or ocean_id.search(rel) is not None
-            or any(isinstance(value, str) and ocean_id.search(value) is not None for value in ids))
+    if topic == "OCEAN" or ocean_id.search(rel):
+        return True
+    # Neutral containers can embed signed OCEAN receipts in lists or objects.
+    # Inspect identity fields at every depth, without matching prose or URLs.
+    stack = [parsed]
+    while stack:
+        obj = stack.pop()
+        if isinstance(obj, dict):
+            for key in ("schema", "artifact_id", "artifact_uuid"):
+                value = obj.get(key)
+                if isinstance(value, str) and ocean_id.search(value):
+                    return True
+            stack.extend(v for v in obj.values() if isinstance(v, (dict, list)))
+        elif isinstance(obj, list):
+            stack.extend(v for v in obj if isinstance(v, (dict, list)))
+    return False
+
 
 def _clean(text: str) -> str:
     for pattern in TOKEN_PATTERNS:
