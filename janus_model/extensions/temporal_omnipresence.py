@@ -94,11 +94,153 @@ def locate(doc,state):
     # Both saved and restored address refer to the first checkpoint; final to final.
     role="final" if state==a["states"][-1]["id"] else "first"
     return {"state":s,"scope":a["scope"],"attempt":s["attempt"],"role":role,"availability":a["payload"],"restore_authority":False,"runtime_compatibility":"NOT_EVALUATED"}
+# R1.3: one observation-only projection of the existing four time views.
+# The previous index, journal, persistence keys and promotion gates remain unchanged.
+FOUR_SCHEMA = "janus.temporal.omnipresence.four_views.r1"
+FRESH_AFTER = "2026-12-28T22:36:20Z"
+REPO = "Hawkar-usls/Janus-Demiurge"
+MAX_FOUR_ATTEMPTS = 6
+
+def _utc(value):
+    from datetime import datetime, timedelta
+    if not isinstance(value, str):
+        raise ValueError("CLOCK_TYPE")
+    x = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if x.utcoffset() != timedelta(0):
+        raise ValueError("CLOCK_UTC_REQUIRED")
+    return x
+
+def _platform_clock(run, attempt, first, final):
+    """Independent platform job metadata; consistency witness, not clock calibration."""
+    import hashlib
+    endpoint = f"repos/{REPO}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"
+    try:
+        p = subprocess.run(["gh", "api", endpoint], capture_output=True, timeout=30, check=False)
+        if p.returncode or not 0 < len(p.stdout) <= 2_000_000:
+            return {"status":"HOLD_PLATFORM_TRANSPORT","endpoint":endpoint}
+        doc = json.loads(p.stdout)
+        if (type(doc.get("total_count")) is not int or doc["total_count"] > 100
+                or not isinstance(doc.get("jobs"), list) or len(doc["jobs"]) != doc["total_count"]):
+            raise ValueError("PLATFORM_PAGE_INCOMPLETE")
+        native = [j for j in doc["jobs"] if j.get("name") == "native"]
+        if len(native) != 1:
+            raise ValueError("PLATFORM_NATIVE_JOB_AMBIGUOUS")
+        j = native[0]
+        if (j.get("run_id") != int(run) or j.get("run_attempt") != int(attempt)
+                or j.get("workflow_name") != "JANUS Native Model" or j.get("head_branch") != "main"
+                or j.get("status") != "completed" or j.get("conclusion") != "success"
+                or type(j.get("id")) is not int):
+            raise ValueError("PLATFORM_JOB_IDENTITY_OR_STATUS")
+        start, end = _utc(j["started_at"]), _utc(j["completed_at"])
+        steps = [s for s in j.get("steps",[]) if s.get("name") == "Train native candidate"]
+        if (len(steps) != 1 or steps[0].get("status") != "completed"
+                or steps[0].get("conclusion") != "success"):
+            raise ValueError("PLATFORM_TRAIN_STEP_MISSING")
+        step = steps[0]
+        step_start, step_end = _utc(step["started_at"]), _utc(step["completed_at"])
+        return {"status": "PLATFORM_INTERVAL_CONSISTENT" if start <= step_start <= first <= final <= step_end <= end
+                else "HOLD_PLATFORM_CLOCK_DISAGREEMENT",
+                "endpoint":endpoint, "job_id":j["id"], "started_at":j["started_at"],
+                "completed_at":j["completed_at"], "train_step_started_at":step["started_at"],
+                "train_step_completed_at":step["completed_at"], "response_sha256":hashlib.sha256(p.stdout).hexdigest()}
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        return {"status":"HOLD_PLATFORM_WITNESS_UNAVAILABLE","endpoint":endpoint}
+
+def four_views(doc, archive, repo):
+    """Independent metadata cross-check of real current archive; do not read exam payloads."""
+    if not t.verified(doc) or doc.get("schema") != SCHEMA:
+        raise ValueError("FOUR_VIEWS_INDEX_SEAL")
+    source = doc["source_commit"]
+    rows = [a for a in doc["attempts"].values() if a["scope"] == "LIVE_ARCHIVE"]
+    if rows:
+        if not re.fullmatch(r"[0-9a-f]{40}", source):
+            raise ValueError("FOUR_VIEWS_SOURCE_COMMIT")
+        actual = subprocess.check_output(["git","-C",str(archive),"rev-parse","HEAD"], text=True).strip()
+        if actual != source:
+            raise ValueError("FOUR_VIEWS_ARCHIVE_COMMIT")
+    rows.sort(key=lambda a:(int(a["run"]),int(a["attempt"])), reverse=True)
+    # Fixed selection by actual run identity, not result: latest five plus most
+    # recent pair-verified case for availability contrast, if one exists.
+    selected = rows[:MAX_FOUR_ATTEMPTS-1]
+    paired = next((a for a in rows if a["payload"] == "VERIFIED_PAYLOAD_PAIR"), None)
+    if paired is not None and paired not in selected:
+        selected.append(paired)
+    results = []
+    for a in selected:
+        path = archive/a["run"]/a["attempt"]
+        actual = read_attempt(path,"LIVE_ARCHIVE",repo)
+        if actual != a:
+            raise ValueError("FOUR_VIEWS_INDEX_READBACK")
+        r = l.verify_bundle(path)
+        clocks = l.read_json(path/"chronos.json", 65536)
+        if (not t.verified(clocks) or clocks.get("schema") != "janus.chronos.timeline.sidecar.v1"
+                or clocks.get("logical_id_depends_on_clock") is not False
+                or len(clocks.get("observations",[])) != 2):
+            raise ValueError("FOUR_VIEWS_CHRONOS_CONTRACT")
+        obs = clocks["observations"]
+        if any(v.get("schema") != "janus.chronos.observation.v1"
+               or v.get("source") != "RUNNER_SYSTEM_CLOCK"
+               or v.get("independently_verified") is not False for v in obs):
+            raise ValueError("FOUR_VIEWS_CLOCK_SOURCE")
+        f, z = [_utc(v["observed_utc"]) for v in obs]
+        ordered = f <= z
+        if clocks.get("clock_order_valid") is not ordered:
+            raise ValueError("FOUR_VIEWS_CLOCK_ORDER")
+        # Reuse original Ledger to derive causal reachability, not time sort.
+        ledger = t.load(path/"journal.json", r["journal_tip"])
+        if r["first"] not in ledger.ancestors([r["restored"]]) or r["restored"] not in ledger.ancestors([r["final"]]):
+            raise ValueError("FOUR_VIEWS_CAUSAL_READBACK")
+        witness = _platform_clock(a["run"],a["attempt"],f,z)
+        available = [locate(doc,s["id"])["availability"] for s in a["states"]]
+        if any(v != actual["payload"] for v in available):
+            raise ValueError("FOUR_VIEWS_AVAILABILITY_READBACK")
+        elapsed = (z-f).total_seconds() if ordered else None
+        fresh = f > _utc(FRESH_AFTER)
+        independent = witness["status"] == "PLATFORM_INTERVAL_CONSISTENT"
+        results.append({
+            "run":a["run"],"attempt":a["attempt"],"source_commit":source,
+            "timeline_receipt_sha256":r["sha256"],"chronos_sha256":clocks["sha256"],
+            "journal_tip":ledger.tip,"fresh_after_cutoff":fresh,
+            "physical":{"observations_utc":[v["observed_utc"] for v in obs],
+                        "runner_elapsed_seconds":elapsed,"clock_source":"RUNNER_SYSTEM_CLOCK",
+                        "platform_witness":witness,"proper_time_claim":False},
+            "causal":{"state_ids":[r["first"],r["restored"],r["final"]],
+                      "local_ancestor_chain_verified":True,"cross_attempt_relation":"UNKNOWN_NOT_GLOBAL_ORDER"},
+            "informational":{"archive_availability":actual["payload"],
+                             "availability_by_state":available,
+                             "scope":"CURRENT_ARCHIVE_ONLY_NOT_HISTORICAL_KNOWLEDGE_CUTOFF",
+                             "missing_pair_means_loss":False,"restore_authority":False},
+            "evolutionary":{"parent_checkpoint_sha256":a["parent_checkpoint_sha256"],
+                           "first_step":a["resumed_from"],"final_step":a["steps"],
+                           "resumed_updates":a["steps"]-a["resumed_from"],
+                           "checkpoint_gate":a["gate"],"promotion_evidence":a["promotion_evidence"],
+                           "capability_gain":None,"independent_maat":False},
+            "platform_corroborated":independent})
+    fresh_count = sum(v["fresh_after_cutoff"] and v["platform_corroborated"] for v in results)
+    return t.seal({"schema":FOUR_SCHEMA,"source_commit":source,"index_sha256":doc["sha256"],
+        "fresh_after_utc":FRESH_AFTER,"selection":"LATEST_FIVE_LIVE_ARCHIVES_PLUS_LATEST_VERIFIED_PAIR",
+        "status":"FRESH_PLATFORM_CORROBORATED_OBSERVATIONS_REVIEW_HOLD" if fresh_count else
+                 "HOLD_NO_FRESH_PLATFORM_CORROBORATED_OBSERVATIONS",
+        "archive_live_attempts":len(rows),"selected_attempts":len(results),
+        "platform_corroborated_attempts":sum(v["platform_corroborated"] for v in results),
+        "fresh_platform_corroborated_attempts":fresh_count,"observations":results,
+        "synthetic_rows":0,"sealed_exam_used":False,"training_admitted":False,
+        "training_executed":False,"promotion_authority":False,"authority_delta":0,
+        "survive":"NOT_RUN","maat":"HOLD","independent_capability_exam":False,
+        "limits":"Operational archive and platform metadata only; no causal inference across attempts, no proper-time physics, no proof of future knowledge or learned gain."})
+
 def main():
     ap=argparse.ArgumentParser();sub=ap.add_subparsers(dest="mode",required=True)
     x=sub.add_parser("build");x.add_argument("--archive",type=Path,required=True);x.add_argument("--exam",type=Path);x.add_argument("--repo",type=Path,default=Path("."));x.add_argument("--source-commit",required=True);x.add_argument("--out",type=Path,required=True)
     x=sub.add_parser("locate");x.add_argument("--index",type=Path,required=True);x.add_argument("--state",required=True)
+    x=sub.add_parser("four-views");x.add_argument("--index",type=Path,required=True);x.add_argument("--archive",type=Path,required=True);x.add_argument("--repo",type=Path,default=Path("."));x.add_argument("--out",type=Path,required=True)
     a=ap.parse_args()
+    if a.mode=="four-views":
+        if a.out.exists():raise ValueError("FOUR_VIEWS_OUTPUT_EXISTS")
+        receipt=four_views(l.read_json(a.index,MAX_INDEX),a.archive,a.repo)
+        l.write(a.out,receipt)
+        print("TEMPORAL_FOUR_VIEWS="+t.canonical({k:receipt[k] for k in ("sha256","status","archive_live_attempts","selected_attempts","platform_corroborated_attempts","fresh_platform_corroborated_attempts")}).decode(),flush=True)
+        return
     if a.mode=="locate":print(t.canonical(locate(l.read_json(a.index,MAX_INDEX),a.state)).decode());return
     rows=collect(a.archive,"LIVE_ARCHIVE",a.repo)
     if a.exam:rows+=collect(a.exam,"HISTORICAL_EXAM",a.repo)
