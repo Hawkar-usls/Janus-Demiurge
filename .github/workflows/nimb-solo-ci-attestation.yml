@@ -4,15 +4,27 @@ on:
     paths:
       - 'tools/nimb_solo_ci_attestation.py'
       - 'tests/test_nimb_solo_ci_attestation.py'
+      - 'tools/nimb_review_admission.py'
+      - 'tools/nimb_solo_publication.py'
+      - 'tests/test_nimb_solo_publication.py'
       - 'tools/nimb_solo_postmerge_readback.py'
       - 'tests/test_nimb_solo_postmerge_readback.py'
       - '.github/workflows/nimb-solo-postmerge-readback.yml'
       - '.github/workflows/nimb-solo-ci-attestation.yml'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Independent attestation or separate protected decision (read-only)'
+        type: choice
+        options: [attest, authorize, policy]
+        default: attest
+      attestation_run:
+        description: 'Exact completed trusted-main attestation run, required in authorize mode'
+        type: string
+        required: false
       pr_number:
-        description: 'Exact NIMB research-spine PR; read-only verification'
-        required: true
+        description: 'Exact NIMB research-spine PR; required for attest or authorize'
+        required: false
         type: string
 
 permissions:
@@ -31,10 +43,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest tests.test_nimb_solo_ci_attestation tests.test_nimb_solo_postmerge_readback -v
+      - run: python -m unittest tests.test_nimb_solo_ci_attestation tests.test_nimb_solo_postmerge_readback tests.test_nimb_solo_publication -v
 
   trusted-main-attestation:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'attest' && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -54,3 +66,32 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: python -m tools.nimb_solo_ci_attestation "$PR_NUMBER"
+
+  protected-publication-decision:
+    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'authorize' || inputs.mode == 'policy') && github.ref == 'refs/heads/main' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nimb-trusted-policy-read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify full live policy twice (read-only)
+        if: inputs.mode == 'policy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIMB_POLICY_READ_TOKEN: ${{ secrets.NIMB_POLICY_READ_TOKEN }}
+        run: python -m tools.nimb_solo_publication --policy
+      - name: Verify exact official prior attestation and live protection; no merge
+        if: inputs.mode == 'authorize'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          ATTESTATION_RUN: ${{ inputs.attestation_run }}
+          NIMB_POLICY_READ_TOKEN: ${{ secrets.NIMB_POLICY_READ_TOKEN }}
+        run: python -m tools.nimb_solo_publication "$PR_NUMBER" "$ATTESTATION_RUN"

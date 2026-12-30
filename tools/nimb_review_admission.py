@@ -459,9 +459,15 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
         need(pr.get("state") == "open", "PR_CLOSED")
         freshness(row, main, changed)
     else:
-        need(pr.get("merged") is True and pr.get("state") == "closed"
-             and approved(pr, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
+        need(pr.get("merged") is True and pr.get("state") == "closed", "INDEPENDENT_REVIEW")
+        if approved(pr, pages("pulls/" + number + "/reviews")):
+            authorization = {"kind": "independent-human-review"}
+        else:
+            need(lane == "research-spine" and not transport, "INDEPENDENT_REVIEW")
+            from tools import nimb_solo_publication as publication
+            authorization = publication.admitted_after_merge(pr, row, main)
         merged_readback(row, pr.get("merge_commit_sha") or "", main, changed)
+        print("NIMB_VERIFIED_PUBLICATION " + json.dumps(authorization, sort_keys=True), flush=True)
     # Independent read-only re-observation from the ORIGINAL exact attempts.
     # No proposal code, artifacts, approval, merge or promotion authority.
     if lane == "conductor":

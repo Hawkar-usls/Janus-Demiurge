@@ -78,6 +78,11 @@ def main():
     a.need(pr.get("head", {}).get("sha") == row["proposal_sha"],
            "READBACK_SOURCE_SHA")
     a.merged_readback(row, pr.get("merge_commit_sha") or "", current, changed)
+    if a.approved(pr, a.pages("pulls/" + number + "/reviews")):
+        authorization = {"kind": "independent-human-review"}
+    else:
+        from tools import nimb_solo_publication as publication
+        authorization = publication.admitted_after_merge(pr, row, current)
     latest = a.api("pulls/" + number)
     a.need(latest.get("head", {}).get("sha") == pr["head"]["sha"]
            and latest.get("merge_commit_sha") == pr["merge_commit_sha"]
@@ -86,7 +91,7 @@ def main():
     result = observe(latest, current, merge_tree_sha=a.current_main(),
                      changed_paths=changed, source_verified=True)
     result.update({"source_sha": row["source_sha"], "source_tree_sha": row["tree_sha"],
-                   "verifier_sha": current})
+                   "verifier_sha": current, "publication_verification": authorization})
     print("NIMB_SOLO_READBACK " + json.dumps(result, sort_keys=True))
 
 if __name__ == "__main__":
