@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
 from janus_model.extensions.temporal_address import canonical, digest, seal, verified
@@ -73,8 +74,22 @@ def lesson():
             "source_sha256":d["source_sha256"],"source_canonical_sha256":d["source_canonical_sha256"],
             "lesson_sha256":digest(d),"cue":CUE}
 
+def source_api(repo, path, query=None):
+    if repo==REPO:
+        return api(path,query)
+    need(repo==META,"SOURCE_REPO")
+    url="https://api.github.com/repos/"+META+"/actions/"+path
+    if query: url+="?"+urlencode(query)
+    # Public Meta Registry; no cross-repo credential or write authority.
+    req=Request(url,headers={"Accept":"application/vnd.github+json","User-Agent":"JANUS-CHOSEN-ONE"})
+    with build_opener(NoRedirect()).open(req,timeout=30) as response:
+        need(response.geturl()==url,"SOURCE_REDIRECT")
+        raw=response.read(8_000_001)
+    need(0<len(raw)<=8_000_000,"SOURCE_BOUND")
+    return json.loads(raw)
+
 def eligible(r):
-    return (type(r["id"]) is int and type(r["workflow_id"]) is int and
+    return (r["repository"] in (REPO,META) and type(r["id"]) is int and type(r["workflow_id"]) is int and
             r["head_branch"]=="main" and r["created_at"]>AFTER and r["run_attempt"]==1
             and r["status"]=="completed" and r["conclusion"] in OPTIONS
             and r["id"]!=int(os.environ["GITHUB_RUN_ID"]))
@@ -115,15 +130,22 @@ def prepare():
     # observed outcome. No examples are used to train or tune the checkpoint.
     for status in ("cancelled","skipped","failure","success"):
         pool=[]
-        for page in range(1,4):
-            result=api("runs",{"branch":"main","status":status,"created":">"+AFTER,
-                               "per_page":100,"page":page})["workflow_runs"]
-            pool.extend(subset(r,FIELDS) for r in result if eligible(r) and r["conclusion"]==status)
-            if len(result)<100: break
+        # Current Demiurge cancellation records are concentrated in one workflow.
+        # Include the existing public Meta Registry organ for this outcome only,
+        # requiring distinct (repository, workflow) roots rather than relaxing support.
+        for repo in ((REPO,META) if status=="cancelled" else (REPO,)):
+            for page in range(1,4):
+                result=source_api(repo,"runs",{"branch":"main","status":status,"created":">"+AFTER,
+                                              "per_page":100,"page":page})["workflow_runs"]
+                for raw in result:
+                    row={**subset(raw,FIELDS),"repository":repo}
+                    if eligible(row) and row["conclusion"]==status: pool.append(row)
+                if len(result)<100: break
         n=0
-        for r in sorted(pool,key=lambda x:digest([x["id"],status])):
-            if r["workflow_id"] in used_workflows: continue
-            used_workflows.add(r["workflow_id"]);records.append(r);n+=1
+        for r in sorted(pool,key=lambda x:digest([x["repository"],x["id"],status])):
+            root=(r["repository"],r["workflow_id"])
+            if root in used_workflows: continue
+            used_workflows.add(root);records.append(r);n+=1
             if n==PER_CLASS: break
         need(n==PER_CLASS,"INSUFFICIENT_REAL_DISTINCT_WORKFLOWS_"+status)
     rows,labels,_=cases(records)
@@ -187,12 +209,12 @@ def grade():
          "CHAIN")
     need(source["lesson"]["meta_head"]==META_HEAD and source["lesson"]["merge_commit"]==meta_pr(),"META_DRIFT")
     records=source["records"]
-    need(len(records)==PER_CLASS*len(OPTIONS) and len({r["workflow_id"] for r in records})==len(records)
+    need(len(records)==PER_CLASS*len(OPTIONS) and len({(r["repository"],r["workflow_id"]) for r in records})==len(records)
          and len({r["id"] for r in records})==len(records),"ROOT_REUSE")
     for status in OPTIONS:
         need(sum(r["conclusion"]==status for r in records)==PER_CLASS,"BALANCE")
     for r in records:
-        need(eligible(r) and subset(api("runs/"+str(r["id"])),FIELDS)==r,"SOURCE_REFETCH_HOLD")
+        need(eligible(r) and {**subset(source_api(r["repository"],"runs/"+str(r["id"])),FIELDS),"repository":r["repository"]}==r,"SOURCE_REFETCH_HOLD")
     rows,labels,blocks=cases(records)
     need(rows==data["rows"] and digest(rows)==source["rows_sha256"] and digest(labels)==source["labels_sha256"],"FROZEN")
     got=pred["rows"]
