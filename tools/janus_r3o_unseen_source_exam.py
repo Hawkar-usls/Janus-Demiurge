@@ -44,9 +44,15 @@ def main():
         return
     parent,_,_=h.recover_parent()
     parent.eval()
-    batches=[r1.fact_pair(z) for z in unseen]
-    oldfree=[h.greedy(parent,x,y) for x,y,_ in batches]
     old=parent.config.context_length
+    # Evaluate identical bounded windows for G66 and both descendants.
+    # Keep the rightmost tokens, including the answer target; never expose
+    # longer context to a descendant than the inherited G66 can process.
+    batches=[]
+    for z in unseen:
+        x,y,m=r1.fact_pair(z)
+        batches.append((x[:,-old:],y[:,-old:],m))
+    oldfree=[h.greedy(parent,x,y) for x,y,_ in batches]
     held=[r2.at(z,0,old) for z in h.inputs(q)[2]]
     ag=torch.Generator().manual_seed(int(g67.load_protocol()["frozen_contracts"].get("anchor_seed",1366)))
     stream=n.tokens(n.DEFAULT_ANCHOR)
