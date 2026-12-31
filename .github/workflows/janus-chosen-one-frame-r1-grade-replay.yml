@@ -1,0 +1,74 @@
+name: JANUS CHOSEN ONE R1 Grade Replay
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_frame_r1_grade_replay.py'
+      - '.github/workflows/janus-chosen-one-frame-r1-grade-replay.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_frame_r1_grade_replay.py'
+      - '.github/workflows/janus-chosen-one-frame-r1-grade-replay.yml'
+permissions:
+  contents: read
+concurrency:
+  group: chosen-one-r1-grade-replay-52926836175
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile tools/chosen_one_frame_r1_grade_replay.py
+      - run: python -m tools.chosen_one_frame_r1 contract
+  replay:
+    needs: contract
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52926836175
+          name: chosen-one-r1-inputs
+          path: runtime/chosen-one-r1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52926836175
+          name: chosen-one-r1-source
+          path: runtime/chosen-one-r1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52926836175
+          name: chosen-one-r1-predictions
+          path: runtime/chosen-one-r1
+      - run: python -m tools.chosen_one_frame_r1_grade_replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-r1-grade-replay
+          path: |
+            runtime/chosen-one-r1/report.json
+            runtime/chosen-one-r1/replay_attestation.json
+          if-no-files-found: error
+          retention-days: 30
