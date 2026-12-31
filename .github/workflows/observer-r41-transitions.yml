@@ -1,0 +1,127 @@
+name: JANUS Observer R4.1 Real Transitions
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/observer_r41_transitions.py'
+      - 'tools/observer_r41_intake.json'
+      - '.github/workflows/observer-r41-transitions.yml'
+      - '.github/workflows/janus-continuous-generation-controller-r1.yml'
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Bind implementation to preregistration
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          from tools import observer_r41_transitions as r
+          c=json.loads(Path("tools/observer_r41_intake.json").read_bytes())
+          assert hashlib.sha256(Path("tools/observer_r41_transitions.py").read_bytes()).hexdigest()==c["implementation"]
+          assert c["checkpoint"]==r.CHECKPOINT and c["training_authorized"] is False and c["promotion_allowed"] is False
+          assert sorted(sum(r.ROLES.values(),[]))==list(range(1,31))
+          assert c["protocol"]["sha256"]=="50a9b42524e9ab3f024d1a168f377d4ca00f8075e60992633943aa96eee5765b"
+          PY
+  source:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check numpy==2.2.6
+      - run: python -m tools.observer_r41_transitions acquire
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r41-source-${{ github.run_id }}
+          path: |
+            runtime/revision/inputs.json
+            runtime/revision/development.json
+            runtime/revision/tuning.json
+            runtime/revision/source.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r41-sealed-answers-${{ github.run_id }}
+          path: runtime/revision/answers.json
+          if-no-files-found: error
+  forecast:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install --disable-pip-version-check numpy==2.2.6
+          python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: observer-r41-source-${{ github.run_id }}
+          path: runtime/revision
+      - name: Project real evidence through frozen Native Model and PRISM
+        run: python -m tools.observer_r41_transitions project
+      - name: Fit on development people and commit forecast before grading
+        run: |
+          test ! -e runtime/revision/answers.json
+          python -m tools.observer_r41_transitions learn
+          python -m tools.observer_r41_transitions predict
+          git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r41-forecast-${{ github.run_id }}
+          path: |
+            runtime/revision/source.json
+            runtime/revision/policy.json
+            runtime/revision/predictions.json
+          if-no-files-found: error
+  grade:
+    needs: forecast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: observer-r41-forecast-${{ github.run_id }}
+          path: runtime/revision
+      - uses: actions/download-artifact@v4
+        with:
+          name: observer-r41-sealed-answers-${{ github.run_id }}
+          path: runtime/revision
+      - name: Independently score frozen predictions against recorded labels
+        run: python -m tools.observer_r41_transitions grade
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observer-r41-grade-${{ github.run_id }}
+          path: runtime/revision/report.json
+          if-no-files-found: error

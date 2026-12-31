@@ -8,6 +8,7 @@ on:
     paths:
       - 'tools/janus_generation_controller_r1.py'
       - 'tools/observer_r4_intake.json'
+      - 'tools/observer_r41_intake.json'
       - 'tools/janus_generation_real_evidence_bridge_r1.py'
       - '.github/workflows/janus-continuous-generation-controller-r1.yml'
 permissions:
@@ -21,6 +22,7 @@ jobs:
     outputs:
       prior: ${{ steps.intake.outputs.prior }}
       origin: ${{ steps.intake.outputs.origin }}
+      r41: ${{ steps.transition_intake.outputs.admitted }}
     needs: historical-real-evidence
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -29,6 +31,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -54,6 +57,42 @@ jobs:
         id: intake
         if: github.event_name == 'push' && github.run_attempt == '1'
         run: python -m tools.observer_r4_cycle intake
+
+      - name: Verify one new real-transition intake without gradient authority
+        id: transition_intake
+        if: github.event_name == 'push' && github.run_attempt == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          e=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+          name="tools/observer_r41_intake.json"
+          before=e["before"]
+          if subprocess.run(["git","cat-file","-e",before],capture_output=True).returncode!=0:
+              raise ValueError("INTAKE_BASE_UNAVAILABLE")
+          # An already existing intake must not be replayed.
+          if not Path(name).is_file() or subprocess.run(["git","cat-file","-e",before+":"+name],capture_output=True).returncode==0:
+              raise SystemExit(0)
+          c=json.loads(Path(name).read_bytes())
+          d=json.loads(Path("runtime/generation-controller/decision.json").read_bytes())
+          assert d["production_authority"] is False and d["champion_sha256"]==c["checkpoint"]
+          assert c["training_authorized"] is False and c["promotion_allowed"] is False
+          assert hashlib.sha256(Path("tools/observer_r41_transitions.py").read_bytes()).hexdigest()==c["implementation"]
+          pr=c["protocol"]
+          raw=subprocess.check_output(["gh","api","-H","Accept: application/vnd.github.raw+json",
+              "repos/Hawkar-usls/janus-meta-registry/contents/"+pr["path"]+"?ref="+pr["commit"]],timeout=45)
+          assert hashlib.sha256(raw).hexdigest()==pr["sha256"]
+          obj=json.loads(raw)
+          assert obj["checkpoint"]==c["checkpoint"] and obj["implementation_sha256"]==c["implementation"]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:print("admitted=true",file=out)
+          PY
+
+  observer-transition:
+    needs: generation-decision
+    if: needs.generation-decision.outputs.r41 == 'true'
+    uses: ./.github/workflows/observer-r41-transitions.yml
 
   observer-update:
     needs: generation-decision
