@@ -1,12 +1,18 @@
 name: JANUS Continuous Generation Controller R1
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/janus_generation_cstl_shadow_r1.py'
+      - 'tools/janus_generation_controller_r1.py'
+      - '.github/workflows/janus-continuous-generation-controller-r1.yml'
   schedule:
     - cron: '37 */3 * * *'
   push:
     branches: [main]
     paths:
       - 'tools/janus_generation_controller_r1.py'
+      - 'tools/janus_generation_cstl_shadow_r1.py'
       - 'tools/observer_r4_intake.json'
       - 'tools/observer_r41_intake.json'
       - 'tools/janus_generation_real_evidence_bridge_r1.py'
@@ -15,9 +21,34 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: janus-generation-controller-single-writer
+  group: ${{ github.event_name == 'pull_request' && format('janus-generation-cstl-pr-{0}', github.event.pull_request.number) || 'janus-generation-controller-single-writer' }}
   cancel-in-progress: false
 jobs:
+  cstl-contract-check:
+    if: github.event_name == 'pull_request' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test unchanged canonical admission and real CSTL shadow gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'
+          python -m tools.janus_generation_cstl_shadow_r1 --require-verified
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-generation-cstl-pr-${{ github.run_id }}
+          path: runtime/generation-controller/cstl-shadow-evidence.json
+          if-no-files-found: warn
+          retention-days: 90
   generation-decision:
     outputs:
       prior: ${{ steps.intake.outputs.prior }}
@@ -182,6 +213,10 @@ jobs:
         run: python -m tools.maat_g67_candidate_entry_r1
       - name: Check real parent-bound evidence without promotion
         run: python -m tools.janus_generation_real_evidence_bridge_r1
+      - name: Evaluate original CSTL for the real G67 to G68 shadow lane
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.janus_generation_cstl_shadow_r1 --founder-dir runtime/g67-maat-input
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -189,5 +224,6 @@ jobs:
           path: |
             runtime/generation-controller/real-evidence-decision.json
             runtime/generation-controller/candidate-evidence.json
+            runtime/generation-controller/cstl-shadow-evidence.json
           if-no-files-found: warn
           retention-days: 90
