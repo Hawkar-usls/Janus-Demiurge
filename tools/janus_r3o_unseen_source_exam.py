@@ -56,6 +56,40 @@ def token_gap(model,x,y,limit=12):
       "free_top1_count":sum(z["free_correct"] for z in trace),
       "trace":trace}
 
+@torch.no_grad()
+def format_isolation(model,x,y,limit=12):
+    """Read-only intervention: compare greedy suffix with first truth byte forced."""
+    model.eval()
+    prefix=x[0,:int((y[0]==-100).sum())+1].tolist()
+    target=y[0][y[0]!=-100].tolist()
+    h.NEED(bool(prefix) and len(target)>1,"R3R_NONEMPTY_SUFFIX")
+    h.NEED(target[0]==34,"R3R_EXPECTED_OPENING_QUOTE")
+    def rollout(seed):
+        context=list(seed)
+        predictions=[]
+        for _ in range(min(limit,len(target))-(len(seed)-len(prefix))):
+            ctx=torch.tensor(context[-model.config.context_length:],dtype=torch.long)[None,:]
+            logits,_=model(ctx)
+            pred=int(logits[0,-1].argmax())
+            predictions.append(pred)
+            context.append(pred)
+        return predictions
+    free=rollout(prefix)
+    forced=rollout(prefix+[34])
+    suffix=target[1:1+len(forced)]
+    free_suffix=free[1:1+len(suffix)]
+    return {"source_first_token_id":target[0],"intervention":"FORCE_GROUND_TRUTH_OPENING_QUOTE_ONLY",
+      "evaluated_suffix_tokens":len(suffix),
+      "free_first_token_id":free[0],
+      "free_suffix_correct":sum(a==b for a,b in zip(free_suffix,suffix)),
+      "forced_suffix_correct":sum(a==b for a,b in zip(forced,suffix)),
+      "free_suffix_exact":free_suffix==suffix,
+      "forced_suffix_exact":forced==suffix,
+      "forced_first_suffix_divergence":next((i+2 for i,(a,b) in enumerate(zip(forced,suffix)) if a!=b),None),
+      "forced_suffix_prediction_token_ids":forced,
+      "free_suffix_prediction_token_ids":free_suffix,
+      "expected_suffix_token_ids":suffix}
+
 def main():
     h.scope()
     q=h.validate_plan()
@@ -129,6 +163,21 @@ def main():
     for i,(x,y,_) in enumerate(batches[:8]):
         diagnostics.append({"source_sha256":unseen[i]["sha256"],
           "arms":{arm:token_gap(model,x,y) for arm,model in diagnostic_models.items()}})
+    # R3R: freeze same eight sources; isolate first-byte format intervention.
+    format_rows=[]
+    for i,(x,y,_) in enumerate(batches[:8]):
+        format_rows.append({"source_sha256":unseen[i]["sha256"],
+          "arms":{arm:format_isolation(model,x,y) for arm,model in diagnostic_models.items()}})
+    format_summary={}
+    for arm in diagnostic_models:
+        z=[row["arms"][arm] for row in format_rows]
+        format_summary[arm]={"sources":len(z),
+          "free_suffix_exact":sum(v["free_suffix_exact"] for v in z),
+          "forced_suffix_exact":sum(v["forced_suffix_exact"] for v in z),
+          "free_suffix_correct_tokens":sum(v["free_suffix_correct"] for v in z),
+          "forced_suffix_correct_tokens":sum(v["forced_suffix_correct"] for v in z),
+          "evaluated_suffix_tokens":sum(v["evaluated_suffix_tokens"] for v in z),
+          "forced_first_suffix_divergences":[v["forced_first_suffix_divergence"] for v in z]}
     # R3Q: fixed-source first-token rank and margin shifts relative to G66.
     first_token_changes={}
     for arm in ("CONTROL","COMPETITIVE"):
@@ -170,9 +219,12 @@ def main():
          "rows":diagnostics,"summary":diagnostic_summary,"diagnostic_only":True},
       "r3q_first_token_distribution":{"scope":"SAME_FROZEN_8_REAL_UNSEEN_SOURCES",
         "top_k":10,"comparisons_to_g66":first_token_changes,"diagnostic_only":True},
+      "r3r_first_token_format_isolation":{"scope":"SAME_FROZEN_8_REAL_UNSEEN_SOURCES",
+        "forced_token_id":34,"rows":format_rows,"summary":format_summary,"diagnostic_only":True},
       "formal_maat_five_axis_pass":False,"production_authority":False,"g66_unchanged":True,
       "status":"RESEARCH_ACQUISITION_CANDIDATE__FORMAL_MAAT_HOLD" if valid else "HOLD_NO_UNSEEN_ACQUISITION"}
     h.save(h.OUT/"r3o-unseen-source-exam.json",result)
+    print("R3R_FIRST_TOKEN_FORMAT_ISOLATION",json.dumps(format_summary,sort_keys=True),flush=True)
     print("R3Q_FIRST_TOKEN_DISTRIBUTION",json.dumps({arm:{k:v for k,v in data.items() if k!="rows"} for arm,data in first_token_changes.items()},sort_keys=True),flush=True)
     print("R3O_UNSEEN_SOURCE_EXAM",json.dumps({"unseen_source_count":len(unseen),"outcomes":outcomes,"status":result["status"]},sort_keys=True),flush=True)
 if __name__=="__main__":main()
