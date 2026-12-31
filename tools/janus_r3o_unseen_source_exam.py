@@ -37,6 +37,17 @@ def token_gap(model,x,y,limit=12):
           "teacher_truth_nll":float(-logp[truth]),
           "teacher_truth_probability":float(logp[truth].exp()),
           "free_prefix_matches_truth":free_context==teacher_context})
+        if i==0:
+            top=torch.topk(teacher_scores,k=min(10,teacher_scores.numel()))
+            trace[-1]["first_token_distribution"]={
+              "truth_token_id":int(truth),
+              "truth_logit":float(teacher_scores[truth]),
+              "truth_probability":float(logp[truth].exp()),
+              "truth_rank":int((teacher_scores>teacher_scores[truth]).sum())+1,
+              "top1_margin_to_truth":float(teacher_scores.max()-teacher_scores[truth]),
+              "top10":[{"token_id":int(t),"logit":float(v),
+                "probability":float(logp[int(t)].exp())}
+                for v,t in zip(top.values.tolist(),top.indices.tolist())]}
         free_context.append(free_pred)
         teacher_context.append(truth)
     return {"evaluated_tokens":len(trace),"answer_tokens":len(target),
@@ -118,6 +129,28 @@ def main():
     for i,(x,y,_) in enumerate(batches[:8]):
         diagnostics.append({"source_sha256":unseen[i]["sha256"],
           "arms":{arm:token_gap(model,x,y) for arm,model in diagnostic_models.items()}})
+    # R3Q: fixed-source first-token rank and margin shifts relative to G66.
+    first_token_changes={}
+    for arm in ("CONTROL","COMPETITIVE"):
+        comparisons=[]
+        for row in diagnostics:
+            baseline=row["arms"]["G66"]["trace"][0]["first_token_distribution"]
+            candidate=row["arms"][arm]["trace"][0]["first_token_distribution"]
+            comparisons.append({"source_sha256":row["source_sha256"],
+              "baseline_rank":baseline["truth_rank"],
+              "candidate_rank":candidate["truth_rank"],
+              "rank_improvement":baseline["truth_rank"]-candidate["truth_rank"],
+              "truth_probability_delta":candidate["truth_probability"]-baseline["truth_probability"],
+              "top1_margin_improvement":baseline["top1_margin_to_truth"]-candidate["top1_margin_to_truth"],
+              "baseline_top1_token_id":baseline["top10"][0]["token_id"],
+              "candidate_top1_token_id":candidate["top10"][0]["token_id"]})
+        first_token_changes[arm]={"rows":comparisons,
+          "rank_improved":sum(z["rank_improvement"]>0 for z in comparisons),
+          "rank_worsened":sum(z["rank_improvement"]<0 for z in comparisons),
+          "rank_unchanged":sum(z["rank_improvement"]==0 for z in comparisons),
+          "top1_changed":sum(z["baseline_top1_token_id"]!=z["candidate_top1_token_id"] for z in comparisons),
+          "mean_truth_probability_delta":sum(z["truth_probability_delta"] for z in comparisons)/len(comparisons),
+          "mean_top1_margin_improvement":sum(z["top1_margin_improvement"] for z in comparisons)/len(comparisons)}
     diagnostic_summary={}
     for arm in diagnostic_models:
         samples=[row["arms"][arm] for row in diagnostics]
@@ -135,8 +168,11 @@ def main():
       "frozen_split_excluded":True,"training_modified":False,"outcomes":outcomes,
       "r3p_token_gap_diagnostic":{"scope":"FIRST_8_SHA_SORTED_UNSEEN_SOURCES_FIRST_12_ANSWER_TOKENS",
          "rows":diagnostics,"summary":diagnostic_summary,"diagnostic_only":True},
+      "r3q_first_token_distribution":{"scope":"SAME_FROZEN_8_REAL_UNSEEN_SOURCES",
+        "top_k":10,"comparisons_to_g66":first_token_changes,"diagnostic_only":True},
       "formal_maat_five_axis_pass":False,"production_authority":False,"g66_unchanged":True,
       "status":"RESEARCH_ACQUISITION_CANDIDATE__FORMAL_MAAT_HOLD" if valid else "HOLD_NO_UNSEEN_ACQUISITION"}
     h.save(h.OUT/"r3o-unseen-source-exam.json",result)
+    print("R3Q_FIRST_TOKEN_DISTRIBUTION",json.dumps({arm:{k:v for k,v in data.items() if k!="rows"} for arm,data in first_token_changes.items()},sort_keys=True),flush=True)
     print("R3O_UNSEEN_SOURCE_EXAM",json.dumps({"unseen_source_count":len(unseen),"outcomes":outcomes,"status":result["status"]},sort_keys=True),flush=True)
 if __name__=="__main__":main()
