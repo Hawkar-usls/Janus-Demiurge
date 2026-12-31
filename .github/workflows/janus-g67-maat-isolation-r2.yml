@@ -2,6 +2,11 @@ name: JANUS G67 MAAT Source Isolation R2
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/janus-g67-maat-isolation-r2.yml'
+      - 'tools/maat_g67_source_isolation_r2.py'
+      - 'tests/test_maat_g67_source_isolation_r2.py'
   push:
     branches: [main]
     paths:
@@ -11,28 +16,49 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   isolation:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/cstl-g67-source-custody-r1'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Validate fail-closed isolation contract
         run: python -m unittest discover -s tests -p 'test_maat_g67_source_isolation_r2.py'
+      - name: Retrieve exact archived G67 and G68 source evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-maat-isolation-r2
+          for spec in '67 51458053365 17715578222 948273a00fa30b73a635af7867765967b873ae658441e738da6bf03adf80b7b1' '68 52130957126 17985380377 a18a55138a31bbe5738861d30b83c4c38489033cbc063f7349403ade49fed92c'; do
+            read -r gen run aid digest <<< "$spec"
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq '.conclusion')" = success
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$aid --jq '.workflow_run.id')" = "$run"
+            test "$(gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$aid --jq '.digest')" = "sha256:$digest"
+            curl --fail --silent --show-error --location --max-time 90 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" -o "runtime/g67-maat-isolation-r2/G$gen.zip"
+            echo "$digest  runtime/g67-maat-isolation-r2/G$gen.zip" | sha256sum -c -
+          done
+      - name: Verify actual corpus bytes and source envelope binding without scoring
+        run: python -m tools.maat_g67_source_isolation_r2 --byte-custody
       - name: Audit real source manifest (HOLD until present)
+        if: github.ref == 'refs/heads/main'
         run: python -m tools.maat_g67_source_isolation_r2
       - name: Archive receipt even on HOLD
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: janus-g67-maat-isolation-${{ github.run_id }}
-          path: runtime/g67-maat-isolation-r2/receipt.json
+          path: |
+            runtime/g67-maat-isolation-r2/receipt.json
+            runtime/g67-maat-isolation-r2/byte-custody.json
           if-no-files-found: warn
           retention-days: 90
