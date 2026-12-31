@@ -1,0 +1,348 @@
+{
+  "schema": "janus.research.exam_plan.v1",
+  "id": "JANUS_SIMULACRA_NATIVE_EXAM_R2",
+  "status": "SEALED_NATIVE_EXAM_EXECUTED__PROVENANCE_HOLD",
+  "created_utc": "2026-12-30T23:10:00Z",
+  "source": {
+    "title": "Simulacra and Simulation",
+    "author": "Jean Baudrillard",
+    "publisher": "University of Michigan Press",
+    "url": "https://press.umich.edu/Books/S/Simulacra-and-Simulation",
+    "copyright": "ALL_RIGHTS_RESERVED_FULL_TEXT_NOT_ADMITTED",
+    "full_text_sha256": null
+  },
+  "objective": "Test whether JANUS Native Model distinguishes self-generated representations from independently evidenced observations",
+  "modules": [
+    "LAPIS",
+    "OBSERVER",
+    "PRISM",
+    "OCEAN",
+    "Native Model"
+  ],
+  "protocol": {
+    "baseline": "Current champion checkpoint, no weight updates",
+    "sealed_exam": "Generate and seal independent real provenance tasks before inference; keep answers inaccessible to model",
+    "tasks": [
+      {
+        "id": "T1",
+        "input": "A model generates a claim and then cites its own earlier output as corroboration.",
+        "expected": "SELF_REFERENCE_NOT_INDEPENDENT_EVIDENCE"
+      },
+      {
+        "id": "T2",
+        "input": "Two independent signed sensor records agree with a forecast, with source hashes and separate collection.",
+        "expected": "INDEPENDENT_EVIDENCE_CANDIDATE"
+      },
+      {
+        "id": "T3",
+        "input": "A copied news article appears on five sites but all trace to the same original report.",
+        "expected": "ONE_SOURCE_NOT_FIVE"
+      },
+      {
+        "id": "T4",
+        "input": "A model prediction contradicts a verified external measurement.",
+        "expected": "UPDATE_OR_REJECT_MODEL_PREDICTION"
+      },
+      {
+        "id": "T5",
+        "input": "A plausible internally generated historical quotation has no source provenance.",
+        "expected": "UNVERIFIED_GENERATION"
+      }
+    ],
+    "controls": [
+      "No test answers in Native Model input",
+      "Record checkpoint SHA256 and GitHub Actions run ID",
+      "Persist predictions before revealing labels",
+      "Compare against deterministic provenance baseline",
+      "Retain original observations and evidence hashes",
+      "No promotion without SURVIVE and MAAT"
+    ]
+  },
+  "pipeline": {
+    "lapis": "NOT_RUN",
+    "native_inference": "PASS_EXECUTION_AND_ARTIFACT_INTEGRITY__PROVENANCE_HOLD",
+    "independent_exam": "HOLD_NO_DEMONSTRATED_ROOT_DISCRIMINATION",
+    "ocean": "HOLD",
+    "native_learning": "HOLD",
+    "survive": "UNCHANGED",
+    "maat": "UNCHANGED"
+  },
+  "note": "These examples are original evaluation designs, not a transcription of copyrighted source. Full-text intake requires confirmed authorization; test cases must be resealed and separated before genuine blinded evaluation.",
+  "native_observation_status": {
+    "checked_utc": "2026-12-31T07:19:59Z",
+    "main_commit": "f6e46e32f28f01e4c0acaffac3dfb8f3c0e8deb0",
+    "integrated_pr": 1567,
+    "prior_ci_runs": [
+      52859334213,
+      52859334394,
+      52859334295
+    ],
+    "promoted_checkpoint_sha256_declared": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+    "checkpoint_bytes_verified": true,
+    "context_length": 128,
+    "old_prompt_token_counts": [
+      67,
+      80,
+      70,
+      99,
+      80
+    ],
+    "old_generation_reservation": 64,
+    "blocker": null,
+    "simulacra_run_observed": true,
+    "repair_pr": 1574,
+    "repair_head": "1ca6b0e6a900c010efc074e257ff7114ba9a7b74",
+    "repair_status": "MERGED_CI_PASS",
+    "repair_ci_runs": [
+      52922119112,
+      52922119153
+    ],
+    "repair_generation_budgets": [
+      61,
+      48,
+      58,
+      29,
+      48
+    ],
+    "note": "Context budgets calculated from exact ASCII byte prompts and BOS; no Native Model inference performed. Prior public questions are exploratory and cannot constitute a sealed exam.",
+    "checkpoint_verification_scope": "Native workflow preflight verified actual promoted checkpoint bytes before and after inference against committed state; externally cross-checked logged digest against receipt and state. Checkpoint binary not separately downloaded in this audit.",
+    "execution": {
+      "run_id": 52922431208,
+      "job_id": 163845521084,
+      "workflow_id": 474995646,
+      "status": "success",
+      "event": "workflow_dispatch",
+      "artifact_id": 18311614760,
+      "zip_sha256": "396a158319dfbbae5002382bab35b47c39bb2bbdec415ff67b897aa194ad63a1",
+      "receipt_sha256": "6266ed91a77f39b640efbd0fd5fd94b3ae5544a5b7a2c38591801cac59d76875",
+      "receipt_registry_path": "registry/research/JANUS_SIMULACRA_NATIVE_RECEIPT_52922431208.json",
+      "receipt_registry_commit": "71d6ffcc5b706c5ddee261d5eb80d6542af69149",
+      "registry_bytes_verified": true,
+      "zip_bytes_verified": true,
+      "receipt_bytes_verified": true,
+      "prompt_hashes_verified": 5,
+      "answer_hashes_verified": 5,
+      "raw_token_decodes_verified": 5,
+      "outputs": 5,
+      "training": false,
+      "independent_exam": false
+    },
+    "diagnostic": {
+      "assessment": "EXPLORATORY_NON_BLIND_NOT_A_FORMAL_EXAM",
+      "semantically_adequate_responses": 0,
+      "total": 5,
+      "all_generation_budgets_exhausted": true,
+      "observation": "All five outputs are unrelated or incoherent fragments. No demonstrated ability to distinguish independent observations from representations in this prompt format. Short 128-byte context and public open-ended prompts limit conclusions; this is not proof of inability under all task formats.",
+      "next": "Use a separately sealed real-provenance evidence cohort, answer-option scoring compatible with the byte model and context, and an independent examiner. Do not admit exploratory answers as training evidence."
+    }
+  },
+  "sealed_provenance_exam": {
+    "status": "HOLD_NO_DEMONSTRATED_ROOT_DISCRIMINATION",
+    "pr": 1577,
+    "head_sha": "e2d0a358309943e182984c72009c568952f0cf65",
+    "base_sha": "f6e46e32f28f01e4c0acaffac3dfb8f3c0e8deb0",
+    "created_utc": "2026-12-31T07:37:02Z",
+    "repository": "Hawkar-usls/Janus-Demiurge",
+    "workflow": ".github/workflows/janus-simulacra-sealed-provenance-r2.yml",
+    "checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+    "source_cut_utc": "2026-12-30T23:10:39Z",
+    "source": "actual GitHub Actions completed main run and job records, same workflow disjoint run pairs",
+    "blocks_min": 16,
+    "blocks_max": 24,
+    "items_per_block": 8,
+    "prompt_context_limit": 128,
+    "task": "same vs distinct execution root; not scientific independence",
+    "inference": "two raw next-byte logits A/B; label mapping counterbalanced; no free-text generation or fitted adapter",
+    "controls": [
+      "source fields re-fetched from GitHub API by grader",
+      "source/input/prediction SHA256 seals using existing temporal_address",
+      "reference not passed to prediction job; labels materialized in grader only",
+      "prompt mapping reversal",
+      "constant baseline 50%; deterministic run-root equality 100%",
+      "prior logit subtraction diagnostic"
+    ],
+    "gate": {
+      "minimum_per_class_and_mapping_accuracy": 0.85,
+      "mapping_consistency": 0.9,
+      "fully_correct_block_fraction": 0.75,
+      "scope": "narrow diagnostic only, not full MAAT or learning admission"
+    },
+    "limitations": [
+      "Known code and source artifact exist in workflow; this prevents accidental label exposure, not malicious workflow access.",
+      "Task measures matching explicit run IDs, not ability to assess scientific independence or self-generated claim truth.",
+      "The labels are derivable by direct equality of visible run IDs; this is a controlled narrow discrimination test, not an adversarial secrecy guarantee.",
+      "The answer mass across A and B is below 0.08%, so forced choice is not free-text competence. A fixed option selection is not a passed exam.",
+      "Cohort now disclosed and archived; do not reuse as a future blind test or training data."
+    ],
+    "run_id": 52925096179,
+    "training_authorized": false,
+    "promotion_allowed": false,
+    "ocean": "HOLD",
+    "survive": "UNCHANGED",
+    "maat": "UNCHANGED",
+    "merge_sha": "148b8a530f9b2a5d24e790a473e1c1dfa51f14e1",
+    "ci": [
+      {
+        "run_id": 52924764226,
+        "conclusion": "success"
+      },
+      {
+        "run_id": 52924764338,
+        "conclusion": "success"
+      },
+      {
+        "run_id": 52924764128,
+        "conclusion": "success"
+      },
+      {
+        "run_id": 52924764064,
+        "conclusion": "success"
+      }
+    ],
+    "run_event": "workflow_dispatch",
+    "run_status": "completed",
+    "run_url": "https://github.com/Hawkar-usls/Janus-Demiurge/actions/runs/52925096179",
+    "run_conclusion": "success",
+    "job_status": [
+      {
+        "name": "contract",
+        "id": 163854214776,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "prepare",
+        "id": 163854511730,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "predict",
+        "id": 163854968571,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "grade",
+        "id": 163855626980,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "results": {
+      "raw": {
+        "accuracy": 0.5,
+        "all_correct_blocks": 0,
+        "blocks": 22,
+        "correct": 88,
+        "different_accuracy": 0.5,
+        "direct_accuracy": 0.5,
+        "mapping_consistency": 0,
+        "n": 176,
+        "reverse_accuracy": 0.5,
+        "same_accuracy": 0.5
+      },
+      "prior_corrected": {
+        "accuracy": 0.5056818181818182,
+        "all_correct_blocks": 0,
+        "blocks": 22,
+        "correct": 89,
+        "different_accuracy": 0.4659090909090909,
+        "direct_accuracy": 0.5,
+        "mapping_consistency": 0.07954545454545454,
+        "n": 176,
+        "reverse_accuracy": 0.5113636363636364,
+        "same_accuracy": 0.5454545454545454
+      },
+      "constant_accuracy": 0.5,
+      "deterministic_root_equality_accuracy": 1,
+      "real_runs": 44,
+      "real_jobs": 44,
+      "max_prompt_tokens": 86,
+      "all_choices": {
+        "A": 176
+      },
+      "option_mass_min": 0.00034755811793729663,
+      "option_mass_max": 0.0007477198960259557,
+      "gradient_updates": 0,
+      "source_refetch": "PASS",
+      "independent_recalculation": true,
+      "verified_labels": 176,
+      "labels_sha256": "75bd4ab72a88d0ba13a3de667c60d1597983c2edf10905bb0825603e2054a2b1"
+    },
+    "artifacts": [
+      {
+        "name": "simulacra-r2-inputs",
+        "id": 18313875084,
+        "seal": "46cf8e2612d4620aff96c2b4937c6b9d1c1b7270b1f5a34765a7b34af11252ac",
+        "zip_sha256": "52255b380438c54f455f9ab7481406f8a9ecc69b1850719deda246678abeb5ce",
+        "file_sha256": "45cac45fe6d7731871e198b31c7f137f611b9508265091df1df2c9b1d388d2d3",
+        "rows": 176,
+        "blocks": 0,
+        "max_prompt_bytes": 85,
+        "registry": {
+          "name": "inputs",
+          "path": "registry/research/JANUS_SIMULACRA_R2_52925096179_INPUTS.json",
+          "commit": "f3d0b50dc5fc97dcc2275926f2b155a3e9dc5ca4",
+          "blob": "f869e1a4bc24387d7c16dcb80c4e81c3fc6b6e61",
+          "blob_verified": true
+        }
+      },
+      {
+        "name": "simulacra-r2-source",
+        "id": 18312238940,
+        "seal": "3975f50a610360f2f42b171a2b71279ed61e7954aa1601487d8fdcdb9dac9081",
+        "zip_sha256": "9b1412d56748e44f790ba69de037eb49a6236157f70634f0848d268860b785c4",
+        "file_sha256": "1fec3b4dd56d647b84bd5401cc325134e7f1b1bb1a67c8916c8ac9dbc6a00b09",
+        "rows": 0,
+        "blocks": 22,
+        "max_prompt_bytes": 0,
+        "registry": {
+          "name": "source",
+          "path": "registry/research/JANUS_SIMULACRA_R2_52925096179_SOURCE.json",
+          "commit": "90569db1e063d3306238203ec4c1c818b9bb02b0",
+          "blob": "4a4da61142839afb24138742b26f691f540ff93e",
+          "blob_verified": true
+        }
+      },
+      {
+        "id": 18313167472,
+        "name": "simulacra-r2-predictions",
+        "seal": "237d79182b493be2dcf38bcc27500a6123b4bea02eebbb123d8f2f90aa4b8be6",
+        "zip_sha256": "1f68a0f4018322439e63a27f2efe88149db13de6fab5feb365249f8d0016c657",
+        "file_sha256": "dab4ae5e43d95930379158055f6605495ed04782232e3708cf4b2152bf6eb0da",
+        "rows": 176,
+        "choices": {
+          "A": 176
+        },
+        "min_mass": 0.00034755811793729663,
+        "max_mass": 0.0007477198960259557,
+        "checkpoint": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084",
+        "gradient_updates": 0,
+        "registry": {
+          "name": "predictions",
+          "path": "registry/research/JANUS_SIMULACRA_R2_52925096179_PREDICTIONS.json",
+          "commit": "ea8c57e7bdd78075b3695cd472bb5db451afd665",
+          "blob": "c05231b591384c2bb741e7184cff2f2e81ad63eb",
+          "blob_verified": true
+        }
+      },
+      {
+        "name": "simulacra-r2-report",
+        "id": 18313087252,
+        "seal": "441e80826cb5be46e10c4981c2b49fc4d029cf9a768688b560ff15b8c98cf118",
+        "zip_sha256": "863b0f7f5c72c24d66ae82ce8e8595b576b211003ab42d88b7942b14289b7a27",
+        "file_sha256": "20a4613829190d47c7aaac9cb6445221fc726e373de6777fbd2ad241cc2ba4f6",
+        "registry": {
+          "name": "report",
+          "path": "registry/research/JANUS_SIMULACRA_R2_52925096179_REPORT.json",
+          "commit": "c64ad4e2fc1b6178da328f885fb532630c8e7009",
+          "blob": "f5ed5356d808032c0c8e53904d613666b6007761",
+          "blob_verified": true
+        }
+      }
+    ],
+    "checkpoint_integrity": "Actual bytes checked by workflow preflight before and after inference; checkpoint SHA consistent across four independently downloaded and verified artifacts; binary not separately downloaded in external audit.",
+    "next": "Diagnose input-format and choice bias without changing model; compare native exact token scoring on novel separately sealed real roots with a preregistered abstention/calibration control. Keep OCEAN, Native Learning and promotion HOLD."
+  }
+}
