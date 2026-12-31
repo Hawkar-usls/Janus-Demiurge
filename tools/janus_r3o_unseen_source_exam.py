@@ -28,7 +28,7 @@ def main():
             if pair is not None and len(pair)>=2 and all(
                 (v.numel()>0 if isinstance(v,torch.Tensor) else bool(v)) for v in pair[:2]
             ):
-                unseen.append(row)
+                # A full fact must fit G66; tail-cropping can erase its prompt.\n                if len(row["fact"][0]+row["fact"][1])-1 <= 128:\n                    unseen.append(row)
         except (KeyError,TypeError,ValueError):
             continue
     # Keep the exam bounded and deterministic. Sources are real inventory records
