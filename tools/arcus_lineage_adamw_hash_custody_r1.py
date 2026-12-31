@@ -13,8 +13,7 @@ def main():
     event=h.sealed(h.OUT/"event.json")
     h.NEED(event["plan"]==q["sha256"] and event["authority"] is False,"CUSTODY_EVENT_BIND")
     if event["status"]!="OBSERVED":
-        print("ARCUS_LINEAGE HOLD_NO_REAL_HASH_SOURCE",flush=True)
-        return
+        raise RuntimeError("ARCUS_LINEAGE HOLD_NO_REAL_HASH_SOURCE: training forbidden")
     _,fit,_,_=h.inputs(q)
     parent,old_opt,_=h.recover_parent()
     h.NEED(parent.config.context_length==128,"PARENT_CONTEXT")
