@@ -86,7 +86,7 @@ def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> boo
     Identify the archive by path or schema, independently of the search topic.
     """
     ocean_id = re.compile(r"(?:^|[._/-])ocean(?:$|[._/-])", re.I)
-    if topic == "OCEAN" or ocean_id.search(rel):
+    if (topic == "OCEAN" or ocean_id.search(rel)\n            or Path(rel).name.casefold() == "janus_chosen_one_aura_path_r1_2026_12_31.json"):
         return True
     # Neutral containers can embed signed OCEAN receipts in lists or objects.
     # Inspect identity fields at every depth, without matching prose or URLs.
@@ -96,7 +96,7 @@ def ocean_training_hold(rel: str, parsed: Any = None, *, topic: str = "") -> boo
         if isinstance(obj, dict):
             for key in ("schema", "artifact_id", "artifact_uuid"):
                 value = obj.get(key)
-                if isinstance(value, str) and ocean_id.search(value):
+                if isinstance(value, str) and (ocean_id.search(value) or\n                        value == "janus.chosen_one.aura.future_observer.path_research_intake.v1"):
                     return True
             stack.extend(v for v in obj.values() if isinstance(v, (dict, list)))
         elif isinstance(obj, list):
