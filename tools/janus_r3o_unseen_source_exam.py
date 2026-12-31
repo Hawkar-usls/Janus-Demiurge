@@ -25,7 +25,9 @@ def main():
             continue
         try:
             pair=r1.fact_pair(row)
-            if pair and len(pair)>=2 and pair[0] and pair[1]:
+            if pair is not None and len(pair)>=2 and all(
+                (v.numel()>0 if isinstance(v,torch.Tensor) else bool(v)) for v in pair[:2]
+            ):
                 unseen.append(row)
         except (KeyError,TypeError,ValueError):
             continue
