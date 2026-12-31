@@ -32,7 +32,7 @@ jobs:
           assert hashlib.sha256(Path("tools/observer_r41_transitions.py").read_bytes()).hexdigest()==c["implementation"]
           assert c["checkpoint"]==r.CHECKPOINT and c["training_authorized"] is False and c["promotion_allowed"] is False
           assert sorted(sum(r.ROLES.values(),[]))==list(range(1,31))
-          assert c["protocol"]["sha256"]=="50a9b42524e9ab3f024d1a168f377d4ca00f8075e60992633943aa96eee5765b"
+          assert c["protocol"]["sha256"]=="364edabe969a94209708cdfbe064064beee884d2a79c2683061b159326cc3ada"
           PY
   source:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
