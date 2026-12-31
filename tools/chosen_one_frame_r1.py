@@ -82,7 +82,7 @@ def eligible(r):
 def question(r, choices, reverse, cue):
     need(len(choices)==2 and len(set(choices))==2 and set(choices)<=set(OPTIONS),"CHOICES")
     mapping="A=no B=yes" if reverse else "A=yes B=no"
-    p=(cue+"\n" if cue else "")+f"Outcome: {r['conclusion']}. Options: {choices[0]}/{choices[1]}. Fits either? {mapping}\nAnswer:"
+    p=(cue+"\n" if cue else "")+f"Outcome: {r['conclusion']}. Options: {choices[0]}/{choices[1]}. Fits? {mapping}\nAnswer:"
     need(p.isascii() and len(p.encode())+1+8<=128, "CONTEXT_HOLD")
     return p
 
