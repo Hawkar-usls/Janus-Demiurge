@@ -64,6 +64,9 @@ def main():
     evidence_path=ROOT/"candidate-evidence.json"
     evidence=json.loads(evidence_path.read_text()) if evidence_path.exists() else {}
     report=decide(state,evidence)
+    # CSTL is a separate mandatory shadow-admission lane, never a substitute for canonical exams.
+    from tools.janus_generation_cstl_shadow_r1 import bind
+    report["cstl_shadow_admission"]=bind(state,ROOT/"cstl-shadow-evidence.json")
     ROOT.mkdir(parents=True,exist_ok=True)
     report["sha256"]=digest(report)
     (ROOT/"decision.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
