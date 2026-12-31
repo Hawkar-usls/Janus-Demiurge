@@ -2,6 +2,11 @@
 import hashlib,json,os
 from pathlib import Path
 def sha(x): return hashlib.sha256(x).hexdigest()
+def generation_budget(prompt_tokens,context_length):
+ remaining=context_length-prompt_tokens
+ if remaining<16: raise RuntimeError("CONTEXT_HOLD")
+ return min(64,remaining)
+
 def main():
  import torch
  from janus_model.checkpoint_admission import PROMOTED,preflight
@@ -15,12 +20,14 @@ def main():
  for i,q in enumerate(questions):
   prompt="Q: "+q+"\nA:"
   ids=ByteTokenizer.encode(prompt,bos=True)
-  if len(ids)+64>model.config.context_length: raise RuntimeError("CONTEXT_HOLD")
+  budget=generation_budget(len(ids),model.config.context_length)
   torch.manual_seed(25000+i)
-  with torch.no_grad(): result=model.generate(torch.tensor([ids],dtype=torch.long),max_new_tokens=64,temperature=0.65,top_k=20)
-  answer=ByteTokenizer.decode(result[0].tolist()[len(ids):])
-  rows.append(dict(task=i+1,prompt_sha256=sha(prompt.encode()),answer=answer,answer_sha256=sha(answer.encode())))
- receipt=dict(schema="janus.simulacra.native_observation.r1",status="OBSERVED_GRADING_HOLD",checkpoint_sha256=ck,run_id=os.environ["GITHUB_RUN_ID"],commit=os.environ["GITHUB_SHA"],independent_exam=False,training=False,outputs=rows)
+  with torch.no_grad(): result=model.generate(torch.tensor([ids],dtype=torch.long),max_new_tokens=budget,temperature=0.65,top_k=20)
+  generated_ids=result[0].tolist()[len(ids):]
+  answer=ByteTokenizer.decode(generated_ids)
+  rows.append(dict(task=i+1,prompt=prompt,prompt_sha256=sha(prompt.encode()),prompt_tokens=len(ids),generation_budget=budget,generated_token_ids=generated_ids,answer=answer,answer_sha256=sha(answer.encode())))
+ if preflight(PROMOTED)!=ck: raise RuntimeError("CHECKPOINT_DRIFT_HOLD")
+ receipt=dict(schema="janus.simulacra.native_observation.r1",status="OBSERVED_GRADING_HOLD",checkpoint_sha256=ck,context_length=model.config.context_length,run_id=os.environ["GITHUB_RUN_ID"],commit=os.environ["GITHUB_SHA"],independent_exam=False,training=False,outputs=rows)
  raw=(json.dumps(receipt,sort_keys=True,ensure_ascii=False,indent=2)+"\n").encode()
  Path("simulacra_native_receipt.json").write_bytes(raw)
  print(json.dumps(dict(checkpoint_sha256=ck,receipt_sha256=sha(raw),tasks=len(rows),status=receipt["status"])))
