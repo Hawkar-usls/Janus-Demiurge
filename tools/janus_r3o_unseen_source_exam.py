@@ -132,7 +132,9 @@ def main():
     result={"schema":"janus.r3o.unseen.source.exam.v1","plan":q["sha256"],
       "candidate_receipt":receipt["sha256"],"r3n7_prior_exam":exam["sha256"],
       "unseen_source_count":len(unseen),"unseen_source_sha256":[z["sha256"] for z in unseen],
-      "frozen_split_excluded":True,"training_modified":False,"outcomes":outcomes,\n      "r3p_token_gap_diagnostic":{"scope":"FIRST_8_SHA_SORTED_UNSEEN_SOURCES_FIRST_12_ANSWER_TOKENS",\n         "rows":diagnostics,"summary":diagnostic_summary,"diagnostic_only":True},
+      "frozen_split_excluded":True,"training_modified":False,"outcomes":outcomes,
+      "r3p_token_gap_diagnostic":{"scope":"FIRST_8_SHA_SORTED_UNSEEN_SOURCES_FIRST_12_ANSWER_TOKENS",
+         "rows":diagnostics,"summary":diagnostic_summary,"diagnostic_only":True},
       "formal_maat_five_axis_pass":False,"production_authority":False,"g66_unchanged":True,
       "status":"RESEARCH_ACQUISITION_CANDIDATE__FORMAL_MAAT_HOLD" if valid else "HOLD_NO_UNSEEN_ACQUISITION"}
     h.save(h.OUT/"r3o-unseen-source-exam.json",result)
