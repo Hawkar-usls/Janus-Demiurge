@@ -1,0 +1,121 @@
+name: JANUS CHOSEN ONE PATH R1 read-only diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_path_r1.py'
+      - '.github/workflows/janus-chosen-one-path-r1.yml'
+      - 'janus_model/memory_admission.py'
+      - 'tests/test_native_memory_admission.py'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_path_r1.py'
+      - '.github/workflows/janus-chosen-one-path-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: chosen-one-path-r1-20261231
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.chosen_one_path_r1 contract
+      - run: python -m unittest -v tests.test_native_memory_admission
+  prepare:
+    needs: contract
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.chosen_one_path_r1 prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-path-r1-inputs
+          path: runtime/chosen-one-path-r1/inputs.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-path-r1-source
+          path: runtime/chosen-one-path-r1/source.json
+          if-no-files-found: error
+          retention-days: 30
+  predict:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-path-r1-inputs
+          path: runtime/chosen-one-path-r1
+      - run: python -m tools.chosen_one_path_r1 predict
+      - run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-path-r1-predictions
+          path: runtime/chosen-one-path-r1/predictions.json
+          if-no-files-found: error
+          retention-days: 30
+  grade:
+    needs: predict
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-path-r1-inputs
+          path: runtime/chosen-one-path-r1
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-path-r1-source
+          path: runtime/chosen-one-path-r1
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-path-r1-predictions
+          path: runtime/chosen-one-path-r1
+      - run: python -m tools.chosen_one_path_r1 grade
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-path-r1-report
+          path: runtime/chosen-one-path-r1/report.json
+          if-no-files-found: error
+          retention-days: 30
