@@ -1,0 +1,137 @@
+name: JANUS ARCUS R3V Frozen Numeric Copy Diagnostic A
+# Previously examined R3U real evidence; frozen diagnostic only, not a blind exam.
+# No earlier diagnostic or training producer is triggered by these paths.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/janus_r3v_evidence_extraction_exam.py'
+      - '.github/workflows/janus-arcus-r3v-evidence-extraction-exam.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: janus-arcus-r3v-evidence-extraction-exam
+  cancel-in-progress: false
+jobs:
+  frozen-independent-exam:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Restore exact current source snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .sha)" = "$GITHUB_SHA"
+          for attempt in 1 2 3 4 5; do
+            rm -f /tmp/janus-r3v-source.tar.gz
+            if gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > /tmp/janus-r3v-source.tar.gz \
+              && tar -tzf /tmp/janus-r3v-source.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-r3v-source.tar.gz --strip-components=1
+              rm -f /tmp/janus-r3v-source.tar.gz
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep $((attempt * 8))
+          done
+      - name: Verify original run and download SHA-bound immutable archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN=52961853706
+          CODE=d329ff21b1b4612280d07076b106c66d797d72f1
+          OUT=runtime/r3s-replay
+          mkdir -p "$OUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e \
+            --arg code "$CODE" --argjson run "$RUN" \
+            '.id == $run and .head_sha == $code and .head_branch == "main" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .event == "push"' >/dev/null
+          fetch_archive() {
+            local key="$1" id="$2" expected="$3" name="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e \
+              --argjson run "$RUN" --argjson id "$id" --arg code "$CODE" \
+              --arg hash "sha256:$expected" --arg name "$name" \
+              '.id == $id and .name == $name and .expired == false and .digest == $hash and .workflow_run.id == $run and .workflow_run.head_sha == $code and .workflow_run.head_branch == "main"' >/dev/null
+            for attempt in 1 2 3; do
+              rm -f "$OUT/$key.zip"
+              if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$OUT/$key.zip" \
+                && printf '%s  %s\n' "$expected" "$OUT/$key.zip" | sha256sum --check --status; then
+                chmod 400 "$OUT/$key.zip"
+                echo "Verified historical archive $key $id $expected"
+                return
+              fi
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+              sleep $((attempt * 5))
+            done
+          }
+          fetch_archive plan 18328458561 37b252b0503dd82384e2f65f6de97b583575b057dbaa27d943a64662d50063f4 "hash-crystal-r1-plan-$RUN"
+          fetch_archive candidates 18329085970 773a48decf97a59b5c5a446e29c6d2a9c243562bf7a80f2d95a929993cc8c42d "hash-crystal-r1-candidates-$RUN"
+          fetch_archive exam 18327754142 fd9547d8a730843b6ece0324752f777ecf42e9988a139bec6aee6a27cb430119 "hash-crystal-r1-exam-$RUN"
+          RUN=52967035694
+          CODE=8de86909d04504b2c5dd41de104d24a92a3ede97
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e \
+            --arg code "$CODE" --argjson run "$RUN" \
+            '.id == $run and .head_sha == $code and .head_branch == "main" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .event == "push"' >/dev/null
+          fetch_archive r3s 18330093561 3f0c89032aeb10b4462db0eca2ca9c86053152c68a8aba012030e97de9d9c7a3 "arcus-r3s-frozen-prefix-exam-$RUN"
+          RUN=52969046000
+          CODE=21e92d74638e1105ddc056b8df48337d88a227da
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e \
+            --arg code "$CODE" --argjson run "$RUN" \
+            '.id == $run and .head_sha == $code and .head_branch == "main" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .event == "push"' >/dev/null
+          fetch_archive r3t 18331856146 cf8539c755bb1bedb79116b746d86f161e5477aff8b8ba9263f4da8523eb7d80 "arcus-r3t-source-grounding-exam-$RUN"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Restore original G66 custody and exact historical registry snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+          SOURCE=b81a915d8674ce5eb410a2a45c36679218b4c987
+          test "$(gh api "repos/Hawkar-usls/janus-meta-registry/commits/$SOURCE" --jq .sha)" = "$SOURCE"
+          mkdir -p runtime/registry-assimilation-source
+          for attempt in 1 2 3 4 5; do
+            rm -f /tmp/janus-r3v-registry.tar.gz
+            if gh api "repos/Hawkar-usls/janus-meta-registry/tarball/$SOURCE" > /tmp/janus-r3v-registry.tar.gz \
+              && tar -tzf /tmp/janus-r3v-registry.tar.gz >/dev/null; then
+              tar -xzf /tmp/janus-r3v-registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
+              printf '%s\n' "$SOURCE" > runtime/registry-assimilation-source/.janus-registry-source-commit
+              rm -f /tmp/janus-r3v-registry.tar.gz
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep $((attempt * 8))
+          done
+      - name: Freeze new external public real source records before inference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile tools/janus_r3v_evidence_extraction_exam.py
+          python -m tools.janus_r3v_evidence_extraction_exam prepare
+      - name: Preserve source-provenance plan before model inference (no labels)
+        uses: actions/upload-artifact@v4
+        with:
+          name: arcus-r3v-source-plan-${{ github.run_id }}
+          path: runtime/r3s-replay/r3v-source-plan.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Independent open-book versus closed extraction on frozen checkpoints
+        run: python -m tools.janus_r3v_evidence_extraction_exam exam
+      - name: Preserve sealed aggregate R3V receipt only
+        uses: actions/upload-artifact@v4
+        with:
+          name: arcus-r3v-evidence-extraction-exam-${{ github.run_id }}
+          path: runtime/r3s-replay/r3v-receipt.json
+          if-no-files-found: error
+          retention-days: 30
