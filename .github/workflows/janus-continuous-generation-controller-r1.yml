@@ -72,10 +72,31 @@ jobs:
           before=e["before"]
           if subprocess.run(["git","cat-file","-e",before],capture_output=True).returncode!=0:
               raise ValueError("INTAKE_BASE_UNAVAILABLE")
-          # An already existing intake must not be replayed.
-          if not Path(name).is_file() or subprocess.run(["git","cat-file","-e",before+":"+name],capture_output=True).returncode==0:
-              raise SystemExit(0)
+          if not Path(name).is_file():raise SystemExit(0)
           c=json.loads(Path(name).read_bytes())
+          old=subprocess.run(["git","show",before+":"+name],capture_output=True)
+          if old.returncode==0:
+              prior=json.loads(old.stdout)
+              if prior==c:raise SystemExit(0)
+              # A single proven pre-inference source repair may follow an
+              # initial failed run. No recovery of a recovery or graded exam.
+              assert "recovery" not in prior and "recovery" in c
+              assert prior["checkpoint"]==c["checkpoint"] and prior["implementation"]!=c["implementation"]
+              fix=c["recovery"]
+              prefix="repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+fix["run"]
+              def api(path):
+                  return json.loads(subprocess.check_output(["gh","api",path],timeout=45))
+              run=api(prefix)
+              assert run["head_sha"]==fix["head"] and run["conclusion"]=="failure" and run["event"]=="push" and run["head_branch"]=="main" and run["run_attempt"]==1
+              jobs=api(prefix+"/jobs")["jobs"]
+              assert any(j["name"]=="observer-transition / source" and j["conclusion"]=="success" for j in jobs)
+              assert any(j["name"]=="observer-transition / forecast" and j["conclusion"]=="failure" and any(s["name"]=="Project real evidence through frozen Native Model and PRISM" and s["conclusion"]=="failure" for s in j["steps"]) for j in jobs)
+              assert any(j["name"]=="observer-transition / grade" and j["conclusion"]=="skipped" for j in jobs)
+              artifacts=api(prefix+"/artifacts")["artifacts"]
+              assert not any(a["name"].startswith(("observer-r41-forecast-","observer-r41-grade-")) for a in artifacts)
+              assert any(a["id"]==fix["source_artifact_id"] and a["name"]=="observer-r41-source-"+fix["run"] and a["digest"]=="sha256:"+fix["source_zip_sha256"] for a in artifacts)
+          else:
+              assert "recovery" not in c
           d=json.loads(Path("runtime/generation-controller/decision.json").read_bytes())
           assert d["production_authority"] is False and d["champion_sha256"]==c["checkpoint"]
           assert c["training_authorized"] is False and c["promotion_allowed"] is False

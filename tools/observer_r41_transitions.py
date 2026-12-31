@@ -1,6 +1,7 @@
 """Real HAPT chronological observations. Frozen Native Model; no gradient authority.
 Reference/fit/gate/test subjects never overlap. All complete 10s episodes on
-the acquisition clock; no label-conditioned test selection, padding or splicing.
+the acquisition clock for fit/gate/test; no label-conditioned test selection, padding or splicing.
+Reference groups are unordered computational batches of actual labelled 2s windows, never scored as time episodes.
 """
 import hashlib
 import io
@@ -16,8 +17,8 @@ URL="https://archive.ics.uci.edu/static/public/341/smartphone+based+recognition+
 CHECKPOINT="2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
 NS=2_000_000_000
 BASE=(.60,.33,.35,.05,NS)
-ROLES={"reference":list(range(1,11)),"fit":list(range(11,17)),
-       "gate":list(range(17,21)),"test":list(range(21,31))}
+ROLES={"reference":list(range(1,15)),"fit":list(range(15,18)),
+       "gate":list(range(18,21)),"test":list(range(21,31))}
 OLD={"repeat":3,"expiry":3,"margin":1.01}
 def need(ok,msg):
     if not ok:raise ValueError(msg)
@@ -40,6 +41,7 @@ def acquire():
         need(f.geturl().startswith("https://archive.ics.uci.edu/"),"ORIGIN")
         raw=f.read(150_000_001)
     need(0<len(raw)<=150_000_000,"SIZE")
+    need(sha(raw)=="4ac4ae064227c07045a99551876b54d204837e995e298b6488559e209b3deb09","ARCHIVE_DRIFT")
     z=ZipFile(io.BytesIO(raw))
     names=z.namelist()
     if not any(n.endswith("RawData/labels.txt") for n in names):
@@ -53,7 +55,13 @@ def acquire():
     labels=np.loadtxt(io.BytesIO(z.read(labelname[0])),dtype=int,ndmin=2)
     need(labels.shape[1]==5 and set(labels[:,1])==set(range(1,31)) and set(labels[:,2])==set(range(1,13)),"LABEL_SCHEMA")
     roles={p:k for k,v in ROLES.items() for p in v}
-    records=[];members={};occ=Counter()
+    records=[];members={};occ=Counter();ref_atoms=defaultdict(list)
+    def measure(sample):
+        sid=sha(sample.astype("<f8").tobytes());occ[sid]+=1
+        m=sample.mean(0)
+        x=(np.stack([np.sign(m)*np.log1p(abs(m)),np.log1p(sample.std(0)),
+              np.log1p(abs(sample).mean(0)),np.log1p(np.sqrt((sample**2).mean(0)))],axis=1).ravel()/8).tolist()
+        return sid,x
     for exp,subject in sorted({(int(a),int(b)) for a,b in labels[:,:2]}):
         parts=[]
         for sensor in ("acc","gyro"):
@@ -70,14 +78,21 @@ def acquire():
             # and indexing-origin sample at either end of a published label.
             need(0<=lo<hi<=len(data) and np.all(truth[lo+1:hi]==-2),"LABEL_INTERVAL")
             truth[lo+1:hi]=int(activity-1) if activity<=6 else -1
+        if roles[subject]=="reference":
+            # Keep every complete nonoverlapping 2s window strictly inside a
+            # stable published interval, even when a 10s episode cannot fit.
+            for _,_,activity,lo,hi in labels[(labels[:,0]==exp)&(labels[:,1]==subject)]:
+                if activity>6:continue
+                for off in range(int(lo)+1,int(hi)-99,100):
+                    need(np.all(truth[off:off+100]==activity-1),"REFERENCE_LABEL")
+                    sid,x=measure(data[off:off+100])
+                    ref_atoms[int(activity)-1].append((dict(subject=subject,exp=exp,start=off,id=sid),x))
+            continue
         for start in range(0,len(data)-499,500):
             ids=[];features=[];targets=[]
             for j in range(5):
                 off=start+j*100;sample=data[off:off+100]
-                sid=sha(sample.astype("<f8").tobytes());ids.append(sid);occ[sid]+=1
-                m=sample.mean(0)
-                features.append((np.stack([np.sign(m)*np.log1p(abs(m)),np.log1p(sample.std(0)),
-                        np.log1p(abs(sample).mean(0)),np.log1p(np.sqrt((sample**2).mean(0)))],axis=1).ravel()/8).tolist())
+                sid,x=measure(sample);ids.append(sid);features.append(x)
                 lab=truth[off:off+100]
                 targets.append(int(lab[0]) if np.all(lab==lab[0]) else -2)
             key=digest([exp,subject,start,ids])
@@ -88,13 +103,30 @@ def acquire():
         role=row["role"];key=row["key"]
         if any(occ[s]!=1 for s in row["ids"]):
             excluded[role]+=1;continue
-        if role=="reference":
-            if not (y[0]>=0 and all(v==y[0] for v in y)):continue
-            dev[key]=y[0]
-        elif role=="test":answers[key]=y
+        if role=="test":answers[key]=y
         else:dev[key]=-1;tune[key]=y
         rows.append(row)
-    need(len(rows)==len({r["key"] for r in rows}) and all(sum(r["subject"]==s for r in rows)>5 for s in range(1,31)),"SUPPORT")
+    # R3 projection expects batches of five. Reference windows are only a
+    # labelled neighbor bank; no time semantics or cross-interval episode.
+    support={}
+    for activity in range(6):
+        original=ref_atoms[activity]
+        clean=[(m,x) for m,x in original if occ[m["id"]]==1]
+        excluded["reference_windows"]+=len(original)-len(clean)
+        support[str(activity)]=5*(len(clean)//5)
+        for i in range(0,len(clean)-4,5):
+            batch=clean[i:i+5];refs=[m for m,x in batch];ids=[m["id"] for m in refs]
+            key=digest(["reference",activity,refs])
+            rows.append(dict(key=key,role="reference",subject=refs[0]["subject"],
+                             reference_members=refs,ids=ids,x=[x for m,x in batch]))
+            dev[key]=activity
+    print("HAPT_REFERENCE_SUPPORT",support)
+    need(min(support.values())>=100,"CLASS_SUPPORT")
+    need(len(rows)==len({r["key"] for r in rows}) and
+         {m["subject"] for r in rows if r["role"]=="reference" for m in r["reference_members"]}==set(ROLES["reference"])
+         and all(sum(r["subject"]==s for r in rows if r["role"]!="reference")>5 for s in range(15,31)),"SUPPORT")
+    need(digest([r for r in rows if r["role"]=="test"])=="a48b92cdec3c293ad0700eefafa5cee688802c51800054c0270c046ec6bdccd2"
+         and digest(answers)=="d73e0490b22b0481dc571d63ff69590190ff6eb9ecb2893dd33446d6cc3561d8" and len(answers)==774,"TEST_DRIFT")
     need(set(answers).isdisjoint(dev) and set(tune)<=set(dev),"SPLIT")
     save("inputs",rows=rows)
     save("development",labels=dev)
@@ -102,9 +134,10 @@ def acquire():
     save("answers",labels=answers)
     save("source",archive_sha256=sha(raw),doi="10.24432/C54G7M",url=URL,
          label_file_sha256=sha(z.read(labelname[0])),members=members,roles=ROLES,
-         duplicate_quarantine=dict(excluded),projection=digest(rows),development=digest(dev),
+         duplicate_quarantine=dict(excluded),reference_support=support,projection=digest(rows),development=digest(dev),
          tuning=digest(tune),labels=digest(answers),checkpoint=CHECKPOINT,
-         clock="50Hz acquisition samples; fixed nonoverlapping 500-sample episodes",
+         clock="50Hz acquisition samples; fixed nonoverlapping 500-sample episodes outside reference; reference 100-sample stable windows",
+         recovery_of="52925222347",test_projection_sha256=digest([r for r in rows if r["role"]=="test"]),
          source_run=os.environ["GITHUB_RUN_ID"],source_commit=os.environ["GITHUB_SHA"])
     print("HAPT_SOURCE",sha(raw),len(rows),len(answers),dict(excluded))
 
