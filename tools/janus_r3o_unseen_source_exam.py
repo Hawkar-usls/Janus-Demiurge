@@ -10,6 +10,41 @@ from tools import registry_assimilation_continuation_r2 as r2
 from janus_model import train_registry as n
 from janus_model.extensions import generation67_proof as g67
 
+
+@torch.no_grad()
+def token_gap(model,x,y,limit=12):
+    """Read-only paired free/teacher-forced trace on a fixed answer prefix."""
+    model.eval()
+    prefix=x[0,:int((y[0]==-100).sum())+1].tolist()
+    target=y[0][y[0]!=-100].tolist()
+    h.NEED(bool(prefix) and bool(target),"R3P_NONEMPTY_SOURCE")
+    free_context=list(prefix)
+    teacher_context=list(prefix)
+    trace=[]
+    for i,truth in enumerate(target[:limit]):
+        fc=torch.tensor(free_context[-model.config.context_length:],dtype=torch.long)[None,:]
+        tc=torch.tensor(teacher_context[-model.config.context_length:],dtype=torch.long)[None,:]
+        free_logits,_=model(fc)
+        teacher_logits,_=model(tc)
+        free_scores=free_logits[0,-1].float()
+        teacher_scores=teacher_logits[0,-1].float()
+        free_pred=int(free_scores.argmax())
+        teacher_pred=int(teacher_scores.argmax())
+        logp=torch.log_softmax(teacher_scores,dim=-1)
+        trace.append({"position":i,"free_correct":free_pred==truth,
+          "teacher_top1_correct":teacher_pred==truth,
+          "teacher_truth_rank":int((teacher_scores>teacher_scores[truth]).sum())+1,
+          "teacher_truth_nll":float(-logp[truth]),
+          "teacher_truth_probability":float(logp[truth].exp()),
+          "free_prefix_matches_truth":free_context==teacher_context})
+        free_context.append(free_pred)
+        teacher_context.append(truth)
+    return {"evaluated_tokens":len(trace),"answer_tokens":len(target),
+      "first_divergence":next((z["position"] for z in trace if not z["free_correct"]),None),
+      "teacher_top1_count":sum(z["teacher_top1_correct"] for z in trace),
+      "free_top1_count":sum(z["free_correct"] for z in trace),
+      "trace":trace}
+
 def main():
     h.scope()
     q=h.validate_plan()
@@ -72,11 +107,34 @@ def main():
           "baseline_unseen_free_exact":sum(oldfree),"retention_pass":retained,
           "anchor_regression":anchor_delta,"protected_regressions":regress,
           "semantic_nll_gain":1-after["semantic_nll"]/before["semantic_nll"]}
+    # Predeclared fixed subset: first eight SHA-sorted disjoint sources, first 12
+    # answer tokens. Diagnostic only; never select/train on closed answers.
+    diagnostics=[]
+    diagnostic_models={"G66":parent}
+    for arm in ("CONTROL","COMPETITIVE"):
+        info=receipt["arms"][arm]
+        diagnostic_models[arm],_=n.load_checkpoint(
+            h.OUT/("R3N7_"+arm)/"candidate.pt",expected_sha256=info["sha256"])
+    for i,(x,y,_) in enumerate(batches[:8]):
+        diagnostics.append({"source_sha256":unseen[i]["sha256"],
+          "arms":{arm:token_gap(model,x,y) for arm,model in diagnostic_models.items()}})
+    diagnostic_summary={}
+    for arm in diagnostic_models:
+        samples=[row["arms"][arm] for row in diagnostics]
+        diagnostic_summary[arm]={"sources":len(samples),
+          "evaluated_tokens":sum(s["evaluated_tokens"] for s in samples),
+          "teacher_top1_count":sum(s["teacher_top1_count"] for s in samples),
+          "free_top1_count":sum(s["free_top1_count"] for s in samples),
+          "first_token_correct":sum(s["trace"][0]["free_correct"] for s in samples),
+          "mean_teacher_truth_nll":sum(z["teacher_truth_nll"] for s in samples
+             for z in s["trace"])/sum(s["evaluated_tokens"] for s in samples)}
     valid=receipt["equal_accepted_steps"] and outcomes["COMPETITIVE"]["retention_pass"] and outcomes["COMPETITIVE"]["new_unseen_free_exact"]>0
     result={"schema":"janus.r3o.unseen.source.exam.v1","plan":q["sha256"],
       "candidate_receipt":receipt["sha256"],"r3n7_prior_exam":exam["sha256"],
       "unseen_source_count":len(unseen),"unseen_source_sha256":[z["sha256"] for z in unseen],
       "frozen_split_excluded":True,"training_modified":False,"outcomes":outcomes,
+      "r3p_token_gap_diagnostic":{"scope":"FIRST_8_SHA_SORTED_UNSEEN_SOURCES_FIRST_12_ANSWER_TOKENS",
+         "rows":diagnostics,"summary":diagnostic_summary,"diagnostic_only":True},
       "formal_maat_five_axis_pass":False,"production_authority":False,"g66_unchanged":True,
       "status":"RESEARCH_ACQUISITION_CANDIDATE__FORMAL_MAAT_HOLD" if valid else "HOLD_NO_UNSEEN_ACQUISITION"}
     h.save(h.OUT/"r3o-unseen-source-exam.json",result)
