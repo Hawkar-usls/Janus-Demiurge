@@ -187,6 +187,8 @@ class MemoryAdmissionTests(unittest.TestCase):
         # Unit-test inputs are not research or training evidence.
         for i, (rel, schema, authority) in enumerate((
             ("data/ocean/receipt.json", "other", False),
+            ("registry/research/JANUS_CHOSEN_ONE_AURA_PATH_R1_2026_12_31.json", "other", False),
+            ("data/path_intake_alias.json", "janus.chosen_one.aura.future_observer.path_research_intake.v1", True),
             ("data/copied_receipt.json", "janus.ocean.immutable_pair_archive.r1", False),
             ("data/copied_receipt.json", "janus.ocean.immutable_pair_archive.r1", True),
         )):
