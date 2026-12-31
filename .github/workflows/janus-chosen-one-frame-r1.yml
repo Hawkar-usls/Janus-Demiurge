@@ -1,0 +1,124 @@
+name: JANUS CHOSEN ONE R1 Frame Observation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_frame_r1.py'
+      - '.github/workflows/janus-chosen-one-frame-r1.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/chosen_one_frame_r1.py'
+      - '.github/workflows/janus-chosen-one-frame-r1.yml'
+permissions:
+  contents: read
+concurrency:
+  group: chosen-one-r1-frame-observation
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.chosen_one_frame_r1 contract
+  prepare:
+    needs: contract
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 1cfa5b2bf23a1ecc4963c5ba1e67ff3dc39f26a3
+          path: chosen-one-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.chosen_one_frame_r1 prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-r1-inputs
+          path: runtime/chosen-one-r1/inputs.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-r1-source
+          path: runtime/chosen-one-r1/source.json
+          if-no-files-found: error
+          retention-days: 30
+  predict:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-r1-inputs
+          path: runtime/chosen-one-r1
+      - run: python -m tools.chosen_one_frame_r1 predict
+      - run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-r1-predictions
+          path: runtime/chosen-one-r1/predictions.json
+          if-no-files-found: error
+          retention-days: 30
+  grade:
+    needs: predict
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-r1-inputs
+          path: runtime/chosen-one-r1
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-r1-source
+          path: runtime/chosen-one-r1
+      - uses: actions/download-artifact@v4
+        with:
+          name: chosen-one-r1-predictions
+          path: runtime/chosen-one-r1
+      - run: python -m tools.chosen_one_frame_r1 grade
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chosen-one-r1-report
+          path: runtime/chosen-one-r1/report.json
+          if-no-files-found: error
+          retention-days: 30
