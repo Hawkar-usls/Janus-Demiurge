@@ -21,7 +21,7 @@ function writeOnce(path,obj) {
 
 async function main() {
   const [mode,arg,path]=process.argv.slice(2);
-  if (!["latest","target"].includes(mode)||!path) throw Error("INVALID_MODE");
+  if (!["latest","target","batch"].includes(mode)||!path) throw Error("INVALID_MODE");
   const client=quicknetClient(); // built-in pinned public key; verification ON
   const info=await client.chain().info();
   if(info.hash!==HASH||info.public_key!==PUBLIC_KEY
@@ -39,6 +39,30 @@ async function main() {
   } else if(mode==="latest" && arg!=="-") {
     throw Error("LATEST_ONLY_DASH_MARKER_ACCEPTED");
   }
+  if(mode==="batch"){
+    const list=JSON.parse(fs.readFileSync(arg,"utf-8")).rounds;
+    if(!Array.isArray(list)||list.length<1||list.length>84||
+       new Set(list).size!==list.length||
+       list.some(r=>!Number.isSafeInteger(r)||r<1||GENESIS+(r-1)*PERIOD>Math.floor(Date.now()/1000)-3)){
+      throw Error("INVALID_CLOSED_ROUND_BATCH");
+    }
+    // All requested rounds are fixed and already released. No selection by value.
+    const records=[];
+    for(let i=0;i<list.length;i+=4){
+      records.push(...await Promise.all(list.slice(i,i+4).map(r=>verifiedBeacon(client,r))));
+    }
+    writeOnce(path,{schema:"janus.ocean.drand_quicknet_verified_batch.v1",chain_hash:HASH,beacons:records});
+    console.log(JSON.stringify({status:"SIGNED_QUICKNET_BATCH_OK",count:records.length}));
+    return;
+  }
+  const result=await verifiedBeacon(client,target);
+  writeOnce(path,result);
+  console.log(JSON.stringify({status:"SIGNED_QUICKNET_BEACON_OK",
+       chain_hash:HASH,round:result.round,
+       signature_verified_by_pinned_client:true,
+       provider_response_not_used_for_retrocausal_claim:true}));
+}
+async function verifiedBeacon(client,target) {
   // fetchBeacon performs BLS signature verification, including expected round.
   // If HTTP source is wrong, its public key drifts, or signature is invalid,
   // the official library fails and no beacon output is written.
@@ -60,11 +84,7 @@ async function main() {
     direct_beacon_http_source:"https://api.drand.sh/"+HASH,
     recorded_at_unix_ms:Date.now(),
   };
-  writeOnce(path,result);
-  console.log(JSON.stringify({status:"SIGNED_QUICKNET_BEACON_OK",
-       chain_hash:HASH,round:beacon.round,
-       signature_verified_by_pinned_client:true,
-       provider_response_not_used_for_retrocausal_claim:true}));
+  return result;
 }
 main().catch(e=>{
   console.error("DRAND_SIGNATURE_OR_CONNECTION_VALIDATION_FAILED");

@@ -1,0 +1,106 @@
+name: FUTURE OBSERVER Counterforecast R2 prospective pilot
+on:
+  push:
+    branches: [research/future-observer-r1-disclosure-20261230]
+    paths:
+      - 'protocol/FUTURE_OBSERVER_COUNTERFORECAST_R2/initial.json'
+      - 'protocol/FUTURE_OBSERVER_COUNTERFORECAST_R2/revise.json'
+      - 'protocol/FUTURE_OBSERVER_COUNTERFORECAST_R2/score.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: future-observer-counterforecast-r2-one-shot
+  cancel-in-progress: false
+jobs:
+  initial:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && github.event.head_commit.message == 'Launch Counterforecast R2 initial seal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: |
+          python -m py_compile tools/future_observer_counterforecast_r2.py
+          python -m tools.future_observer_counterforecast_r2 initial
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cf-r2-initial
+          path: ${{ runner.temp }}/counterforecast-r2/initial.json
+          if-no-files-found: error
+          retention-days: 45
+  revision:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && github.event.head_commit.message == 'Launch Counterforecast R2 revision seal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.future_observer_counterforecast_r2 revise
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cf-r2-revision
+          path: ${{ runner.temp }}/counterforecast-r2/revision.json
+          if-no-files-found: error
+          retention-days: 45
+  outcome-witness:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && github.event.head_commit.message == 'Launch Counterforecast R2 independent score'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.future_observer_counterforecast_r2 score
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cf-r2-witness
+          path: ${{ runner.temp }}/counterforecast-r2/witness.json
+          if-no-files-found: error
+          retention-days: 45
+  independent-evaluator:
+    needs: outcome-witness
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m tools.future_observer_counterforecast_r2 evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cf-r2-result
+          path: ${{ runner.temp }}/counterforecast-r2/result.json
+          if-no-files-found: error
+          retention-days: 45
