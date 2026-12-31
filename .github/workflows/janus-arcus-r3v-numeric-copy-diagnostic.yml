@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'tools/janus_r3v_evidence_extraction_exam.py'
-      - '.github/workflows/janus-arcus-r3v-evidence-extraction-exam.yml'
+      - 'tools/janus_r3v_numeric_copy_diagnostic.py'
+      - '.github/workflows/janus-arcus-r3v-numeric-copy-diagnostic.yml'
 permissions:
   contents: read
   actions: read
@@ -117,8 +117,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m py_compile tools/janus_r3v_evidence_extraction_exam.py
-          python -m tools.janus_r3v_evidence_extraction_exam prepare
+          python -m py_compile tools/janus_r3v_numeric_copy_diagnostic.py
+          python -m tools.janus_r3v_numeric_copy_diagnostic prepare
       - name: Preserve source-provenance plan before model inference (no labels)
         uses: actions/upload-artifact@v4
         with:
@@ -127,7 +127,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Independent open-book versus closed extraction on frozen checkpoints
-        run: python -m tools.janus_r3v_evidence_extraction_exam exam
+        run: python -m tools.janus_r3v_numeric_copy_diagnostic exam
       - name: Preserve sealed aggregate R3V receipt only
         uses: actions/upload-artifact@v4
         with:
