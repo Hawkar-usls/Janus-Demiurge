@@ -1,0 +1,31 @@
+name: JANUS CHOICE R1 Organ Contract Preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/choice_r1_organ_contract.py'
+      - '.github/workflows/janus-choice-r1-organ-contract.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-choice-r1-organ-contract
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify real organ entrypoints and seal receipt
+        run: python -m tools.choice_r1_organ_contract
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-choice-r1-organ-contract-receipt
+          path: runtime/choice-r1/organ-contract-receipt.json
+          if-no-files-found: error
