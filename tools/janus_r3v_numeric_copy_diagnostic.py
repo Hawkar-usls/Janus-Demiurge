@@ -198,7 +198,8 @@ def prepare():
     need(len({v["raw_source_sha256"] for v in manifest}) == 16, "R3V_UNIQUE_RAW")
     build_examples(records)  # preflight all real prompts/labels, no model load
     plan = seal_write(PLAN, {"schema": "janus.r3v.new.real.evidence.plan.v1",
-        "status": "FROZEN_BEFORE_MODEL_LOAD", "run": os.environ["GITHUB_RUN_ID"], "code": os.environ["GITHUB_SHA"],
+        "status": "R3V_A_REUSED_R3U_SOURCES_FROZEN_BEFORE_MODEL_LOAD",
+        "phase": "R3V_A", "previously_examined_sources": True, "fresh_holdout": False, "run": os.environ["GITHUB_RUN_ID"], "code": os.environ["GITHUB_SHA"],
         "historical_training_completion_cutoff_utc": CUTOFF,
         "source_provider": "PUBLIC_GITHUB_ACTIONS_REST_API",
         "external_repositories": len(PAIRS), "source_pairs": len(PAIRS), "sources": len(manifest),
