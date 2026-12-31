@@ -1,0 +1,169 @@
+name: JANUS CHOICE R1 Frozen Two-Stage Diagnostic
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/choice_r1_two_stage.py'
+      - '.github/workflows/janus-choice-r1-two-stage.yml'
+permissions:
+  contents: read
+concurrency:
+  group: janus-choice-r1-two-stage
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.choice_r1_two_stage contract
+  prepare:
+    needs: contract
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m tools.choice_r1_two_stage prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-initial-inputs
+          path: runtime/choice-r1-two-stage/initial_inputs.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-private-source
+          path: runtime/choice-r1-two-stage/source.json
+          if-no-files-found: error
+  initial:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-initial-inputs
+          path: runtime/choice-r1-two-stage
+      - run: python -m tools.choice_r1_two_stage initial
+      - run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-sealed-initial-predictions
+          path: runtime/choice-r1-two-stage/initial_predictions.json
+          if-no-files-found: error
+  reveal:
+    needs: initial
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-private-source
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-initial-inputs
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-sealed-initial-predictions
+          path: runtime/choice-r1-two-stage
+      - run: python -m tools.choice_r1_two_stage prepare_followup
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-followup-inputs
+          path: runtime/choice-r1-two-stage/followup_inputs.json
+          if-no-files-found: error
+  followup:
+    needs: reveal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-sealed-initial-predictions
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-followup-inputs
+          path: runtime/choice-r1-two-stage
+      - run: python -m tools.choice_r1_two_stage followup
+      - run: git diff --exit-code -- janus_model/checkpoints janus_model/state
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-sealed-followup-predictions
+          path: runtime/choice-r1-two-stage/followup_predictions.json
+          if-no-files-found: error
+  grade:
+    needs: followup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-private-source
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-initial-inputs
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-sealed-initial-predictions
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-followup-inputs
+          path: runtime/choice-r1-two-stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: choice-r1-sealed-followup-predictions
+          path: runtime/choice-r1-two-stage
+      - run: python -m tools.choice_r1_two_stage grade
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choice-r1-two-stage-report
+          path: runtime/choice-r1-two-stage/report.json
+          if-no-files-found: error
