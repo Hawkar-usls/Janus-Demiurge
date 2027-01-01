@@ -74,6 +74,8 @@ def admit(run_id, attempt):
            and pr.get("mergeable") is True and pr.get("mergeable_state") == "clean"
            and pr.get("base", {}).get("sha") == main
            and pr.get("head", {}).get("sha") == head, "CONDUCTOR_PR_NOT_CLEAN")
+    a.need(a.n.out("rev-list", "--parents", "-n", "1", head).split() == [head, main],
+           "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
     a.need((a.api("branches/main").get("protected") is True), "CONDUCTOR_UNPROTECTED_MAIN")
     a.need(verified_ci(pr) == (run_id, attempt), "CONDUCTOR_CI_SUPERSEDED")
     review_veto(a.pages("pulls/" + number + "/reviews"))

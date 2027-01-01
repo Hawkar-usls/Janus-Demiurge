@@ -12,6 +12,8 @@ CI. A trusted-main workflow verifies the exact source receipt, tree, scope,
 freshness, check identity and head, respects requested changes, and requests an
 ordinary protected squash merge. It then verifies the merged bytes on main.
 Any missing proof, stale state, failed check, or denied merge remains a hold.
+The producer commit must have the current main commit as its only parent, so
+the candidate CI executes the same contract that is trusted on main.
 This does not promote candidate weights or grant training authority. Other
 lanes retain their existing admission rules. A stale proposal that cannot pass
 protected merge still requires a separately verified recovery path.

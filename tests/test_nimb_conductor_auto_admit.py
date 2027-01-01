@@ -74,7 +74,8 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
 
         with patch.dict(m.os.environ, env, clear=True), \
              patch.object(m.a, "current_main", return_value=self.main), \
-             patch.object(m.a.n, "out", return_value=self.main), \
+             patch.object(m.a.n, "out", side_effect=lambda *args: (
+                 self.main if args == ("rev-parse", "HEAD") else self.head + " " + self.main)), \
              patch.object(m.a, "api", side_effect=api), \
              patch.object(m.a, "pages", side_effect=pages), \
              patch.object(m.a, "ci_run", return_value=self.run), \
