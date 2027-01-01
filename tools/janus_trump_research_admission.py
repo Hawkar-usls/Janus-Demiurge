@@ -382,10 +382,12 @@ def verify_proposal(pr, source, source_receipt, main):
     drift = sorted(changed_paths(source_sha, base_sha))
     trc.validate_benign_persistence_drift(drift)
 
-    expected_paths = {
+    allowed_paths = {
         CONTEXT_PATH, FRONTIER_PATH, WAKE_PATH, receipt_path(run, attempt),
     }
-    need(changed_paths(base_sha, head) == expected_paths, "PROPOSAL_PATHS")
+    changed = changed_paths(base_sha, head)
+    need(changed <= allowed_paths
+         and receipt_path(run, attempt) in changed, "PROPOSAL_PATHS")
     objective = read_json(base_sha, OBJECTIVE_PATH)
     context = read_json(head, CONTEXT_PATH)
     frontier = read_json(head, FRONTIER_PATH)
@@ -400,7 +402,7 @@ def verify_proposal(pr, source, source_receipt, main):
          and source_receipt["receipt_sha256"] == receipt["receipt_sha256"],
          "SOURCE_RECEIPT_PAYLOAD_BINDING")
     return {"branch": branch, "run": run, "attempt": attempt, "head": head,
-            "base": base_sha, "paths": expected_paths, "context": context,
+            "base": base_sha, "paths": changed, "context": context,
             "frontier": frontier, "receipt": receipt}
 
 

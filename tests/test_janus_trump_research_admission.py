@@ -213,6 +213,27 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
             pr, source, self.producer_receipt(pr, head), self.base)
         self.assertEqual(result["head"], head)
 
+    def test_unchanged_frontier_may_be_reused_from_current_main(self):
+        self.setUpGit()
+        frontier_path = self.repo / admission.FRONTIER_PATH
+        frontier_path.parent.mkdir(parents=True, exist_ok=True)
+        frontier_path.write_text(json.dumps(self.frontier, sort_keys=True),
+                                 encoding="utf-8")
+        self.git("add", admission.FRONTIER_PATH)
+        self.git("commit", "-qm", "publish identical frontier")
+        self.base = self.git("rev-parse", "HEAD")
+        self.source_sha = self.base
+        self.base_sha = self.base
+        self.receipt["source_sha"] = self.base
+        self.receipt["persist_base_sha"] = self.base
+        self.reseal_receipt()
+        pr, head = self.make_proposal()
+        source = {"head_branch": "main", "head_sha": self.base}
+        result = admission.verify_proposal(
+            pr, source, self.producer_receipt(pr, head), self.base)
+        self.assertNotIn(admission.FRONTIER_PATH, result["paths"])
+        self.assertEqual(result["frontier"], self.frontier)
+
     def test_proposal_rejects_extra_path_and_symlink(self):
         self.setUpGit()
         pr, _ = self.make_proposal(extra=True)
