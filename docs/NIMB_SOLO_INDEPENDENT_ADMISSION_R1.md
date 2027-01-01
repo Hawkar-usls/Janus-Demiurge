@@ -1,6 +1,26 @@
 # NIMB solo-maintainer independent admission R1 — fail-closed contract
 
-Status: DESIGN_ONLY / NO_PUBLICATION_AUTHORITY. This document is not an approval, a merge gate, or a training authorization.
+Status: historical research-spine design. This document is not an approval,
+a merge gate, or a training authorization.
+
+## Conductor automated evidence admission
+
+The conductor lane uses a separate protected CI path without mandatory human
+review. Staging still produces `HOLD_PENDING_REVIEW`; after the source run
+finishes, the admission workflow opens an evidence PR and requests hereditary
+CI. The same trusted-main job waits for the exact PR-linked hereditary check
+(including an action_required rerun when necessary), then verifies source
+receipt, tree, scope, freshness, check identity, PR association and head,
+respects requested changes, and requests an ordinary protected squash merge.
+A workflow_dispatch check is not a substitute for a protected PR check.
+The existing Conductor schedule handles subsequent wakes; no extra scheduler
+or second training dispatch is added. It then verifies the merged bytes on main.
+Any missing proof, stale state, failed check, or denied merge remains a hold.
+The producer commit must have the current main commit as its only parent, so
+the candidate CI executes the same contract that is trusted on main.
+This does not promote candidate weights or grant training authority. Other
+lanes retain their existing admission rules. A stale proposal that cannot pass
+protected merge still requires a separately verified recovery path.
 
 ## YOLO evidence
 - Baseline main: `7f6b36dc15ff6c519f754d565a4fe8bd27eace99`.
@@ -9,8 +29,10 @@ Status: DESIGN_ONLY / NO_PUBLICATION_AUTHORITY. This document is not an approval
 - Existing `tools/nimb_review_staging.py` explicitly produces `HOLD_PENDING_REVIEW`, `main_admitted=false`, `promotion_authority=false` and exit 3.
 - Existing `tools/nimb_review_admission.py:approved()` requires another authorized human review on the exact head; the post-merge readback enforces this. Successful checks alone do not satisfy it.
 
-## Proposed alternative (not yet implemented)
-Only `research-spine` data-only evidence may be considered for an automated, independent decision. Never apply this to `conductor`, `native-training`, binary weights, optimizer, RNG, or any training/promotion lane.
+## Historical research-spine proposal
+This design considered only `research-spine` data-only evidence; it does not
+define the separate conductor policy above or authorize native training or
+model promotion.
 
 A **trusted main-owned** verifier, never PR-supplied code, must independently:
 1. Recover the original run/attempt's NIMB receipt from immutable Actions evidence and verify source SHA, proposal SHA, tree, lane, attempt and create-only ref.

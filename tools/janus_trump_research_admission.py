@@ -511,8 +511,8 @@ def verify_ci_run(run, attempt, branch, head, pr_number, base):
 
 
 def wait_for_pr_ci(run, attempt, branch, head, pr_number, base, *,
-                   timeout_seconds=840, poll_seconds=5):
-    need(BRANCH.fullmatch(branch) and SHA.fullmatch(head), "CI_WAIT_IDENTITY")
+                   timeout_seconds=840, poll_seconds=5, branch_pattern=BRANCH):
+    need(branch_pattern.fullmatch(branch) and SHA.fullmatch(head), "CI_WAIT_IDENTITY")
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         data = api("actions/runs/" + run)
@@ -528,7 +528,8 @@ def wait_for_pr_ci(run, attempt, branch, head, pr_number, base, *,
     raise RuntimeError("TRUMP_ADMISSION_HOLD:CI_RUN_TIMEOUT")
 
 
-def request_pr_contract_ci(branch, head, pr_number, base):
+def request_pr_contract_ci(branch, head, pr_number, base, *, branch_pattern=BRANCH):
+    need(branch_pattern.fullmatch(branch) and SHA.fullmatch(head), "PR_CI_BRANCH")
     endpoint = (f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
                 f"branch={quote(branch, safe='')}&event=pull_request")
     runs = pages(endpoint, "workflow_runs")
@@ -557,7 +558,8 @@ def request_pr_contract_ci(branch, head, pr_number, base):
         need(data.get("conclusion") == "success"
              or data.get("status") in ("requested", "waiting", "queued", "in_progress"),
              "PR_CI_RUN_NOT_ADMISSIBLE")
-    return wait_for_pr_ci(run, attempt, branch, head, pr_number, base)
+    return wait_for_pr_ci(run, attempt, branch, head, pr_number, base,
+                          branch_pattern=branch_pattern)
 
 
 def review_veto(reviews):

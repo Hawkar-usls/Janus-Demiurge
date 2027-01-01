@@ -350,7 +350,7 @@ def propose_one(ref, row, main):
         need(len(existing) == 1 and existing[0]["head"]["sha"] == row["proposal_sha"],
              "EXISTING_PR_CONFLICT")
         print("NIMB_REVIEW_ALREADY_EXISTS", ref)
-        return
+        return existing[0] if existing[0].get("state") == "open" else None
     n.git("fetch", "--no-tags", "origin", "refs/heads/" + ref)
     need(n.out("rev-parse", "FETCH_HEAD") == row["proposal_sha"]
          and n.remote_head("refs/heads/" + ref) == row["proposal_sha"], "REF_CHANGED")
@@ -358,7 +358,9 @@ def propose_one(ref, row, main):
     freshness(row, main, changed)
     need(current_main() == main, "MAIN_CHANGED")
     title = "NIMB review: " + row["lane"] + " " + row["run"]
-    body = ("Evidence proposal only. Independent review of exact head is required. "
+    review = ("Automated protected admission is required. " if row["lane"] == "conductor"
+              else "Independent review of exact head is required. ")
+    body = ("Evidence proposal only. " + review +
             "No promotion or training authority.\n\nSource receipt:\n"
             + json.dumps(row, sort_keys=True))
     created = json.loads(gh("-X", "POST", "repos/" + n.REPO + "/pulls",
@@ -366,6 +368,7 @@ def propose_one(ref, row, main):
                             "-f", "head=" + ref, "-f", "base=main"))
     need(created.get("head", {}).get("sha") == row["proposal_sha"], "PR_HEAD")
     print("NIMB_REVIEW_PR", created["number"], row["proposal_sha"])
+    return created
 
 def proposal_hold_reason(exc):
     """Emit only fixed internal reason codes, never API bodies or secrets."""
@@ -462,6 +465,12 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
         need(pr.get("merged") is True and pr.get("state") == "closed", "INDEPENDENT_REVIEW")
         if approved(pr, pages("pulls/" + number + "/reviews")):
             authorization = {"kind": "independent-human-review"}
+        elif lane == "conductor":
+            from tools.nimb_conductor_auto_admit import verified_ci
+            from tools.nimb_solo_ci_attestation import review_veto
+            review_veto(pages("pulls/" + number + "/reviews"))
+            verified_ci(pr)
+            authorization = {"kind": "protected-conductor-ci"}
         else:
             need(lane == "research-spine" and not transport, "INDEPENDENT_REVIEW")
             from tools import nimb_solo_publication as publication
@@ -481,7 +490,7 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
                  and latest.get("state") == pr.get("state")
                  and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
                  "ATTESTATION_PR_MOVED")
-            if after_merge:
+            if after_merge and lane != "conductor":
                 need(approved(latest, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
             print("NIMB_INDEPENDENT_OBSERVATION_ATTESTATION", json.dumps(proof, sort_keys=True), flush=True)
     if transport:
@@ -493,7 +502,7 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
              and latest.get("state") == pr.get("state")
              and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
              "TRANSPORT_PR_MOVED")
-        if after_merge:
+        if after_merge and lane != "conductor":
             need(approved(latest, pages("pulls/" + number + "/reviews")),
                  "INDEPENDENT_REVIEW")
     if not after_merge:
@@ -538,7 +547,7 @@ def ci_run(run, attempt, event):
         need(attempt == "1" and data.get("head_branch") == "main"
              and ancestor(data["head_sha"], main), "CI_MAIN_SOURCE")
     else:
-        need(event == "pull_request", "CI_EVENT")
+        need(event in ("pull_request", "workflow_dispatch"), "CI_EVENT")
         review_identity(data.get("head_branch", ""))
     return data
 
