@@ -4,57 +4,19 @@ on:
   workflow_run:
     workflows:
       - "JANUS TRUMP Research Cycle"
-      - "Hereditary Learning Contract CI"
     types: [completed]
-    branches:
-      - main
-      - 'janus/trump-research/**'
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  request-hereditary-ci:
+  protected-admission:
     if: >-
       github.repository == 'Hawkar-usls/Janus-Demiurge' &&
       github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
       github.event.workflow_run.name == 'JANUS TRUMP Research Cycle' &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
-    permissions:
-      actions: write
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Verify the exact successful source run and dispatch contract CI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          TRUMP_RUN_ID: ${{ github.event.workflow_run.id }}
-          TRUMP_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python -m tools.janus_trump_research_admission dispatch-source "$TRUMP_RUN_ID" "$TRUMP_ATTEMPT"
-
-  protected-admission:
-    if: >-
-      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
-      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-      github.event.workflow_run.name == 'Hereditary Learning Contract CI' &&
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      startsWith(github.event.workflow_run.head_branch, 'janus/trump-research/') &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     concurrency:
@@ -67,7 +29,7 @@ jobs:
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Verify exact evidence and hereditary CI before protected squash merge
+      - name: Verify producer, run exact contract CI, and use protected squash merge
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -84,6 +46,6 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          CI_RUN_ID: ${{ github.event.workflow_run.id }}
-          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python -m tools.janus_trump_research_admission admit-ci "$CI_RUN_ID" "$CI_ATTEMPT"
+          TRUMP_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRUMP_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python -m tools.janus_trump_research_admission dispatch-source "$TRUMP_RUN_ID" "$TRUMP_ATTEMPT"

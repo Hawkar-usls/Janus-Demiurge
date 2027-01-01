@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import quote
 
 from janus_model.extensions import trump_research_cycle as trc
@@ -450,11 +451,29 @@ def dispatch_contract_ci(run, attempt):
     need(latest.get("head", {}).get("sha") == pr["head"]["sha"]
          and latest.get("base", {}).get("sha") == main
          and latest.get("state") == "open", "PR_MOVED_BEFORE_CI")
+    branch_head = pr["head"]["sha"]
+    prior = pages(
+        f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
+        f"branch={quote(branch, safe='')}&event=workflow_dispatch",
+        "workflow_runs")
+    prior_ids = {
+        str(row.get("id")) for row in prior
+        if row.get("workflow_id") == CI_WORKFLOW_ID
+        and row.get("path") == CI_WORKFLOW_PATH
+        and row.get("head_branch") == branch
+        and row.get("head_sha") == branch_head
+    }
     gh("api", "--method", "POST",
        "repos/" + REPO + "/actions/workflows/hereditary-contract.yml/dispatches",
        "-f", "ref=" + branch)
     print("JANUS_TRUMP_HEREDITARY_CI_DISPATCHED", pr["number"],
-          pr["head"]["sha"], flush=True)
+          branch_head, flush=True)
+    ci_run, ci_attempt = wait_for_contract_ci(
+        branch, branch_head, prior_ids)
+    verify_ci_run(ci_run, ci_attempt, branch, branch_head)
+    print("JANUS_TRUMP_HEREDITARY_CI_VERIFIED", ci_run, ci_attempt,
+          branch_head, flush=True)
+    admit_after_ci(ci_run, ci_attempt)
 
 
 def verify_ci_run(run, attempt, branch, head):
@@ -491,6 +510,34 @@ def verify_ci_run(run, attempt, branch, head):
                 f"https://github.com/{REPO}/actions/runs/{run}/job/{job_id}"]
     need(len(exact) == 1, "CI_CHECK_IDENTITY")
     return data
+
+
+def wait_for_contract_ci(branch, head, prior_run_ids, *,
+                         timeout_seconds=840, poll_seconds=5):
+    need(BRANCH.fullmatch(branch) and SHA.fullmatch(head), "CI_WAIT_IDENTITY")
+    endpoint = (f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
+                f"branch={quote(branch, safe='')}&event=workflow_dispatch")
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        runs = pages(endpoint, "workflow_runs")
+        matches = [run for run in runs
+                   if str(run.get("id", "")) not in prior_run_ids
+                   and run.get("workflow_id") == CI_WORKFLOW_ID
+                   and run.get("path") == CI_WORKFLOW_PATH
+                   and run.get("event") == "workflow_dispatch"
+                   and run.get("head_branch") == branch
+                   and run.get("head_sha") == head]
+        need(len(matches) <= 1, "CI_RUN_AMBIGUOUS")
+        if matches:
+            run = matches[0]
+            run_id = str(run.get("id", ""))
+            attempt = str(run.get("run_attempt", ""))
+            need(ID.fullmatch(run_id) and ID.fullmatch(attempt), "CI_RUN_ID")
+            if run.get("status") == "completed":
+                need(run.get("conclusion") == "success", "CI_RUN_FAILED")
+                return run_id, attempt
+        time.sleep(poll_seconds)
+    raise RuntimeError("TRUMP_ADMISSION_HOLD:CI_RUN_TIMEOUT")
 
 
 def review_veto(reviews):
@@ -572,13 +619,10 @@ def admit_after_ci(run, attempt):
 
 
 def main_cli():
-    if len(sys.argv) != 4 or sys.argv[1] not in ("dispatch-source", "admit-ci"):
-        raise SystemExit("USAGE: janus_trump_research_admission.py dispatch-source|admit-ci RUN ATTEMPT")
-    mode, run, attempt = sys.argv[1:]
-    if mode == "dispatch-source":
-        dispatch_contract_ci(run, attempt)
-    else:
-        admit_after_ci(run, attempt)
+    if len(sys.argv) != 4 or sys.argv[1] != "dispatch-source":
+        raise SystemExit("USAGE: janus_trump_research_admission.py dispatch-source RUN ATTEMPT")
+    _, run, attempt = sys.argv[1:]
+    dispatch_contract_ci(run, attempt)
 
 
 if __name__ == "__main__":
