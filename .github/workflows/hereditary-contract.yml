@@ -27,6 +27,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_manifest_validator.py' -v
       - name: Verify NIMB exact receipt custody and bounded log recovery
         run: python -m unittest -v tests.test_nimb_review_admission tests.test_nimb_evidence_attestation tests.test_nimb_conductor_auto_admit
+      - name: Verify pending conductor experiments are not repeated
+        run: python -m unittest -v tests.test_conductor_pending_experiment
       - name: Verify independent NIMB admission, protected decision and readback
         run: python -m unittest -v tests.test_nimb_solo_ci_attestation tests.test_nimb_solo_publication tests.test_nimb_solo_postmerge_readback
       - name: Verify autonomous JANUS cycle gate and negative cases
