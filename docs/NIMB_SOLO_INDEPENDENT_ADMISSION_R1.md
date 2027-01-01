@@ -8,9 +8,13 @@ a merge gate, or a training authorization.
 The conductor lane uses a separate protected CI path without mandatory human
 review. Staging still produces `HOLD_PENDING_REVIEW`; after the source run
 finishes, the admission workflow opens an evidence PR and requests hereditary
-CI. A trusted-main workflow verifies the exact source receipt, tree, scope,
-freshness, check identity and head, respects requested changes, and requests an
-ordinary protected squash merge. It then verifies the merged bytes on main.
+CI. The same trusted-main job waits for the exact PR-linked hereditary check
+(including an action_required rerun when necessary), then verifies source
+receipt, tree, scope, freshness, check identity, PR association and head,
+respects requested changes, and requests an ordinary protected squash merge.
+A workflow_dispatch check is not a substitute for a protected PR check.
+The existing Conductor schedule handles subsequent wakes; no extra scheduler
+or second training dispatch is added. It then verifies the merged bytes on main.
 Any missing proof, stale state, failed check, or denied merge remains a hold.
 The producer commit must have the current main commit as its only parent, so
 the candidate CI executes the same contract that is trusted on main.

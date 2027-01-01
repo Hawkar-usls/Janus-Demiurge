@@ -350,7 +350,7 @@ def propose_one(ref, row, main):
         need(len(existing) == 1 and existing[0]["head"]["sha"] == row["proposal_sha"],
              "EXISTING_PR_CONFLICT")
         print("NIMB_REVIEW_ALREADY_EXISTS", ref)
-        return
+        return existing[0] if existing[0].get("state") == "open" else None
     n.git("fetch", "--no-tags", "origin", "refs/heads/" + ref)
     need(n.out("rev-parse", "FETCH_HEAD") == row["proposal_sha"]
          and n.remote_head("refs/heads/" + ref) == row["proposal_sha"], "REF_CHANGED")
@@ -368,12 +368,7 @@ def propose_one(ref, row, main):
                             "-f", "head=" + ref, "-f", "base=main"))
     need(created.get("head", {}).get("sha") == row["proposal_sha"], "PR_HEAD")
     print("NIMB_REVIEW_PR", created["number"], row["proposal_sha"])
-    if row["lane"] == "conductor":
-        need(current_main() == main and n.remote_head("refs/heads/" + ref) == row["proposal_sha"],
-             "CI_DISPATCH_REF_MOVED")
-        gh("-X", "POST", "repos/" + n.REPO + "/actions/workflows/hereditary-contract.yml/dispatches",
-           "-f", "ref=" + ref)
-        print("NIMB_CONDUCTOR_CI_REQUESTED", created["number"], row["proposal_sha"], flush=True)
+    return created
 
 def proposal_hold_reason(exc):
     """Emit only fixed internal reason codes, never API bodies or secrets."""
@@ -472,6 +467,8 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
             authorization = {"kind": "independent-human-review"}
         elif lane == "conductor":
             from tools.nimb_conductor_auto_admit import verified_ci
+            from tools.nimb_solo_ci_attestation import review_veto
+            review_veto(pages("pulls/" + number + "/reviews"))
             verified_ci(pr)
             authorization = {"kind": "protected-conductor-ci"}
         else:

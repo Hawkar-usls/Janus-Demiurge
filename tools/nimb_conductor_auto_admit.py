@@ -3,10 +3,14 @@ import json
 import os
 import re
 import sys
+import time
 from urllib.parse import quote
 
 from tools import nimb_review_admission as a
 from tools.nimb_solo_ci_attestation import review_veto
+from tools import janus_trump_research_admission as pr_ci
+
+CONDUCTOR_REF = re.compile(r"janus/nimb-review/conductor/[1-9][0-9]{0,19}-[1-9][0-9]{0,19}\Z")
 
 
 def verified_ci(pr):
@@ -32,11 +36,15 @@ def verified_ci(pr):
     a.need(str(check.get("id")) == job_id, "CONDUCTOR_CI_CHECK_ID")
     run = a.api("actions/runs/" + run_id)
     event = run.get("event")
-    a.need(event in ("pull_request", "workflow_dispatch"), "CONDUCTOR_CI_EVENT")
+    a.need(event == "pull_request", "CONDUCTOR_CI_EVENT")
     attempt = str(run.get("run_attempt", ""))
     data = a.ci_run(run_id, attempt, event)
     a.need(data.get("head_sha") == head and data.get("head_branch") == ref,
            "CONDUCTOR_CI_BINDING")
+    # CI is bound to the original direct producer parent, even after merge.
+    parents = a.n.out("rev-list", "--parents", "-n", "1", head).split()
+    a.need(len(parents) == 2 and parents[0] == head, "CONDUCTOR_CI_PARENT")
+    pr_ci.verify_ci_run(run_id, attempt, ref, head, str(pr["number"]), parents[1])
     job = a.api("actions/jobs/" + job_id)
     a.need(str(job.get("id")) == job_id and str(job.get("run_id")) == run_id
            and str(job.get("run_attempt")) == attempt
@@ -56,7 +64,7 @@ def admit(run_id, attempt):
            and os.environ.get("GITHUB_SHA") == main, "CONDUCTOR_AUTO_VERIFIER_MOVED")
     run = a.api("actions/runs/" + run_id)
     event = run.get("event")
-    a.need(event in ("pull_request", "workflow_dispatch"), "CONDUCTOR_CI_EVENT")
+    a.need(event == "pull_request", "CONDUCTOR_CI_EVENT")
     data = a.ci_run(run_id, attempt, event)
     ref, head = data["head_branch"], data["head_sha"]
     _, lane, _, _, transport = a.review_identity(ref)
@@ -96,6 +104,53 @@ def admit(run_id, attempt):
           "promotion_authority=false", flush=True)
 
 
+def process_source(run_id, attempt):
+    """Open/recover the exact source PR, wait for its PR check, and admit inline."""
+    a.need(os.environ.get("GITHUB_REPOSITORY") == a.n.REPO
+           and os.environ.get("GITHUB_REF") == "refs/heads/main"
+           and os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+           and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+           and attempt == "1", "CONDUCTOR_AUTO_SCOPE")
+    main = a.current_main()
+    a.need(a.n.out("rev-parse", "HEAD") == main
+           and os.environ.get("GITHUB_SHA") == main, "CONDUCTOR_AUTO_VERIFIER_MOVED")
+    source = a.source_run(run_id, attempt, main)
+    a.need(source.get("path") == ".github/workflows/janus-demiurge-conductor.yml",
+           "CONDUCTOR_SOURCE_WORKFLOW")
+    rows = a.receipts(run_id, attempt, main, staged_only=True)
+    if not rows:
+        print("NIMB_CONDUCTOR_NO_STAGED_EVIDENCE", run_id, flush=True)
+        return
+    ref = f"janus/nimb-review/conductor/{run_id}-{attempt}"
+    a.need(set(rows) == {ref}, "CONDUCTOR_SOURCE_SCOPE")
+    row = rows[ref]
+    a.need(row["source_sha"] == main, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
+    pr = a.propose_one(ref, row, main)
+    if pr is None:
+        print("NIMB_CONDUCTOR_NO_OPEN_PROPOSAL", run_id, flush=True)
+        return
+    number = str(pr["number"])
+    head = row["proposal_sha"]
+    a.verify(number, False, dispatch=False, expected_head=head)
+    a.need(a.current_main() == main, "CONDUCTOR_AUTO_VERIFIER_MOVED")
+    # Wait briefly for the PR-linked run, not a workflow_dispatch substitute.
+    endpoint = (f"actions/workflows/{pr_ci.CI_WORKFLOW_ID}/runs?"
+                f"branch={quote(ref, safe='')}&event=pull_request")
+    for _ in range(12):
+        candidates = [r for r in a.pages(endpoint, "workflow_runs")
+                      if r.get("head_sha") == head and r.get("head_branch") == ref
+                      and r.get("event") == "pull_request"]
+        a.need(len(candidates) <= 1, "CONDUCTOR_CI_AMBIGUOUS")
+        if candidates:
+            break
+        time.sleep(5)
+    else:
+        a.need(False, "CONDUCTOR_PR_CI_NOT_CREATED")
+    ci_run, ci_attempt = pr_ci.request_pr_contract_ci(
+        ref, head, number, main, branch_pattern=CONDUCTOR_REF)
+    admit(ci_run, ci_attempt)
+
+
 if __name__ == "__main__":
-    a.need(len(sys.argv) == 3, "CONDUCTOR_CI_ARGUMENTS")
-    admit(sys.argv[1], sys.argv[2])
+    a.need(len(sys.argv) == 3, "CONDUCTOR_SOURCE_ARGUMENTS")
+    process_source(sys.argv[1], sys.argv[2])

@@ -18,7 +18,7 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
             "mergeable": True, "mergeable_state": "clean",
             "base": {"sha": self.main}, "head": {"sha": self.head, "ref": self.ref},
         }
-        self.run = {"event": "workflow_dispatch", "run_attempt": 1,
+        self.run = {"event": "pull_request", "run_attempt": 1,
                     "head_sha": self.head, "head_branch": self.ref}
         self.check = {
             "id": 456, "name": "hereditary-contract", "head_sha": self.head,
@@ -35,8 +35,11 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
             return self.run if path == "actions/runs/789" else self.job
         with patch.object(m.a, "pages", return_value=[self.check]), \
              patch.object(m.a, "api", side_effect=api), \
-             patch.object(m.a, "ci_run", return_value=self.run):
+             patch.object(m.a, "ci_run", return_value=self.run), \
+             patch.object(m.a.n, "out", return_value=self.head + " " + self.main), \
+             patch.object(m.pr_ci, "verify_ci_run") as exact:
             self.assertEqual(m.verified_ci(self.pr), ("789", "1"))
+            exact.assert_called_once_with("789", "1", self.ref, self.head, "7", self.main)
 
     def test_missing_failed_spoofed_or_stale_ci_fails_closed(self):
         for field, value in (("app", {"id": 1}), ("head_sha", "d" * 40),
@@ -51,6 +54,65 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
         with patch.object(m.a, "pages", return_value=[]):
             with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_MISSING"):
                 m.verified_ci(self.pr)
+
+    def test_workflow_dispatch_and_unbound_pr_ci_rejected(self):
+        with patch.object(m.a, "pages", return_value=[self.check]), \
+             patch.object(m.a, "api", return_value={**self.run, "event": "workflow_dispatch"}):
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_EVENT"):
+                m.verified_ci(self.pr)
+        with patch.object(m.a, "pages", return_value=[self.check]), \
+             patch.object(m.a, "api", return_value=self.run), \
+             patch.object(m.a, "ci_run", return_value=self.run), \
+             patch.object(m.a.n, "out", return_value=self.head + " " + self.main), \
+             patch.object(m.pr_ci, "verify_ci_run", side_effect=RuntimeError("CI_PR_ASSOCIATION")):
+            with self.assertRaisesRegex(RuntimeError, "CI_PR_ASSOCIATION"):
+                m.verified_ci(self.pr)
+
+    def test_source_job_admits_inline_only_after_exact_pr_ci(self):
+        env = {"GITHUB_REPOSITORY": m.a.n.REPO, "GITHUB_REF": "refs/heads/main",
+               "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_RUN_ATTEMPT": "1",
+               "GITHUB_SHA": self.main}
+        row = {"source_sha": self.main, "proposal_sha": self.head}
+        run = {**self.run, "head_sha": self.head, "head_branch": self.ref}
+        with patch.dict(m.os.environ, env, clear=True), \
+             patch.object(m.a, "current_main", return_value=self.main), \
+             patch.object(m.a.n, "out", return_value=self.main), \
+             patch.object(m.a, "source_run", return_value={
+                "path": ".github/workflows/janus-demiurge-conductor.yml"}), \
+             patch.object(m.a, "receipts", return_value={self.ref: row}), \
+             patch.object(m.a, "propose_one", return_value=self.pr), \
+             patch.object(m.a, "verify") as scope, \
+             patch.object(m.a, "pages", return_value=[run]), \
+             patch.object(m.pr_ci, "request_pr_contract_ci", return_value=("789", "2")) as ci, \
+             patch.object(m, "admit") as admit:
+            m.process_source("123", "1")
+            scope.assert_called_once_with("7", False, dispatch=False, expected_head=self.head)
+            ci.assert_called_once_with(self.ref, self.head, "7", self.main,
+                                       branch_pattern=m.CONDUCTOR_REF)
+            admit.assert_called_once_with("789", "2")
+            admit.reset_mock()
+            ci.side_effect = RuntimeError("CI failed")
+            with self.assertRaisesRegex(RuntimeError, "CI failed"):
+                m.process_source("123", "1")
+            admit.assert_not_called()
+
+    def test_stale_producer_cannot_create_or_admit_proposal(self):
+        env = {"GITHUB_REPOSITORY": m.a.n.REPO, "GITHUB_REF": "refs/heads/main",
+               "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_RUN_ATTEMPT": "1",
+               "GITHUB_SHA": self.main}
+        with patch.dict(m.os.environ, env, clear=True), \
+             patch.object(m.a, "current_main", return_value=self.main), \
+             patch.object(m.a.n, "out", return_value=self.main), \
+             patch.object(m.a, "source_run", return_value={
+                "path": ".github/workflows/janus-demiurge-conductor.yml"}), \
+             patch.object(m.a, "receipts", return_value={self.ref: {
+                "source_sha": "d" * 40, "proposal_sha": self.head}}), \
+             patch.object(m.a, "propose_one") as propose, \
+             patch.object(m, "admit") as admit:
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN"):
+                m.process_source("123", "1")
+            propose.assert_not_called()
+            admit.assert_not_called()
 
     def run_admission(self, *, changed=None, reviews=None, source_error=None):
         env = {"GITHUB_REPOSITORY": m.a.n.REPO, "GITHUB_REF": "refs/heads/main",
