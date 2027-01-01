@@ -280,6 +280,16 @@ jobs:
             json.dumps(wake,indent=2,sort_keys=True)+'\n',encoding='utf-8'
           )
           PY
+          git config user.name 'janus-trump-research-cycle'
+          git config user.email 'janus-trump-research-cycle@users.noreply.github.com'
+          git add -f \
+            janus_model/state/JANUS_TRUMP_RESEARCH_CONTEXT.json \
+            janus_model/state/JANUS_TRUMP_FRONTIER_OBSERVATION.json \
+            janus_model/extensions/TRUMP_RESEARCH_WAKE.json
+          if git diff --cached --quiet; then
+            echo 'JANUS_TRUMP_RESEARCH_NO_CHANGE'
+            exit 0
+          fi
           export SOURCE_HEAD='${{ steps.source.outputs.head }}'
           export PERSIST_BASE_SHA="$BASE_SHA"
           python - <<'PY'
@@ -320,17 +330,7 @@ jobs:
           path.parent.mkdir(parents=True,exist_ok=True)
           path.write_text(json.dumps(receipt,indent=2,sort_keys=True)+'\n',encoding='utf-8')
           PY
-          git config user.name 'janus-trump-research-cycle'
-          git config user.email 'janus-trump-research-cycle@users.noreply.github.com'
-          git add -f \
-            janus_model/state/JANUS_TRUMP_RESEARCH_CONTEXT.json \
-            janus_model/state/JANUS_TRUMP_FRONTIER_OBSERVATION.json \
-            janus_model/extensions/TRUMP_RESEARCH_WAKE.json \
-            "janus_model/receipts/trump-research-context-${GITHUB_RUN_ID}-attempt-${GITHUB_RUN_ATTEMPT}.json"
-          if git diff --cached --quiet; then
-            echo 'JANUS_TRUMP_RESEARCH_NO_CHANGE'
-            exit 0
-          fi
+          git add -f "janus_model/receipts/trump-research-context-${GITHUB_RUN_ID}-attempt-${GITHUB_RUN_ATTEMPT}.json"
           git diff --cached --check
           BRANCH="janus/trump-research/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git switch -c "$BRANCH"
