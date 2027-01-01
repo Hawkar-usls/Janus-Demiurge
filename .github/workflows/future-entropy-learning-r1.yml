@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tools/future_entropy_learning_r1.py'
+      - 'experiments/ocean_transformer/drand_pilot/future_entropy_signed_r1.mjs'
       - '.github/workflows/future-entropy-learning-r1.yml'
 permissions:
   contents: read
@@ -12,9 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Negative controls and historical cutoff
         run: |
           python - <<'PY'
@@ -30,10 +36,16 @@ jobs:
           assert collect([30000000],1798761600,False)["training_performed"] is False
           print("PASS: negative controls")
           PY
-      - name: Fetch real historical beacon samples (quarantined)
-        run: python tools/future_entropy_learning_r1.py --online --output future_entropy_r1_receipt.json
+      - name: Install existing pinned audited drand BLS client
+        run: npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Fetch historical rounds with mandatory BLS verification
+        run: node experiments/ocean_transformer/drand_pilot/future_entropy_signed_r1.mjs
+      - name: Generate quarantined provenance receipt
+        run: python tools/future_entropy_learning_r1.py --output future_entropy_r1_receipt.json
       - uses: actions/upload-artifact@v4
         with:
-          name: future-entropy-r1-quarantine
-          path: future_entropy_r1_receipt.json
+          name: future-entropy-r1-bls-verified-source
+          path: |
+            future_entropy_r1_receipt.json
+            future_entropy_r1_signed.json
           if-no-files-found: error
