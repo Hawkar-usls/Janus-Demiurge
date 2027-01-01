@@ -22,6 +22,18 @@ def evaluate(exam, precommit, github_created_at, now):
         or HAWKING in rounds or any(r in (30000000,30000001,30000002) for r in rounds)
         or p.get("future_results_seen") is not False or p.get("postselection_allowed") is not False):
         reasons.append("COHORT_OR_ISOLATION_INVALID")
+    # A timestamped list of future rounds is not a complete blind model exam.
+    # Require frozen, valid 128 probabilities and their threshold bits.
+    probs=p.get("probability_1")
+    bits=p.get("bits")
+    if (p.get("model_predictions_frozen") is False or p.get("grant_eligible") is False
+        or p.get("forecast_model")=="NONE_ROUND_LIST_ONLY"
+        or not isinstance(probs,list) or len(probs)!=128
+        or any(type(v) not in (int,float) or not 0<=v<=1 for v in probs)
+        or not isinstance(bits,list) or bits!=["1" if v>=0.5 else "0" for v in probs]
+        or not isinstance(p.get("frozen_checkpoint_sha256"),str)
+        or len(p.get("frozen_checkpoint_sha256",""))!=64):
+        reasons.append("FROZEN_MODEL_FORECAST_REQUIRED")
     if not rounds:reasons.append("NO_ROUNDS")
     else:
         first=GENESIS+(rounds[0]-1)*3
