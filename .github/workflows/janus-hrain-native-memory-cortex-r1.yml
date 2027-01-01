@@ -98,6 +98,20 @@ jobs:
           assert r['model_checkpoint_modified'] is False
           assert r['native_v1_context_length_changed'] is False
           assert r['scientific_authority_delta']==0
+          # Real-source replay of every emitted exact canonical chunk, not a training exam.
+          import hashlib
+          for source in r['selected_sources']:
+              raw=(Path('_read_only/registry')/source['path']).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==source['source_sha256']
+              compact=json.dumps(json.loads(raw),sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
+              span=source['excerpt_span']
+              exact=compact[span['start_byte']:span['end_byte_exclusive']]
+              assert exact.decode('utf-8').encode('utf-8')==exact
+              assert len(exact)==source['excerpt_bytes']
+              assert hashlib.sha256(exact).hexdigest()==span['sha256']
+              assert span['query_term_coverage']>=span['prefix_query_term_coverage']
+              assert span['source_similarity_is_evidence'] is False
+          print('HRAIN_SOURCE_BOUND_CHUNK_REPLAY_PASS',len(r['selected_sources']))
           print('JANUS_HRAIN_NATIVE_R1_REAL_SOURCE_PASS',
                 json.dumps({'sources':len(r['selected_sources']),
                 'text_bytes':r['candidate_text_bytes'],
