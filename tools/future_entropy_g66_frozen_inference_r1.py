@@ -21,7 +21,7 @@ def main():
     assert p["future_results_seen"] is False and p["model_predictions_frozen"] is False
     baseline=g67.load_protocol()["baseline"]
     ckpt=Path(baseline["checkpoint_path"])
-    assert custody.custody.filehash(ckpt)==baseline["checkpoint_sha256"]==s.PARENT
+    assert s.c.filehash(ckpt)==baseline["checkpoint_sha256"]==s.PARENT
     model,opt,_=s.h.recover_parent()
     model.eval();model.requires_grad_(False)
     assert model.config.context_length==128
@@ -37,7 +37,7 @@ def main():
             pair=torch.log_softmax(logits[0,-1,[48,49]].float(),dim=-1)
             probs.append(round(float(pair[1].exp()),8))
     assert s.state_digest(model)==state_before and custody.custody.bind(opt.state_dict())==optimizer_before
-    assert custody.custody.filehash(ckpt)==s.PARENT
+    assert s.c.filehash(ckpt)==s.PARENT
     assert all(0<=x<=1 for x in probs)
     out={"schema":"janus.future_entropy.g66.frozen_forecast.r1",
       "status":"G66_128_FROZEN_BINARY_TOKEN_PROBABILITIES",
