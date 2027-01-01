@@ -1,0 +1,39 @@
+name: JANUS Future Entropy Learning R1 read-only intake
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/future_entropy_learning_r1.py'
+      - '.github/workflows/future-entropy-learning-r1.yml'
+permissions:
+  contents: read
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Negative controls and historical cutoff
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "tools")
+          from future_entropy_learning_r1 import collect, HAWKING_ROUND
+          for values in ([HAWKING_ROUND], [999999999], [30000000,30000000]):
+              try:
+                  collect(values, 1798761600, False)
+              except ValueError:
+                  continue
+              raise SystemExit("FAIL: invalid round admitted")
+          assert collect([30000000],1798761600,False)["training_performed"] is False
+          print("PASS: negative controls")
+          PY
+      - name: Fetch real historical beacon samples (quarantined)
+        run: python tools/future_entropy_learning_r1.py --online --output future_entropy_r1_receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: future-entropy-r1-quarantine
+          path: future_entropy_r1_receipt.json
+          if-no-files-found: error
