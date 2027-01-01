@@ -27,6 +27,7 @@ from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
 from tools import conductor_live_experience_curriculum_r2 as curriculum
+from tools.conductor_pending_experiment import pending_experiment
 
 ROOT=Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
@@ -498,6 +499,10 @@ def train():
             else:
                 print("LIVE_CURRICULUM_PARTIAL_HOLD__NO_REPEAT",flush=True)
             return
+        staged=pending_experiment(trial_root)
+        if staged:
+            print("LIVE_CURRICULUM_PENDING_REVIEW__NO_REPEAT",staged,flush=True)
+            return
     model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
     protected_context=min(128,model.config.context_length)
     anchor=n.tokens(n.DEFAULT_ANCHOR)
@@ -569,6 +574,12 @@ def train():
     if old_plan is not None:
         ROOT=trial_root if paired else canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+identity[:16])
         need(not ROOT.exists(),"ECONOMY_SUCCESSOR_PARTIAL_OR_UNVERIFIED_HOLD")
+        if not paired:
+            staged=pending_experiment(ROOT)
+            if staged:
+                work.rmdir()
+                print("LIVE_NATIVE_PENDING_REVIEW__NO_REPEAT",staged,flush=True)
+                return
         print("LIVE_NATIVE_TRAIN NOVEL_SEMANTIC_EXPERIMENT",identity,str(ROOT),flush=True)
     # Test exact positional inheritance before the first update.
     probe_context=min(model.config.context_length,int(anchor.numel()))
