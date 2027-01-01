@@ -1,0 +1,63 @@
+name: JANUS OCEAN Future Entropy Candidate Grant R1
+on:
+  pull_request:
+    paths:
+      - 'tools/future_entropy_candidate_grant_r1.py'
+      - 'tests/test_future_entropy_candidate_grant_r1.py'
+      - '.github/workflows/future-entropy-candidate-grant-r1.yml'
+  workflow_dispatch:
+    inputs:
+      precommit_artifact_id:
+        description: 'Existing externally timestamped OPEN-FUTURE-009B precommit artifact ID'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-grant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Negative controls (no grant on PR)
+        run: python -m unittest discover -s tests -p test_future_entropy_candidate_grant_r1.py -v
+      - name: Fetch independently issued source exam and server timestamped precommit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.precommit_artifact_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]] || exit 2
+          mkdir -p admission
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18424717691/zip" > admission/source-exam.zip
+          echo '9d9446c9a4904c051eea460cbdcffe2908218c6961c2f13e5b0f1df7d997705c  admission/source-exam.zip' | sha256sum -c -
+          unzip -q admission/source-exam.zip -d admission
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > admission/precommit-metadata.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.expired == false and .workflow_run.head_repository_id == 1188744620 and (.name | test("009b";"i"))' admission/precommit-metadata.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > admission/precommit.zip
+          unzip -q admission/precommit.zip -d admission/precommit
+          find admission/precommit -type f -name '*precommit*.json' | tee admission/matches
+          test "$(wc -l < admission/matches)" -eq 1
+          cp "$(cat admission/matches)" admission/precommit.json
+          jq -r '.created_at' admission/precommit-metadata.json > admission/github-created-at.txt
+      - name: Independent candidate-only admission decision
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python tools/future_entropy_candidate_grant_r1.py \
+            --exam admission/future_entropy_independent_exam.json \
+            --precommit admission/precommit.json \
+            --github-created-at "$(cat admission/github-created-at.txt)" \
+            --output admission/candidate_grant.json
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: future-entropy-candidate-grant-r1
+          path: admission/candidate_grant.json
+          if-no-files-found: ignore
