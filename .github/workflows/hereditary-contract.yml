@@ -25,6 +25,8 @@ jobs:
           python-version: '3.11'
       - name: Execute contract unit and negative tests
         run: python -m unittest discover -s tests -p 'test_manifest_validator.py' -v
+      - name: Verify protected TRUMP research persistence
+        run: python -m unittest -v tests.test_janus_trump_research_admission
       - name: Verify NIMB exact receipt custody and bounded log recovery
         run: python -m unittest -v tests.test_nimb_review_admission tests.test_nimb_evidence_attestation
       - name: Verify pending conductor experiments are not repeated
