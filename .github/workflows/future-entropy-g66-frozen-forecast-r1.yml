@@ -1,0 +1,71 @@
+name: JANUS Future Entropy G66 Frozen Forecast R1
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/future_entropy_g66_frozen_inference_r1.py'
+      - '.github/workflows/future-entropy-g66-frozen-forecast-r1.yml'
+  pull_request:
+    paths:
+      - 'tools/future_entropy_g66_frozen_inference_r1.py'
+      - '.github/workflows/future-entropy-g66-frozen-forecast-r1.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-g66:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Static check
+        run: python -m py_compile tools/future_entropy_g66_frozen_inference_r1.py
+      - uses: ./.github/actions/key-cpu-runtime
+        if: github.event_name == 'push'
+        with:
+          save-cache: 'false'
+      - name: Restore exact G66 and original registry custody
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/g67-parent-custody/source runtime/registry-assimilation-source runtime/future-entropy
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/32551cd59c834bd8a3578a1ab45a15ea7c8c6e1a" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest.json
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8ea15cf34a4567fd27c5b41bede7e4cd3fa47867" --jq .content | base64 --decode > runtime/g67-parent-custody/source/latest-receipt.json
+          gh api "repos/Hawkar-usls/janus-meta-registry/tarball/b81a915d8674ce5eb410a2a45c36679218b4c987" > /tmp/registry.tar.gz
+          tar -xzf /tmp/registry.tar.gz -C runtime/registry-assimilation-source --strip-components=1
+          echo b81a915d8674ce5eb410a2a45c36679218b4c987 > runtime/registry-assimilation-source/.janus-registry-source-commit
+      - name: Restore exact timestamped future cohort
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18427071395" > runtime/future-entropy/metadata.json
+          jq -e '.id == 18427071395 and .expired == false and .workflow_run.id == 53202481397 and .digest == "sha256:b93129939a6cd3365408ac6c418e50a93cb082b29074296e7661e9bf034b5b2c"' runtime/future-entropy/metadata.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18427071395/zip" > runtime/future-entropy/cohort.zip
+          echo 'b93129939a6cd3365408ac6c418e50a93cb082b29074296e7661e9bf034b5b2c  runtime/future-entropy/cohort.zip' | sha256sum -c -
+          unzip -l runtime/future-entropy/cohort.zip
+          unzip -p runtime/future-entropy/cohort.zip future_entropy_009b_rounds_precommit.json > runtime/future-entropy/rounds.json
+          python - <<'PY'
+          import datetime,json
+          d=json.load(open('runtime/future-entropy/rounds.json'))['payload']
+          assert datetime.datetime.now(datetime.timezone.utc).timestamp()<d['first_release_unix']-21600,'HOLD_FORECAST_TOO_LATE'
+          PY
+      - name: Produce genuine frozen G66 probabilities (no future beacon access)
+        if: github.event_name == 'push'
+        run: python -m tools.future_entropy_g66_frozen_inference_r1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: future-entropy-g66-frozen-forecast-${{ github.run_id }}
+          path: runtime/future-entropy/g66-frozen-forecast.json
+          if-no-files-found: error
+          retention-days: 90
