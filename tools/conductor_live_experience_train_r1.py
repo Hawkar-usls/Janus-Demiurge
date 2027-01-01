@@ -26,6 +26,7 @@ from tools import conductor_live_experience_intake_r1 as intake
 from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
+from tools import conductor_live_experience_curriculum_r2 as curriculum
 
 ROOT=Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
@@ -319,7 +320,7 @@ METHOD_COMPARISON={"OWN":"protected own-corpus control",
     "same_parent":True,"same_cohort":True,"same_optimizer":True,
     "same_total_steps":STEPS,"method_claim":"PROSPECTIVE_EXAM_REQUIRED"}
 
-def training_recipe(ref):
+def training_recipe(ref, *, paired=False):
     """Compare actual optimizer implementation, not queue, source head or method name."""
     source=git("show",ref+":tools/conductor_live_experience_train_r1.py").decode()
     nodes=ast.parse(source).body
@@ -337,7 +338,8 @@ def training_recipe(ref):
     return sha({"scope":"MATCHED_NATIVE_TRAINING_RECIPE_R1","loop":loop,
                 "functions":{name:functions[name] for name in ("feature","elastic_parent","fixed_eval","own_streams")},
                 "constants":constants,
-                "dependencies":{path:git("rev-parse",ref+":"+path).decode().strip() for path in dependencies}})
+                "dependencies":{path:git("rev-parse",ref+":"+path).decode().strip() for path in dependencies},
+                **({"paired_curriculum":git("rev-parse",ref+":tools/conductor_live_experience_curriculum_r2.py").decode().strip()} if paired else {})})
 
 def live_schedule(rows,steps=STEPS):
     """Ordered actual learner inputs; origin run IDs are provenance, not tokens."""
@@ -383,7 +385,7 @@ def historical_rows(plan):
     need(sha(rows)==plan["rows_sha256"],"ECONOMY_HISTORICAL_ROWS_BIND")
     return rows
 
-def witnessed_schedule(result,rows,steps):
+def witnessed_schedule(result,rows,steps,expected=None):
     by_example={sha(row):row for row in rows};out={}
     need(set(result["arms"])==set(ARMS) and set(result["traces"])==set(ARMS)
          and result["gradient_updates_new"]==len(ARMS)*steps,"ECONOMY_COMPLETED_ARMS")
@@ -399,7 +401,7 @@ def witnessed_schedule(result,rows,steps):
             else:
                 need(isinstance(trace["batch"],str) and HEX.fullmatch(trace["batch"]),"ECONOMY_OWN_BATCH")
         out[arm]=used
-    need(out==live_schedule(rows,steps),"ECONOMY_TRACE_SCHEDULE")
+    need(out==(live_schedule(rows,steps) if expected is None else expected),"ECONOMY_TRACE_SCHEDULE")
     return out
 
 def published_experiment(canonical,plan,schedule,recipe):
@@ -460,6 +462,35 @@ def train():
         need(not ROOT.exists(),"LIVE_TRAIN_PARTIAL_HOLD")
     state=json.loads(Path("janus_model/state/JANUS_MODEL_STATE.json").read_bytes())
     parent=state["checkpoint_sha256"];need(filehash(PARENT)==parent,"PARENT_BIND")
+    paired=parent==curriculum.PARENT_SHA
+    trial_root=None
+    if paired:
+        # Explicit single dispatch only: no scheduled/relay retries if publication fails.
+        if os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or os.environ.get("JANUS_CURRICULUM_TRIAL")!="true":
+            print("LIVE_CURRICULUM_WAIT_EXPLICIT_DISPATCH__NO_TRAINING",flush=True)
+            return
+        need(old_plan is not None,"CURRICULUM_CANONICAL_HISTORY_REQUIRED")
+        trial_id=sha({"parent":parent,"method":curriculum.METHOD_ID})
+        trial_root=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+trial_id[:16])
+        historical=list(trial_root.parent.glob("*-"+trial_id[:16]))
+        need(not historical or historical==[trial_root],"CURRICULUM_PRIOR_PATH_CONFLICT")
+        if trial_root.exists():
+            # Never spend another research budget on this method/parent. A
+            # partial or unverified result remains HOLD, not an excuse to retry.
+            if (trial_root/"result.json").is_file() and (trial_root/"plan.json").is_file():
+                prior=lane.published(trial_root/"plan.json");check(prior)
+                result=lane.published(trial_root/"result.json");check(result)
+                need(prior["parent"]==parent and prior["method_comparison"]==curriculum.METHOD
+                     and result["plan"]==prior["sha256"] and result["parent"]==parent
+                     and result["gradient_updates_new"]==3*STEPS
+                     and result["authority"] is False and result["production_promotion"] is False,
+                     "CURRICULUM_PRIOR_BIND")
+                for arm in ARMS:
+                    need(hashlib.sha256(git("show","HEAD:"+str(trial_root/(arm+".pt")))).hexdigest()==result["arms"][arm]["checkpoint"],"CURRICULUM_PRIOR_CHECKPOINT")
+                print("LIVE_CURRICULUM_SINGLE_TRIAL_COMPLETE__NO_REPEAT",result["sha256"],flush=True)
+            else:
+                print("LIVE_CURRICULUM_PARTIAL_HOLD__NO_REPEAT",flush=True)
+            return
     model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
     protected_context=min(128,model.config.context_length)
     anchor=n.tokens(n.DEFAULT_ANCHOR)
@@ -500,13 +531,19 @@ def train():
           "seed":SEED,"lr":LR,"optimizer_origin":"FRESH_MATCHED_ADAMW_ON_INHERITED_CHAMPION_WEIGHTS",
           "elastic_context":{"parent_context":model.config.context_length,"candidate_context":decision["chosen"],
                              "protected_context":protected_context},
-          "method_comparison":METHOD_COMPARISON,
+          "method_comparison":curriculum.METHOD if paired else METHOD_COMPARISON,
           "prospective_exam":"STRICTLY_POST_PUBLICATION_DIFFERENT_SOURCE_VERSION",
           "authority":False}
-    recipe=training_recipe(source_head)
+    recipe=training_recipe(source_head,paired=paired)
     schedule=live_schedule(rows)
+    if paired:
+        schedule=curriculum.paired_schedule(rows,schedule)
+        if schedule["EXPERIENCE"]==schedule["REPLAY_BALANCED"]:
+            print("LIVE_CURRICULUM_HOLD_IDENTICAL_ORDER__NO_TRAINING",flush=True)
+            return
+        plan["matched_order_schedule"]=schedule
     identity=experiment_key(plan,schedule,recipe)
-    previous=published_experiment(canonical,plan,schedule,recipe)
+    previous=None if paired else published_experiment(canonical,plan,schedule,recipe)
     if previous is not None:
         work.rmdir()
         diagnostic={"schema":"janus.live_experience.economy.receipt.r1",
@@ -523,7 +560,7 @@ def train():
         print("LIVE_NATIVE_ECONOMY",json.dumps(diagnostic,sort_keys=True),flush=True)
         return
     if old_plan is not None:
-        ROOT=canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+identity[:16])
+        ROOT=trial_root if paired else canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+identity[:16])
         need(not ROOT.exists(),"ECONOMY_SUCCESSOR_PARTIAL_OR_UNVERIFIED_HOLD")
         print("LIVE_NATIVE_TRAIN NOVEL_SEMANTIC_EXPERIMENT",identity,str(ROOT),flush=True)
     # Test exact positional inheritance before the first update.
@@ -549,8 +586,9 @@ def train():
           "anchor":fixed_eval(model,anchor,protected_context,SEED+3)}
     g=torch.Generator().manual_seed(SEED+1)
     batches=[n.batch_from(streams[0],4,protected_context,g) for _ in range(STEPS)]
-    pools={c:sorted((r for r in rows if r["target"]==c),
-                    key=lambda r:(-len(r["feature"]),sha(r["feature"]))) for c in LABEL}
+    by_feature={(sha(r["feature"]),r["target"]):r for r in rows}
+    need(len(by_feature)==len(rows),"CURRICULUM_UNIQUE_SOURCE_ROWS")
+    by_ordinal={arm:{ordinal:(key,target) for ordinal,key,target in schedule[arm]} for arm in ARMS}
     traces={};arms={}
     for arm in ("OWN","EXPERIENCE","REPLAY_BALANCED"):
         wall_start=time.perf_counter_ns();cpu_start=time.process_time_ns()
@@ -559,8 +597,8 @@ def train():
         trace=[]
         for j,(x,y) in enumerate(batches):
             n.seed_everything(SEED+j)
-            if ((arm=="EXPERIENCE" and j%2) or (arm=="REPLAY_BALANCED" and j%3==2)):
-                c=("failure","success")[(j//2)%2];item=pools[c][(j//4)%len(pools[c])]
+            if j+1 in by_ordinal[arm]:
+                key,c=by_ordinal[arm][j+1];item=by_feature[(key,c)]
                 inp=torch.tensor([item["feature"]],dtype=torch.long)
                 logits,_=child(inp)
                 pair=logits[:,-1,[LABEL["success"],LABEL["failure"]]]
@@ -593,7 +631,12 @@ def train():
         traces[arm]=trace
     need(filehash(PARENT)==parent,"PARENT_MUTATION")
     need(witnessed_schedule({"arms":arms,"traces":traces,"gradient_updates_new":len(ARMS)*STEPS},
-                            rows,STEPS)==schedule,"ECONOMY_EXECUTED_SCHEDULE_BIND")
+                            rows,STEPS,expected=schedule)==schedule,"ECONOMY_EXECUTED_SCHEDULE_BIND")
+    if paired:
+        control,candidate=traces["EXPERIENCE"],traces["REPLAY_BALANCED"]
+        need([(r["ordinal"],r["batch"]) for r in control if r["source"]=="OWN"]==[(r["ordinal"],r["batch"]) for r in candidate if r["source"]=="OWN"],"CURRICULUM_OWN_BATCH_BIND")
+        need(Counter(r["example"] for r in control if r["source"]=="LIVE")==Counter(r["example"] for r in candidate if r["source"]=="LIVE"),"CURRICULUM_LIVE_EXPOSURE_BIND")
+        need(arms["EXPERIENCE"]["tokens_processed"]==arms["REPLAY_BALANCED"]["tokens_processed"] and arms["EXPERIENCE"]["attention_pair_proxy"]==arms["REPLAY_BALANCED"]["attention_pair_proxy"],"CURRICULUM_COMPUTE_BIND")
     shutil.copyfile(PARENT,work/"frozen-parent.pt")
     need(filehash(work/"frozen-parent.pt")==parent,"FROZEN_PARENT_CUSTODY")
     write(work/"result.json",{"schema":"janus.live_experience.native_matched.result.v1","plan":plan["sha256"],
