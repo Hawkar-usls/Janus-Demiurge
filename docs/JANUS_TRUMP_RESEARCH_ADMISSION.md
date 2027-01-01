@@ -1,0 +1,20 @@
+# JANUS TRUMP research persistence
+
+The TRUMP research cycle reads its pinned Janus-Fundamentum lineage and public
+research sources without writing to that repository. On `main`, it stages the
+result as a data-only PR instead of pushing directly to protected `main`.
+
+The trusted-main admission workflow binds the PR to the successful producer
+run's Actions receipt, exact source and base commits, objective and frontier
+hashes, and the four allowed output files. It requests the repository's
+`hereditary-contract` workflow on that exact PR head. A successful run from the
+expected workflow, attempt, job, and GitHub Actions app is required before the
+workflow uses the ordinary protected squash-merge endpoint. Requested changes,
+stale bases, moved refs, missing evidence, and any unrecognized payload remain
+fail-closed.
+
+This lane does not require independent human approval. It does not grant proof,
+theorem, training, or production-promotion authority. After exact merged-tree
+readback, it dispatches the existing native-model workflow with
+`force_train=false`; that workflow retains its own admission and training
+gates.
