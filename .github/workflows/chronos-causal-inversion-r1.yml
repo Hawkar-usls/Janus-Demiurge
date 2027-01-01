@@ -3,6 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
+      - 'tools/chronos_causal_horizon_r1.py'
+      - 'tools/chronos_causal_horizon_exam_r1.py'
+      - 'protocol/CHRONOS_CAUSAL_HORIZON_R1.json'
       - 'tools/chronos_causal_inversion_r1.py'
       - 'tools/chronos_causal_inversion_r2.py'
       - 'tools/chronos_causal_inversion_r3.py'
@@ -132,5 +135,71 @@ jobs:
         with:
           name: causal-inversion-r5-independent-source-audit
           path: ${{ runner.temp }}/r5/source-audit.json
+          if-no-files-found: error
+          retention-days: 90
+
+  causal-horizon-freeze:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/chronos-causal-horizon-r1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/chronos_causal_horizon_r1.py
+            /protocol/CHRONOS_CAUSAL_HORIZON_R1.json
+            /janus_model/__init__.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Seal retrospective graph predictions before comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.chronos_causal_horizon_r1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: causal-horizon-r1-frozen-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/causal-horizon/
+          if-no-files-found: error
+          retention-days: 90
+
+  causal-horizon-independent-exam:
+    needs: causal-horizon-freeze
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/chronos-causal-horizon-r1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/chronos_causal_horizon_exam_r1.py
+            /protocol/CHRONOS_CAUSAL_HORIZON_R1.json
+            /janus_model/__init__.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/temporal_address.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: causal-horizon-r1-frozen-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/horizon-input
+      - name: Reacquire actual runs and grade using GitHub compare (no producer import)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.chronos_causal_horizon_exam_r1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: causal-horizon-r1-exam-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/horizon-exam/
           if-no-files-found: error
           retention-days: 90
