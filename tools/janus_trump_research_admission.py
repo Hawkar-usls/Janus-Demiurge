@@ -431,7 +431,7 @@ def current_identity():
     return main
 
 
-def dispatch_contract_ci(run, attempt):
+def process_source_run(run, attempt):
     need(os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
          and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "DISPATCH_EVENT")
     main = current_identity()
@@ -452,49 +452,47 @@ def dispatch_contract_ci(run, attempt):
          and latest.get("base", {}).get("sha") == main
          and latest.get("state") == "open", "PR_MOVED_BEFORE_CI")
     branch_head = pr["head"]["sha"]
-    prior = pages(
-        f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
-        f"branch={quote(branch, safe='')}&event=workflow_dispatch",
-        "workflow_runs")
-    prior_ids = {
-        str(row.get("id")) for row in prior
-        if row.get("workflow_id") == CI_WORKFLOW_ID
-        and row.get("path") == CI_WORKFLOW_PATH
-        and row.get("head_branch") == branch
-        and row.get("head_sha") == branch_head
-    }
-    gh("api", "--method", "POST",
-       "repos/" + REPO + "/actions/workflows/hereditary-contract.yml/dispatches",
-       "-f", "ref=" + branch)
-    print("JANUS_TRUMP_HEREDITARY_CI_DISPATCHED", pr["number"],
-          branch_head, flush=True)
-    ci_run, ci_attempt = wait_for_contract_ci(
-        branch, branch_head, prior_ids)
-    verify_ci_run(ci_run, ci_attempt, branch, branch_head)
+    ci_run, ci_attempt = request_pr_contract_ci(
+        branch, branch_head, str(pr["number"]), main)
     print("JANUS_TRUMP_HEREDITARY_CI_VERIFIED", ci_run, ci_attempt,
           branch_head, flush=True)
     admit_after_ci(ci_run, ci_attempt)
 
 
-def verify_ci_run(run, attempt, branch, head):
-    need(ID.fullmatch(run) and attempt == "1", "CI_RUN_ID")
-    data = api("actions/runs/" + run)
-    need(str(data.get("id")) == run and data.get("run_attempt") == 1
+def verify_pr_ci_identity(data, run, attempt, branch, head, pr_number, base):
+    need(ID.fullmatch(run) and ID.fullmatch(attempt)
+         and ID.fullmatch(pr_number), "CI_RUN_ID")
+    need(str(data.get("id")) == run
+         and str(data.get("run_attempt")) == attempt
          and data.get("workflow_id") == CI_WORKFLOW_ID
          and data.get("path") == CI_WORKFLOW_PATH
-         and data.get("event") == "workflow_dispatch"
+         and data.get("event") == "pull_request"
          and data.get("head_branch") == branch and data.get("head_sha") == head
-         and data.get("status") == "completed" and data.get("conclusion") == "success"
          and (data.get("repository") or {}).get("full_name") == REPO
          and (data.get("head_repository") or {}).get("full_name") == REPO,
          "CI_RUN_IDENTITY")
+    associated = data.get("pull_requests") or []
+    need(len(associated) == 1
+         and associated[0].get("number") == int(pr_number)
+         and associated[0].get("head", {}).get("ref") == branch
+         and associated[0].get("head", {}).get("sha") == head
+         and associated[0].get("base", {}).get("ref") == "main"
+         and associated[0].get("base", {}).get("sha") == base,
+         "CI_PR_ASSOCIATION")
+
+
+def verify_ci_run(run, attempt, branch, head, pr_number, base):
+    data = api("actions/runs/" + run)
+    verify_pr_ci_identity(data, run, attempt, branch, head, pr_number, base)
+    need(data.get("status") == "completed" and data.get("conclusion") == "success",
+         "CI_RUN_FAILED")
     jobs = pages(f"actions/runs/{run}/attempts/{attempt}/jobs", "jobs")
     matches = [job for job in jobs if job.get("name") == "hereditary-contract"]
     need(len(matches) == 1, "CI_JOB_COUNT")
     job = matches[0]
     job_id = str(job.get("id", ""))
     need(ID.fullmatch(job_id) and str(job.get("run_id")) == run
-         and job.get("run_attempt") == 1 and job.get("head_sha") == head
+         and str(job.get("run_attempt")) == attempt and job.get("head_sha") == head
          and job.get("status") == "completed" and job.get("conclusion") == "success",
          "CI_JOB_IDENTITY")
     checks = pages(f"commits/{head}/check-runs?check_name=hereditary-contract",
@@ -512,32 +510,54 @@ def verify_ci_run(run, attempt, branch, head):
     return data
 
 
-def wait_for_contract_ci(branch, head, prior_run_ids, *,
-                         timeout_seconds=840, poll_seconds=5):
+def wait_for_pr_ci(run, attempt, branch, head, pr_number, base, *,
+                   timeout_seconds=840, poll_seconds=5):
     need(BRANCH.fullmatch(branch) and SHA.fullmatch(head), "CI_WAIT_IDENTITY")
-    endpoint = (f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
-                f"branch={quote(branch, safe='')}&event=workflow_dispatch")
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
-        runs = pages(endpoint, "workflow_runs")
-        matches = [run for run in runs
-                   if str(run.get("id", "")) not in prior_run_ids
-                   and run.get("workflow_id") == CI_WORKFLOW_ID
-                   and run.get("path") == CI_WORKFLOW_PATH
-                   and run.get("event") == "workflow_dispatch"
-                   and run.get("head_branch") == branch
-                   and run.get("head_sha") == head]
-        need(len(matches) <= 1, "CI_RUN_AMBIGUOUS")
-        if matches:
-            run = matches[0]
-            run_id = str(run.get("id", ""))
-            attempt = str(run.get("run_attempt", ""))
-            need(ID.fullmatch(run_id) and ID.fullmatch(attempt), "CI_RUN_ID")
-            if run.get("status") == "completed":
-                need(run.get("conclusion") == "success", "CI_RUN_FAILED")
-                return run_id, attempt
+        data = api("actions/runs/" + run)
+        verify_pr_ci_identity(data, run, str(data.get("run_attempt", "")),
+                              branch, head, pr_number, base)
+        current_attempt = str(data["run_attempt"])
+        if current_attempt == attempt and data.get("status") == "completed":
+            need(data.get("conclusion") == "success", "CI_RUN_FAILED")
+            verify_ci_run(run, attempt, branch, head, pr_number, base)
+            return run, attempt
+        need(int(current_attempt) <= int(attempt), "CI_RUN_SUPERSEDED")
         time.sleep(poll_seconds)
     raise RuntimeError("TRUMP_ADMISSION_HOLD:CI_RUN_TIMEOUT")
+
+
+def request_pr_contract_ci(branch, head, pr_number, base):
+    endpoint = (f"actions/workflows/{CI_WORKFLOW_ID}/runs?"
+                f"branch={quote(branch, safe='')}&event=pull_request")
+    runs = pages(endpoint, "workflow_runs")
+    matches = [
+        row for row in runs
+        if row.get("workflow_id") == CI_WORKFLOW_ID
+        and row.get("path") == CI_WORKFLOW_PATH
+        and row.get("event") == "pull_request"
+        and row.get("head_branch") == branch
+        and row.get("head_sha") == head
+    ]
+    need(len(matches) == 1, "PR_CI_RUN_COUNT")
+    run = str(matches[0].get("id", ""))
+    attempt = str(matches[0].get("run_attempt", ""))
+    need(ID.fullmatch(run) and ID.fullmatch(attempt), "PR_CI_RUN_ID")
+    data = api("actions/runs/" + run)
+    verify_pr_ci_identity(data, run, attempt, branch, head, pr_number, base)
+    if data.get("status") == "completed" and data.get("conclusion") == "action_required":
+        next_attempt = str(int(attempt) + 1)
+        gh("api", "--method", "POST",
+           f"repos/{REPO}/actions/runs/{run}/rerun")
+        print("JANUS_TRUMP_PULL_REQUEST_CI_RERUN_REQUESTED",
+              run, next_attempt, head, flush=True)
+        attempt = next_attempt
+    else:
+        need(data.get("conclusion") == "success"
+             or data.get("status") in ("requested", "waiting", "queued", "in_progress"),
+             "PR_CI_RUN_NOT_ADMISSIBLE")
+    return wait_for_pr_ci(run, attempt, branch, head, pr_number, base)
 
 
 def review_veto(reviews):
@@ -564,9 +584,15 @@ def admit_after_ci(run, attempt):
     source_receipt = verify_source_receipt(source_id, source_attempt, source)
     branch = f"janus/trump-research/{source_id}-{source_attempt}"
     need(ci_run.get("head_sha") and SHA.fullmatch(ci_run["head_sha"]), "CI_HEAD")
-    verify_ci_run(run, attempt, branch, ci_run["head_sha"])
+    associated = ci_run.get("pull_requests") or []
+    need(len(associated) == 1
+         and ID.fullmatch(str(associated[0].get("number", ""))),
+         "CI_PR_ASSOCIATION")
+    pr_number = str(associated[0]["number"])
+    verify_ci_run(run, attempt, branch, ci_run["head_sha"], pr_number, main)
     pr_stub = find_pr(branch)
     need(pr_stub is not None, "PR_MISSING")
+    need(str(pr_stub.get("number")) == pr_number, "CI_PR_NUMBER")
     pr = api("pulls/" + str(pr_stub["number"]))
     fetch_proposal(pr)
     payload = verify_proposal(pr, source, source_receipt, main)
@@ -579,7 +605,7 @@ def admit_after_ci(run, attempt):
          and latest.get("head", {}).get("sha") == payload["head"]
          and latest.get("base", {}).get("sha") == main
          and latest.get("mergeable") is True, "PR_MOVED_BEFORE_MERGE")
-    verify_ci_run(run, attempt, branch, payload["head"])
+    verify_ci_run(run, attempt, branch, payload["head"], pr_number, main)
     review_veto(pages(f"pulls/{pr['number']}/reviews"))
     current_main(main)
 
@@ -619,10 +645,10 @@ def admit_after_ci(run, attempt):
 
 
 def main_cli():
-    if len(sys.argv) != 4 or sys.argv[1] != "dispatch-source":
-        raise SystemExit("USAGE: janus_trump_research_admission.py dispatch-source RUN ATTEMPT")
+    if len(sys.argv) != 4 or sys.argv[1] != "process-source":
+        raise SystemExit("USAGE: janus_trump_research_admission.py process-source RUN ATTEMPT")
     _, run, attempt = sys.argv[1:]
-    dispatch_contract_ci(run, attempt)
+    process_source_run(run, attempt)
 
 
 if __name__ == "__main__":
