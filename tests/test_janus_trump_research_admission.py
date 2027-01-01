@@ -339,21 +339,28 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
         self.assertEqual(api.call_args_list[1].args[0],
                          "pulls/7/reviews?per_page=100&page=2")
 
-    def test_wait_uses_only_new_successful_ci_for_exact_head(self):
+    def test_wait_tracks_exact_pull_request_rerun_attempt(self):
         branch = "janus/trump-research/123-1"
         head = "a" * 40
-        prior = {
-            "id": 888, "workflow_id": admission.CI_WORKFLOW_ID,
-            "path": admission.CI_WORKFLOW_PATH, "event": "workflow_dispatch",
-            "head_branch": branch, "head_sha": head,
-            "status": "completed", "conclusion": "success",
+        base = "b" * 40
+        associated = [{
+            "number": 7,
+            "head": {"ref": branch, "sha": head},
+            "base": {"ref": "main", "sha": base},
+        }]
+        first = {
+            "id": 789, "workflow_id": admission.CI_WORKFLOW_ID,
+            "path": admission.CI_WORKFLOW_PATH, "event": "pull_request",
+            "head_branch": branch, "head_sha": head, "run_attempt": 1,
+            "status": "completed", "conclusion": "action_required",
+            "repository": {"full_name": admission.REPO},
+            "head_repository": {"full_name": admission.REPO},
+            "pull_requests": associated,
         }
-        new = {
-            **prior, "id": 789, "status": "in_progress", "conclusion": None,
-            "run_attempt": 1,
-        }
-        completed = {**new, "status": "completed", "conclusion": "success"}
-        responses = [[prior, new], [prior, completed]]
+        rerunning = {**first, "run_attempt": 2, "status": "in_progress",
+                     "conclusion": None}
+        completed = {**rerunning, "status": "completed", "conclusion": "success"}
+        responses = [first, rerunning, completed]
         clock = [0]
 
         def monotonic():
@@ -361,36 +368,95 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
             clock[0] += 2
             return value
 
-        with mock.patch.object(admission, "pages",
+        with mock.patch.object(admission, "api",
                                side_effect=lambda *args: responses.pop(0)), \
              mock.patch.object(admission.time, "monotonic",
                                side_effect=monotonic), \
-             mock.patch.object(admission.time, "sleep") as sleep:
-            self.assertEqual(admission.wait_for_contract_ci(
-                branch, head, {"888"}, timeout_seconds=10, poll_seconds=1),
-                ("789", "1"))
-        sleep.assert_called_once_with(1)
+             mock.patch.object(admission.time, "sleep") as sleep, \
+             mock.patch.object(admission, "verify_ci_run") as verify:
+            self.assertEqual(admission.wait_for_pr_ci(
+                "789", "2", branch, head, "7", base,
+                timeout_seconds=10, poll_seconds=1), ("789", "2"))
+        self.assertEqual(sleep.call_count, 2)
+        verify.assert_called_once_with("789", "2", branch, head, "7", base)
 
-    def test_wait_rejects_failed_or_ambiguous_ci_runs(self):
+    def test_pull_request_ci_request_reruns_action_required_run(self):
         branch = "janus/trump-research/123-1"
         head = "a" * 40
-        base = {
-            "workflow_id": admission.CI_WORKFLOW_ID,
-            "path": admission.CI_WORKFLOW_PATH, "event": "workflow_dispatch",
-            "head_branch": branch, "head_sha": head,
-            "run_attempt": 1, "status": "completed", "conclusion": "failure",
+        base = "b" * 40
+        run = {
+            "id": 789, "workflow_id": admission.CI_WORKFLOW_ID,
+            "path": admission.CI_WORKFLOW_PATH, "event": "pull_request",
+            "head_branch": branch, "head_sha": head, "run_attempt": 1,
+            "status": "completed", "conclusion": "action_required",
+            "repository": {"full_name": admission.REPO},
+            "head_repository": {"full_name": admission.REPO},
+            "pull_requests": [{
+                "number": 7,
+                "head": {"ref": branch, "sha": head},
+                "base": {"ref": "main", "sha": base},
+            }],
         }
-        with mock.patch.object(admission, "pages", return_value=[
-                {**base, "id": 789}]), \
-             mock.patch.object(admission.time, "monotonic", side_effect=[0, 1]):
-            with self.assertRaisesRegex(RuntimeError, "CI_RUN_FAILED"):
-                admission.wait_for_contract_ci(branch, head, set())
-        with mock.patch.object(admission, "pages", return_value=[
-                {**base, "id": 789, "conclusion": "success"},
-                {**base, "id": 790, "conclusion": "success"}]), \
-             mock.patch.object(admission.time, "monotonic", side_effect=[0, 1]):
-            with self.assertRaisesRegex(RuntimeError, "CI_RUN_AMBIGUOUS"):
-                admission.wait_for_contract_ci(branch, head, set())
+        completed = {**run, "run_attempt": 2, "status": "completed",
+                     "conclusion": "success"}
+        clock = [0]
+
+        def monotonic():
+            value = clock[0]
+            clock[0] += 2
+            return value
+
+        with mock.patch.object(admission, "pages", return_value=[run]), \
+             mock.patch.object(admission, "api", side_effect=[run, completed]), \
+             mock.patch.object(admission, "gh",
+                               return_value=subprocess.CompletedProcess([], 0)) as gh, \
+             mock.patch.object(admission.time, "monotonic",
+                               side_effect=monotonic), \
+             mock.patch.object(admission.time, "sleep"), \
+             mock.patch.object(admission, "verify_ci_run") as verify:
+            self.assertEqual(admission.request_pr_contract_ci(
+                branch, head, "7", base), ("789", "2"))
+        self.assertEqual(
+            gh.call_args.args,
+            ("api", "--method", "POST",
+             f"repos/{admission.REPO}/actions/runs/789/rerun"))
+        verify.assert_called_once_with("789", "2", branch, head, "7", base)
+
+    def test_pull_request_ci_refuses_ambiguous_runs(self):
+        branch = "janus/trump-research/123-1"
+        head = "a" * 40
+        rows = [{
+            "id": run, "workflow_id": admission.CI_WORKFLOW_ID,
+            "path": admission.CI_WORKFLOW_PATH, "event": "pull_request",
+            "head_branch": branch, "head_sha": head,
+        } for run in (789, 790)]
+        with mock.patch.object(admission, "pages", return_value=rows):
+            with self.assertRaisesRegex(RuntimeError, "PR_CI_RUN_COUNT"):
+                admission.request_pr_contract_ci(branch, head, "7", "b" * 40)
+
+    def test_pull_request_ci_identity_binds_exact_base_and_head(self):
+        branch = "janus/trump-research/123-1"
+        head = "a" * 40
+        base = "b" * 40
+        run = {
+            "id": 789, "run_attempt": 2, "workflow_id": admission.CI_WORKFLOW_ID,
+            "path": admission.CI_WORKFLOW_PATH, "event": "pull_request",
+            "head_branch": branch, "head_sha": head,
+            "repository": {"full_name": admission.REPO},
+            "head_repository": {"full_name": admission.REPO},
+            "pull_requests": [{
+                "number": 7,
+                "head": {"ref": branch, "sha": head},
+                "base": {"ref": "main", "sha": base},
+            }],
+        }
+        admission.verify_pr_ci_identity(run, "789", "2", branch, head, "7", base)
+        with self.assertRaisesRegex(RuntimeError, "CI_PR_ASSOCIATION"):
+            admission.verify_pr_ci_identity(
+                run, "789", "2", branch, head, "7", "c" * 40)
+        with self.assertRaisesRegex(RuntimeError, "CI_PR_ASSOCIATION"):
+            admission.verify_pr_ci_identity(
+                run, "789", "2", branch, head, "8", base)
 
     def test_source_workflow_waits_for_exact_ci_then_admits_inline(self):
         source_sha = "a" * 40
@@ -402,11 +468,6 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
             "head": {"sha": head_sha, "ref": branch},
         }
         source = {"head_branch": "main", "head_sha": source_sha}
-        prior = {
-            "id": 789, "workflow_id": admission.CI_WORKFLOW_ID,
-            "path": admission.CI_WORKFLOW_PATH, "event": "workflow_dispatch",
-            "head_branch": branch, "head_sha": head_sha,
-        }
         response = subprocess.CompletedProcess([], 0, stdout=b"")
         with mock.patch.dict(os.environ, {
                 "GITHUB_EVENT_NAME": "workflow_run",
@@ -420,23 +481,19 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
              mock.patch.object(admission, "verify_source_receipt", return_value={}) as source_receipt, \
              mock.patch.object(admission, "verify_proposal", return_value={}) as proposal, \
              mock.patch.object(admission, "api", return_value=pr), \
-             mock.patch.object(admission, "pages", return_value=[prior]) as pages, \
+             mock.patch.object(admission, "request_pr_contract_ci",
+                               return_value=("987", "2")) as request_ci, \
              mock.patch.object(admission, "gh", return_value=response) as gh, \
-             mock.patch.object(admission, "wait_for_contract_ci",
-                               return_value=("987", "1")) as wait, \
-             mock.patch.object(admission, "verify_ci_run") as verify_ci, \
              mock.patch.object(admission, "admit_after_ci") as admit:
-            admission.dispatch_contract_ci("123", "1")
+            admission.process_source_run("123", "1")
 
         source_run.assert_called_once_with("123", "1")
         source_receipt.assert_called_once_with("123", "1", source)
         fetch.assert_called_once_with(pr)
         proposal.assert_called_once_with(pr, source, {}, source_sha)
-        pages.assert_called_once()
-        gh.assert_called_once()
-        wait.assert_called_once_with(branch, head_sha, {"789"})
-        verify_ci.assert_called_once_with("987", "1", branch, head_sha)
-        admit.assert_called_once_with("987", "1")
+        request_ci.assert_called_once_with(branch, head_sha, "7", source_sha)
+        gh.assert_not_called()
+        admit.assert_called_once_with("987", "2")
 
     def test_exact_ci_and_readback_allow_admission_without_human_approval(self):
         source_sha = "a" * 40
@@ -446,17 +503,23 @@ class TrumpResearchAdmissionTests(unittest.TestCase):
         branch = "janus/trump-research/123-1"
         paths = {admission.CONTEXT_PATH, admission.FRONTIER_PATH,
                  admission.WAKE_PATH, admission.receipt_path("123", "1")}
+        pr_association = {
+            "number": 7,
+            "head": {"ref": branch, "sha": head_sha},
+            "base": {"ref": "main", "sha": source_sha},
+        }
         pr = {
             "number": 7, "state": "open", "draft": False,
             "mergeable": True, "mergeable_state": "clean",
-            "base": {"sha": source_sha},
+            "base": {"ref": "main", "sha": source_sha},
             "head": {"sha": head_sha, "ref": branch},
         }
         merged_pr = {
             **pr, "state": "closed", "merged": True,
             "merge_commit_sha": merge_sha,
         }
-        ci_run = {"head_branch": branch, "head_sha": head_sha}
+        ci_run = {"head_branch": branch, "head_sha": head_sha,
+                  "pull_requests": [pr_association]}
         calls = []
 
         def api(path):

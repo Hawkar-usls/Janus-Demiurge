@@ -48,4 +48,4 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           TRUMP_RUN_ID: ${{ github.event.workflow_run.id }}
           TRUMP_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: python -m tools.janus_trump_research_admission dispatch-source "$TRUMP_RUN_ID" "$TRUMP_ATTEMPT"
+        run: python -m tools.janus_trump_research_admission process-source "$TRUMP_RUN_ID" "$TRUMP_ATTEMPT"
