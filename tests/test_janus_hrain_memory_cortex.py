@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from janus_model.hrain_memory_cortex import (
-    MemoryHold, build_packet, canonical_hash, sha256,
+    MemoryHold, build_packet, canonical_hash, sha256, select_source_excerpt,
 )
 
 
@@ -195,6 +195,23 @@ class HrainMemoryCortexR1Tests(unittest.TestCase):
         self.assertTrue(receipt["selected_sources"][0]["excerpt_truncated"])
         with self.assertRaisesRegex(MemoryHold, "TEXT_BUDGET_INVALID"):
             build_packet(self._seal(c), self.root, max_text_bytes=128)
+
+    def test_exact_query_span_and_utf8_boundaries(self):
+        # Software regression only; not a scientific or training sample.
+        document = json.dumps({"a": "é" * 500, "z": "SCOBY cellulose"}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        snippet, receipt = select_source_excerpt(document, "SCOBY cellulose", 96)
+        raw = document.encode("utf-8")
+        self.assertIn("SCOBY cellulose", snippet)
+        self.assertGreater(receipt["start_byte"], 0)
+        self.assertEqual(snippet.encode("utf-8"), raw[receipt["start_byte"]:receipt["end_byte_exclusive"]])
+        self.assertEqual(receipt["sha256"], sha256(snippet.encode("utf-8")))
+        self.assertGreater(receipt["query_term_coverage"], receipt["prefix_query_term_coverage"])
+        self.assertLessEqual(len(snippet.encode("utf-8")), 96)
+        self.assertFalse(receipt["source_similarity_is_evidence"])
+        fallback, metadata = select_source_excerpt(document, "absent-unique-query", 96)
+        self.assertEqual(metadata["start_byte"], 0)
+        self.assertEqual(fallback.encode("utf-8"), raw[:metadata["end_byte_exclusive"]])
+        self.assertEqual(select_source_excerpt(document, "SCOBY", 96), select_source_excerpt(document, "SCOBY", 96))
 
     def test_never_promotes_or_edits_source_files(self):
         before = self.raw

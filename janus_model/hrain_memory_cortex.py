@@ -118,6 +118,52 @@ def utf8_prefix(text: str, budget: int) -> str:
     return raw.decode("utf-8", errors="ignore")
 
 
+def select_source_excerpt(text: str, query: str, budget: int) -> tuple[str, dict]:
+    """Choose an exact canonical UTF-8 span after HRain graph selection.
+
+    Inspired by SlowReader's separate concept and chunk retrieval (Olena
+    Shevchenko, Apache-2.0, commit 5f50ccaae6a362fd29807d6b27eefadde2003f76).
+    No upstream code copied, no external LLM, no new evidence authority.
+    Lexical coverage is a deterministic budget heuristic, not semantic truth.
+    """
+    raw = text.encode("utf-8")
+    terms = {t.casefold() for t in re.findall(r"\w+", query) if len(t) > 1}
+
+    def span(start):
+        # Move to the next UTF-8 character boundary, never split a character.
+        while start < len(raw) and raw[start] & 0xC0 == 0x80:
+            start += 1
+        end = min(start + max(0, budget), len(raw))
+        while end > start and end < len(raw) and raw[end] & 0xC0 == 0x80:
+            end -= 1
+        chunk = raw[start:end].decode("utf-8")
+        score = len(terms.intersection(t.casefold() for t in re.findall(r"\w+", chunk)))
+        return chunk, start, end, score
+
+    first = span(0)
+    best = first
+    if budget > 0 and len(raw) > budget and terms:
+        # Half-window overlap, bounded by MAX_SOURCE_BYTES and the caller budget.
+        stride = max(1, budget // 2)
+        starts = range(stride, max(stride, len(raw) - budget + 1), stride)
+        for start in starts:
+            candidate = span(start)
+            if candidate[3] > best[3]:
+                best = candidate
+        tail = span(max(0, len(raw) - budget))
+        if tail[3] > best[3]:
+            best = tail
+    chunk, start, end, score = best
+    return chunk, {
+        "scope": "CANONICAL_JSON_UTF8_EXACT_SPAN",
+        "start_byte": start, "end_byte_exclusive": end,
+        "sha256": sha256(raw[start:end]),
+        "query_term_coverage": score, "prefix_query_term_coverage": first[3],
+        "selection": "QUERY_SPAN" if start else "PREFIX_OR_FULL",
+        "source_similarity_is_evidence": False,
+    }
+
+
 def build_packet(context: dict, registry_root: Path, *,
                  max_text_bytes: int = DEFAULT_TEXT_BYTES,
                  max_memories: int = 4) -> tuple[str, dict]:
@@ -177,7 +223,7 @@ def build_packet(context: dict, registry_root: Path, *,
         available = remaining - len((header + footer).encode("utf-8"))
         if available < 64:
             break
-        excerpt = utf8_prefix(compact, available)
+        excerpt, span_receipt = select_source_excerpt(compact, context["query"], available)
         if not excerpt:
             break
         block = header + excerpt + footer
@@ -190,6 +236,7 @@ def build_packet(context: dict, registry_root: Path, *,
             "selection_reason": row.get("selection_reason"),
             "raw_bytes_verified": len(raw), "excerpt_bytes": len(excerpt.encode("utf-8")),
             "excerpt_truncated": excerpt != compact,
+            "excerpt_span": span_receipt,
             "claim_verified": False, "authority_delta": 0,
         })
     text = "".join(parts)
