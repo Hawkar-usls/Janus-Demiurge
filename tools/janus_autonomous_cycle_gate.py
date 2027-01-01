@@ -29,7 +29,7 @@ def decide(*, producer_sha: str, verifier_sha: str, source_sha: str,
     This is an additional guard, never a substitute for protected merge gates.
     """
     import re
-    sha = re.compile(r"[0-9a-f]{40}\\Z")
+    sha = re.compile(r"[0-9a-f]{40}\Z")
     if not all(isinstance(s, str) and sha.fullmatch(s)
                for s in (producer_sha, verifier_sha, source_sha, current_source_sha)):
         return CycleDecision("HOLD", "INVALID_SHA", False)
