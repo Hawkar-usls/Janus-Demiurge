@@ -26,6 +26,11 @@ on:
         description: 'Canonical predecessor state SHA-256'
         required: false
         type: string
+      live_curriculum_trial:
+        description: 'One bounded G66 matched order-only curriculum research trial (no promotion)'
+        required: false
+        default: false
+        type: boolean
       voice_r29:
         description: 'Run bounded VOICE R2.9 research child after this verified cycle'
         required: false
@@ -1475,6 +1480,7 @@ jobs:
         timeout-minutes: 8
         env:
           GH_TOKEN: ${{ github.token }}
+          JANUS_CURRICULUM_TRIAL: ${{ github.event_name == 'workflow_dispatch' && inputs.live_curriculum_trial && 'true' || 'false' }}
         run: |
           python -m py_compile tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_hereditary_civilization_r1.py tools/conductor_hereditary_successor_r1.py
           python -m tools.conductor_live_experience_train_r1
