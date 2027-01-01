@@ -47,7 +47,7 @@ jobs:
       group: janus-nimb-propose-${{ github.event.workflow_run.id || inputs.source_run_id }}
       cancel-in-progress: false
     permissions:
-      actions: read
+      actions: write
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
@@ -106,6 +106,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: python -m tools.nimb_review_admission verify "$PR_NUMBER"
+
+  conductor-auto-admission:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Hereditary Learning Contract CI' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'janus/nimb-review/conductor/')
+    concurrency:
+      group: janus-nimb-conductor-auto-admission
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify and publish exact conductor evidence through branch protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
+          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python -m tools.nimb_conductor_auto_admit "$CI_RUN" "$CI_ATTEMPT"
 
   resume:
     if: >-
