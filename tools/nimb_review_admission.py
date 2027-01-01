@@ -411,6 +411,34 @@ def approved(pr, reviews):
                     and r.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR")
                     for login, r in last.items()))
 
+def same_pr_identity(before, after, *, after_merge):
+    """An open PR's merge_commit_sha is a transient GitHub test-merge object.
+
+    Bind the exact PR, head and base (including repository and ref), draft
+    state and actual merged flag on both reads. Only a closed, actually
+    merged PR has a durable merge commit identity. Never use a provisional
+    merge SHA as evidence of publication or ignore a real merged SHA.
+    """
+    def endpoint(row, key):
+        value = row.get(key) or {}
+        return (value.get("sha"), value.get("ref"),
+                (value.get("repo") or {}).get("full_name"))
+
+    if (before.get("number") != after.get("number")
+            or before.get("draft") != after.get("draft")
+            or endpoint(before, "head") != endpoint(after, "head")
+            or endpoint(before, "base") != endpoint(after, "base")):
+        return False
+    if after_merge:
+        merged = before.get("merge_commit_sha")
+        return (before.get("state") == after.get("state") == "closed"
+                and before.get("merged") is True and after.get("merged") is True
+                and isinstance(merged, str) and n.SHA.fullmatch(merged) is not None
+                and after.get("merge_commit_sha") == merged)
+    return (before.get("state") == after.get("state") == "open"
+            and before.get("merged") is False and after.get("merged") is False)
+
+
 def merged_readback(row, merged, main, changed):
     need(n.SHA.fullmatch(merged) and ancestor(merged, main), "MERGE_NOT_ON_MAIN")
     parents = n.out("rev-list", "--parents", "-n", "1", merged).split()
@@ -486,9 +514,7 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
         if proof is not None:
             need(current_main() == main, "ATTESTATION_MAIN_MOVED")
             latest = api("pulls/" + number)
-            need(latest.get("head", {}).get("sha") == head["sha"]
-                 and latest.get("state") == pr.get("state")
-                 and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
+            need(same_pr_identity(pr, latest, after_merge=after_merge),
                  "ATTESTATION_PR_MOVED")
             if after_merge and lane != "conductor":
                 need(approved(latest, pages("pulls/" + number + "/reviews")), "INDEPENDENT_REVIEW")
@@ -498,9 +524,7 @@ def verify(number, after_merge, *, dispatch=True, expected_head=None, expected_m
              "TRANSPORT_SOURCE_REF_CHANGED")
         need(current_main() == main, "TRANSPORT_MAIN_MOVED")
         latest = api("pulls/" + number)
-        need(latest.get("head", {}).get("sha") == head["sha"]
-             and latest.get("state") == pr.get("state")
-             and latest.get("merge_commit_sha") == pr.get("merge_commit_sha"),
+        need(same_pr_identity(pr, latest, after_merge=after_merge),
              "TRANSPORT_PR_MOVED")
         if after_merge and lane != "conductor":
             need(approved(latest, pages("pulls/" + number + "/reviews")),
