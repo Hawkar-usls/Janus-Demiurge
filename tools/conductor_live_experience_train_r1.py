@@ -45,6 +45,10 @@ HEX=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 LEAK=re.compile(r"\b(?:success|failure|failed|passed|cancelled|canceled)\b|[0-9]{5,}|[a-f0-9]{16,}",re.I)
 def need(v,msg):
     if not v:raise ValueError(msg)
+
+def curriculum_trial_authorized(event_name, trial_enabled):
+    return trial_enabled and event_name in ("schedule", "workflow_dispatch")
+
 def git(*args):
     return subprocess.check_output(["git",*map(str,args)],timeout=30)
 def filehash(path):
@@ -465,9 +469,12 @@ def train():
     paired=parent==curriculum.PARENT_SHA
     trial_root=None
     if paired:
-        # Explicit single dispatch only: no scheduled/relay retries if publication fails.
-        if os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or os.environ.get("JANUS_CURRICULUM_TRIAL")!="true":
-            print("LIVE_CURRICULUM_WAIT_EXPLICIT_DISPATCH__NO_TRAINING",flush=True)
+        # One bounded trial per parent/method; schedules never retry a published or partial trial.
+        if not curriculum_trial_authorized(
+            os.environ.get("GITHUB_EVENT_NAME"),
+            os.environ.get("JANUS_CURRICULUM_TRIAL") == "true",
+        ):
+            print("LIVE_CURRICULUM_WAIT_FOR_AUTHORIZED_TRIGGER__NO_TRAINING",flush=True)
             return
         need(old_plan is not None,"CURRICULUM_CANONICAL_HISTORY_REQUIRED")
         trial_id=sha({"parent":parent,"method":curriculum.METHOD_ID})
