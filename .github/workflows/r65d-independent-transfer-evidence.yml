@@ -1,0 +1,36 @@
+name: R65D Main Snapshot and Independent Transfer Evidence
+on:
+  pull_request:
+    paths:
+      - 'tools/r65d_independent_transfer_evidence.py'
+      - 'tests/test_r65d_independent_transfer_evidence.py'
+      - '.github/workflows/r65d-independent-transfer-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify historical SHADOW and fail-closed evidence contract
+        run: |
+          python -m unittest discover -s tests -p 'test_r65d*py' -v
+          python -m tools.r65d_hereditary_method_transfer_shadow --output runtime/r65d-shadow/historical.json
+          python -m tools.r65d_independent_transfer_evidence --output runtime/r65d-shadow/transfer.json
+      - name: Record checked out source SHA
+        run: |
+          git rev-parse HEAD > runtime/r65d-shadow/checked-out-sha.txt
+          git rev-parse HEAD^ > runtime/r65d-shadow/parent-sha.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r65d-main-snapshot-transfer-evidence
+          path: runtime/r65d-shadow/
+          if-no-files-found: error
+          retention-days: 14
