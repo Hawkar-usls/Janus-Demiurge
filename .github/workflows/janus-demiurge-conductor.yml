@@ -1480,7 +1480,7 @@ jobs:
         timeout-minutes: 8
         env:
           GH_TOKEN: ${{ github.token }}
-          JANUS_CURRICULUM_TRIAL: ${{ github.event_name == 'workflow_dispatch' && inputs.live_curriculum_trial && 'true' || 'false' }}
+          JANUS_CURRICULUM_TRIAL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live_curriculum_trial)) && 'true' || 'false' }}
         run: |
           python -m py_compile tools/conductor_live_experience_train_r1.py tools/conductor_live_experience_exam_r1.py tools/conductor_hereditary_civilization_r1.py tools/conductor_hereditary_successor_r1.py
           python -m tools.conductor_live_experience_train_r1
