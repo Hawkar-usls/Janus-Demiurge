@@ -174,6 +174,18 @@ def cli():
         pr, checks, main, admission.api, admission.pages)
     record["verifier_sha"] = main
     review_veto(admission.pages("pulls/" + number + "/reviews"))
+    # Shared autonomous gate is fail-closed: a trusted CI attestation is
+    # evidence of CI only, never a surrogate SURVIVE/MAAT or training PASS.
+    from tools.janus_autonomous_cycle_gate import decide
+    cycle = decide(
+        producer_sha=head, verifier_sha=main,
+        source_sha=main, current_source_sha=admission.current_main(),
+        checks={"sha256": True, "replay_guard": True},
+        trusted_verifier=True, source_receipt_verified=True,
+        already_executed=False, publication_only=True,
+    )
+    admission.need(cycle.status == "HOLD" and cycle.reason == "EXAM_NOT_PASS",
+                   "AUTONOMOUS_EXAM_UNEXPECTED_AUTHORITY")
     latest = admission.api("pulls/" + number)
     latest_checks = admission.pages("commits/" + head + "/check-runs", "check_runs")
     admission.need(admission.current_main() == main
