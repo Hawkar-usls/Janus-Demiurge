@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from tools.conductor_bell_cross_repo import execute_one
 
 RAW = bytes([110,97,109,101,58,32,83,97,102,101,10,111,110,58,10,32,32,119,111,114,107,102,108,111,119,95,100,105,115,112,97,116,99,104,58,10])
-BLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()\nENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
+BLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()
+ENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
          "head_sha": "a"*40, "workflow_id": 10, "source_blob_sha": BLOB,
          "reason": "BELL_CLAIM_AND_CUSTODY_REQUIRED"}
 
@@ -24,7 +25,14 @@ def read(path):
     raise AssertionError(path)
 
 
-class BellCrossRepoTest(unittest.TestCase):\n    def setUp(self):\n        self.env = patch.dict(os.environ, {"GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge", "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1", "JANUS_STOP": "false"})\n        self.env.start()\n\n    def tearDown(self):\n        self.env.stop()\n
+class BellCrossRepoTest(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {"GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge", "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1", "JANUS_STOP": "false"})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
     def test_default_no_authority(self):
         self.assertEqual(execute_one(ENTRY)["status"], "HOLD_NOT_AUTHORIZED")
 
