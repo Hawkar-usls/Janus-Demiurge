@@ -1,0 +1,30 @@
+{
+  "schema": "janus.maat.historical_minibatch_algorithm_provenance.r1",
+  "run_id": 48846255065,
+  "job_id": 150199343862,
+  "source_code_ref": "8fd9fbcef",
+  "source_code_path": "janus_model/train_registry.py",
+  "historical_torch_version": "2.15.0+cpu",
+  "training_cli": {
+    "batch_size": 12,
+    "requested_seed": 1337,
+    "continuity_interval": 40
+  },
+  "historical_algorithm": {
+    "generator": "torch.Generator().manual_seed(training_seed + 1)",
+    "starts": "torch.randint(0, stream.numel() - context - 1, (batch_size,), generator=g)",
+    "train_tokens": "ByteTokenizer.encode(text,bos=True,eos=True)",
+    "arxiv_round_robin": false,
+    "continuity_restore_possible": true
+  },
+  "source_repository_commit": "843d3cb5853670a022744d55313ae5f1bfbb8100",
+  "source_digest": "e41943d344e0de24bdc8a583399300ec9316d1c0a25b1d9073afdabe4907f630",
+  "parent_checkpoint_sha256": "06d7e6228ca9aef2dc58eb55fe1c805aa3b66e4f8fb90b0e946ce6af47b1a662",
+  "exact_train_stream_bytes_verified": false,
+  "initial_rng_state_verified": false,
+  "observed_minibatch_start_trace_present": false,
+  "independent_replay_match": "UNKNOWN",
+  "training_authorized": false,
+  "status": "HOLD_LIFETIME_SOURCE_ISOLATION",
+  "note": "Historical code checkout identified from actual GitHub Actions job logs. Do not apply modern arXiv sampling to this earlier run; actual starts require historical token stream and RNG restore evidence."
+}
