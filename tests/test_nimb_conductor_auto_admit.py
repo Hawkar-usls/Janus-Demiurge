@@ -253,5 +253,104 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
                 m.a.verify("7", True, dispatch=False)
 
 
+    def closed_fixture(self):
+        tested = "f" * 40
+        tree = "e" * 40
+        pr = copy.deepcopy(self.pr)
+        pr.update(state="closed", merged=True, merge_commit_sha=self.merged,
+                  merged_at="2027-01-02T06:49:46Z")
+        pr["base"].update(ref="main", repo={"full_name": m.a.n.REPO})
+        pr["head"]["repo"] = {"full_name": m.a.n.REPO}
+        data = {**self.run, "pull_requests": [], "workflow_id": m.pr_ci.CI_WORKFLOW_ID,
+                "path": m.pr_ci.CI_WORKFLOW_PATH}
+        job = {**self.job, "completed_at": "2027-01-02T06:47:27Z",
+               "steps": [{"name": "Run actions/checkout@v4", "status": "completed",
+                          "conclusion": "success"}]}
+        def line(value):
+            return "2027-01-02T06:47:19.3151607Z " + value + "\n"
+        log = "".join(map(line, [
+            "##[group]Run actions/checkout@v4",
+            "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +" + tested + ":refs/remotes/pull/7/merge",
+            "[command]/usr/bin/git checkout --progress --force refs/remotes/pull/7/merge",
+            "[command]/usr/bin/git log -1 --format=%H", tested,
+            "##[group]Run actions/setup-python@v5",
+        ]))
+        def obj(sha, parents):
+            return {"sha": sha, "tree": {"sha": tree},
+                    "parents": [{"sha": p} for p in parents]}
+        objects = {
+            "git/commits/" + tested: obj(tested, [self.main, self.head]),
+            "git/commits/" + self.head: obj(self.head, [self.main]),
+            "git/commits/" + self.merged: obj(self.merged, [self.main]),
+            "branches/main": {"protected": True},
+        }
+        return pr, data, job, log, tested, objects
+
+    def test_closed_ci_checkout_only_exact_pr_test_merge_and_published_tree(self):
+        pr, data, job, log, tested, objects = self.closed_fixture()
+        with patch.object(m.a, "pages", return_value=[job]), \
+             patch.object(m.a, "job_log", return_value=log), \
+             patch.object(m.a, "api", side_effect=lambda path: objects[path]), \
+             patch.object(m.a, "current_main", return_value=self.merged), \
+             patch.object(m.a, "ancestor", return_value=True):
+            m.closed_ci_checkout(pr, data, job, "789", "1", self.main)
+            objects["git/commits/" + tested]["parents"].reverse()
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_CLOSED_TREE"):
+                m.closed_ci_checkout(pr, data, job, "789", "1", self.main)
+            objects["git/commits/" + tested]["parents"].reverse()
+            objects["git/commits/" + self.merged]["tree"]["sha"] = "d" * 40
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_CLOSED_TREE"):
+                m.closed_ci_checkout(pr, data, job, "789", "1", self.main)
+
+    def test_closed_checkout_log_rejects_wrong_pr_wrong_hash_and_test_output(self):
+        _, _, _, log, tested, _ = self.closed_fixture()
+        self.assertEqual(m.checkout_test_merge(log, "7"), tested)
+        for bad in (log.replace("/pull/7/", "/pull/8/"),
+                    log.replace(tested + "\n", "a" * 40 + "\n"),
+                    log.replace("##[group]Run actions/checkout@v4", "##[group]Run fake"),
+                    log + log, "2027-01-02T06:47:19Z " + tested):
+            with self.subTest(bad=bad[:100]):
+                with self.assertRaises(RuntimeError):
+                    m.checkout_test_merge(bad, "7")
+
+    def test_missing_live_links_uses_fallback_only_after_merge(self):
+        pr, data, job, log, tested, objects = self.closed_fixture()
+        with patch.object(m.a, "pages", return_value=[self.check]), \
+             patch.object(m.a, "api", side_effect=[data, job]), \
+             patch.object(m.a, "ci_run", return_value=data), \
+             patch.object(m.a.n, "out", return_value=self.head + " " + self.main), \
+             patch.object(m.pr_ci, "verify_ci_run") as live, \
+             patch.object(m, "closed_ci_checkout") as closed:
+            self.assertEqual(m.verified_ci(pr), ("789", "1"))
+            live.assert_not_called()
+            closed.assert_called_once_with(pr, data, job, "789", "1", self.main)
+        for unmerged_pr, wrong_data in ((self.pr, data),
+                                        (pr, {**data, "pull_requests": [{"number": 8}]}),
+                                        (pr, {**data, "pull_requests": None})):
+            with patch.object(m.a, "pages", return_value=[self.check]), \
+                 patch.object(m.a, "api", return_value=wrong_data), \
+                 patch.object(m.a, "ci_run", return_value=wrong_data), \
+                 patch.object(m.a.n, "out", return_value=self.head + " " + self.main), \
+                 patch.object(m.pr_ci, "verify_ci_run", side_effect=RuntimeError("CI_PR_ASSOCIATION")), \
+                 patch.object(m, "closed_ci_checkout") as closed:
+                with self.assertRaisesRegex(RuntimeError, "CI_PR_ASSOCIATION"):
+                    m.verified_ci(unmerged_pr)
+                closed.assert_not_called()
+
+    def test_closed_recovery_requires_successful_original_job_and_scope(self):
+        pr, data, job, log, tested, objects = self.closed_fixture()
+        for bad_pr, bad_data in (({**pr, "state": "open"}, data),
+                                ({**pr, "merged": False}, data),
+                                (pr, {**data, "workflow_id": 1}),
+                                (pr, {**data, "pull_requests": [{"number": 8}]})):
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_CLOSED_SCOPE"):
+                m.closed_ci_checkout(bad_pr, bad_data, job, "789", "1", self.main)
+        with patch.object(m.a, "pages", return_value=[]), \
+             patch.object(m.a, "job_log") as read:
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_CLOSED_JOB"):
+                m.closed_ci_checkout(pr, data, job, "789", "1", self.main)
+            read.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
