@@ -6,7 +6,8 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from tools.conductor_bell_cross_repo import execute_one
 
-RAW = b"name: Safe\non:\n  workflow_dispatch:\n"\nBLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()\nENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
+RAW = bytes([110,97,109,101,58,32,83,97,102,101,10,111,110,58,10,32,32,119,111,114,107,102,108,111,119,95,100,105,115,112,97,116,99,104,58,10])
+BLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()\nENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
          "head_sha": "a"*40, "workflow_id": 10, "source_blob_sha": BLOB,
          "reason": "BELL_CLAIM_AND_CUSTODY_REQUIRED"}
 
