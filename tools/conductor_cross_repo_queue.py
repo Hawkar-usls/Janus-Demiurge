@@ -12,9 +12,9 @@ import re
 from tools.conductor_organism_observation import gh_read
 
 ACTIVE = ("queued", "requested", "waiting", "pending", "in_progress")
-SHA = re.compile(r"[0-9a-f]{40}\\Z")
-REPO = re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]+\\Z")
-WORKFLOW = re.compile(r"[A-Za-z0-9_.-]+\\.ya?ml\\Z")
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+REPO = re.compile(r"Hawkar-usls/[A-Za-z0-9_.-]+\Z")
+WORKFLOW = re.compile(r"[A-Za-z0-9_.-]+\.ya?ml\Z")
 
 
 def require(condition, reason):
@@ -58,11 +58,11 @@ def plan(admitted, read=gh_read, stop=None):
             require(isinstance(source, dict) and source.get("sha") and source.get("encoding") == "base64", "SOURCE_UNKNOWN")
             import base64
             raw = base64.b64decode("".join(source["content"].split()), validate=True)
-            git_blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+            git_blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
             require(git_blob == source["sha"], "SOURCE_BLOB_MISMATCH")
             # Restrictive YAML line match; ambiguous syntax is HOLD, never eligible.
             yaml = raw.decode("utf-8")
-            require(re.search(r"(?m)^  workflow_dispatch:\\s*(?:#.*)?$", yaml), "NOT_EXPLICIT_DISPATCH")
+            require(re.search(r"(?m)^  workflow_dispatch:\s*(?:#.*)?$", yaml), "NOT_EXPLICIT_DISPATCH")
             require(not re.search(r"(?m)^  (?:workflow_run|repository_dispatch):", yaml), "RECURSIVE_TRIGGER_REVIEW")
             row["source_blob_sha"] = git_blob
             active = False
@@ -89,7 +89,7 @@ def main():
     data = json.loads(args.admission.read_text())
     report = plan(data, stop=os.environ.get("JANUS_STOP", "").lower() not in ("", "false", "0"))
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n")
+    args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
