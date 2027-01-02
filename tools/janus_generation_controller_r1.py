@@ -58,12 +58,46 @@ def decide(state,evidence):
     # This controller never writes champion state. A protected, single-writer
     # promotion service must compare-and-swap the parent SHA before committing.
     return out
+
+def enforce_r2_ocean_admission(report, evidence, root=ROOT):
+    """Fail closed on the source-to-candidate join; never infer admission from CI success.
+
+    This is an additional veto over the R1 decision, not a new controller or
+    promotion authority. A future trusted producer must supply the exact
+    independently verified receipt at the established runtime path.
+    """
+    if report["decision"] != "ELIGIBLE_FOR_SEPARATE_ATOMIC_PROMOTION":
+        return report
+    path = root / "ocean-admission.json"
+    try:
+        admission = json.loads(path.read_text())
+    except (OSError, ValueError, UnicodeError):
+        admission = None
+    parent = report["champion_sha256"]
+    candidate = report["candidate_sha256"]
+    valid = (valid_receipt(admission, "ocean_admission", parent, candidate)
+             and admission.get("status") == "PASS"
+             and admission.get("training_authorized") is True
+             and admission.get("source_isolation_verified") is True
+             and admission.get("independent_exam_exclusion_verified") is True
+             and isinstance(admission.get("admission_run_id"), str)
+             and admission["admission_run_id"].isdecimal()
+             and isinstance(admission.get("producer_run_id"), str)
+             and admission["producer_run_id"].isdecimal()
+             and admission["admission_run_id"] != admission["producer_run_id"]
+             and isinstance(admission.get("source_sha256"), str)
+             and HEX.fullmatch(admission["source_sha256"]))
+    if not valid:
+        report["decision"] = "HOLD"
+        report["reasons"].append("R2_OCEAN_ADMISSION_UNVERIFIED")
+    return report
+
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or os.getenv("GITHUB_REF")!="refs/heads/main":raise RuntimeError("MAIN_ACTIONS_ONLY")
     state=read_champion_state()
     evidence_path=ROOT/"candidate-evidence.json"
     evidence=json.loads(evidence_path.read_text()) if evidence_path.exists() else {}
-    report=decide(state,evidence)
+    report=enforce_r2_ocean_admission(decide(state,evidence),evidence)
     # CSTL is a separate mandatory shadow-admission lane, never a substitute for canonical exams.
     from tools.janus_generation_cstl_shadow_r1 import bind
     report["cstl_shadow_admission"]=bind(state,ROOT/"cstl-shadow-evidence.json")
