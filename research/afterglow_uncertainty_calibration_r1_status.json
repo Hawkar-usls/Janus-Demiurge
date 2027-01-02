@@ -1,0 +1,32 @@
+{
+  "schema": "JANUS_AFTERGLOW_UNCERTAINTY_CALIBRATION_R1",
+  "status": "HOLD_NEW_REAL_HOLDOUT_AND_BLIND_EXAM",
+  "source_repository": "Hawkar-usls/Janus-Demiurge",
+  "implementation_commit": "4665f489863ad06c506a8995916c0628d92f6d25",
+  "predecessor": "NIMB_R2_PUM",
+  "source": "UCI Beijing PM2.5 historical observations (prior PUM dataset)",
+  "holdout": {
+    "status": "NOT_FROZEN",
+    "requirement": "Distinct new real source/time window, never used for model choice; source and split SHA256 before candidate prediction"
+  },
+  "blind_exam": {
+    "status": "NOT_RUN",
+    "control": "Same frozen source and split, blind A/B commitment before truth reveal",
+    "metrics": [
+      "utility_MAE",
+      "interval_coverage",
+      "interval_score",
+      "OOD_abstention",
+      "drift_strata",
+      "paired_block_sign_test"
+    ]
+  },
+  "gates": {
+    "survive": "UNCHANGED_NOT_RUN",
+    "maat": "UNCHANGED_NOT_RUN",
+    "native_admission": false,
+    "champion_promotion": false
+  },
+  "scientific_pass": false,
+  "notes": "Adapter only; drift flag is a heuristic, not a shift-robust coverage guarantee. No synthetic observations or fabricated receipts."
+}
