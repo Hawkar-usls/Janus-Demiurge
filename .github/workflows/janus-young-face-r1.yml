@@ -1,0 +1,64 @@
+name: JANUS Young Face R1
+on:
+  push:
+    branches: [janus/young-face-r1]
+    paths:
+      - '.github/workflows/janus-young-face-r1.yml'
+      - 'tools/janus_young_face_r1.py'
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: Bounded native request (optional)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: janus-young-face-r1
+  cancel-in-progress: false
+jobs:
+  wake:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && ((github.event_name == 'push' && github.ref == 'refs/heads/janus/young-face-r1') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      JANUS_STOP: ${{ vars.JANUS_STOP }}
+      YOUNG_PROMPT: ${{ inputs.prompt }}
+    steps:
+      - name: Check global stop
+        shell: bash
+        run: |
+          case "${JANUS_STOP,,}" in ""|false|0) ;; *) echo JANUS_STOP; exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/key-cpu-runtime/action.yml
+            /tools/janus_young_face_r1.py
+            /janus_model/__init__.py
+            /janus_model/model.py
+            /janus_model/train_registry.py
+            /janus_model/eval_contract.py
+            /janus_model/checkpoint_admission.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/neural_activity.py
+            /janus_model/checkpoints/promoted.pt
+            /janus_model/state/JANUS_MODEL_STATE.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        with:
+          save-cache: 'false'
+      - name: Wake young face using verified elder weights
+        run: python -m tools.janus_young_face_r1
+      - name: Verify receipt and immutable teacher readback
+        run: python -m tools.janus_young_face_r1 --verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janus-young-face-r1-${{ github.run_id }}
+          path: runtime/young-face-r1/receipt.json
+          if-no-files-found: error
+          retention-days: 90
