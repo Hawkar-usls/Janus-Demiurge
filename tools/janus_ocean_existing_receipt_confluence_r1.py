@@ -457,6 +457,30 @@ def elder_lesson_request(request_path, out):
     return result
 
 
+def face_message(sender, receiver, token_ids, previous):
+    """OCEAN bounded observation-only commissure; never a training admission."""
+    if (sender, receiver) not in (("YOUNG", "ELDER"), ("ELDER", "YOUNG")):
+        raise ValueError("FACE_ROUTE")
+    if (not isinstance(token_ids, list) or not 1 <= len(token_ids) <= 16
+            or any(type(t) is not int or not 0 <= t < 258 for t in token_ids)):
+        raise ValueError("FACE_TOKEN_BOUND")
+    if (not isinstance(previous, str) or len(previous) != 64
+            or any(c not in "0123456789abcdef" for c in previous)):
+        raise ValueError("FACE_PREVIOUS_DIGEST")
+    obj = {"schema":"janus.ocean.face_message.r1", "sender":sender,
+           "receiver":receiver, "token_ids":list(token_ids), "previous":previous,
+           "training_authorized":False}
+    obj["sha256"] = hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    return obj
+
+
+def face_tool_request(label):
+    """Only fixed read-only choices. User/model text is never an executable command."""
+    if label not in ("A","B"):
+        raise ValueError("FACE_TOOL_NOT_ADMITTED")
+    return {"A":"CONDUCTOR_READ_ORGANISM_MANIFEST","B":"READ_DECLARED_TOOL_CONTRACT"}[label]
+
+
 def main():
     p = argparse.ArgumentParser()
     mode = p.add_mutually_exclusive_group(required=True)
