@@ -53,8 +53,12 @@ def execute_one(entry, *, authorized=False, read=gh_read, command=None):
     result["claim_ref"] = claim
     runner = command or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=30))
     try:
+        root_head = read(f"repos/{ROOT}/commits/main")
+        if not isinstance(root_head, dict) or not re.fullmatch(r"[a-f0-9]{40}", str(root_head.get("sha", ""))):
+            result["status"] = "HOLD_ROOT_HEAD_UNKNOWN"
+            return result
         created = runner(["gh", "api", "--method", "POST", f"repos/{ROOT}/git/refs",
-                          "-f", "ref=" + claim, "-f", "sha=" + sha])
+                          "-f", "ref=" + claim, "-f", "sha=" + root_head["sha"]])
         if created.returncode:
             result["status"] = "HOLD_CLAIM_EXISTS_OR_UNKNOWN"
             return result
