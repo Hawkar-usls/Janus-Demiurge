@@ -1,23 +1,35 @@
 import unittest
+import os
+import base64
+import hashlib
+from unittest.mock import patch
 from types import SimpleNamespace
 from tools.conductor_bell_cross_repo import execute_one
 
-ENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
-         "head_sha": "a"*40, "workflow_id": 10, "source_blob_sha": "b"*40,
+RAW = b"name: Safe\non:\n  workflow_dispatch:\n"\nBLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()\nENTRY = {"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
+         "head_sha": "a"*40, "workflow_id": 10, "source_blob_sha": BLOB,
          "reason": "BELL_CLAIM_AND_CUSTODY_REQUIRED"}
 
 
 def read(path):
     if path.endswith("/commits/main"):
         return {"sha": "a"*40}
+    if "/contents/" in path:
+        return {"encoding": "base64", "content": base64.b64encode(RAW).decode(), "sha": BLOB}
+    if "/actions/workflows/safe.yml" in path:
+        return {"id": 10, "state": "active", "path": ".github/workflows/safe.yml"}
     if "/runs?" in path:
         return {"total_count": 0}
     raise AssertionError(path)
 
 
-class BellCrossRepoTest(unittest.TestCase):
+class BellCrossRepoTest(unittest.TestCase):\n    def setUp(self):\n        self.env = patch.dict(os.environ, {"GITHUB_REPOSITORY": "Hawkar-usls/Janus-Demiurge", "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1", "JANUS_STOP": "false"})\n        self.env.start()\n\n    def tearDown(self):\n        self.env.stop()\n
     def test_default_no_authority(self):
         self.assertEqual(execute_one(ENTRY)["status"], "HOLD_NOT_AUTHORIZED")
+
+    def test_stop_blocks(self):
+        with patch.dict(os.environ, {"JANUS_STOP": "true"}):
+            self.assertEqual(execute_one(ENTRY, authorized=True, read=read)["status"], "HOLD_JANUS_STOP")
 
     def test_active_blocks_before_claim(self):
         calls = []
