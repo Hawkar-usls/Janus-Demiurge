@@ -1,0 +1,90 @@
+{
+  "schema": "janus.maat.lifetime_source_and_future_holdout_gate.r1",
+  "mode": "FAIL_CLOSED_CONTRACT_ONLY",
+  "base_commit": "f45641c43c8d27c1178b1ac819155b74914f9466",
+  "ocean": {
+    "run_id": 53331550622,
+    "artifact_id": 18479695348,
+    "source_root": "aea45110cf00693dfe401670709e35ca54824705ae5bbe3a3cde161ad0d255aa",
+    "source_task_sha256": "a5f9d97dac2c039521d485de39bfd9bbb9e01dd25434b13a57dbd507b1c1c131",
+    "parent_checkpoint_sha256": "2056952afbb3d160eab8cf9eec5e5c84ceefbe57adeb1640d98e59ff7f7f6084"
+  },
+  "existing_maat": {
+    "run_id": 53332678372,
+    "artifact_id": 18479288305,
+    "receipt_sha256": "a2ac541965e97fdca274e4f353073a4b1c92bc54b09bf2dc84ef73fdd2827217",
+    "historical_plans_verified": 19,
+    "spent_exams_verified": 2,
+    "known_collisions": 0,
+    "status": "HOLD_LIFETIME_SOURCE_ISOLATION"
+  },
+  "historical_inventory": {
+    "generations": "G1-G66",
+    "required_per_source": [
+      "source_identity",
+      "source_content_sha256",
+      "role",
+      "generation",
+      "producer_run_id",
+      "artifact_id",
+      "checkpoint_sha256",
+      "training_membership_evidence",
+      "validation_membership_evidence",
+      "exam_membership_evidence"
+    ],
+    "roles": [
+      "TRAIN",
+      "VALIDATION",
+      "SPENT_EXAM",
+      "FUTURE_EXAM"
+    ],
+    "unknown_policy": "UNKNOWN_IS_HOLD",
+    "must_reconstruct_executed_gradient_inputs": true,
+    "missing_receipt_policy": "HOLD_NOT_ABSENT"
+  },
+  "future_holdout": {
+    "must_be_real": true,
+    "freeze_before_optimizer_step": true,
+    "independent_custodian": true,
+    "source_and_group_disjoint": true,
+    "manifest_sha256_required": true,
+    "answer_bytes_visible_to_trainer": false,
+    "answer_bytes_visible_to_ocean": false,
+    "independent_readback_required": true,
+    "freeze_status": "PENDING"
+  },
+  "admission": {
+    "single_use": true,
+    "requires": [
+      "COMPLETE_LIFETIME_SOURCE_AUDIT_PASS",
+      "INDEPENDENT_FUTURE_HOLDOUT_FREEZE_PASS",
+      "PARENT_CHECKPOINT_SHA256_MATCH",
+      "OCEAN_SOURCE_BIND_PASS"
+    ],
+    "training_authorized": false,
+    "optimizer_steps_max": 1
+  },
+  "post_step": {
+    "restore_and_preserve": [
+      "weights",
+      "AdamW_moments",
+      "AdamW_step",
+      "Python_RNG",
+      "Torch_RNG",
+      "batch_RNG"
+    ],
+    "independent_exams": [
+      "SURVIVE",
+      "MAAT_ACQUISITION",
+      "MAAT_RETENTION",
+      "MAAT_APPLICATION",
+      "MAAT_HEREDITY",
+      "MAAT_AUTONOMY"
+    ],
+    "promotion_on_missing_evidence": false,
+    "registry_receipt_required": true
+  },
+  "status": "HOLD_FULL_HISTORY_AND_FUTURE_HOLDOUT",
+  "gradient_updates": 0,
+  "promotion_authority": false
+}
