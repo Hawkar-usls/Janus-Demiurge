@@ -689,6 +689,14 @@ def build_state(
     validate_keymaster(report)
     target = select_target(report)
     donors = select_donors(records, target)
+    if args.method_memory_shadow_out:
+        from janus_model.keymaster_method_memory_gate import assess_method_memory
+        raw = load_json(Path(args.method_memory), []) if args.method_memory else []
+        decision = assess_method_memory(target, raw if isinstance(raw, list) else [])
+        receipt = {"schema": "janus.keymaster.method_memory_shadow.v1", "control_donors": donors, "memory_donors": donors, "memory_decision": decision, "donors_unchanged": True, "production_admission": False}
+        shadow_path = Path(args.method_memory_shadow_out)
+        shadow_path.parent.mkdir(parents=True, exist_ok=True)
+        shadow_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     prompt = build_prompt_packet(report, target, donors, previous, hrain, inaihr)
     prev_cycles = int((previous or {}).get("cycle_count") or 0)
     prev_proposals = int((previous or {}).get("candidate_proposal_count") or 0)
@@ -860,6 +868,8 @@ def main() -> None:
     ap.add_argument("--previous")
     ap.add_argument("--model-output")
     ap.add_argument("--attack-result")
+    ap.add_argument("--method-memory")
+    ap.add_argument("--method-memory-shadow-out")
     ap.add_argument("--prompt-out")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -872,6 +882,14 @@ def main() -> None:
     attack_result = load_json(Path(args.attack_result), None) if args.attack_result else None
     target = select_target(validate_keymaster(report))
     donors = select_donors(records, target)
+    if args.method_memory_shadow_out:
+        from janus_model.keymaster_method_memory_gate import assess_method_memory
+        raw = load_json(Path(args.method_memory), []) if args.method_memory else []
+        decision = assess_method_memory(target, raw if isinstance(raw, list) else [])
+        receipt = {"schema": "janus.keymaster.method_memory_shadow.v1", "control_donors": donors, "memory_donors": donors, "memory_decision": decision, "donors_unchanged": True, "production_admission": False}
+        shadow_path = Path(args.method_memory_shadow_out)
+        shadow_path.parent.mkdir(parents=True, exist_ok=True)
+        shadow_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     prompt = build_prompt_packet(report, target, donors, previous, hrain, inaihr)
     if args.prompt_out:
         p = Path(args.prompt_out)
