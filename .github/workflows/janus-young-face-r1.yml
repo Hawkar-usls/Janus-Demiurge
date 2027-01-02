@@ -6,11 +6,13 @@ on:
       - '.github/workflows/janus-young-face-r1.yml'
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
+      - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
   pull_request:
     paths:
       - '.github/workflows/janus-young-face-r1.yml'
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
+      - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
   workflow_dispatch:
     inputs:
       prompt:
@@ -85,12 +87,31 @@ jobs:
             /janus_model/memory_admission.py
             /janus_model/reflection_firewall.py
             /tests/test_janus_young_face_lesson_r1.py
+            /tools/janus_ocean_existing_receipt_confluence_r1.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_janus_young_face_lesson_r1.py' -v
+      - name: Test exact message and read-only admission boundary
+        run: |
+          python -m py_compile tools/janus_young_face_r1.py tools/janus_ocean_existing_receipt_confluence_r1.py
+          python - <<'PY'
+          from tools.janus_ocean_existing_receipt_confluence_r1 import face_message, face_tool_request
+          message = face_message("YOUNG", "ELDER", [65], "0"*64)
+          assert message["token_ids"] == [65] and message["training_authorized"] is False
+          assert face_tool_request("A") == "CONDUCTOR_READ_ORGANISM_MANIFEST"
+          assert face_tool_request("B") == "READ_DECLARED_TOOL_CONTRACT"
+          for args in [("YOUNG","YOUNG",[65],"0"*64),("YOUNG","ELDER",[258],"0"*64),("YOUNG","ELDER",[65]*17,"0"*64),("YOUNG","ELDER",[65],"bad")]:
+              try: face_message(*args)
+              except ValueError: pass
+              else: raise AssertionError("unbounded message")
+          for label in ["WRITE","DISPATCH","A; gh api"]:
+              try: face_tool_request(label)
+              except ValueError: pass
+              else: raise AssertionError("unadmitted tool")
+          PY
   lesson:
-    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.before == '3f22c727205173ebb7dbcb629d3cc8cec34c0345'
     permissions:
       contents: read
       actions: read
@@ -140,4 +161,63 @@ jobs:
           name: janus-young-face-lesson-r1-${{ github.run_id }}
           path: runtime/young-face-lesson-r1/receipt.json
           if-no-files-found: warn
+          retention-days: 90
+
+  dialogue:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      JANUS_STOP: ${{ vars.JANUS_STOP }}
+    steps:
+      - name: Check global stop
+        run: |
+          case "${JANUS_STOP,,}" in ""|false|0) ;; *) echo JANUS_STOP; exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/key-cpu-runtime/action.yml
+            /tools/janus_young_face_r1.py
+            /tools/janus_ocean_existing_receipt_confluence_r1.py
+            /tools/conductor_organism_observation.py
+            /tools/arcus_elastic_context.py
+            /JANUS.json
+            /protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json
+            /janus_model/__init__.py
+            /janus_model/model.py
+            /janus_model/train_registry.py
+            /janus_model/eval_contract.py
+            /janus_model/checkpoint_admission.py
+            /janus_model/extensions/__init__.py
+            /janus_model/extensions/neural_activity.py
+            /janus_model/checkpoints/promoted.pt
+            /janus_model/state/JANUS_MODEL_STATE.json
+      - name: Detect initial dialogue publication
+        id: scope
+        run: |
+          if [[ "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json)" == "protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json" ]]; then
+            echo "admitted=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.scope.outputs.admitted == 'true'
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/key-cpu-runtime
+        if: steps.scope.outputs.admitted == 'true'
+        with:
+          save-cache: 'false'
+      - name: Exchange native messages and one read-only tool request
+        if: steps.scope.outputs.admitted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.janus_young_face_r1 --dialogue
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.admitted == 'true'
+        with:
+          name: janus-young-face-dialogue-r1-${{ github.run_id }}
+          path: runtime/young-face-dialogue-r1/receipt.json
+          if-no-files-found: error
           retention-days: 90

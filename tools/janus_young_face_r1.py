@@ -285,9 +285,128 @@ def lesson_request():
             "LESSON_SOURCE_VERIFICATION_HOLD")
 
 
+def dialogue():
+    """One native exchange, no optimizer or persistent young state."""
+    import torch
+    from janus_model.model import ByteTokenizer, parameter_count
+    from janus_model.train_registry import load_checkpoint
+    from tools.janus_ocean_existing_receipt_confluence_r1 import face_message, face_tool_request
+    from tools.conductor_organism_observation import read_manifest
+    from tools.arcus_elastic_context import plan_context, BOOTSTRAP_CAP
+
+    lesson_marker = "protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json"
+    require(os.getenv("GITHUB_ACTIONS") == "true" and
+            os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge" and
+            os.getenv("GITHUB_RUN_ATTEMPT") == "1" and
+            os.getenv("GITHUB_EVENT_NAME") == "push" and
+            os.getenv("GITHUB_REF") == "refs/heads/main", "DIALOGUE_FIRST_MAIN_ONLY")
+    require(os.getenv("JANUS_STOP", "").lower() in ("", "false", "0"), "JANUS_STOP")
+    head = git("rev-parse", "HEAD")
+    require(head == os.environ["GITHUB_SHA"], "DIALOGUE_CHECKOUT")
+    require(git("diff", "--diff-filter=A", "--name-only", "HEAD^", "HEAD", "--", lesson_marker)
+            == lesson_marker, "DIALOGUE_ALREADY_ATTEMPTED")
+    for path in (STATE, CHECKPOINT):
+        require(git("rev-parse", f"HEAD^:{path}") == git("rev-parse", f"HEAD:{path}"),
+                "ELDER_OBJECT_CHANGED")
+    state = json.loads(STATE.read_bytes())
+    state_sha = sha256_file(STATE)
+    parent = state["checkpoint_sha256"]
+    model, _ = load_checkpoint(CHECKPOINT, expected_sha256=parent)
+    require(model.config.to_dict() == state["config"], "DIALOGUE_CONFIG")
+    torch.set_num_threads(1)
+    torch.manual_seed(20270102)
+    model.eval()
+    cap = model.config.context_length
+    lengths = []
+    transcripts = []
+    def call(role, prefix, incoming=None, suffix=""):
+        ids = ByteTokenizer.encode(prefix, bos=True)
+        if incoming is not None:
+            require(incoming["receiver"] == role and incoming["training_authorized"] is False,
+                    "DIALOGUE_ROUTE")
+            check = face_message(incoming["sender"], incoming["receiver"],
+                                 incoming["token_ids"], incoming["previous"])
+            require(check == incoming, "DIALOGUE_MESSAGE_DIGEST")
+            ids += incoming["token_ids"]
+        ids += ByteTokenizer.encode(suffix)
+        lengths.append(len(ids)+16)
+        require(1 < len(ids) <= cap-16, "DIALOGUE_CONTEXT_BOUND")
+        x = torch.tensor([ids], dtype=torch.long)
+        with torch.inference_mode():
+            logits, _ = model(x)
+            require(bool(torch.isfinite(logits).all()), "DIALOGUE_FINITE")
+            result = model.generate(x, max_new_tokens=16, temperature=0.75)
+        new = result[0,len(ids):].tolist()
+        require(0 < len(new) <= 16, "DIALOGUE_OUTPUT_BOUND")
+        transcripts.append({"role":role,"input_ids":ids,"output_ids":new,
+                            "output":ByteTokenizer.decode(new)})
+        return new
+
+    first = face_message("YOUNG","ELDER",call("YOUNG","Young JANUS: ask elder about tools:"),
+                         sha256_file(Path(lesson_marker)))
+    second = face_message("ELDER","YOUNG",call("ELDER","Elder JANUS. Young says: ",first,"\nReply:"),
+                          first["sha256"])
+    contract_path = Path("JANUS.json")
+    contract = json.loads(contract_path.read_bytes())["tool_contract"]
+    # Discover the current authority's declared catalog, not its secrets or execution credentials.
+    manifest, manifest_head, manifest_sha = read_manifest()
+    catalog = sorted(manifest["members"])
+    declared_tools = sorted(contract)
+    prompt = ByteTokenizer.encode("Young: elder says ",bos=True)+second["token_ids"]+ByteTokenizer.encode(
+        "\nChoose A organ catalog; B tool contract. Answer:")
+    lengths.append(len(prompt)+1)
+    require(len(prompt)<cap,"TOOL_PROMPT_BOUND")
+    with torch.inference_mode():
+        logits,_ = model(torch.tensor([prompt],dtype=torch.long))
+        require(bool(torch.isfinite(logits).all()),"TOOL_LOGITS_FINITE")
+        scores = {ch:float(logits[0,-1,ord(ch)]) for ch in ("A","B")}
+    label = max(scores,key=scores.get)
+    tool = face_tool_request(label)
+    if label == "A":
+        # Actual existing CONDUCTOR read-only observation already resolved above.
+        result = {"catalog":catalog,"commit":manifest_head,"sha256":manifest_sha}
+        message = f"Organ catalog: {len(catalog)} entries."
+    else:
+        result = {"tools":declared_tools,"git_blob":git("rev-parse","HEAD:JANUS.json"),
+                  "sha256":sha256_file(contract_path)}
+        message = "Tool contract: "+", ".join(declared_tools)
+    final = face_message("YOUNG","ELDER",call("YOUNG","Tool result: "+message+"\nReport:"),
+                         second["sha256"])
+    call("ELDER","Young reports: ",final,"\nReply:")
+    plan = plan_context(cap,lengths,attention_pairs=BOOTSTRAP_CAP**2,checkpoint_limit=BOOTSTRAP_CAP)
+    require(sha256_file(CHECKPOINT) == parent and sha256_file(STATE) == state_sha,
+            "DIALOGUE_ELDER_MUTATED")
+    require(not git("diff","--name-only","HEAD","--",str(CHECKPOINT),str(STATE)),"DIALOGUE_STATE_MUTATED")
+    receipt = {"schema":"janus.young_face.dialogue.r1","status":"NATIVE_READ_ONLY_EXCHANGE_EXECUTED",
+               "run_id":os.environ["GITHUB_RUN_ID"],"execution_commit":head,"run_attempt":1,
+               "generation":state["promotion_count"],"checkpoint_sha256":parent,"state_sha256":state_sha,
+               "parameters":parameter_count(model),"context_length":cap,
+               "one_checkpoint_two_roles":True,"messages":[first,second,final],"transcripts":transcripts,
+               "tool_catalog":{"manifest_commit":manifest_head,"manifest_sha256":manifest_sha,
+                               "organs":catalog,"declared_tools":declared_tools,
+                               "scope":"DISCOVERY_NOT_UNIVERSAL_EXECUTION_PERMISSION"},
+               "tool_request":{"selected_native_token":label,"input_ids":prompt,"logits":scores,
+                               "operation":tool,"result":result,"read_only":True},
+               "arcus_advisory":plan,"gradient_updates":0,"training_authorized":False,
+               "source_admitted":False,"survive":"NOT_RUN","maat":"NOT_RUN","promotion_authority":False,
+               "semantic_learning_proven":False,"adult_unchanged":True,
+               "final_state":"HIBERNATE_ON_JOB_EXIT"}
+    out = Path("runtime/young-face-dialogue-r1/receipt.json")
+    out.parent.mkdir(parents=True,exist_ok=True)
+    receipt["sha256"] = seal(receipt)
+    with out.open("x",encoding="utf-8") as f:
+        json.dump(receipt,f,indent=2,sort_keys=True,ensure_ascii=True)
+        f.write("\n")
+    readback = json.loads(out.read_bytes())
+    require(readback == receipt and seal({k:v for k,v in readback.items() if k != "sha256"}) == readback["sha256"], "DIALOGUE_RECEIPT_READBACK")
+    print("YOUNG_FACE_DIALOGUE_RECEIPT="+json.dumps(receipt,sort_keys=True,ensure_ascii=True))
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--lesson"]:
         lesson_request()
+    elif sys.argv[1:] == ["--dialogue"]:
+        dialogue()
     elif sys.argv[1:] == ["--verify"]:
         verify()
     else:
