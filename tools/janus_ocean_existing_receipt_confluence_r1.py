@@ -392,8 +392,8 @@ def elder_lesson_request(request_path, out):
          and selected[0]["input"]["job"]==req["job"]
          and selected[0]["input"]["step"]==req["step"],"EXACT_TASK_BIND")
     task = selected[0]
-    prompt = ("Workflow: "+identity["workflow"].rsplit("/",1)[-1]+"\\nJob: "+req["job"]+
-              "\\nStep: "+req["step"]+"\\nOutcome S/F:").replace("\\\\n","\\n")
+    prompt = ("Workflow: "+identity["workflow"].rsplit("/",1)[-1]+"\nJob: "+req["job"]+
+              "\nStep: "+req["step"]+"\nOutcome S/F:")
     token_count = len(prompt.encode("utf-8"))+2  # byte tokenizer: BOS + one target
     need(token_count <= json.loads(state.read_bytes())["config"]["context_length"],"LESSON_CONTEXT_BOUND")
     # Search only existing public intake records, never sealed exams.
