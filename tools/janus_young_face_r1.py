@@ -108,6 +108,7 @@ def wake():
         "native_output": ByteTokenizer.decode(new),
         "gradient_updates": 0,
         "learning": "HOLD_AWAITING_OCEAN_ADMITTED_ELDER_LESSON",
+        "gex": {"status": "HOLD_NO_ADMITTED_TRAINING_GRADIENTS", "authority": False},
         "next_request": "ONE_VERIFIED_ELDER_LESSON",
         "survive": "NOT_RUN", "maat": "NOT_RUN",
         "promotion_authority": False,
@@ -402,11 +403,119 @@ def dialogue():
     print("YOUNG_FACE_DIALOGUE_RECEIPT="+json.dumps(receipt,sort_keys=True,ensure_ascii=True))
 
 
+def gex_advice(grad_norm, previous_ema=None, lr_scale=1.0):
+    """JGPT Gamma Exposure legacy formula, pure advice; no optimizer authority."""
+    import math
+    def valid(x, lo, hi):
+        return type(x) in (int, float) and math.isfinite(x) and lo <= x <= hi
+    require(valid(grad_norm, 0, 1e12), "GEX_GRADIENT_NORM")
+    require(previous_ema is None or valid(previous_ema, 0, 1e12), "GEX_EMA")
+    require(valid(lr_scale, .4, 1.6), "GEX_SCALE")
+    ema = float(grad_norm) if previous_ema is None else .92 * previous_ema + .08 * grad_norm
+    gex = (grad_norm - ema) / (ema + 1e-8)
+    action = "REDUCE" if gex > .10 else "INCREASE" if gex < -.10 else "HOLD"
+    factor = .98 if action == "REDUCE" else 1.02 if action == "INCREASE" else 1.0
+    return {"grad_norm":float(grad_norm),"grad_ema":ema,"gamma_exposure":gex,
+            "previous_lr_scale":float(lr_scale),"proposed_lr_scale":min(1.6,max(.4,lr_scale*factor)),
+            "action":action,"authority":False,"optimizer_lr_applied":False}
+
+
+def gex_replay():
+    """One observational replay of exact historical MAAT norms, not new learning."""
+    marker = "protocol/JANUS_YOUNG_FACE_GEX_R1.json"
+    require(os.getenv("GITHUB_ACTIONS") == "true" and
+            os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge" and
+            os.getenv("GITHUB_RUN_ATTEMPT") == "1" and
+            os.getenv("GITHUB_EVENT_NAME") == "push" and
+            os.getenv("GITHUB_REF") == "refs/heads/main", "GEX_MAIN_FIRST_ATTEMPT")
+    require(os.getenv("JANUS_STOP", "").lower() in ("", "false", "0"), "JANUS_STOP")
+    head = git("rev-parse","HEAD")
+    require(head == os.environ["GITHUB_SHA"], "GEX_CHECKOUT")
+    require(git("diff","--diff-filter=A","--name-only","HEAD^","HEAD","--",marker)==marker,
+            "GEX_ALREADY_ATTEMPTED")
+    for p in (STATE,CHECKPOINT):
+        require(git("rev-parse",f"HEAD^:{p}")==git("rev-parse",f"HEAD:{p}"),"GEX_ELDER_OBJECT_CHANGED")
+    reg = Path("gex-registry")
+    require(git("-C",str(reg),"rev-parse","HEAD")=="19dd6d21dac99c8c922a247066ff803774f2e810","GEX_REGISTRY_HEAD")
+    archive = "data/MAAT_GRADIENT_MEMORY_48743048736.json"
+    isolation = "data/autonomy_loop/audits/JANUS-YOUNG-FACE-MAAT-ELDER-LESSON-ISOLATION-53332678372-2027-01-02.json"
+    require(git("-C",str(reg),"rev-parse","HEAD:"+archive)=="186c4074fff2688413ff6a1b9cb16e29a06db97e","GEX_ARCHIVE_BLOB")
+    require(git("-C",str(reg),"rev-parse","HEAD:"+isolation)=="8c521c8f54ab27c4cbe88ef7c81170633d884eb4","GEX_ISOLATION_BLOB")
+    raw=(reg/archive).read_bytes()
+    mem=json.loads(raw)
+    hold=json.loads((reg/isolation).read_bytes())
+    witness=hold["independent_maat"]["receipt"]
+    require(witness["training_authorized"] is False and witness["lifetime_source_isolation_proven"] is False,
+            "GEX_OCEAN_STATUS_CHANGED")
+    require(mem["schema"]=="janus.maat.gradient_memory.observation.v1" and
+            mem["scope"]=="HISTORICAL_READ_ONLY_OBSERVATION_NOT_TRAINING_LABEL" and
+            mem["run"]==48743048736 and mem["job"]==149839771495 and mem["attempt"]==1 and
+            mem["training_admission"] is False and mem["new_training"] is False and
+            mem["automatic_correction"] is False,"GEX_SOURCE_SCOPE")
+    prefix="repos/Hawkar-usls/Janus-Demiurge/actions/"
+    def api(path):
+        raw=subprocess.check_output(["gh","api","--method","GET",prefix+path],timeout=30)
+        require(len(raw)<=1_000_000,"GEX_API_BUDGET")
+        return raw
+    run=json.loads(api("runs/48743048736"))
+    jobs=json.loads(api("runs/48743048736/jobs"))["jobs"]
+    selected=[j for j in jobs if j["id"]==149839771495]
+    require(run["head_sha"]==mem["source_commit"] and run["run_attempt"]==1 and
+            run["conclusion"]=="success" and len(selected)==1 and
+            selected[0]["conclusion"]=="success" and selected[0]["head_sha"]==mem["source_commit"],
+            "GEX_RUN_IDENTITY")
+    logs=api("jobs/149839771495/logs")
+    rows=[]
+    for line in logs.decode("utf-8").splitlines():
+        if " MAAT_GRADIENT_OBSERVATION=" in line:
+            stamp, obj=line.split(" MAAT_GRADIENT_OBSERVATION=",1)
+            row=json.loads(obj)
+            row["utc"]=stamp
+            rows.append(row)
+    require(len(rows)==240 and rows==mem["observations"],"GEX_LOG_ARCHIVE_MISMATCH")
+    ema=None
+    scale=1.0
+    trace=[]
+    for ordinal,row in enumerate(rows,1):
+        require(row["ordinal"]==ordinal and row["status"]=="OBSERVED" and
+                row["schema"]=="janus.maat.gradient_observation.v1" and row["authority_delta"]==0 and
+                row["ema_inherited"] is False and row["gradient_elements"]==446208 and
+                row["missing_parameter_gradients"]==0,"GEX_ROW_SCOPE")
+        rec=gex_advice(row["preclip_norm"],ema,scale)
+        ema,scale=rec["grad_ema"],rec["proposed_lr_scale"]
+        trace.append({"ordinal":ordinal,**rec})
+    out=Path("runtime/young-face-gex-r1")
+    out.mkdir(parents=True,exist_ok=False)
+    trace_obj={"schema":"janus.young_face.gex.trace.r1","source_run":mem["run"],"rows":trace}
+    (out/"trace.json").write_text(json.dumps(trace_obj,sort_keys=True,indent=2,allow_nan=False)+"\n")
+    receipt={"schema":"janus.young_face.gex.replay.r1","status":"GEX_SHADOW_REPLAY_PASS",
+             "run_id":os.environ["GITHUB_RUN_ID"],"execution_commit":head,"run_attempt":1,
+             "registry_commit":"19dd6d21dac99c8c922a247066ff803774f2e810","archive_blob":"186c4074fff2688413ff6a1b9cb16e29a06db97e",
+             "archive_sha256":hashlib.sha256(raw).hexdigest(),"original_log_sha256":hashlib.sha256(logs).hexdigest(),
+             "original_run":mem["run"],"original_job":mem["job"],"original_commit":mem["source_commit"],
+             "rows_match_original_log":True,"rows":len(trace),"ema_initialization":"FIRST_OBSERVED_NORM",
+             "ema_previous_weight":.92,"ema_new_weight":.08,"thresholds":[-.10,.10],
+             "scale_bounds":[.4,1.6],"initial_scale":1.0,"final_proposed_scale":scale,
+             "min_proposed_scale":min(t["proposed_lr_scale"] for t in trace),
+             "max_proposed_scale":max(t["proposed_lr_scale"] for t in trace),
+             "actions":{a:sum(t["action"]==a for t in trace) for a in ("REDUCE","INCREASE","HOLD")},
+             "trace_sha256":sha256_file(out/"trace.json"),"historical_candidate_status":mem["training_receipt"]["status"],
+             "ocean":"HOLD_INDEPENDENT_SOURCE_ADMISSION","unlimited_grant":False,
+             "new_gradient_updates":0,"optimizer_lr_applied":False,"training_authorized":False,
+             "young_weights_updated":False,"survive":"NOT_RUN","maat":"NOT_RUN",
+             "performance_gain_proven":False,"promotion_authority":False,"final_state":"HIBERNATE_ON_JOB_EXIT"}
+    receipt["sha256"]=seal(receipt)
+    (out/"receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2,allow_nan=False)+"\n")
+    require(json.loads((out/"receipt.json").read_bytes())==receipt,"GEX_RECEIPT_READBACK")
+    print("YOUNG_FACE_GEX_RECEIPT="+json.dumps(receipt,sort_keys=True,allow_nan=False))
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--lesson"]:
         lesson_request()
     elif sys.argv[1:] == ["--dialogue"]:
         dialogue()
+    elif sys.argv[1:] == ["--gex-replay"]:
+        gex_replay()
     elif sys.argv[1:] == ["--verify"]:
         verify()
     else:

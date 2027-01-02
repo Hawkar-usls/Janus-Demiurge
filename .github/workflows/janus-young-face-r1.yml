@@ -7,12 +7,14 @@ on:
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
       - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
+      - 'protocol/JANUS_YOUNG_FACE_GEX_R1.json'
   pull_request:
     paths:
       - '.github/workflows/janus-young-face-r1.yml'
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
       - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
+      - 'protocol/JANUS_YOUNG_FACE_GEX_R1.json'
   workflow_dispatch:
     inputs:
       prompt:
@@ -109,6 +111,21 @@ jobs:
               try: face_tool_request(label)
               except ValueError: pass
               else: raise AssertionError("unadmitted tool")
+          PY
+      - name: GEX legacy formula and fail-closed tests
+        run: |
+          python - <<'PY'
+          from tools.janus_young_face_r1 import gex_advice
+          assert gex_advice(1.0)["action"] == "HOLD"
+          assert gex_advice(2.0,1.0)["action"] == "REDUCE"
+          assert gex_advice(.5,1.0)["action"] == "INCREASE"
+          assert gex_advice(2.0,1.0,.4)["proposed_lr_scale"] == .4
+          assert gex_advice(.5,1.0,1.6)["proposed_lr_scale"] == 1.6
+          assert gex_advice(1.0)["optimizer_lr_applied"] is False
+          for args in [(float("nan"),),(-1,), (1,float("inf")), (1,1,2), (True,)]:
+              try: gex_advice(*args)
+              except RuntimeError: pass
+              else: raise AssertionError("unsafe GEX observation")
           PY
   lesson:
     if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.before == '3f22c727205173ebb7dbcb629d3cc8cec34c0345'
@@ -219,5 +236,58 @@ jobs:
         with:
           name: janus-young-face-dialogue-r1-${{ github.run_id }}
           path: runtime/young-face-dialogue-r1/receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  gex:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      JANUS_STOP: ${{ vars.JANUS_STOP }}
+    steps:
+      - name: Check global stop
+        run: |
+          case "${JANUS_STOP,,}" in ""|false|0) ;; *) echo JANUS_STOP; exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_young_face_r1.py
+            /janus_model/__init__.py
+            /janus_model/checkpoint_admission.py
+            /protocol/JANUS_YOUNG_FACE_GEX_R1.json
+      - name: Detect initial GEX publication
+        id: scope
+        run: |
+          if [[ "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- protocol/JANUS_YOUNG_FACE_GEX_R1.json)" == "protocol/JANUS_YOUNG_FACE_GEX_R1.json" ]]; then
+            echo "admitted=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.scope.outputs.admitted == 'true'
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: 19dd6d21dac99c8c922a247066ff803774f2e810
+          path: gex-registry
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /data/MAAT_GRADIENT_MEMORY_48743048736.json
+            /data/autonomy_loop/audits/JANUS-YOUNG-FACE-MAAT-ELDER-LESSON-ISOLATION-53332678372-2027-01-02.json
+      - name: Verify historical gradients and replay GEX in observation only
+        if: steps.scope.outputs.admitted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.janus_young_face_r1 --gex-replay
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.admitted == 'true'
+        with:
+          name: janus-young-face-gex-r1-${{ github.run_id }}
+          path: runtime/young-face-gex-r1/
           if-no-files-found: error
           retention-days: 90
