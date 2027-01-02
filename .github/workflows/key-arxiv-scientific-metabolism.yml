@@ -1,0 +1,52 @@
+name: KEY BEETLE arXiv scientific metabolism
+on:
+  push:
+    branches: [feature/key-arxiv-scientific-metabolism]
+    paths: ['tools/key_arxiv_scientific_metabolism.py','.github/workflows/key-arxiv-scientific-metabolism.yml']
+  schedule:
+    - cron: '47 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: key-arxiv-scientific-metabolism
+  cancel-in-progress: false
+jobs:
+  intake:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.run_attempt == 1 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/key-arxiv-scientific-metabolism')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: janus/key-observation-history
+          path: history
+          sparse-checkout: key-history/arxiv
+          persist-credentials: true
+      - name: Offline contracts and single arXiv search
+        run: |
+          python -m tools.key_arxiv_scientific_metabolism test
+          python -m tools.key_arxiv_scientific_metabolism run history/key-history/arxiv key-arxiv-report.json
+      - name: Append immutable receipt with non-forced Git push
+        run: |
+          set -eu
+          mkdir -p history/key-history/arxiv
+          dest="history/key-history/arxiv/${GITHUB_RUN_ID}.json"
+          test ! -e "$dest"
+          cp key-arxiv-report.json "$dest"
+          git -C history config user.name "JANUS KEY"
+          git -C history config user.email "janus-key@users.noreply.github.com"
+          git -C history add -f "key-history/arxiv/${GITHUB_RUN_ID}.json"
+          git -C history commit -m "KEY arXiv receipt ${GITHUB_RUN_ID}"
+          git -C history push origin HEAD:refs/heads/janus/key-observation-history
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: key-arxiv-scientific-metabolism
+          path: key-arxiv-report.json
+          retention-days: 90
