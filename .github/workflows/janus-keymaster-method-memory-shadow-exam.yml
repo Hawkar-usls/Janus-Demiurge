@@ -1,0 +1,50 @@
+name: JANUS KEYMASTER Method Memory Shadow Exam
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'janus_model/keymaster_method_memory_gate.py'
+      - 'tests/test_keymaster_method_memory_gate.py'
+      - '.github/workflows/janus-keymaster-method-memory-shadow-exam.yml'
+permissions:
+  contents: read
+jobs:
+  independent-shadow-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Negative controls and gate tests
+        run: |
+          python -m unittest -v tests/test_keymaster_method_memory_gate.py
+          python -m py_compile janus_model/keymaster_method_memory_gate.py
+
+      - name: Matched real TOPA versus AUTODIDACT R43 shadow preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/chekhov
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/Hawkar-usls/TOPA/janus/pnp-autoresearch-state/data/pnp-autoresearch/source-records.jsonl' -o runtime/chekhov/topa.jsonl
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/Hawkar-usls/janus-meta-registry/main/data/JANUS-AUTODIDACT-R43-HERITAGE-METHOD-MEMORY-RESULT-20261204.json' -o runtime/chekhov/r43.json
+          python - <<'PY'
+          import json,pathlib
+          x=json.loads(pathlib.Path('runtime/chekhov/r43.json').read_text())
+          assert x['actual_report']['production_admission'] is False
+          assert x['actual_report']['events'] == 15
+          pathlib.Path('runtime/chekhov/method_events.json').write_text('[]')
+          PY
+          python -m janus_model.keymaster_autonomous_forge --keymaster janus_model/state/KEYMASTER_MECHANISM_COMPOSITION_LATEST.json --topa-records runtime/chekhov/topa.jsonl --method-memory runtime/chekhov/method_events.json --method-memory-shadow-out runtime/chekhov/paired.json --out runtime/chekhov/preflight.json
+          python - <<'PY'
+          import json
+          x=json.load(open('runtime/chekhov/paired.json'))
+          assert x['memory_decision']['status'] == 'ABSTAIN'
+          assert x['control_donors'] == x['memory_donors']
+          assert len(x['control_donors']) == 12
+          assert x['production_admission'] is False
+          print(json.dumps({'status':'PASS_SHADOW_ABSTAIN','donors':12,'memory_effect':'NOT_DEMONSTRATED'}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chekhov-method-memory-shadow
+          path: runtime/chekhov/
