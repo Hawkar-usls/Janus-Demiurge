@@ -1408,6 +1408,15 @@ class G67PanelPlannerTests(unittest.TestCase):
 
 
 class LiveNativeSourceIsolationTests(unittest.TestCase):
+    def test_curriculum_trial_gate_allows_schedule_and_explicit_dispatch_only(self):
+        from tools import conductor_live_experience_train_r1 as m
+        self.assertTrue(m.curriculum_trial_authorized("schedule", True))
+        self.assertFalse(m.curriculum_trial_authorized("schedule", False))
+        self.assertTrue(m.curriculum_trial_authorized("workflow_dispatch", True))
+        self.assertFalse(m.curriculum_trial_authorized("workflow_dispatch", False))
+        self.assertFalse(m.curriculum_trial_authorized("push", True))
+        self.assertFalse(m.curriculum_trial_authorized("pull_request", True))
+
     def test_canonical_first_attempt_and_conflicting_features_fail_closed(self):
         from tools import conductor_live_experience_train_r1 as m
         repo=m.intake.DIRECT_REPO

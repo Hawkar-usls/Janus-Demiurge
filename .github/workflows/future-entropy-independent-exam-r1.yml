@@ -1,0 +1,40 @@
+name: JANUS Future Entropy Independent Source Examiner R1
+on:
+  pull_request:
+    paths:
+      - 'experiments/ocean_transformer/drand_pilot/future_entropy_independent_exam_r1.mjs'
+      - '.github/workflows/future-entropy-independent-exam-r1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-source-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Download exact source artifact from prior immutable run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p examiner
+          gh api -H 'Accept: application/vnd.github+json' \
+            "repos/$GITHUB_REPOSITORY/actions/artifacts/18423073541/zip" > examiner/source.zip
+          echo '1f4b8856e17f326d0e7c88c9adb40280a44c5ad6c1b0f0a7562707536d692b85  examiner/source.zip' | sha256sum -c -
+          unzip -o examiner/source.zip -d examiner
+      - name: Install existing pinned BLS verification library
+        run: npm install --prefix experiments/ocean_transformer/drand_pilot --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Independent source and BLS verification; no admission grant
+        run: node experiments/ocean_transformer/drand_pilot/future_entropy_independent_exam_r1.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: future-entropy-independent-source-exam-r1
+          path: future_entropy_independent_exam.json
+          if-no-files-found: error

@@ -31,7 +31,7 @@ concurrency:
 
 permissions:
   contents: write
-  actions: write
+  pull-requests: write
 
 jobs:
   trump-research:
@@ -236,11 +236,14 @@ jobs:
           print('JANUS_TRUMP_RESEARCH_STATE_ONLY_RECONCILE=PASS')
           PY
 
-      - name: Persist context with bounded compare-and-swap
-        if: github.ref_name == 'main'
+      - name: Stage validated context for protected-main admission
+        if: github.ref_name == 'main' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          BASE_SHA="$(git rev-parse HEAD)"
           cp runtime/JANUS_TRUMP_RESEARCH_CONTEXT.json janus_model/state/JANUS_TRUMP_RESEARCH_CONTEXT.json
           cp runtime/TRUMP_FRONTIER_OBSERVATION.json janus_model/state/JANUS_TRUMP_FRONTIER_OBSERVATION.json
           python - <<'PY'
@@ -287,60 +290,83 @@ jobs:
             echo 'JANUS_TRUMP_RESEARCH_NO_CHANGE'
             exit 0
           fi
-
-          git commit -m 'JANUS TRUMP: remember objective and independent read-only frontier'
-          PUSHED=false
-          for ATTEMPT in 1 2 3; do
-            echo "JANUS_TRUMP_RESEARCH_CAS_ATTEMPT=$ATTEMPT"
-            if git push origin HEAD:main; then
-              PUSHED=true
-              echo "JANUS_TRUMP_RESEARCH_CAS_PUSH=PASS:$ATTEMPT"
-              break
-            fi
-
-            git fetch origin main
-            LOCAL_PARENT=$(git rev-parse HEAD^)
-            CURRENT=$(git rev-parse origin/main)
-            if [ "$LOCAL_PARENT" = "$CURRENT" ]; then
-              echo 'JANUS_TRUMP_RESEARCH_PUSH_FAILED_WITHOUT_REMOTE_ADVANCE'
-              exit 24
-            fi
-
-            git diff --name-only "$LOCAL_PARENT" "$CURRENT" > runtime/trump-research/cas-drift-paths.txt
-            python - <<'PY'
+          export SOURCE_HEAD='${{ steps.source.outputs.head }}'
+          export PERSIST_BASE_SHA="$BASE_SHA"
+          python - <<'PY'
+          import hashlib,json,os,re
           from pathlib import Path
-          from janus_model.extensions.trump_research_cycle import validate_benign_persistence_drift
-          paths=Path('runtime/trump-research/cas-drift-paths.txt').read_text(encoding='utf-8').splitlines()
-          allowed=validate_benign_persistence_drift(paths)
-          print('JANUS_TRUMP_RESEARCH_CAS_BENIGN_DRIFT=' + ','.join(allowed))
+          context=json.load(open('janus_model/state/JANUS_TRUMP_RESEARCH_CONTEXT.json'))
+          frontier=json.load(open('janus_model/state/JANUS_TRUMP_FRONTIER_OBSERVATION.json'))
+          source=os.environ['SOURCE_HEAD']
+          base=os.environ['PERSIST_BASE_SHA']
+          run=os.environ['GITHUB_RUN_ID']
+          attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          if not re.fullmatch(r'[0-9a-f]{40}',source) or not re.fullmatch(r'[0-9a-f]{40}',base):
+              raise SystemExit('TRUMP_PERSISTENCE_SHA_INVALID')
+          if not re.fullmatch(r'[1-9][0-9]{0,19}',run) or attempt!='1':
+              raise SystemExit('TRUMP_PERSISTENCE_RUN_INVALID')
+          receipt={
+              'schema':'janus.trump.research_persistence_receipt.v1',
+              'status':'VALIDATED_RESEARCH_CONTEXT_PENDING_PROTECTED_ADMISSION',
+              'producer_run':run,
+              'producer_attempt':attempt,
+              'source_sha':source,
+              'persist_base_sha':base,
+              'objective_sha256':context['objective']['objective_sha256'],
+              'context_sha256':context['context_sha256'],
+              'frontier_observation_sha256':frontier['observation_sha256'],
+              'authority':{
+                  'research_context_is_truth':False,
+                  'proof_ladder_state_is_theorem':False,
+                  'frontier_observation_is_proof':False,
+                  'may_grant_runtime_promotion':False,
+                  'may_grant_theorem_authority':False,
+                  'authority_delta':0,
+              },
+          }
+          canonical=lambda obj:json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
+          receipt['receipt_sha256']=hashlib.sha256(canonical(receipt)).hexdigest()
+          path=Path(f"janus_model/receipts/trump-research-context-{run}-attempt-{attempt}.json")
+          path.parent.mkdir(parents=True,exist_ok=True)
+          path.write_text(json.dumps(receipt,indent=2,sort_keys=True)+'\n',encoding='utf-8')
           PY
-
-            git rebase origin/main
-            python - <<'PY'
-          import json
-          from janus_model.extensions.trump_research_cycle import canonical_bytes,sha256_bytes,validate_objective
-          context=json.load(open('runtime/JANUS_TRUMP_RESEARCH_CONTEXT.json'))
-          objective=json.load(open('trump/TRUMP_RESEARCH_OBJECTIVE-v1.json'))
-          validate_objective(objective)
-          expected=sha256_bytes(canonical_bytes(objective))
-          assert context['objective']['objective_sha256']==expected, 'TRUMP_OBJECTIVE_CHANGED_DURING_CAS_RETRY'
-          assert context['P_VS_NP']=='OPEN'
-          print('JANUS_TRUMP_RESEARCH_CAS_REVALIDATION=PASS')
+          git add -f "janus_model/receipts/trump-research-context-${GITHUB_RUN_ID}-attempt-${GITHUB_RUN_ATTEMPT}.json"
+          git diff --cached --check
+          BRANCH="janus/trump-research/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$BRANCH"
+          git commit -m 'JANUS TRUMP: remember objective and independent read-only frontier'
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "JANUS TRUMP: admit research context ${GITHUB_RUN_ID}" \
+            --body "Exact objective-bound research context and read-only frontier. A trusted-main workflow verifies source run, receipt, current-main base, payload, and hereditary-contract CI before ordinary protected squash merge. No proof, theorem, training, or production-promotion authority."
+          PROPOSAL_SHA="$(git rev-parse HEAD)"
+          TREE_SHA="$(git rev-parse 'HEAD^{tree}')"
+          python - "$PROPOSAL_SHA" "$TREE_SHA" "$BRANCH" <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          proposal,tree,branch=sys.argv[1:]
+          context=json.loads(Path('janus_model/state/JANUS_TRUMP_RESEARCH_CONTEXT.json').read_text())
+          frontier=json.loads(Path('janus_model/state/JANUS_TRUMP_FRONTIER_OBSERVATION.json').read_text())
+          run=os.environ['GITHUB_RUN_ID']
+          attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          receipt=json.loads(Path(f"janus_model/receipts/trump-research-context-{run}-attempt-{attempt}.json").read_text())
+          record={
+              'schema':'janus.trump.research_producer_receipt.v1',
+              'producer_run':run,
+              'producer_attempt':attempt,
+              'source_sha':'${{ steps.source.outputs.head }}',
+              'persist_base_sha':receipt['persist_base_sha'],
+              'branch':branch,
+              'proposal_sha':proposal,
+              'tree_sha':tree,
+              'objective_sha256':context['objective']['objective_sha256'],
+              'context_sha256':context['context_sha256'],
+              'frontier_observation_sha256':frontier['observation_sha256'],
+              'receipt_sha256':receipt['receipt_sha256'],
+          }
+          print('JANUS_TRUMP_RESEARCH_RECEIPT '+json.dumps(record,sort_keys=True,separators=(',',':')))
           PY
-          done
-          if [ "$PUSHED" != true ]; then
-            echo 'JANUS_TRUMP_RESEARCH_CAS_RETRY_EXHAUSTED'
-            exit 25
-          fi
-          echo 'JANUS_TRUMP_RESEARCH_PERSIST=PASS'
-
-      - name: Explicitly wake native model after persisted context
-        if: github.ref_name == 'main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run janus-native-model.yml --ref main
-          echo 'JANUS_TRUMP_NATIVE_WAKE=DISPATCHED'
+          echo 'JANUS_TRUMP_RESEARCH_PERSIST=PROTECTED_PR_PENDING'
 
       - name: Branch proof has zero persistence authority
         if: github.ref_name != 'main'

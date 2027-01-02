@@ -18,14 +18,14 @@ on:
       mode:
         description: 'Read-only scope verification or recover exact source proposals'
         type: choice
-        options: [propose, verify]
+        options: [propose, verify, recover-conductor]
         default: propose
       source_run_id:
-        description: 'Exact completed main Actions run (propose mode)'
+        description: 'Exact completed main Actions run (propose or recover-conductor mode)'
         required: false
         type: string
       pr_number:
-        description: 'Exact open NIMB PR (verify mode; no wake or promotion)'
+        description: 'Exact open NIMB PR (verify or recover-conductor; no promotion)'
         required: false
         type: string
 
@@ -40,6 +40,7 @@ jobs:
       ((github.event_name == 'workflow_dispatch' && inputs.mode == 'propose') ||
        (github.event_name == 'workflow_run' &&
         github.event.workflow_run.name != 'Hereditary Learning Contract CI' &&
+        github.event.workflow_run.name != 'JANUS Demiurge Conductor v1' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch == 'main' &&
         github.event.workflow_run.run_attempt == 1))
@@ -106,6 +107,52 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: python -m tools.nimb_review_admission verify "$PR_NUMBER"
+
+  conductor-auto-admission:
+    if: >-
+      github.repository == 'Hawkar-usls/Janus-Demiurge' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'recover-conductor') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'JANUS Demiurge Conductor v1' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.run_attempt == 1 &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    concurrency:
+      group: janus-nimb-conductor-auto-admission
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify source, await exact PR-linked CI, and publish through branch protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+          SOURCE_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '1' }}
+          RECOVERY_PR: ${{ inputs.pr_number }}
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == recover-conductor ]]; then
+            [[ "$RECOVERY_PR" =~ ^[1-9][0-9]{0,19}$ ]] || exit 2
+            python -m tools.nimb_conductor_auto_admit "$SOURCE_RUN" "$SOURCE_ATTEMPT" "$RECOVERY_PR"
+          else
+            python -m tools.nimb_conductor_auto_admit "$SOURCE_RUN" "$SOURCE_ATTEMPT"
+          fi
 
   resume:
     if: >-

@@ -27,6 +27,7 @@ from tools.beacon_external_receiver import seal, check, sha
 from tools.conductor_organism_observation import gh_read
 from tools.demiurge_agent_r53 import tensors
 from tools import conductor_live_experience_curriculum_r2 as curriculum
+from tools.conductor_pending_experiment import pending_experiment
 
 ROOT=Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1")
 PARENT=Path("janus_model/checkpoints/promoted.pt")
@@ -45,6 +46,10 @@ HEX=re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 LEAK=re.compile(r"\b(?:success|failure|failed|passed|cancelled|canceled)\b|[0-9]{5,}|[a-f0-9]{16,}",re.I)
 def need(v,msg):
     if not v:raise ValueError(msg)
+
+def curriculum_trial_authorized(event_name, trial_enabled):
+    return trial_enabled and event_name in ("schedule", "workflow_dispatch")
+
 def git(*args):
     return subprocess.check_output(["git",*map(str,args)],timeout=30)
 def filehash(path):
@@ -465,9 +470,12 @@ def train():
     paired=parent==curriculum.PARENT_SHA
     trial_root=None
     if paired:
-        # Explicit single dispatch only: no scheduled/relay retries if publication fails.
-        if os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or os.environ.get("JANUS_CURRICULUM_TRIAL")!="true":
-            print("LIVE_CURRICULUM_WAIT_EXPLICIT_DISPATCH__NO_TRAINING",flush=True)
+        # One bounded trial per parent/method; schedules never retry a published or partial trial.
+        if not curriculum_trial_authorized(
+            os.environ.get("GITHUB_EVENT_NAME"),
+            os.environ.get("JANUS_CURRICULUM_TRIAL") == "true",
+        ):
+            print("LIVE_CURRICULUM_WAIT_FOR_AUTHORIZED_TRIGGER__NO_TRAINING",flush=True)
             return
         need(old_plan is not None,"CURRICULUM_CANONICAL_HISTORY_REQUIRED")
         trial_id=sha({"parent":parent,"method":curriculum.METHOD_ID})
@@ -490,6 +498,10 @@ def train():
                 print("LIVE_CURRICULUM_SINGLE_TRIAL_COMPLETE__NO_REPEAT",result["sha256"],flush=True)
             else:
                 print("LIVE_CURRICULUM_PARTIAL_HOLD__NO_REPEAT",flush=True)
+            return
+        staged=pending_experiment(trial_root)
+        if staged:
+            print("LIVE_CURRICULUM_PENDING_REVIEW__NO_REPEAT",staged,flush=True)
             return
     model,_=n.load_checkpoint(PARENT,expected_sha256=parent)
     protected_context=min(128,model.config.context_length)
@@ -562,6 +574,12 @@ def train():
     if old_plan is not None:
         ROOT=trial_root if paired else canonical.parent/"LIVE_EXPERIENCE_SUCCESSORS_R1"/(old_plan["sha256"][:16]+"-"+identity[:16])
         need(not ROOT.exists(),"ECONOMY_SUCCESSOR_PARTIAL_OR_UNVERIFIED_HOLD")
+        if not paired:
+            staged=pending_experiment(ROOT)
+            if staged:
+                work.rmdir()
+                print("LIVE_NATIVE_PENDING_REVIEW__NO_REPEAT",staged,flush=True)
+                return
         print("LIVE_NATIVE_TRAIN NOVEL_SEMANTIC_EXPERIMENT",identity,str(ROOT),flush=True)
     # Test exact positional inheritance before the first update.
     probe_context=min(model.config.context_length,int(anchor.numel()))

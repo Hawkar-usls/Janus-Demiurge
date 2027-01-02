@@ -458,6 +458,50 @@ class Admission(unittest.TestCase):
                 verify.assert_called_once_with("1254", True, expected_head="a"*40,
                                                expected_merge="b"*40)
 
+    def test_open_pr_provisional_merge_sha_not_publication_identity(self):
+        pr = {"number": 1663, "state": "open", "draft": False,
+              "merged": False, "merge_commit_sha": None,
+              "head": {"sha": "a"*40, "ref": "janus/nimb-review/conductor/123-1",
+                       "repo": {"full_name": a.n.REPO}},
+              "base": {"sha": "b"*40, "ref": "main",
+                       "repo": {"full_name": a.n.REPO}}}
+        computed = {**pr, "merge_commit_sha": "c"*40}
+        self.assertTrue(a.same_pr_identity(pr, computed, after_merge=False))
+        self.assertTrue(a.same_pr_identity(computed, {**computed, "merge_commit_sha": "d"*40},
+                                           after_merge=False))
+        for changed in (
+                {**computed, "number": 1664},
+                {**computed, "head": {**pr["head"], "sha": "d"*40}},
+                {**computed, "head": {**pr["head"], "ref": "other"}},
+                {**computed, "head": {**pr["head"], "repo": {"full_name": "other/repo"}}},
+                {**computed, "base": {**pr["base"], "sha": "d"*40}},
+                {**computed, "base": {**pr["base"], "ref": "other"}},
+                {**computed, "base": {**pr["base"], "repo": {"full_name": "other/repo"}}},
+                {**computed, "draft": True},
+                {**computed, "state": "closed"},
+                {**computed, "merged": True}):
+            self.assertFalse(a.same_pr_identity(pr, changed, after_merge=False))
+        self.assertFalse(a.same_pr_identity(pr, computed, after_merge=True))
+
+    def test_closed_pr_real_merge_commit_is_immutable(self):
+        pr = {"number": 1663, "state": "closed", "draft": False,
+              "merged": True, "merge_commit_sha": "c"*40,
+              "head": {"sha": "a"*40, "ref": "janus/nimb-review/conductor/123-1",
+                       "repo": {"full_name": a.n.REPO}},
+              "base": {"sha": "b"*40, "ref": "main",
+                       "repo": {"full_name": a.n.REPO}}}
+        self.assertTrue(a.same_pr_identity(pr, {**pr}, after_merge=True))
+        for changed in ({**pr, "merge_commit_sha": "d"*40},
+                        {**pr, "merge_commit_sha": None},
+                        {**pr, "merged": False},
+                        {**pr, "state": "open"},
+                        {**pr, "base": {**pr["base"], "sha": "d"*40}},
+                        {**pr, "head": {**pr["head"], "sha": "d"*40}}):
+            self.assertFalse(a.same_pr_identity(pr, changed, after_merge=True))
+        self.assertFalse(a.same_pr_identity(pr, {**pr}, after_merge=False))
+        self.assertFalse(a.same_pr_identity({**pr, "merge_commit_sha": None},
+                                           {**pr, "merge_commit_sha": None}, after_merge=True))
+
     def test_scope_verification_checks_exact_ci_head_and_merge(self):
         pr = {"head": {"sha": "a"*40}, "merge_commit_sha": "b"*40}
         with patch.object(a, "current_main", return_value="c"*40), \

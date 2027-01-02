@@ -1,0 +1,44 @@
+name: JANUS Future Entropy 009B Prospective Cohort Precommit R1
+on:
+  pull_request:
+    paths:
+      - 'tools/future_entropy_009b_rounds_precommit_r1.py'
+      - 'tools/future_entropy_candidate_grant_r1.py'
+      - 'tests/test_future_entropy_candidate_grant_r1.py'
+      - '.github/workflows/future-entropy-009b-precommit-r1.yml'
+permissions:
+  contents: read
+jobs:
+  freeze-rounds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Negative controls on candidate grant
+        run: python -m unittest discover -s tests -p test_future_entropy_candidate_grant_r1.py -v
+      - name: Freeze prospective cohort (not model forecast)
+        run: python tools/future_entropy_009b_rounds_precommit_r1.py
+      - name: Verify grant refuses cohort-only receipt
+        run: |
+          python - <<'PY'
+          import json
+          from tools.future_entropy_candidate_grant_r1 import evaluate
+          p=json.load(open('artifacts/future_entropy_009b_rounds_precommit.json'))
+          exam={"status":"PASS_SOURCE_ONLY_OCEAN_HOLD","source_run_id":53195726212,
+          "source_artifact_id":18423073541,"verified_rounds":[30000000,30000001,30000002],
+          "bls_verified_by_pinned_client":True,"hawking101_excluded":True}
+          result=evaluate(exam,p,"2027-01-01T00:00:00Z",1798761600)
+          assert result["status"]=="HOLD" and "FROZEN_MODEL_FORECAST_REQUIRED" in result["reasons"]
+          print("PASS: round-list precommit cannot self-authorize candidate learning")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: future-entropy-009b-rounds-precommit-r1
+          path: artifacts/future_entropy_009b_rounds_precommit.json
+          if-no-files-found: error
+          retention-days: 90
