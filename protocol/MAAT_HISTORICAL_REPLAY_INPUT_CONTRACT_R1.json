@@ -1,0 +1,24 @@
+{
+  "schema": "janus.maat.historical_replay_input_contract.r1",
+  "run_id": 48846255065,
+  "trainer_commit": "8fd9fbcef",
+  "trainer_path": "janus_model/train_registry.py",
+  "corpus_builder": "python -m janus_model.corpus",
+  "corpus_builder_arguments": [
+    "--registry runtime/meta-registry",
+    "--out runtime/corpus",
+    "--max-train-bytes 2000000",
+    "--max-holdout-bytes 300000"
+  ],
+  "source_repository": "Hawkar-usls/janus-meta-registry",
+  "source_commit": "843d3cb5853670a022744d55313ae5f1bfbb8100",
+  "expected_train_sha256": "8edda93259a6bb37d4b6bf7574af8807193c9cf70b33898d02961281d453374e",
+  "historical_batch_trace_steps": 240,
+  "training_seed_reported": 1955064543,
+  "expected_pytorch": "2.15.0+cpu",
+  "comparison": "Rebuild corpus from exact historical source commit and trainer commit; reject on train SHA mismatch; regenerate batch tensors with historical torch and tokenizer, compare SHA256 per step to historical continuity trace; never infer PASS from seed alone",
+  "result": "UNKNOWN",
+  "reason": "Historical corpus bytes have not yet been rebuilt and 240 batch hashes have not been independently compared",
+  "training_authorized": false,
+  "status": "HOLD_LIFETIME_SOURCE_ISOLATION"
+}
