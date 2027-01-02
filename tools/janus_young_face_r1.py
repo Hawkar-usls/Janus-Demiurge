@@ -131,8 +131,164 @@ def verify():
     print("YOUNG_FACE_RECEIPT_READBACK=PASS")
 
 
+
+# A single source request to the existing elder OCEAN archive. This is not a
+# new admission issuer. It cannot produce gradients or mint a training grant.
+OCEAN_REPO = "Hawkar-usls/janus-meta-registry"
+OCEAN_HEAD = "d1c1e7f8b1877b0213958263e450eaeac3089f55"
+OCEAN_PATH = "data/ocean/OCEAN-52107995994-1.json"
+OCEAN_BLOB = "cc8ce276c98ef7cce18070ab3a409a56664884ea"
+OCEAN_SHA = "98c483d95dde108dabf36a4e447d5f9365b74700a8290f813e646241cbbcbc6c"
+OCEAN_RUN = 52107995994
+OCEAN_ARTIFACT = 17975493456
+OCEAN_SOURCE_HEAD = "08877db65b1c0bbd17521c06cfd87e1ac709dec5"
+OCEAN_ZIP_SHA = "a63534e5149c05ede55c48e751c4d025fc6982df593036d3adc287dd1f335ba5"
+LESSON_ROOT = Path("runtime/young-face-lesson-r1")
+
+
+def ocean_source_gate(raw, archive_bytes, run, artifact):
+    """Recompute source/ZIP/member identities and defer to the existing gate."""
+    import base64
+    import io
+    import zipfile
+    from janus_model.memory_admission import ocean_training_hold
+
+    require(hashlib.sha256(raw).hexdigest() == OCEAN_SHA, "OCEAN_ARCHIVE_SHA")
+    record = json.loads(raw)
+    require(record["schema"] == "janus.ocean.immutable_pair_archive.r1" and
+            record["source_repository"] == "Hawkar-usls/Janus-Demiurge" and
+            record["source_run_id"] == str(OCEAN_RUN) and
+            record["source_head_sha"] == OCEAN_SOURCE_HEAD and
+            record["source_run_attempt"] == 1 and
+            record["artifact_id"] == OCEAN_ARTIFACT and
+            record["artifact_digest"] == "sha256:" + OCEAN_ZIP_SHA,
+            "OCEAN_ARCHIVE_IDENTITY")
+    require(run["id"] == OCEAN_RUN and run["head_sha"] == OCEAN_SOURCE_HEAD and
+            run["run_attempt"] == 1 and run["status"] == "completed" and
+            run["conclusion"] == "success" and
+            run["path"] == ".github/workflows/janus-ocean-hereditary-join-ci.yml",
+            "OCEAN_SOURCE_RUN")
+    require(artifact["id"] == OCEAN_ARTIFACT and artifact["expired"] is False and
+            artifact["workflow_run"]["id"] == OCEAN_RUN and
+            artifact["workflow_run"]["head_sha"] == OCEAN_SOURCE_HEAD and
+            artifact["digest"] == "sha256:" + OCEAN_ZIP_SHA and
+            artifact["size_in_bytes"] == len(archive_bytes) <= 8192 and
+            hashlib.sha256(archive_bytes).hexdigest() == OCEAN_ZIP_SHA,
+            "OCEAN_ARTIFACT_IDENTITY")
+    expected = {"ocean-receipt.json", "registry-bridge-return.json"}
+    require(set(record["receipts"]) == expected, "OCEAN_RECEIPT_SET")
+    members = {}
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as z:
+        infos = z.infolist()
+        require(len(infos) == 2 and {i.filename for i in infos} == expected and
+                all(0 < i.file_size <= 8192 for i in infos), "OCEAN_ZIP_MEMBER_SET")
+        for name in sorted(expected):
+            archived = record["receipts"][name]
+            member = z.read(name)
+            require(member == base64.b64decode(archived["base64"], validate=True) and
+                    hashlib.sha256(member).hexdigest() == archived["sha256"],
+                    "OCEAN_MEMBER_BYTES")
+            members[name] = json.loads(member)
+    witness = members["ocean-receipt.json"]
+    returned = members["registry-bridge-return.json"]
+    require(witness["schema"] == "janus.ocean.existing_receipt_confluence.r1" and
+            returned["schema"] == "janus.ocean.r3.confluence_return_witness.r1" and
+            witness["source_count"] == 1 and len(witness["sources"]) == 1 and
+            witness["sources"][0]["candidate_sha256"] == record["candidate_sha256"] ==
+            returned["candidate_sha256"], "OCEAN_PAIR_BIND")
+    # Existing gate, not a replacement positive grant or an owner override.
+    require(ocean_training_hold(OCEAN_PATH, record, topic="OCEAN"),
+            "OCEAN_GATE_CHANGED_REQUIRES_INDEPENDENT_REVIEW")
+    require(record["training_authorized"] is False and
+            witness["training_authorized"] is False and
+            returned["training_authorized"] is False and
+            returned["status"] == "OBSERVED_HOLD" and
+            returned["survive_status"] == returned["maat_status"] == "HOLD",
+            "UNEXPECTED_OCEAN_GRANT_REQUIRES_INDEPENDENT_REVIEW")
+    return {
+        "registry_bytes": "PASS", "source_run": "PASS", "artifact_zip_bytes": "PASS",
+        "receipt_members": "PASS", "receipt_count": len(members),
+        "source_count": witness["source_count"],
+        "elder_source_candidate_sha256": record["candidate_sha256"],
+        "source_observation": witness["status"], "ocean_return": returned["status"],
+        "ocean_admission": "HOLD", "reason": "OCEAN_TRAINING_AUTHORITY_NOT_PROVEN",
+    }
+
+
+def lesson_scope():
+    require(os.getenv("GITHUB_ACTIONS") == "true" and
+            os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge" and
+            os.getenv("GITHUB_RUN_ATTEMPT") == "1" and
+            os.getenv("GITHUB_EVENT_NAME") == "push" and
+            os.getenv("GITHUB_REF") == "refs/heads/main", "LESSON_MAIN_FIRST_ATTEMPT_ONLY")
+    require(os.getenv("JANUS_STOP", "").lower() in ("", "false", "0"), "JANUS_STOP")
+    require(git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"], "CHECKOUT_IDENTITY")
+    # The first publication of the negative contract is the only automatic
+    # attempt. Future authorized lessons need distinct source identity.
+    marker = "tests/test_janus_young_face_lesson_r1.py"
+    require(git("diff", "--diff-filter=A", "--name-only", "HEAD^", "HEAD", "--", marker)
+            == marker, "LESSON_ALREADY_ATTEMPTED_OR_NOT_INITIAL_PUBLICATION")
+
+
+def lesson_request():
+    lesson_scope()
+    state_sha = sha256_file(STATE)
+    state = json.loads(STATE.read_bytes())
+    source = Path("elder-lesson") / OCEAN_PATH
+    record = {
+        "schema": "janus.young_face.r1.lesson_request", "identity": "JANUS/YOUNG_FACE",
+        "run_id": os.environ["GITHUB_RUN_ID"], "execution_commit": os.environ["GITHUB_SHA"],
+        "run_attempt": 1, "request": "ONE_VERIFIED_ELDER_LESSON",
+        "source": {"repository": OCEAN_REPO, "commit": OCEAN_HEAD, "path": OCEAN_PATH,
+                   "git_blob": OCEAN_BLOB, "sha256": OCEAN_SHA, "run_id": OCEAN_RUN,
+                   "artifact_id": OCEAN_ARTIFACT, "artifact_zip_sha256": OCEAN_ZIP_SHA},
+        "teacher_generation": state["promotion_count"],
+        "teacher_checkpoint_reference_sha256": state["checkpoint_sha256"],
+        "teacher_state_sha256": state_sha,
+        "training_authorized": False, "training_executed": False, "gradient_updates": 0,
+        "weights_loaded": False, "candidate_checkpoint": None, "promotion_authority": False,
+        "survive": "NOT_RUN", "maat": "NOT_RUN", "final_state": "HIBERNATE_ON_JOB_EXIT",
+    }
+    try:
+        require(git("-C", "elder-lesson", "rev-parse", "HEAD") == OCEAN_HEAD and
+                git("-C", "elder-lesson", "rev-parse", "HEAD:" + OCEAN_PATH) == OCEAN_BLOB,
+                "OCEAN_REGISTRY_PIN")
+        endpoint = "repos/Hawkar-usls/Janus-Demiurge/actions/"
+        def api(suffix):
+            return subprocess.check_output(["gh", "api", endpoint + suffix],
+                                           timeout=40, stderr=subprocess.DEVNULL)
+        # Read one original artifact only, with metadata bound to its producer.
+        run = json.loads(api("runs/" + str(OCEAN_RUN)))
+        artifact = json.loads(api("artifacts/" + str(OCEAN_ARTIFACT)))
+        require(0 < artifact["size_in_bytes"] <= 8192, "OCEAN_ARTIFACT_BUDGET")
+        archive_bytes = api("artifacts/" + str(OCEAN_ARTIFACT) + "/zip")
+        record["source_verification"] = ocean_source_gate(source.read_bytes(), archive_bytes,
+                                                           run, artifact)
+        record["status"] = "LESSON_REQUEST_VERIFIED__TRAINING_HOLD"
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+        record["status"] = "LESSON_REQUEST_SOURCE_HOLD"
+        record["source_verification"] = {"ocean_admission": "HOLD", "reason": type(exc).__name__}
+        if isinstance(exc, RuntimeError):
+            record["source_verification"]["detail"] = str(exc)
+    require(sha256_file(STATE) == state_sha, "TEACHER_STATE_CHANGED")
+    record["sha256"] = seal(record)
+    LESSON_ROOT.mkdir(parents=True, exist_ok=True)
+    with (LESSON_ROOT / "receipt.json").open("x", encoding="utf-8") as f:
+        json.dump(record, f, indent=2, sort_keys=True)
+        f.write("\n")
+    print("YOUNG_FACE_LESSON_RECEIPT=" + json.dumps(record, sort_keys=True))
+    out = json.loads((LESSON_ROOT / "receipt.json").read_bytes())
+    require(out == record and seal({k:v for k,v in out.items() if k != "sha256"}) == out["sha256"],
+            "LESSON_RECEIPT_READBACK")
+    print("YOUNG_FACE_LESSON_READBACK=PASS")
+    require(record["status"] == "LESSON_REQUEST_VERIFIED__TRAINING_HOLD",
+            "LESSON_SOURCE_VERIFICATION_HOLD")
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--verify"]:
+    if sys.argv[1:] == ["--lesson"]:
+        lesson_request()
+    elif sys.argv[1:] == ["--verify"]:
         verify()
     else:
         require(not sys.argv[1:], "UNKNOWN_ARGUMENT")

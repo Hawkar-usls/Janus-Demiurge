@@ -1,10 +1,16 @@
 name: JANUS Young Face R1
 on:
   push:
-    branches: [janus/young-face-r1]
+    branches: [janus/young-face-r1, main]
     paths:
       - '.github/workflows/janus-young-face-r1.yml'
       - 'tools/janus_young_face_r1.py'
+      - 'tests/test_janus_young_face_lesson_r1.py'
+  pull_request:
+    paths:
+      - '.github/workflows/janus-young-face-r1.yml'
+      - 'tools/janus_young_face_r1.py'
+      - 'tests/test_janus_young_face_lesson_r1.py'
   workflow_dispatch:
     inputs:
       prompt:
@@ -61,4 +67,77 @@ jobs:
           name: janus-young-face-r1-${{ github.run_id }}
           path: runtime/young-face-r1/receipt.json
           if-no-files-found: error
+          retention-days: 90
+  lesson-contract:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_young_face_r1.py
+            /tools/demiurge_unified_memory_v2_consumer.py
+            /janus_model/__init__.py
+            /janus_model/checkpoint_admission.py
+            /janus_model/memory_admission.py
+            /janus_model/reflection_firewall.py
+            /tests/test_janus_young_face_lesson_r1.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_janus_young_face_lesson_r1.py' -v
+  lesson:
+    if: github.repository == 'Hawkar-usls/Janus-Demiurge' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      JANUS_STOP: ${{ vars.JANUS_STOP }}
+    steps:
+      - name: Check global stop
+        shell: bash
+        run: |
+          case "${JANUS_STOP,,}" in ""|false|0) ;; *) echo JANUS_STOP; exit 1 ;; esac
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/janus_young_face_r1.py
+            /tools/demiurge_unified_memory_v2_consumer.py
+            /janus_model/__init__.py
+            /janus_model/checkpoint_admission.py
+            /janus_model/memory_admission.py
+            /janus_model/reflection_firewall.py
+            /janus_model/state/JANUS_MODEL_STATE.json
+            /tests/test_janus_young_face_lesson_r1.py
+      - name: Mount one exact elder OCEAN archive only
+        uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/janus-meta-registry
+          ref: d1c1e7f8b1877b0213958263e450eaeac3089f55
+          path: elder-lesson
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /data/ocean/OCEAN-52107995994-1.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Request one lesson through existing OCEAN boundary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.janus_young_face_r1 --lesson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: janus-young-face-lesson-r1-${{ github.run_id }}
+          path: runtime/young-face-lesson-r1/receipt.json
+          if-no-files-found: warn
           retention-days: 90
