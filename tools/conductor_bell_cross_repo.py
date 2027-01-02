@@ -4,6 +4,8 @@ No automatic execution: caller must provide an already verified queue entry and
 explicit authorization. An ambiguous claim or dispatch is never retried.
 """
 import hashlib
+import base64
+import os
 import json
 import re
 import subprocess
@@ -18,6 +20,15 @@ def execute_one(entry, *, authorized=False, read=gh_read, command=None):
     result = {"schema": "janus.conductor.bell_cross_repo.v1",
               "status": "HOLD_NOT_AUTHORIZED", "run_id": None,
               "authority_delta": 0, "entry": entry}
+    # No implicit permission: production scope and stop state are mandatory.
+    if os.environ.get("JANUS_STOP", "").lower() not in ("", "0", "false"):
+        result["status"] = "HOLD_JANUS_STOP"
+        return result
+    if authorized and (os.environ.get("GITHUB_REPOSITORY") != ROOT or
+                       os.environ.get("GITHUB_REF") != "refs/heads/main" or
+                       os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
+        result["status"] = "HOLD_EXECUTION_SCOPE"
+        return result
     if not authorized:
         return result
     if not isinstance(entry, dict) or entry.get("reason") != "BELL_CLAIM_AND_CUSTODY_REQUIRED":
@@ -34,6 +45,19 @@ def execute_one(entry, *, authorized=False, read=gh_read, command=None):
         head = read(f"repos/{repo}/commits/main")
         if not isinstance(head, dict) or head.get("sha") != sha:
             result["status"] = "HOLD_STALE_HEAD"
+            return result
+        meta = read(f"repos/{repo}/actions/workflows/{workflow}")
+        if not isinstance(meta, dict) or meta.get("state") != "active" or meta.get("id") != entry["workflow_id"] or meta.get("path") != ".github/workflows/" + workflow:
+            result["status"] = "HOLD_WORKFLOW_CHANGED"
+            return result
+        source = read(f"repos/{repo}/contents/.github/workflows/{workflow}?ref={sha}")
+        if not isinstance(source, dict) or source.get("encoding") != "base64":
+            result["status"] = "HOLD_SOURCE_UNKNOWN"
+            return result
+        raw = base64.b64decode("".join(source["content"].split()), validate=True)
+        blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+        if blob != source.get("sha") or blob != entry["source_blob_sha"] or not re.search(rb"(?m)^  workflow_dispatch:\\s*(?:#.*)?$", raw):
+            result["status"] = "HOLD_SOURCE_ADMISSION_CHANGED"
             return result
         for status in ACTIVE:
             runs = read(f"repos/{repo}/actions/workflows/{entry['workflow_id']}/runs?status={status}&per_page=1")
@@ -66,6 +90,18 @@ def execute_one(entry, *, authorized=False, read=gh_read, command=None):
         head2 = read(f"repos/{repo}/commits/main")
         if not isinstance(head2, dict) or head2.get("sha") != sha:
             result["status"] = "HOLD_CHANGED_AFTER_CLAIM"
+            return result
+        # Recheck every active state AFTER the atomic claim, including a new concurrent run.
+        for status in ACTIVE:
+            runs = read(f"repos/{repo}/actions/workflows/{entry['workflow_id']}/runs?status={status}&per_page=1")
+            if not isinstance(runs, dict) or type(runs.get("total_count")) is not int:
+                result["status"] = "HOLD_POSTCLAIM_ACTIVE_UNKNOWN"
+                return result
+            if runs["total_count"]:
+                result["status"] = "HOLD_POSTCLAIM_ACTIVE_RUN"
+                return result
+        if os.environ.get("JANUS_STOP", "").lower() not in ("", "0", "false"):
+            result["status"] = "HOLD_POSTCLAIM_STOP"
             return result
         child = runner(["gh", "workflow", "run", workflow, "-R", repo, "--ref", "main"])
         result["status"] = "HOLD_DISPATCH_UNCERTAIN_NO_RETRY"
