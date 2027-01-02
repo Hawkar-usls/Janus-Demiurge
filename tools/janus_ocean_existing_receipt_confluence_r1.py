@@ -303,15 +303,175 @@ def native_ocean_readback(root, pointer):
                    "sealed_exam_content_used": False, "new_scheduler": False})
 
 
+def validate_elder_lesson_request(req):
+    fields = {"schema","repository","source_head","run_id","run_attempt","workflow",
+              "created_at","job_id","job","step_number","step","observed_target",
+              "parent_checkpoint_sha256","requested_role","lesson_count",
+              "training_authorized","promotion_authority"}
+    if not (isinstance(req,dict) and set(req) == fields and req["schema"] == "janus.ocean.elder_lesson_request.r1"
+         and req["repository"] == "Hawkar-usls/Janus-Demiurge"
+         and type(req["run_attempt"]) is int and req["run_attempt"] == 1
+         and type(req["lesson_count"]) is int and req["lesson_count"] == 1
+         and req["requested_role"] == "training_only"
+         and req["training_authorized"] is False and req["promotion_authority"] is False
+         and req["observed_target"] == "success"
+         and req["workflow"] == ".github/workflows/janus-memory-cortex-growth.yml"):
+        raise ValueError("REQUEST_SCOPE_OR_AUTHORITY")
+
+
+def elder_lesson_request(request_path, out):
+    """One actual elder outcome, routed through Ocean, never a self-issued grant.
+
+    Only the existing live intake may construct the task; only an independent
+    lifetime train/validation/spent-exam isolation receipt may admit it. This
+    preflight does not read sealed exam content or mutate the native corpus.
+    """
+    import os
+    import subprocess
+    from tools import conductor_live_experience_intake_r1 as intake
+    from tools.beacon_external_receiver import sha, seal, check
+    from janus_model.checkpoint_admission import sha256_file
+
+    def need(ok, reason):
+        if not ok:
+            raise ValueError(reason)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True, timeout=30).strip()
+
+    need(os.getenv("GITHUB_ACTIONS") == "true"
+         and os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge"
+         and os.getenv("GITHUB_REF") == "refs/heads/main"
+         and os.getenv("GITHUB_EVENT_NAME") == "push"
+         and os.getenv("GITHUB_RUN_ATTEMPT") == "1"
+         and os.getenv("JANUS_STOP", "").lower() in ("", "false", "0"),
+         "ONE_ELDER_LESSON_SCOPE")
+    need(git("rev-parse", "HEAD") == os.environ["GITHUB_SHA"], "HEAD_BIND")
+    need(str(request_path) == "protocol/OCEAN_YOUNG_FACE_ONE_ELDER_LESSON_R1.json" and
+         not request_path.is_symlink() and request_path.stat().st_size <= 8192,
+         "REQUEST_PATH")
+    need(str(out) == "runtime/ocean-confluence/elder-lesson-review.json"
+         and not out.exists(), "OUTPUT_SCOPE")
+    need(subprocess.run(["git","cat-file","-e","HEAD^:"+str(request_path)],
+                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20).returncode != 0,
+         "ONE_SHOT_REQUEST_ALREADY_PRESENT")
+    req = json.loads(request_path.read_bytes())
+    validate_elder_lesson_request(req)
+    row = {"repository":req["repository"],"run_id":req["run_id"],
+           "run_attempt":1,"head":req["source_head"],"workflow":req["workflow"],
+           "created_at":req["created_at"],"source_conclusion":"success"}
+    identity = intake.identity(row)
+    root = sha(identity)
+    need(subprocess.run(["git","merge-base","--is-ancestor",identity["head"],"HEAD"],
+                        timeout=20).returncode==0,"SOURCE_NOT_CANONICAL_ANCESTOR")
+    state = Path("janus_model/state/JANUS_MODEL_STATE.json")
+    checkpoint = Path("janus_model/checkpoints/promoted.pt")
+    state_digest = sha256_file(state)
+    parent = sha256_file(checkpoint)
+    need(parent == req["parent_checkpoint_sha256"] ==
+         json.loads(state.read_bytes())["checkpoint_sha256"], "PARENT_BIND")
+    ledger = intake.read(intake.SOURCE)
+    queue = intake.read(intake.ROOT/"latest.json")
+    plan = intake.read(Path("demiurge/conductor/state/LIVE_EXPERIENCE_TRAIN_R1/plan.json"))
+    plan_hits = [g["root"] for g in plan["groups"] if g["root"]==root]
+    need(ledger["production_authority"] is False and queue["training_admitted"] is False,
+         "UNEXPECTED_INTAKE_AUTHORITY")
+    raw_api_sha = {}
+    def get(endpoint):
+        raw = subprocess.check_output(["gh","api","--method","GET",endpoint],timeout=20)
+        need(len(raw) <= 2_000_000, "API_BOUND")
+        raw_api_sha[endpoint] = hashlib.sha256(raw).hexdigest()
+        return json.loads(raw)
+    candidate = intake.capture(row, ledger, read_api=get,
+        archive_provenance={"policy":"ONE_ELDER_SOURCE_REQUEST_REVIEW_ONLY",
+                            "request_sha256":hashlib.sha256(request_path.read_bytes()).hexdigest()})
+    intake.validate_candidate(candidate,root)
+    selected = [t for t in candidate["tasks"] if t["task_id"] ==
+                sha([root,req["job_id"],req["step_number"]])]
+    need(len(selected)==1 and selected[0]["observed_target"]==req["observed_target"]
+         and selected[0]["input"]["job"]==req["job"]
+         and selected[0]["input"]["step"]==req["step"],"EXACT_TASK_BIND")
+    task = selected[0]
+    prompt = ("Workflow: "+identity["workflow"].rsplit("/",1)[-1]+"\nJob: "+req["job"]+
+              "\nStep: "+req["step"]+"\nOutcome S/F:")
+    token_count = len(prompt.encode("utf-8"))+2  # byte tokenizer: BOS + one target
+    need(token_count <= json.loads(state.read_bytes())["config"]["context_length"],"LESSON_CONTEXT_BOUND")
+    # Search only existing public intake records, never sealed exams.
+    # An absence here is NOT lifetime semantic isolation or training membership.
+    files = git("ls-tree","-r","--name-only","HEAD","--",str(intake.ROOT/"candidates")).splitlines()
+    need(0 < len(files) <= 5000,"INTAKE_INVENTORY_BOUND")
+    same_root = []
+    same_feature = []
+    for name in files:
+        path = Path(name)
+        if path.suffix != ".json":
+            continue
+        obj = intake.read(path)
+        intake.validate_candidate(obj,path.stem)
+        if obj["root"]==root:
+            same_root.append(obj["root"])
+        if obj["identity"]["workflow"]==identity["workflow"] and any(
+                t["input"]["job"]==req["job"] and t["input"]["step"]==req["step"]
+                for t in obj["tasks"]):
+            same_feature.append(obj["root"])
+    queue_hits = [r["root"] for r in queue["roots"]
+                  if r["root"]==root or
+                  (r.get("run")==identity["run"] and r.get("repository")==identity["repository"])]
+    blockers = ["INDEPENDENT_HASH_BOUND_SOURCE_GRANT_NOT_AVAILABLE",
+                "LIFETIME_TRAIN_VALIDATION_SPENT_EXCLUSION_NOT_PROVEN"]
+    if same_root or queue_hits or plan_hits:
+        blockers.append("DUPLICATE_SOURCE_GROUP")
+    if same_feature:
+        blockers.append("SEMANTIC_FEATURE_ALREADY_OBSERVED")
+    need(sha256_file(checkpoint)==parent and sha256_file(state)==state_digest,
+         "PARENT_MUTATED")
+    # Never change the existing general Ocean training quarantine; do not accept
+    # a request, declaration, self-asserted flag or a checksum as authorization.
+    result = seal({"schema":"janus.ocean.elder_lesson_source_review.r1",
+                   "status":"HOLD_INDEPENDENT_SOURCE_ADMISSION",
+                   "request_sha256":hashlib.sha256(request_path.read_bytes()).hexdigest(),
+                   "source_identity":identity,"source_root":root,
+                   "source_workflow_blob":git("rev-parse",identity["head"]+":"+identity["workflow"]),
+                   "source_created_at":candidate["run_metadata"]["created_at"],
+                   "source_receipt_sha256":candidate["sha256"],
+                   "source_task_sha256":sha(task),"source_task_id":task["task_id"],"tokens_including_bos_and_target":token_count,
+                   "source_outcome_verified":True,"source_api_sha256":raw_api_sha,
+                   "parent_checkpoint_sha256":parent,"requested_lesson_count":1,
+                   "source_queue_sha256":queue["sha256"],"inventory_count":len(files),
+                   "queue_matches":queue_hits,"inventory_root_matches":same_root,
+                   "historical_plan_sha256":plan["sha256"],"historical_plan_matches":plan_hits,
+                   "inventory_feature_matches":len(same_feature),
+                   "inventory_feature_match_roots_sha256":sha(sorted(same_feature)),
+                   "scope":"PUBLIC_INTAKE_ONLY_NOT_LIFETIME_EXCLUSION",
+                   "blockers":blockers,"independent_admission":False,
+                   "source_admitted":False,"training_authorized":False,
+                   "gradient_updates":0,"survive":"NOT_RUN","maat":"NOT_RUN",
+                   "promotion_authority":False,"sealed_exam_access":False,
+                   "run_id":os.environ["GITHUB_RUN_ID"],"run_attempt":1,
+                   "execution_commit":os.environ["GITHUB_SHA"],"new_scheduler":False})
+    out.parent.mkdir(parents=True,exist_ok=True)
+    with out.open("x",encoding="utf-8") as f:
+        json.dump(result,f,sort_keys=True,indent=2)
+        f.write("\n")
+    print("OCEAN_ELDER_LESSON_REVIEW="+json.dumps(result,sort_keys=True))
+    return result
+
+
 def main():
     p = argparse.ArgumentParser()
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--receipt", nargs=2, action="append", metavar=("ROLE", "PATH"))
     mode.add_argument("--native-cortex-root", type=Path)
+    mode.add_argument("--elder-lesson-request", type=Path)
     p.add_argument("--pointer", type=Path)
     p.add_argument("--output", required=True)
     args = p.parse_args()
     target = Path(args.output)
+    if args.elder_lesson_request:
+        if args.pointer:
+            p.error("pointer is not permitted for lesson request")
+        elder_lesson_request(args.elder_lesson_request, target)
+        return
     if args.native_cortex_root:
         if not args.pointer or target.exists() or target.resolve().is_relative_to(args.native_cortex_root.resolve()):
             p.error("native mode requires a pointer and a new output outside Cortex state")

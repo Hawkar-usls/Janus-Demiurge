@@ -10,11 +10,18 @@ on:
       - 'experiments/ocean_transformer/ocean_r3_registry_bridge.py'
       - 'tests/test_janus_ocean_existing_receipt_confluence_r1.py'
       - '.github/workflows/janus-ocean-hereditary-join-ci.yml'
+      - 'protocol/OCEAN_YOUNG_FACE_ONE_ELDER_LESSON_R1.json'
+  push:
+    branches: [main]
+    paths:
+      - 'protocol/OCEAN_YOUNG_FACE_ONE_ELDER_LESSON_R1.json'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   read-only-identity-contract:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -105,3 +112,33 @@ jobs:
           path: runtime/ocean-hereditary-join/receipt.json
           if-no-files-found: warn
           retention-days: 14
+
+  one-elder-lesson-source-review:
+    if: github.event_name == 'push' && github.repository == 'Hawkar-usls/Janus-Demiurge' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.JANUS_STOP != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independently re-read one elder outcome through existing live intake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JANUS_STOP: ${{ vars.JANUS_STOP }}
+        run: |
+          python -m tools.janus_ocean_existing_receipt_confluence_r1 \
+            --elder-lesson-request protocol/OCEAN_YOUNG_FACE_ONE_ELDER_LESSON_R1.json \
+            --output runtime/ocean-confluence/elder-lesson-review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocean-elder-lesson-review-${{ github.run_id }}
+          path: runtime/ocean-confluence/elder-lesson-review.json
+          if-no-files-found: error
+          retention-days: 90
