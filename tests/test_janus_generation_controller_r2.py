@@ -56,7 +56,7 @@ class OceanAdmissionGateTests(unittest.TestCase):
             receipt[role + "_artifact_id"] = i * 10
             receipt[role + "_artifact_zip_sha256"] = str(i) * 64
         def fetch(url):
-            m = re.search(r"/runs/(\\d+)(/artifacts)?$", url)
+            m = re.search(r"/runs/(\d+)(/artifacts)?$", url)
             i = int(m.group(1))
             if m.group(2):
                 return {"artifacts": [{"id": i * 10, "expired": False,
