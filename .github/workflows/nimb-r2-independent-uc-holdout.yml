@@ -1,0 +1,172 @@
+name: JANUS NIMB R2 Independent Uncertainty Calibration Holdout Exam
+on:
+  pull_request:
+    paths:
+      - 'tools/nimb_r2_uc_independent_exam.py'
+      - '.github/workflows/nimb-r2-independent-uc-holdout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  freeze-real-holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2_graph_independent_exam.py
+            tools/nimb_r2_uc_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - name: Freeze Tetouan Zone 1 Sep-Nov 2017 hourly averages before generation
+        run: |
+          set -euo pipefail
+          mkdir source
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 'https://archive.ics.uci.edu/static/public/849/power+consumption+of+tetouan+city.zip' -o source/tetouan-power.zip
+          python tools/nimb_r2_uc_independent_exam.py freeze source/tetouan-power.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-charge-and-queries
+          path: public/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-sealed-truth
+          path: truth/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-original-source
+          path: source/
+          if-no-files-found: error
+  isolated-candidate:
+    needs: freeze-real-holdout
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 794b787284778d9dd94114641083667e8bdf516d
+          path: frozen-candidate
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2_empirical_afterglow.py
+            tools/nimb_r2_crossfit_afterglow.py
+            tools/nimb_r2_adaptive_error_memory.py
+            tools/nimb_r2_conditional_error_memory.py
+            tools/nimb_r2_predictive_utility_memory.py
+            tools/nimb_r2_uncertainty_calibration.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned shared estimator dependencies before isolation
+        run: python -m pip install --disable-pip-version-check numpy==1.26.4 scipy==1.13.1 scikit-learn==1.5.2 joblib==1.4.2 threadpoolctl==3.5.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-charge-and-queries
+          path: public
+      - name: Offline same observations, features, fit caps and wall ceilings
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen-candidate rev-parse HEAD)" = 794b787284778d9dd94114641083667e8bdf516d
+          mkdir candidate
+          for arm in AFTERGLOW CONTROL; do
+            timeout 240s sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME=/tmp OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python frozen-candidate/tools/nimb_r2_uncertainty_calibration.py "$arm" public/charge.json public/queries.json > "candidate/$arm.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-labelled-candidate
+          path: candidate/
+          if-no-files-found: error
+  blind-custody:
+    needs: isolated-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2_graph_independent_exam.py
+            tools/nimb_r2_uc_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-labelled-candidate
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-charge-and-queries
+          path: public
+      - run: python tools/nimb_r2_uc_independent_exam.py blind
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-blind-packet
+          path: packet/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-sealed-mapping
+          path: mapping/
+          if-no-files-found: error
+  independent-grade:
+    needs: blind-custody
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2_graph_independent_exam.py
+            tools/nimb_r2_uc_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-blind-packet
+          path: packet
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-sealed-truth
+          path: truth
+      - name: Judge anonymized estimates and predeclared claims against frozen labels
+        run: |
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME=/tmp python tools/nimb_r2_uc_independent_exam.py grade
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uc-sealed-grades
+          path: grades/
+          if-no-files-found: error
+  reveal-after-grading:
+    needs: independent-grade
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_r2_graph_independent_exam.py
+            tools/nimb_r2_uc_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-blind-packet
+          path: packet
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-sealed-mapping
+          path: mapping
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-sealed-grades
+          path: grades
+      - run: python tools/nimb_r2_uc_independent_exam.py reveal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimb-r2-independent-uc-result
+          path: result/
+          if-no-files-found: error
