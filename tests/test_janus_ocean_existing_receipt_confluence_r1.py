@@ -88,5 +88,17 @@ class OceanConfluenceTests(unittest.TestCase):
             self.assertTrue(chronology_allowed("data/ordinary.json"))
 
 
+class OneElderLessonRequestTests(unittest.TestCase):
+    def test_exact_one_real_request(self):
+        from tools.janus_ocean_existing_receipt_confluence_r1 import validate_elder_lesson_request
+        req = json.loads(Path("protocol/OCEAN_YOUNG_FACE_ONE_ELDER_LESSON_R1.json").read_bytes())
+        validate_elder_lesson_request(req)
+        for changes in ({"training_authorized":True},{"lesson_count":2},{"run_attempt":2},
+                        {"promotion_authority":True},{"requested_role":"exam"},
+                        {"workflow":".github/workflows/janus-young-face-r1.yml"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_elder_lesson_request({**req,**changes})
+
+
 if __name__ == "__main__":
     unittest.main()
