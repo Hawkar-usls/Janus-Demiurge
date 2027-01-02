@@ -15,8 +15,8 @@ EDGES = {
     "REGISTRY": {"HIBERNATE"},
     "HIBERNATE": set(),
 }
-HEX40 = re.compile(r"[0-9a-f]{40}\\Z")
-HEX64 = re.compile(r"[0-9a-f]{64}\\Z")
+HEX40 = re.compile(r"[0-9a-f]{40}\Z")
+HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 MAX_REPAIRS = 2
 
 
