@@ -1,0 +1,148 @@
+name: JANUS NIMB R2 Independent Real Graph Holdout Exam
+on:
+  pull_request:
+    paths:
+      - 'tools/nimb_r2_graph_independent_exam.py'
+      - '.github/workflows/nimb-r2-independent-real-graph-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  freeze-real-holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2_graph_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - name: Freeze real Git objects at preregistered revision, before candidate execution
+        run: |
+          set -euo pipefail
+          git init --quiet held-source
+          git -C held-source fetch --no-tags --filter=tree:0 --depth=128 https://github.com/Hawkar-usls/Janus-Demiurge.git 2399bae6becab171183bd1c82c87b33e98f94a63
+          git -C held-source update-ref HEAD FETCH_HEAD
+          python tools/nimb_r2_graph_independent_exam.py freeze held-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph-premises
+          path: public/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed-truth
+          path: truth/
+          if-no-files-found: error
+  isolated-candidate:
+    needs: freeze-real-holdout
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Hawkar-usls/Demi_Head
+          ref: 3ecb2fb3e1d15cbc780bfe88958f8d63cc03cdfa
+          path: frozen-candidate
+          persist-credentials: false
+          sparse-checkout: |
+            tools/nimb_code_luminescence_r2.cjs
+            tools/nimb_r2_blind_strong_control.cjs
+            tools/nimb_r2_graph_holdout_cli.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: graph-premises
+          path: public
+      - name: Identical premises and resource ceilings; no labels or network
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen-candidate rev-parse HEAD)" = 3ecb2fb3e1d15cbc780bfe88958f8d63cc03cdfa
+          mkdir -p candidate
+          for arm in AFTERGLOW CONTROL; do
+            timeout 10s sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME=/tmp node frozen-candidate/tools/nimb_r2_graph_holdout_cli.cjs "$arm" public/graph.json > "candidate/$arm.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labelled-candidate-private-to-custody
+          path: candidate/
+          if-no-files-found: error
+  blind-custody:
+    needs: isolated-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2_graph_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: labelled-candidate-private-to-custody
+          path: candidate
+      - run: python tools/nimb_r2_graph_independent_exam.py blind
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blind-packet
+          path: packet/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed-mapping
+          path: mapping/
+          if-no-files-found: error
+  independent-grade:
+    needs: blind-custody
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2_graph_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: blind-packet
+          path: packet
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed-truth
+          path: truth
+      - name: Grade only anonymized answers against pre-frozen labels
+        run: |
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH="$PATH" HOME=/tmp python tools/nimb_r2_graph_independent_exam.py grade
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed-grades
+          path: grades/
+          if-no-files-found: error
+  reveal-after-grading:
+    needs: independent-grade
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/nimb_r2_graph_independent_exam.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: blind-packet
+          path: packet
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed-mapping
+          path: mapping
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed-grades
+          path: grades
+      - run: python tools/nimb_r2_graph_independent_exam.py reveal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimb-r2-independent-real-graph-result
+          path: result/
+          if-no-files-found: error
