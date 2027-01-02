@@ -314,8 +314,8 @@ def validate_elder_lesson_request(req):
          and type(req["lesson_count"]) is int and req["lesson_count"] == 1
          and req["requested_role"] == "training_only"
          and req["training_authorized"] is False and req["promotion_authority"] is False
-         and req["observed_target"] == "failure"
-         and req["workflow"] == ".github/workflows/janus-rex-lifecycle.yml"):
+         and req["observed_target"] == "success"
+         and req["workflow"] == ".github/workflows/janus-memory-cortex-growth.yml"):
         raise ValueError("REQUEST_SCOPE_OR_AUTHORITY")
 
 
@@ -359,12 +359,11 @@ def elder_lesson_request(request_path, out):
     validate_elder_lesson_request(req)
     row = {"repository":req["repository"],"run_id":req["run_id"],
            "run_attempt":1,"head":req["source_head"],"workflow":req["workflow"],
-           "created_at":req["created_at"],"source_conclusion":"failure",
-           "job_observation":{"state":"OBSERVED","run_attempt":1,"steps":[
-               {"job_id":req["job_id"],"job":req["job"],"step":req["step"]}]}}
+           "created_at":req["created_at"],"source_conclusion":"success"}
     identity = intake.identity(row)
     root = sha(identity)
-    need(git("rev-parse","HEAD^")==identity["head"],"SOURCE_NOT_CANONICAL_PARENT")
+    need(subprocess.run(["git","merge-base","--is-ancestor",identity["head"],"HEAD"],
+                        timeout=20).returncode==0,"SOURCE_NOT_CANONICAL_ANCESTOR")
     state = Path("janus_model/state/JANUS_MODEL_STATE.json")
     checkpoint = Path("janus_model/checkpoints/promoted.pt")
     state_digest = sha256_file(state)
@@ -393,6 +392,10 @@ def elder_lesson_request(request_path, out):
          and selected[0]["input"]["job"]==req["job"]
          and selected[0]["input"]["step"]==req["step"],"EXACT_TASK_BIND")
     task = selected[0]
+    prompt = ("Workflow: "+identity["workflow"].rsplit("/",1)[-1]+"\\nJob: "+req["job"]+
+              "\\nStep: "+req["step"]+"\\nOutcome S/F:").replace("\\\\n","\\n")
+    token_count = len(prompt.encode("utf-8"))+2  # byte tokenizer: BOS + one target
+    need(token_count <= json.loads(state.read_bytes())["config"]["context_length"],"LESSON_CONTEXT_BOUND")
     # Search only existing public intake records, never sealed exams.
     # An absence here is NOT lifetime semantic isolation or training membership.
     files = git("ls-tree","-r","--name-only","HEAD","--",str(intake.ROOT/"candidates")).splitlines()
@@ -431,7 +434,7 @@ def elder_lesson_request(request_path, out):
                    "source_workflow_blob":git("rev-parse",identity["head"]+":"+identity["workflow"]),
                    "source_created_at":candidate["run_metadata"]["created_at"],
                    "source_receipt_sha256":candidate["sha256"],
-                   "source_task_sha256":sha(task),"source_task_id":task["task_id"],
+                   "source_task_sha256":sha(task),"source_task_id":task["task_id"],"tokens_including_bos_and_target":token_count,
                    "source_outcome_verified":True,"source_api_sha256":raw_api_sha,
                    "parent_checkpoint_sha256":parent,"requested_lesson_count":1,
                    "source_queue_sha256":queue["sha256"],"inventory_count":len(files),
