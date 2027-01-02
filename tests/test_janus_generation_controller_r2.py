@@ -2,7 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from tools.janus_generation_controller_r1 import digest, enforce_r2_ocean_admission
+from tools.janus_generation_controller_r1 import digest, enforce_r2_ocean_admission, verify_r2_github_provenance
 
 P = "a" * 64
 C = "b" * 64
@@ -44,6 +44,33 @@ class OceanAdmissionGateTests(unittest.TestCase):
             (Path(d) / "ocean-admission.json").write_text(json.dumps(receipt))
             result = enforce_r2_ocean_admission(self.eligible(), {}, Path(d))
         self.assertEqual(result["decision"], "HOLD")
+
+
+    def test_github_readback_checks_all_three_independent_runs(self):
+        import re
+        receipt = {"parent_sha256": P, "candidate_sha256": C,
+                   "produced_checkpoint_sha256": C, "examined_checkpoint_sha256": C}
+        for i, role in enumerate(("admission", "producer", "examiner"), 1):
+            receipt[role + "_run_id"] = str(i)
+            receipt[role + "_head_sha"] = str(i) * 40
+            receipt[role + "_artifact_id"] = i * 10
+            receipt[role + "_artifact_zip_sha256"] = str(i) * 64
+        def fetch(url):
+            m = re.search(r"/runs/(\\d+)(/artifacts)?$", url)
+            i = int(m.group(1))
+            if m.group(2):
+                return {"artifacts": [{"id": i * 10, "expired": False,
+                        "digest": "sha256:" + str(i) * 64,
+                        "workflow_run": {"id": i}}]}
+            return {"id": i, "conclusion": "success", "head_sha": str(i) * 40,
+                    "run_attempt": 1, "head_repository": {
+                    "full_name": "Hawkar-usls/Janus-Demiurge"}}
+        self.assertTrue(verify_r2_github_provenance(receipt, P, C, fetch))
+        receipt["examined_checkpoint_sha256"] = "f" * 64
+        self.assertFalse(verify_r2_github_provenance(receipt, P, C, fetch))
+        receipt["examined_checkpoint_sha256"] = C
+        receipt["examiner_run_id"] = receipt["producer_run_id"]
+        self.assertFalse(verify_r2_github_provenance(receipt, P, C, fetch))
 
 if __name__ == "__main__":
     unittest.main()
