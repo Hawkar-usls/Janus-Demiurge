@@ -56,7 +56,7 @@ def execute_one(entry, *, authorized=False, read=gh_read, command=None):
             return result
         raw = base64.b64decode("".join(source["content"].split()), validate=True)
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        if blob != source.get("sha") or blob != entry["source_blob_sha"] or not re.search(rb"(?m)^  workflow_dispatch:\\s*(?:#.*)?$", raw):
+        if blob != source.get("sha") or blob != entry["source_blob_sha"] or not re.search(rb"(?m)^  workflow_dispatch:\s*(?:#.*)?$", raw):
             result["status"] = "HOLD_SOURCE_ADMISSION_CHANGED"
             return result
         for status in ACTIVE:
