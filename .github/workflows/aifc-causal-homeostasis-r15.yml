@@ -21,6 +21,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -33,7 +34,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/aifc_causal_homeostasis_r15.py
-      - name: Commit only data and read back canonical state
+      - name: Commit only data, read back and propose for protected-main review
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
@@ -42,17 +45,17 @@ jobs:
           git diff --cached --name-only | grep -q 'AIFC_CAUSAL_HOMEOSTASIS_R15.json'
           git commit -m "AIFC R1.5 candidate evidence reconciliation $GITHUB_RUN_ID"
           git pull --rebase origin main
-          git push origin HEAD:main
-          git fetch origin main
           python3 - <<'PY'
           import json
-          from tools.demiurge_conductor import bounded_signal
           from tools.aifc_causal_homeostasis_r15 import unseal
           from pathlib import Path
           p="demiurge/conductor/state/AIFC_CAUSAL_HOMEOSTASIS_R15.json"
-          s=bounded_signal(p)["summary"]
           r=json.loads(Path(p).read_bytes());unseal(r)
-          assert s["training_eligible_count"]==0 and s["state"]=="SCIENTIFIC_HOLD" and r["authority"] is False
+          assert r["training_eligible_count"]==0 and r["state"]=="SCIENTIFIC_HOLD" and r["authority"] is False
           assert p in json.loads(Path("demiurge/JANUS_CONDUCTOR_POLICY.json").read_bytes())["state_inputs"]
-          print("R15_CONDUCTOR_READBACK=PASS")
+          print("R15_CANDIDATE_READBACK=PASS")
           PY
+          BRANCH="janus/causal-homeostasis/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "AIFC R1.5: review causal homeostasis evidence ${GITHUB_RUN_ID}" --body "Automated candidate-evidence proposal from workflow run ${GITHUB_RUN_ID}. Independent review and hereditary-contract CI required. No training or promotion authority."

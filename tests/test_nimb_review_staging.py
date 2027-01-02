@@ -241,12 +241,16 @@ class WorkflowPublicationPolicy(unittest.TestCase):
                      "janus-survive-r6c-mesh.yml", "janus-survive-r8-admission.yml",
                      "janus-research-spine.yml", "janus-outcome-learning.yml", "janus-rex-lifecycle.yml",
                      "janus-survive-r7-admission.yml", "janus-native-observability.yml",
-                     "janus-rex-need-discovery.yml"):
+                     "janus-rex-need-discovery.yml", "aifc-causal-homeostasis-r15.yml"):
             with self.subTest(file=file):
                 source = (root / file).read_text()
                 self.assertNotRegex(source, r"git[^\n]*\bpush\s+origin\s+[^\n]*(?:HEAD:main|refs/heads/main)")
         self.assertNotIn("gh workflow run", (root / "janus-survive-r7-admission.yml").read_text())
         self.assertNotIn("gh workflow run", (root / "janus-rex-need-discovery.yml").read_text())
+        homeostasis = (root / "aifc-causal-homeostasis-r15.yml").read_text()
+        self.assertIn("pull-requests: write", homeostasis)
+        self.assertLess(homeostasis.index("R15_CANDIDATE_READBACK=PASS"), homeostasis.index('git push origin "HEAD:refs/heads/$BRANCH"'))
+        self.assertLess(homeostasis.index('git push origin "HEAD:refs/heads/$BRANCH"'), homeostasis.index("gh pr create"))
         native = (root / "janus-native-model.yml").read_text()
         self.assertIn("steps.homeostasis_reserve.outcome == 'success'", native)
         self.assertIn("training_lineage_persisted\":false", native)
