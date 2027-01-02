@@ -3,8 +3,8 @@ import hashlib
 import unittest
 from tools.conductor_cross_repo_queue import plan
 
-RAW = b"name: Safe\\non:\\n  workflow_dispatch:\\n"
-BLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\\0" + RAW).hexdigest()
+RAW = b"name: Safe\non:\n  workflow_dispatch:\n"
+BLOB = hashlib.sha1(b"blob " + str(len(RAW)).encode() + b"\0" + RAW).hexdigest()
 SHA = "a" * 40
 ADMISSION = [{"repo": "Hawkar-usls/Janus-Demiurge", "workflow": "safe.yml",
               "organ_evidence_sha256": "b" * 64}]
