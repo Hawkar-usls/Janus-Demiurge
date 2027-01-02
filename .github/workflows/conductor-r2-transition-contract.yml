@@ -1,0 +1,26 @@
+name: CONDUCTOR R2 Transition Contract
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/conductor_r2_transition.py'
+      - 'tests/test_conductor_r2_transition.py'
+      - '.github/workflows/conductor-r2-transition-contract.yml'
+permissions:
+  contents: read
+concurrency:
+  group: conductor-r2-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  independent-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independent negative and recovery contract checks
+        run: python -m unittest discover -s tests -p test_conductor_r2_transition.py -v
