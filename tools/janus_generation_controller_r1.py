@@ -1,5 +1,5 @@
 """Fail-closed generation admission controller; no unverified candidate can become champion."""
-import hashlib,json,os,re
+import hashlib,json,os,re,urllib.request
 from pathlib import Path
 EXAMS=("ACQUISITION","RETENTION","APPLICATION","HEREDITY","AUTONOMY")
 HEX=re.compile(r"^[0-9a-f]{64}$")
@@ -58,12 +58,102 @@ def decide(state,evidence):
     # This controller never writes champion state. A protected, single-writer
     # promotion service must compare-and-swap the parent SHA before committing.
     return out
+
+def verify_r2_github_provenance(admission, parent, candidate, fetch=None):
+    """Independent GitHub API readback: runs, attempts, heads and artifact ZIP digests.
+
+    The ZIP digest is *not* the checkpoint digest: the latter still needs an
+    independent byte-level checkpoint readback in the trusted examiner.
+    """
+    if not isinstance(admission, dict):
+        return False
+    if fetch is None:
+        token = os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
+        if not token:
+            return False
+        def fetch(url):
+            req = urllib.request.Request(url, headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28"})
+            with urllib.request.urlopen(req, timeout=20) as response:
+                return json.load(response)
+    api = "https://api.github.com/repos/Hawkar-usls/Janus-Demiurge/actions/runs/"
+    try:
+        entries = []
+        for role in ("admission", "producer", "examiner"):
+            run_id = admission[role + "_run_id"]
+            head = admission[role + "_head_sha"]
+            artifact_id = admission[role + "_artifact_id"]
+            zip_sha = admission[role + "_artifact_zip_sha256"]
+            if (not isinstance(run_id, str) or not run_id.isdecimal()
+                    or not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head)
+                    or type(artifact_id) is not int or artifact_id <= 0
+                    or not isinstance(zip_sha, str) or not HEX.fullmatch(zip_sha)):
+                return False
+            run = fetch(api + run_id)
+            if (run.get("id") != int(run_id) or run.get("conclusion") != "success"
+                    or run.get("head_sha") != head or run.get("run_attempt") != 1
+                    or run.get("head_repository", {}).get("full_name") != "Hawkar-usls/Janus-Demiurge"):
+                return False
+            artifacts = fetch(api + run_id + "/artifacts").get("artifacts", [])
+            if not any(a.get("id") == artifact_id
+                       and a.get("expired") is False
+                       and a.get("digest") == "sha256:" + zip_sha
+                       and a.get("workflow_run", {}).get("id") in (None, int(run_id))
+                       for a in artifacts):
+                return False
+            entries.append(run_id)
+        if len(set(entries)) != 3:
+            return False
+        # Bind independently checked artifact identity to the candidate.
+        return (admission.get("parent_sha256") == parent
+                and admission.get("candidate_sha256") == candidate
+                and admission.get("examined_checkpoint_sha256") == candidate
+                and admission.get("produced_checkpoint_sha256") == candidate)
+    except (KeyError, TypeError, ValueError, OSError, TimeoutError):
+        return False
+
+def enforce_r2_ocean_admission(report, evidence, root=ROOT):
+    """Fail closed on the source-to-candidate join; never infer admission from CI success.
+
+    This is an additional veto over the R1 decision, not a new controller or
+    promotion authority. A future trusted producer must supply the exact
+    independently verified receipt at the established runtime path.
+    """
+    if report["decision"] != "ELIGIBLE_FOR_SEPARATE_ATOMIC_PROMOTION":
+        return report
+    path = root / "ocean-admission.json"
+    try:
+        admission = json.loads(path.read_text())
+    except (OSError, ValueError, UnicodeError):
+        admission = None
+    parent = report["champion_sha256"]
+    candidate = report["candidate_sha256"]
+    valid = (valid_receipt(admission, "ocean_admission", parent, candidate)
+             and admission.get("status") == "PASS"
+             and admission.get("training_authorized") is True
+             and admission.get("source_isolation_verified") is True
+             and admission.get("independent_exam_exclusion_verified") is True
+             and isinstance(admission.get("admission_run_id"), str)
+             and admission["admission_run_id"].isdecimal()
+             and isinstance(admission.get("producer_run_id"), str)
+             and admission["producer_run_id"].isdecimal()
+             and admission["admission_run_id"] != admission["producer_run_id"]
+             and isinstance(admission.get("source_sha256"), str)
+             and HEX.fullmatch(admission["source_sha256"])
+             and verify_r2_github_provenance(admission, parent, candidate))
+    if not valid:
+        report["decision"] = "HOLD"
+        report["reasons"].append("R2_OCEAN_ADMISSION_UNVERIFIED")
+    return report
+
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_REPOSITORY")!="Hawkar-usls/Janus-Demiurge" or os.getenv("GITHUB_REF")!="refs/heads/main":raise RuntimeError("MAIN_ACTIONS_ONLY")
     state=read_champion_state()
     evidence_path=ROOT/"candidate-evidence.json"
     evidence=json.loads(evidence_path.read_text()) if evidence_path.exists() else {}
-    report=decide(state,evidence)
+    report=enforce_r2_ocean_admission(decide(state,evidence),evidence)
     # CSTL is a separate mandatory shadow-admission lane, never a substitute for canonical exams.
     from tools.janus_generation_cstl_shadow_r1 import bind
     report["cstl_shadow_admission"]=bind(state,ROOT/"cstl-shadow-evidence.json")

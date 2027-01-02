@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/janus_generation_cstl_shadow_r1.py'
       - 'tools/janus_generation_controller_r1.py'
+      - 'tests/test_janus_generation_controller_r2.py'
       - '.github/workflows/janus-continuous-generation-controller-r1.yml'
   schedule:
     - cron: '37 */3 * * *'
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'tools/janus_generation_controller_r1.py'
+      - 'tests/test_janus_generation_controller_r2.py'
       - 'tools/janus_generation_cstl_shadow_r1.py'
       - 'tools/observer_r4_intake.json'
       - 'tools/observer_r41_intake.json'
@@ -41,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'
+          python -m unittest discover -s tests -p 'test_janus_generation_controller_r2.py'
           python -m tools.janus_generation_cstl_shadow_r1 --require-verified
       - uses: actions/upload-artifact@v4
         if: always()
@@ -68,12 +71,15 @@ jobs:
           python-version: '3.11'
       - name: Test fail-closed admission rules
         run: python -m unittest discover -s tests -p 'test_janus_generation_controller_r1.py'
+          python -m unittest discover -s tests -p 'test_janus_generation_controller_r2.py'
       - name: Receive verified candidate identity from historical evidence job
         uses: actions/download-artifact@v4
         with:
           name: janus-generation-real-evidence-${{ github.run_id }}
           path: runtime/generation-controller
       - name: Validate candidate and protected evidence without promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python -m tools.janus_generation_controller_r1
       - name: Archive decision including HOLD
         if: always()
