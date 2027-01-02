@@ -1,0 +1,39 @@
+name: KEY R5 BTTC cross-venue alchemy
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/key_bttc_crossvenue.py'
+      - '.github/workflows/key-bttc-crossvenue.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: key-bttc-crossvenue-free
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - run: python tools/key_bttc_crossvenue.py
+        env:
+          OXARCHIVE_API_KEY: ${{ secrets.OXARCHIVE_API_KEY }}
+          BTTC_COVERAGE_ONLY: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bttc-alchemy-evidence
+          path: |
+            bttc-alchemy.json
+            bttc-aligned.json
+          retention-days: 14
+          if-no-files-found: error
