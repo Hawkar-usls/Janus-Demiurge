@@ -1,0 +1,293 @@
+{
+  "automation": "daily GitHub Actions with recorded source snapshots; manual validation before any user-facing safety claims",
+  "calibration_temperature": 0.65,
+  "current_gate": "EXPERIMENTAL_NOT_VALIDATED_FOR_SAFETY",
+  "dataset_end": "2027-01-01",
+  "dataset_start": "2022-02-25",
+  "forecast_horizon_from_completed_archive_days": 2,
+  "input_source": "Public volunteer air-alert starts, not strikes",
+  "model_architecture": "JANUS JanusTinyTransformer, last-28-day binary alert-history + region + target calendar",
+  "model_parameters": 11648,
+  "oblasts": 24,
+  "production_promotion": false,
+  "prospective_forecast": {
+    "evidence_status": "FROZEN_BEFORE_FULL_TARGET_DAY",
+    "issued_at_utc": "2027-01-02T10:51:47.198432+00:00",
+    "level": "OBLAST_ONLY",
+    "model_sha256": "9cdbe2da8d447a13de9e9cc8d7e77c0909c624f32048fc3d86f65909983db2c7",
+    "not_strike_prediction": true,
+    "official_warning": "RESEARCH_ONLY. This is a probabilistic regional forecast of PUBLIC AIR-ALERT STARTS, NOT missile strikes or their times/places. It is NOT reliable for personal safety decisions. Always follow official alerts and shelter instructions.",
+    "potentially_biasing_data_gaps": [
+      "Volunteer eTryvoga messages, not independent authoritative verification of each impact.",
+      "Some permanent sirens not represented and no end time necessary for this starts-only dataset.",
+      "Missing event rows treated as zero start counts: gaps and Telegram parsing changes are possible.",
+      "Region naming and administrative subdivisions may change.",
+      "The data describe alarms, not missiles, attacks, or strikes.",
+      "No coordinates, local routes, tactical predictions, or exact launch/impact times are generated."
+    ],
+    "region_probabilities": [
+      {
+        "oblast": "Cherkaska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Chernihivska oblast",
+        "probability_next_local_day_alert_start": 0.9,
+        "recent_28day_baseline": 0.9
+      },
+      {
+        "oblast": "Chernivetska oblast",
+        "probability_next_local_day_alert_start": 0.6,
+        "recent_28day_baseline": 0.6
+      },
+      {
+        "oblast": "Dnipropetrovska oblast",
+        "probability_next_local_day_alert_start": 0.533333,
+        "recent_28day_baseline": 0.533333
+      },
+      {
+        "oblast": "Donetska oblast",
+        "probability_next_local_day_alert_start": 0.033333,
+        "recent_28day_baseline": 0.033333
+      },
+      {
+        "oblast": "Ivano-Frankivska oblast",
+        "probability_next_local_day_alert_start": 0.6,
+        "recent_28day_baseline": 0.6
+      },
+      {
+        "oblast": "Kharkivska oblast",
+        "probability_next_local_day_alert_start": 0.966667,
+        "recent_28day_baseline": 0.966667
+      },
+      {
+        "oblast": "Khersonska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Khmelnytska oblast",
+        "probability_next_local_day_alert_start": 0.833333,
+        "recent_28day_baseline": 0.833333
+      },
+      {
+        "oblast": "Kirovohradska oblast",
+        "probability_next_local_day_alert_start": 0.833333,
+        "recent_28day_baseline": 0.833333
+      },
+      {
+        "oblast": "Kyiv City",
+        "probability_next_local_day_alert_start": 0.8,
+        "recent_28day_baseline": 0.8
+      },
+      {
+        "oblast": "Kyivska oblast",
+        "probability_next_local_day_alert_start": 0.9,
+        "recent_28day_baseline": 0.9
+      },
+      {
+        "oblast": "Lvivska oblast",
+        "probability_next_local_day_alert_start": 0.566667,
+        "recent_28day_baseline": 0.566667
+      },
+      {
+        "oblast": "Mykolaivska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Odeska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Poltavska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Rivnenska oblast",
+        "probability_next_local_day_alert_start": 0.766667,
+        "recent_28day_baseline": 0.766667
+      },
+      {
+        "oblast": "Sumska oblast",
+        "probability_next_local_day_alert_start": 0.966667,
+        "recent_28day_baseline": 0.966667
+      },
+      {
+        "oblast": "Ternopilska oblast",
+        "probability_next_local_day_alert_start": 0.733333,
+        "recent_28day_baseline": 0.733333
+      },
+      {
+        "oblast": "Vinnytska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      },
+      {
+        "oblast": "Volynska oblast",
+        "probability_next_local_day_alert_start": 0.766667,
+        "recent_28day_baseline": 0.766667
+      },
+      {
+        "oblast": "Zakarpatska oblast",
+        "probability_next_local_day_alert_start": 0.166667,
+        "recent_28day_baseline": 0.166667
+      },
+      {
+        "oblast": "Zaporizka oblast",
+        "probability_next_local_day_alert_start": 0.933333,
+        "recent_28day_baseline": 0.933333
+      },
+      {
+        "oblast": "Zhytomyrska oblast",
+        "probability_next_local_day_alert_start": 0.866667,
+        "recent_28day_baseline": 0.866667
+      }
+    ],
+    "schema": "janus.ukraine.public_alerts.experimental_daily.v1",
+    "source_last_complete_day": "2027-01-01",
+    "source_sha256": "a6b67f07e9d43b65e4779f6c8a4ea3a37cffa06ded0aa427b9e49f127226a3f9",
+    "target_definition": "at least one recorded PUBLIC air-alert START (not a strike)",
+    "target_local_date": "2027-01-03",
+    "time_window": "24-hour Kyiv calendar day; NO exact hour prediction",
+    "use_for_civilian_alerting": false
+  },
+  "raw_rows": 125810,
+  "safety": "RESEARCH ONLY. Never present as official warning or forecast of missile impacts.",
+  "schema": "janus.ukraine.alerts.four_year_model_v1",
+  "source_snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+  "test_calibrated_blend": {
+    "accuracy_threshold_0_5": 0.873718,
+    "base_rate": 0.763462,
+    "brier": 0.091016,
+    "log_loss": 0.299762,
+    "n": 6240
+  },
+  "test_neural": {
+    "accuracy_threshold_0_5": 0.86875,
+    "base_rate": 0.763462,
+    "brier": 0.113325,
+    "log_loss": 0.452028,
+    "n": 6240
+  },
+  "test_recent_28d_baseline": {
+    "accuracy_threshold_0_5": 0.873718,
+    "base_rate": 0.763462,
+    "brier": 0.091016,
+    "log_loss": 0.299762,
+    "n": 6240
+  },
+  "test_region_days": 6240,
+  "test_region_long_run_rate_baseline": {
+    "accuracy_threshold_0_5": 0.771795,
+    "base_rate": 0.763462,
+    "brier": 0.155787,
+    "log_loss": 0.549082,
+    "n": 6240
+  },
+  "train_region_days": 29064,
+  "validation_region_days": 6240,
+  "validation_selected_model_weight": 0.0,
+  "warnings": [
+    "Regional public siren starts do not identify strikes or locations/timing of missiles.",
+    "Time-correlated observations are not independent; naive N counts overstate significance.",
+    "Missing siren data can mean missing collection, not that it was safe.",
+    "No precise location/timestamp of an attack is inferred.",
+    "Model should not trigger alert notifications or advise anyone to ignore shelter orders."
+  ],
+  "weights_sha256": "9cdbe2da8d447a13de9e9cc8d7e77c0909c624f32048fc3d86f65909983db2c7",
+  "workers": [
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 3.731,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "076baae625753a597d949a1ab75190614fe257cbe514c8bcf0ffca95ac8ae5b4",
+      "worker": 0,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.163,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "ae2619b611455ef7c17fd674229a87c717b7dc4728605f72a2af980458dfb3b3",
+      "worker": 1,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.387,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "a40f1ea8839cc24dbebc4e0078bd0529bf8ccb9afed95f550aeb34c62404546e",
+      "worker": 2,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 3.117,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "5035c13de3e589a6989ef8e147e0c0b684ee7fe91cd162e49971d45b693d3cdb",
+      "worker": 3,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.615,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "ba92591194542e43ce7a8c4a297409453a6deba07c6e0dedf96c0bdcb7a97763",
+      "worker": 4,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.565,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "b723c2935b4006dbd8474318258f329068e1fcfdf24f2e94be4294ad8b3144f6",
+      "worker": 5,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.862,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "2b92f884bb5688934c2dab0e0fdbc6400cb1f822f4984e3ac7dda3874cc48218",
+      "worker": 6,
+      "workers": 8
+    },
+    {
+      "anchors": 3633,
+      "schema": "janus.public_alerts.river.v1",
+      "seconds": 2.449,
+      "snapshot_sha256": "6316651f2ff8ae3993810b489c58dba6189cce951cd7e8c8c6c5303e9d77decd",
+      "steps": 260,
+      "weight_sha256": "87f37a67f045e9b9d6d8187fc8ee4042b52311ff8b6a224c242d38376abeb560",
+      "worker": 7,
+      "workers": 8
+    }
+  ],
+  "workers_verified": 8,
+  "yearly_rows": {
+    "2022": 15225,
+    "2023": 19057,
+    "2024": 25311,
+    "2025": 24640,
+    "2026": 41528,
+    "2027": 49
+  }
+}
