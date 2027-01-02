@@ -41,6 +41,57 @@ class ConductorAutoAdmissionTests(unittest.TestCase):
             self.assertEqual(m.verified_ci(self.pr), ("789", "1"))
             exact.assert_called_once_with("789", "1", self.ref, self.head, "7", self.main)
 
+    def test_carrier_ci_is_bound_to_exact_second_parent(self):
+        ref = self.ref.replace("nimb-review", "nimb-transport")
+        carrier = {**self.pr, "head": {"sha": self.head, "ref": ref}}
+        run = {**self.run, "head_branch": ref}
+        original = "d" * 40
+        with patch.object(m.a, "pages", return_value=[self.check]), \
+             patch.object(m.a, "api", side_effect=[run, self.job]), \
+             patch.object(m.a, "ci_run", return_value=run), \
+             patch.object(m.a.n, "out", return_value=f"{self.head} {original} {self.main}"), \
+             patch.object(m.pr_ci, "verify_ci_run") as exact:
+            self.assertEqual(m.verified_ci(carrier), ("789", "1"))
+            exact.assert_called_once_with("789", "1", ref, self.head, "7", self.main)
+        for bad in (f"{self.head} {self.main}", f"{self.head} {original} {original}",
+                    f"{self.head} {original} {self.main} {'e'*40}"):
+            with patch.object(m.a.n, "out", return_value=bad):
+                with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_CI_PARENT"):
+                    m.ci_base(self.head, True)
+
+    def test_explicit_recovery_requires_matching_source_and_carrier_base(self):
+        env = {"GITHUB_REPOSITORY": m.a.n.REPO, "GITHUB_REF": "refs/heads/main",
+               "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ATTEMPT": "1",
+               "GITHUB_SHA": self.main}
+        ref = self.ref.replace("nimb-review", "nimb-transport")
+        original = "d" * 40
+        row = {"source_sha": "e"*40, "proposal_sha": original}
+        run = {**self.run, "head_sha": self.head, "head_branch": ref}
+        pr = {**self.pr, "head": {"sha": self.head, "ref": ref}}
+        with patch.dict(m.os.environ, env, clear=True), \
+             patch.object(m.a, "current_main", return_value=self.main), \
+             patch.object(m.a.n, "out", side_effect=lambda *args: self.main if args == ("rev-parse", "HEAD") else f"{self.head} {original} {self.main}"), \
+             patch.object(m.a, "source_run", return_value={"path": ".github/workflows/janus-demiurge-conductor.yml"}), \
+             patch.object(m.a, "receipts", return_value={self.ref: row}), \
+             patch.object(m.a, "api", return_value=pr), \
+             patch.object(m.a, "propose_one") as propose, \
+             patch.object(m.a, "verify") as scope, \
+             patch.object(m.a, "pages", return_value=[run]), \
+             patch.object(m.pr_ci, "request_pr_contract_ci", return_value=("789", "2")) as ci, \
+             patch.object(m, "admit") as admit:
+            m.process_source("123", "1", "7")
+            propose.assert_not_called()
+            scope.assert_called_once_with("7", False, dispatch=False, expected_head=self.head)
+            ci.assert_called_once_with(ref, self.head, "7", self.main, branch_pattern=m.CONDUCTOR_REF)
+            admit.assert_called_once_with("789", "2")
+            admit.reset_mock()
+            pr["head"]["ref"] = ref.replace("123-1", "124-1")
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_RECOVERY_PR"):
+                m.process_source("123", "1", "7")
+            admit.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "CONDUCTOR_AUTO_SCOPE"):
+                m.process_source("123", "1")
+
     def test_missing_failed_spoofed_or_stale_ci_fails_closed(self):
         for field, value in (("app", {"id": 1}), ("head_sha", "d" * 40),
                              ("conclusion", "failure"), ("id", 999)):

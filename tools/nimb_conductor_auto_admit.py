@@ -10,14 +10,25 @@ from tools import nimb_review_admission as a
 from tools.nimb_solo_ci_attestation import review_veto
 from tools import janus_trump_research_admission as pr_ci
 
-CONDUCTOR_REF = re.compile(r"janus/nimb-review/conductor/[1-9][0-9]{0,19}-[1-9][0-9]{0,19}\Z")
+CONDUCTOR_REF = re.compile(r"janus/nimb-(?:review|transport)/conductor/[1-9][0-9]{0,19}-[1-9][0-9]{0,19}\Z")
+
+
+def ci_base(head, transport):
+    """The carrier's second parent is the exact canonical base of its CI.
+    Payload/ancestry custody is independently checked by a.verify.
+    """
+    parents = a.n.out("rev-list", "--parents", "-n", "1", head).split()
+    a.need(len(parents) == (3 if transport else 2) and parents[0] == head
+           and all(a.n.SHA.fullmatch(p) for p in parents)
+           and len(set(parents)) == len(parents), "CONDUCTOR_CI_PARENT")
+    return parents[-1]
 
 
 def verified_ci(pr):
     head = pr["head"]["sha"]
     ref = pr["head"]["ref"]
     _, lane, _, _, transport = a.review_identity(ref)
-    a.need(lane == "conductor" and not transport, "CONDUCTOR_CI_LANE")
+    a.need(lane == "conductor", "CONDUCTOR_CI_LANE")
     checks = a.pages("commits/" + head + "/check-runs?check_name=hereditary-contract",
                      "check_runs")
     matches = [c for c in checks if c.get("name") == "hereditary-contract"
@@ -41,10 +52,8 @@ def verified_ci(pr):
     data = a.ci_run(run_id, attempt, event)
     a.need(data.get("head_sha") == head and data.get("head_branch") == ref,
            "CONDUCTOR_CI_BINDING")
-    # CI is bound to the original direct producer parent, even after merge.
-    parents = a.n.out("rev-list", "--parents", "-n", "1", head).split()
-    a.need(len(parents) == 2 and parents[0] == head, "CONDUCTOR_CI_PARENT")
-    pr_ci.verify_ci_run(run_id, attempt, ref, head, str(pr["number"]), parents[1])
+    # Verify the exact PR-linked CI base, including immutable two-parent carriers.
+    pr_ci.verify_ci_run(run_id, attempt, ref, head, str(pr["number"]), ci_base(head, transport))
     job = a.api("actions/jobs/" + job_id)
     a.need(str(job.get("id")) == job_id and str(job.get("run_id")) == run_id
            and str(job.get("run_attempt")) == attempt
@@ -57,7 +66,7 @@ def verified_ci(pr):
 def admit(run_id, attempt):
     a.need(os.environ.get("GITHUB_REPOSITORY") == a.n.REPO
            and os.environ.get("GITHUB_REF") == "refs/heads/main"
-           and os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+           and os.environ.get("GITHUB_EVENT_NAME") in ("workflow_run", "workflow_dispatch")
            and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "CONDUCTOR_AUTO_SCOPE")
     main = a.current_main()
     a.need(a.n.out("rev-parse", "HEAD") == main
@@ -68,7 +77,7 @@ def admit(run_id, attempt):
     data = a.ci_run(run_id, attempt, event)
     ref, head = data["head_branch"], data["head_sha"]
     _, lane, _, _, transport = a.review_identity(ref)
-    a.need(lane == "conductor" and not transport, "CONDUCTOR_CI_LANE")
+    a.need(lane == "conductor", "CONDUCTOR_CI_LANE")
     prs = a.pages("pulls?state=open&head=" + quote("Hawkar-usls:" + ref, safe="")
                   + "&base=main")
     matches = [p for p in prs if (p.get("head") or {}).get("sha") == head]
@@ -82,8 +91,7 @@ def admit(run_id, attempt):
            and pr.get("mergeable") is True and pr.get("mergeable_state") == "clean"
            and pr.get("base", {}).get("sha") == main
            and pr.get("head", {}).get("sha") == head, "CONDUCTOR_PR_NOT_CLEAN")
-    a.need(a.n.out("rev-list", "--parents", "-n", "1", head).split() == [head, main],
-           "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
+    a.need(ci_base(head, transport) == main, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
     a.need((a.api("branches/main").get("protected") is True), "CONDUCTOR_UNPROTECTED_MAIN")
     a.need(verified_ci(pr) == (run_id, attempt), "CONDUCTOR_CI_SUPERSEDED")
     review_veto(a.pages("pulls/" + number + "/reviews"))
@@ -104,13 +112,18 @@ def admit(run_id, attempt):
           "promotion_authority=false", flush=True)
 
 
-def process_source(run_id, attempt):
-    """Open/recover the exact source PR, wait for its PR check, and admit inline."""
+def process_source(run_id, attempt, recovery_pr=None):
+    """Open direct source, or explicitly recover a pre-existing exact carrier.
+    No new carrier, rewrite, duplicate computation, or automatic stale selection.
+    """
+    event = os.environ.get("GITHUB_EVENT_NAME")
     a.need(os.environ.get("GITHUB_REPOSITORY") == a.n.REPO
            and os.environ.get("GITHUB_REF") == "refs/heads/main"
-           and os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+           and ((event == "workflow_run" and recovery_pr is None)
+                or (event == "workflow_dispatch" and isinstance(recovery_pr, str)
+                    and a.n.ID.fullmatch(recovery_pr)))
            and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
-           and attempt == "1", "CONDUCTOR_AUTO_SCOPE")
+           and a.n.ID.fullmatch(run_id) and attempt == "1", "CONDUCTOR_AUTO_SCOPE")
     main = a.current_main()
     a.need(a.n.out("rev-parse", "HEAD") == main
            and os.environ.get("GITHUB_SHA") == main, "CONDUCTOR_AUTO_VERIFIER_MOVED")
@@ -124,14 +137,28 @@ def process_source(run_id, attempt):
     ref = f"janus/nimb-review/conductor/{run_id}-{attempt}"
     a.need(set(rows) == {ref}, "CONDUCTOR_SOURCE_SCOPE")
     row = rows[ref]
-    a.need(row["source_sha"] == main, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
-    pr = a.propose_one(ref, row, main)
-    if pr is None:
-        print("NIMB_CONDUCTOR_NO_OPEN_PROPOSAL", run_id, flush=True)
-        return
+    if recovery_pr is None:
+        a.need(row["source_sha"] == main, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
+        pr = a.propose_one(ref, row, main)
+        if pr is None:
+            print("NIMB_CONDUCTOR_NO_OPEN_PROPOSAL", run_id, flush=True)
+            return
+        head = row["proposal_sha"]
+    else:
+        pr = a.api("pulls/" + recovery_pr)
+        selected = pr.get("head") or {}
+        original, lane, source_run, source_attempt, transport = a.review_identity(selected.get("ref", ""))
+        a.need(original == ref and lane == "conductor" and source_run == run_id
+               and source_attempt == attempt and str(pr.get("number")) == recovery_pr
+               and pr.get("state") == "open" and pr.get("draft") is False
+               and pr.get("base", {}).get("sha") == main
+               and a.n.SHA.fullmatch(selected.get("sha", ""))
+               and (transport or row["source_sha"] == main), "CONDUCTOR_RECOVERY_PR")
+        head, ref = selected["sha"], selected["ref"]
     number = str(pr["number"])
-    head = row["proposal_sha"]
     a.verify(number, False, dispatch=False, expected_head=head)
+    if recovery_pr is not None:
+        a.need(ci_base(head, transport) == main, "CONDUCTOR_SOURCE_NOT_CURRENT_MAIN")
     a.need(a.current_main() == main, "CONDUCTOR_AUTO_VERIFIER_MOVED")
     # Wait briefly for the PR-linked run, not a workflow_dispatch substitute.
     endpoint = (f"actions/workflows/{pr_ci.CI_WORKFLOW_ID}/runs?"
@@ -152,5 +179,5 @@ def process_source(run_id, attempt):
 
 
 if __name__ == "__main__":
-    a.need(len(sys.argv) == 3, "CONDUCTOR_SOURCE_ARGUMENTS")
-    process_source(sys.argv[1], sys.argv[2])
+    a.need(len(sys.argv) in (3, 4), "CONDUCTOR_SOURCE_ARGUMENTS")
+    process_source(*sys.argv[1:])
