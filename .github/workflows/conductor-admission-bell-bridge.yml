@@ -1,0 +1,21 @@
+name: JANUS CONDUCTOR admitted BELL bridge exam
+on:
+  pull_request:
+    paths:
+      - tools/conductor_admission_bell_bridge.py
+      - tests/test_conductor_admission_bell_bridge.py
+      - .github/workflows/conductor-admission-bell-bridge.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v tests.test_conductor_admission_bell_bridge tests.test_conductor_bell_cross_repo tests.test_conductor_cross_repo_queue
+      - run: python3 -m py_compile tools/conductor_admission_bell_bridge.py
