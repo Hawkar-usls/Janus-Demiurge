@@ -126,6 +126,16 @@ class TrumpShadowComputeTests(unittest.TestCase):
             mod = tsc.load_candidate(path)
         self.assertEqual(mod.Marker().x, 1)
 
+    def test_workflow_persists_through_pull_request_not_direct_main_push(self):
+        workflow = (
+            Path(__file__).resolve().parents[1] / ".github/workflows/janus-trump-shadow-compute.yml"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("HEAD:main", workflow)
+        self.assertIn("pull-requests: write", workflow)
+        self.assertIn('git push --force origin "HEAD:refs/heads/$BRANCH"', workflow)
+        self.assertIn("BRANCH='janus/trump-shadow/latest'", workflow)
+        self.assertIn('gh pr create --repo "$GITHUB_REPOSITORY" --base main', workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

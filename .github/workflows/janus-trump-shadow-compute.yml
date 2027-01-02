@@ -18,6 +18,7 @@ concurrency:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   shadow-compute:
@@ -144,8 +145,10 @@ jobs:
           path: runtime/JANUS_TRUMP_SHADOW_COMPUTE.json
           if-no-files-found: error
 
-      - name: Persist latest shadow receipt with bounded compare-and-swap
+      - name: Stage latest shadow receipt for protected-main review
         if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -187,19 +190,6 @@ jobs:
           PY
           }
 
-          rebuild_commit_on_current_main() {
-            git reset --hard origin/main
-            revalidate_receipt
-            cp runtime/JANUS_TRUMP_SHADOW_COMPUTE.json janus_model/state/JANUS_TRUMP_SHADOW_COMPUTE.json
-            git add -f janus_model/state/JANUS_TRUMP_SHADOW_COMPUTE.json
-            if git diff --cached --quiet; then
-              echo 'JANUS_TRUMP_SHADOW_NO_CHANGE'
-              return 2
-            fi
-            git commit -m 'JANUS TRUMP: persist exact DPLL-referenced shadow receipt'
-            return 0
-          }
-
           git fetch origin main
           CURRENT=$(git rev-parse origin/main)
           if [ "$SOURCE" != "$CURRENT" ]; then
@@ -207,52 +197,27 @@ jobs:
             validate_drift_file runtime/trump-shadow-preflight-drift.txt
           fi
 
-          set +e
-          rebuild_commit_on_current_main
-          BUILD_RC=$?
-          set -e
-          if [ "$BUILD_RC" -eq 2 ]; then
+          git reset --hard origin/main
+          revalidate_receipt
+          cp runtime/JANUS_TRUMP_SHADOW_COMPUTE.json janus_model/state/JANUS_TRUMP_SHADOW_COMPUTE.json
+          git add -f janus_model/state/JANUS_TRUMP_SHADOW_COMPUTE.json
+          if git diff --cached --quiet; then
+            echo 'JANUS_TRUMP_SHADOW_NO_CHANGE'
             exit 0
-          elif [ "$BUILD_RC" -ne 0 ]; then
-            exit "$BUILD_RC"
           fi
+          git commit -m 'JANUS TRUMP: persist exact DPLL-referenced shadow receipt'
 
-          PUSHED=false
-          for ATTEMPT in 1 2 3; do
-            echo "JANUS_TRUMP_SHADOW_CAS_ATTEMPT=$ATTEMPT"
-            if git push origin HEAD:main; then
-              PUSHED=true
-              echo "JANUS_TRUMP_SHADOW_CAS_PUSH=PASS:$ATTEMPT"
-              break
-            fi
-
-            git fetch origin main
-            LOCAL_PARENT=$(git rev-parse HEAD^)
-            CURRENT=$(git rev-parse origin/main)
-            if [ "$LOCAL_PARENT" = "$CURRENT" ]; then
-              echo 'JANUS_TRUMP_SHADOW_PUSH_FAILED_WITHOUT_REMOTE_ADVANCE'
-              exit 24
-            fi
-            git diff --name-only "$LOCAL_PARENT" "$CURRENT" > runtime/trump-shadow-cas-drift.txt
-            validate_drift_file runtime/trump-shadow-cas-drift.txt
-
-            set +e
-            rebuild_commit_on_current_main
-            BUILD_RC=$?
-            set -e
-            if [ "$BUILD_RC" -eq 2 ]; then
-              echo 'JANUS_TRUMP_SHADOW_REMOTE_ALREADY_EQUIVALENT=PASS'
-              PUSHED=true
-              break
-            elif [ "$BUILD_RC" -ne 0 ]; then
-              exit "$BUILD_RC"
-            fi
-          done
-          if [ "$PUSHED" != true ]; then
-            echo 'JANUS_TRUMP_SHADOW_CAS_RETRY_EXHAUSTED'
-            exit 25
+          # main is protected: refresh one bot-owned branch and reuse its open PR.
+          BRANCH='janus/trump-shadow/latest'
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          OPEN_PRS=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --state open --json number --jq length)
+          if [ "$OPEN_PRS" = 0 ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title 'JANUS TRUMP: persist latest shadow receipt' \
+              --body 'Latest exact DPLL-referenced shadow receipt. Merge through the normal protected-branch review and hereditary-contract check. No proof, theorem, or promotion authority.'
           fi
-          echo 'JANUS_TRUMP_SHADOW_PERSIST=PASS'
+          echo 'JANUS_TRUMP_SHADOW_PERSIST=PROTECTED_PR_PENDING'
 
       - name: Branch proof has zero persistence authority
         if: github.ref_name != 'main'
