@@ -1,0 +1,25 @@
+name: CONDUCTOR cross-repo queue independent contract exam
+on:
+  pull_request:
+    paths:
+      - 'tools/conductor_cross_repo_queue.py'
+      - 'tests/test_conductor_cross_repo_queue.py'
+      - '.github/workflows/conductor-cross-repo-queue-exam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: conductor-cross-repo-queue-exam-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  independent-contract-exam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Independently run negative admission tests
+        run: python3 -m unittest -v tests.test_conductor_cross_repo_queue
+      - name: Syntax and import integrity
+        run: python3 -m py_compile tools/conductor_cross_repo_queue.py tests/test_conductor_cross_repo_queue.py
