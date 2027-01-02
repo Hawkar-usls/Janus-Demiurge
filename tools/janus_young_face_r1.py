@@ -422,7 +422,7 @@ def gex_advice(grad_norm, previous_ema=None, lr_scale=1.0):
 
 def gex_replay():
     """One observational replay of exact historical MAAT norms, not new learning."""
-    marker = "protocol/JANUS_YOUNG_FACE_GEX_R1.json"
+    marker = "protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json"
     require(os.getenv("GITHUB_ACTIONS") == "true" and
             os.getenv("GITHUB_REPOSITORY") == "Hawkar-usls/Janus-Demiurge" and
             os.getenv("GITHUB_RUN_ATTEMPT") == "1" and
@@ -454,7 +454,12 @@ def gex_replay():
             mem["automatic_correction"] is False,"GEX_SOURCE_SCOPE")
     prefix="repos/Hawkar-usls/Janus-Demiurge/actions/"
     def api(path):
-        raw=subprocess.check_output(["gh","api","--method","GET",prefix+path],timeout=30)
+        command=["gh","api","--method","GET"]
+        # Preserve original escapes only for the fixed log endpoint; captured bytes
+        # are parsed, never printed or executed as terminal instructions.
+        if path=="jobs/149839771495/logs":
+            command.append("--allow-escape-sequences")
+        raw=subprocess.check_output(command+[prefix+path],timeout=30)
         require(len(raw)<=1_000_000,"GEX_API_BUDGET")
         return raw
     run=json.loads(api("runs/48743048736"))
@@ -464,6 +469,8 @@ def gex_replay():
             run["conclusion"]=="success" and len(selected)==1 and
             selected[0]["conclusion"]=="success" and selected[0]["head_sha"]==mem["source_commit"],
             "GEX_RUN_IDENTITY")
+    prior=json.loads(api("runs/53335267076"))
+    require(prior["conclusion"]=="failure" and prior["head_sha"]=="4cee3547b7c7d08973877c39290f55bf049db5d1","GEX_REPAIR_PRIOR_FAILURE_BIND")
     logs=api("jobs/149839771495/logs")
     rows=[]
     for line in logs.decode("utf-8").splitlines():
