@@ -7,14 +7,14 @@ on:
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
       - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
-      - 'protocol/JANUS_YOUNG_FACE_GEX_R1.json'
+      - 'protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json'
   pull_request:
     paths:
       - '.github/workflows/janus-young-face-r1.yml'
       - 'tools/janus_young_face_r1.py'
       - 'tests/test_janus_young_face_lesson_r1.py'
       - 'protocol/JANUS_YOUNG_FACE_DIALOGUE_R1.json'
-      - 'protocol/JANUS_YOUNG_FACE_GEX_R1.json'
+      - 'protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json'
   workflow_dispatch:
     inputs:
       prompt:
@@ -261,11 +261,11 @@ jobs:
             /tools/janus_young_face_r1.py
             /janus_model/__init__.py
             /janus_model/checkpoint_admission.py
-            /protocol/JANUS_YOUNG_FACE_GEX_R1.json
+            /protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json
       - name: Detect initial GEX publication
         id: scope
         run: |
-          if [[ "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- protocol/JANUS_YOUNG_FACE_GEX_R1.json)" == "protocol/JANUS_YOUNG_FACE_GEX_R1.json" ]]; then
+          if [[ "$(git diff --diff-filter=A --name-only HEAD^ HEAD -- protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json)" == "protocol/JANUS_YOUNG_FACE_GEX_LOG_READ_REPAIR_R1.json" ]]; then
             echo "admitted=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v4
