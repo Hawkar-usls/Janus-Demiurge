@@ -1,0 +1,20 @@
+name: JANUS KEYMASTER Method Memory Shadow Exam
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'janus_model/keymaster_method_memory_gate.py'
+      - 'tests/test_keymaster_method_memory_gate.py'
+      - '.github/workflows/janus-keymaster-method-memory-shadow-exam.yml'
+permissions:
+  contents: read
+jobs:
+  independent-shadow-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Negative controls and gate tests
+        run: |
+          python -m unittest -v tests/test_keymaster_method_memory_gate.py
+          python -m py_compile janus_model/keymaster_method_memory_gate.py
