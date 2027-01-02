@@ -78,6 +78,8 @@ jobs:
           name: janus-generation-real-evidence-${{ github.run_id }}
           path: runtime/generation-controller
       - name: Validate candidate and protected evidence without promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python -m tools.janus_generation_controller_r1
       - name: Archive decision including HOLD
         if: always()
